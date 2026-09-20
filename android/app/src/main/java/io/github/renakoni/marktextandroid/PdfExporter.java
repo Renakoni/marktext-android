@@ -123,7 +123,7 @@ final class PdfExporter {
     // never itself a grant, even when some unrelated document is readable.
     private WebResourceResponse openImage(String source) {
         try {
-            Uri uri = SharePreparation.originalImageUri(context, source, loadLinks);
+            Uri uri = SharePreparation.printImageUri(context, source, loadLinks);
             if (uri == null) return null;
             ContentResolver resolver = context.getContentResolver();
             String type;

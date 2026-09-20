@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.UriPermission;
 import android.net.Uri;
+import android.provider.DocumentsContract;
 import android.util.Log;
 import androidx.core.content.FileProvider;
 import java.io.File;
@@ -142,6 +143,56 @@ final class SharePreparation {
             return file == null ? null : Uri.fromFile(file);
         }
         return links.get().get(Uri.decode(matcher.group(2)));
+    }
+
+    // The PDF print WebView cannot load content URIs itself, so the proxy in
+    // PdfExporter serves them. A document beside the opened file is only
+    // readable through a persisted tree grant; never trust an arbitrary
+    // content URI embedded in the Markdown.
+    static Uri printImageUri(Context context, String source, Supplier<Map<String, Uri>> links) {
+        Uri original = originalImageUri(context, source, links);
+        if (original != null) {
+            return original;
+        }
+        Uri content = Uri.parse(source);
+        if (!ContentResolver.SCHEME_CONTENT.equals(content.getScheme())) {
+            return null;
+        }
+        return isDocumentInPersistedTree(context, content) ? content : null;
+    }
+
+    private static boolean isDocumentInPersistedTree(Context context, Uri documentUri) {
+        if (!DocumentsContract.isDocumentUri(context, documentUri)) {
+            return false;
+        }
+        String authority = documentUri.getAuthority();
+        if (authority == null) {
+            return false;
+        }
+        String documentId;
+        try {
+            documentId = DocumentsContract.getDocumentId(documentUri);
+        } catch (IllegalArgumentException | UnsupportedOperationException ex) {
+            return false;
+        }
+        for (UriPermission permission : context.getContentResolver().getPersistedUriPermissions()) {
+            Uri treeUri = permission.getUri();
+            if (!permission.isReadPermission()
+                || treeUri == null
+                || !authority.equals(treeUri.getAuthority())
+                || !DocumentsContract.isTreeUri(treeUri)) {
+                continue;
+            }
+            try {
+                String treeDocumentId = DocumentsContract.getTreeDocumentId(treeUri);
+                if (DocumentImagePathPolicy.treeContainsDocument(treeDocumentId, documentId)) {
+                    return true;
+                }
+            } catch (IllegalArgumentException | UnsupportedOperationException ex) {
+                // An unreadable tree id cannot cover anything.
+            }
+        }
+        return false;
     }
 
     String prepareMarkdown(String markdown, JSONArray ranges) {
