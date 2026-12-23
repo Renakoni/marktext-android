@@ -646,6 +646,8 @@ export const ko = {
   'saveAs.nameTitle': '문서 이름',
   'saveAs.nameConfirm': '저장',
   'saveAs.cancel': '취소',
+  'saveAs.chooseFolder': '폴더 선택',
+  'saveAs.myDrive': '내 드라이브',
   'saveAs.drivePickingFolder': '브라우저에서 폴더를 선택하세요…',
   'saveAs.saving': '저장하는 중…',
   'cloudBrowser.disconnect': '로그아웃',

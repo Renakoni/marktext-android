@@ -646,6 +646,8 @@ export const tr = {
   'saveAs.nameTitle': 'Belge adı',
   'saveAs.nameConfirm': 'Kaydet',
   'saveAs.cancel': 'İptal',
+  'saveAs.chooseFolder': 'Klasör seç',
+  'saveAs.myDrive': 'Drive’ım',
   'saveAs.drivePickingFolder': 'Tarayıcıda bir klasör seçin…',
   'saveAs.saving': 'Kaydediliyor…',
   'cloudBrowser.disconnect': 'Oturumu kapat',

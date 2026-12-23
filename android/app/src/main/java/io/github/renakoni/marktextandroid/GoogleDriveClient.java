@@ -99,18 +99,20 @@ final class GoogleDriveClient {
      * every pick is one browser round trip.
      */
     static String buildPickerAuthorizeUrl(String clientId, String redirectUri, String state, String codeChallenge) {
-        return buildAuthorizeUrlBase(clientId, redirectUri, state, codeChallenge)
+        return buildSignInUrl(clientId, redirectUri, state, codeChallenge)
+            + "&trigger_onepick=true"
             + "&mimetypes=" + urlEncode(PICKER_MIME_TYPES);
     }
 
     /** Same in-flow picker, restricted to folders: the save-as destination pick. */
     static String buildFolderPickerAuthorizeUrl(String clientId, String redirectUri, String state, String codeChallenge) {
-        return buildAuthorizeUrlBase(clientId, redirectUri, state, codeChallenge)
+        return buildSignInUrl(clientId, redirectUri, state, codeChallenge)
+            + "&trigger_onepick=true"
             + "&mimetypes=" + urlEncode(FOLDER_MIME_TYPE)
             + "&allow_folder_selection=true";
     }
 
-    private static String buildAuthorizeUrlBase(String clientId, String redirectUri, String state, String codeChallenge) {
+    static String buildSignInUrl(String clientId, String redirectUri, String state, String codeChallenge) {
         return AUTH_ENDPOINT
             + "?client_id=" + urlEncode(clientId)
             + "&response_type=code"
@@ -120,9 +122,7 @@ final class GoogleDriveClient {
             + "&code_challenge=" + urlEncode(codeChallenge)
             + "&code_challenge_method=S256"
             + "&access_type=offline"
-            // Both are required for the in-flow picker.
-            + "&prompt=consent"
-            + "&trigger_onepick=true";
+            + "&prompt=consent";
     }
 
     TokenResult exchangeCode(String clientId, String redirectUri, String code, String codeVerifier, long nowMillis)

@@ -5,10 +5,11 @@ import { useModalFocus } from '../../lib/modalFocus'
 
 const props = defineProps<{
   suggestedName: string
+  googleDrive: boolean
 }>()
 
 const emit = defineEmits<{
-  confirm: [name: string]
+  confirm: [name: string, myDrive: boolean]
   cancel: []
 }>()
 
@@ -16,6 +17,7 @@ const { t } = useI18n()
 const modalRoot = ref<HTMLElement | null>(null)
 const { onModalKeydown } = useModalFocus({ root: modalRoot })
 const name = ref(props.suggestedName)
+const myDrive = ref(false)
 const nameInput = ref<HTMLInputElement | null>(null)
 
 onMounted(() => {
@@ -28,7 +30,7 @@ function confirm() {
   if (trimmed.length === 0) {
     return
   }
-  emit('confirm', trimmed)
+  emit('confirm', trimmed, myDrive.value)
 }
 </script>
 
@@ -55,6 +57,16 @@ function confirm() {
         data-testid="cloud-name-input"
         @keydown.enter.prevent="confirm"
       >
+      <div v-if="googleDrive" class="drive-destination" role="radiogroup" aria-label="Google Drive">
+        <label>
+          <input v-model="myDrive" type="radio" name="drive-folder" :value="false">
+          {{ t('saveAs.chooseFolder') }}
+        </label>
+        <label>
+          <input v-model="myDrive" type="radio" name="drive-folder" :value="true">
+          {{ t('saveAs.myDrive') }}
+        </label>
+      </div>
       <div class="draft-save-actions">
         <button
           class="primary-action"
@@ -74,6 +86,13 @@ function confirm() {
 </template>
 
 <style scoped>
+.drive-destination label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+}
+
 .cloud-name-input {
   width: 100%;
   box-sizing: border-box;

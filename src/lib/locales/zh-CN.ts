@@ -637,6 +637,8 @@ export const zhCN = {
   'saveAs.nameTitle': '文件名',
   'saveAs.nameConfirm': '保存',
   'saveAs.cancel': '取消',
+  'saveAs.chooseFolder': '选择文件夹',
+  'saveAs.myDrive': '我的云端硬盘',
   'saveAs.drivePickingFolder': '正在浏览器中选择文件夹…',
   'saveAs.saving': '正在保存…',
   'cloudBrowser.disconnect': '退出登录',

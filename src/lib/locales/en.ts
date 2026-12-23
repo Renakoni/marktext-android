@@ -640,6 +640,8 @@ export const en = {
   'saveAs.nameTitle': 'Document name',
   'saveAs.nameConfirm': 'Save',
   'saveAs.cancel': 'Cancel',
+  'saveAs.chooseFolder': 'Choose a folder',
+  'saveAs.myDrive': 'My Drive',
   'saveAs.drivePickingFolder': 'Choose a folder in the browser…',
   'saveAs.saving': 'Saving…',
   'cloudBrowser.disconnect': 'Sign out',

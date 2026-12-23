@@ -180,6 +180,9 @@ public class CloudDocumentsPlugin extends Plugin {
 
         @Override
         String authorizeUrl(String state, String codeChallenge, String pickMode) {
+            if ("root".equals(pickMode)) {
+                return GoogleDriveClient.buildSignInUrl(clientId(), redirectUri(), state, codeChallenge);
+            }
             // The authorization page hosts the picker itself
             // (trigger_onepick); the redirect returns picked_file_ids.
             // "folder" restricts it to folders for save-as destinations.
