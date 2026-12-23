@@ -26,6 +26,16 @@ export default function loadImageAsync(
     // permanently poison the cache (marktext#3001 / #3010, commit bca2ed62).
     if (!cached || !cached.isSuccess) {
         id = getUniqueId();
+        // Each occurrence may finish painting its own wrapper, but only the
+        // latest request can update the shared cache after an image reload.
+        this.pendingImageLoads.set(src, id);
+        const finish = () => {
+            if (this.pendingImageLoads.get(src) !== id)
+                return false;
+            this.pendingImageLoads.delete(src);
+            this.urlMap.delete(src);
+            return true;
+        };
         // Cache-bust local files so a fresh load reads the file off disk
         // instead of Chromium's in-memory image cache. Without this, replacing
         // an image on disk and running `invalidateImageCache()` (View → Reload
@@ -95,9 +105,8 @@ export default function loadImageAsync(
                     }
                 }
 
-                if (this.urlMap.has(src))
-                    this.urlMap.delete(src);
-
+                if (!finish())
+                    return;
                 this.loadImageMap.set(src, {
                     id,
                     isSuccess: true,
@@ -123,13 +132,8 @@ export default function loadImageAsync(
                         image.remove();
                 }
 
-                if (this.urlMap.has(src))
-                    this.urlMap.delete(src);
-
-                this.loadImageMap.set(src, {
-                    id,
-                    isSuccess: false,
-                });
+                if (finish())
+                    this.loadImageMap.set(src, { id, isSuccess: false });
             });
     }
     else {

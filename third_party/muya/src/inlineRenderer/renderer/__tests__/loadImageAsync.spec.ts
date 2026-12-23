@@ -5,8 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import loadImageAsync from '../loadImageAsync';
 
 // Narrow cast for the fake renderer used in every test below — it only
-// implements the two Map fields loadImageAsync touches.
-function asRenderer(r: IFakeRenderer | { loadImageMap: Map<string, unknown>; urlMap: Map<string, string> }): Renderer {
+// implements the Map fields loadImageAsync touches.
+function asRenderer(r: IFakeRenderer): Renderer {
     return r as unknown as Renderer;
 }
 
@@ -23,12 +23,14 @@ vi.mock('../../../utils/dom', () => ({
 interface IFakeRenderer {
     loadImageMap: Map<string, { id: string; isSuccess: boolean; width?: number; height?: number }>;
     urlMap: Map<string, string>;
+    pendingImageLoads: Map<string, string>;
 }
 
 function makeRenderer(): IFakeRenderer {
     return {
         loadImageMap: new Map(),
         urlMap: new Map(),
+        pendingImageLoads: new Map(),
     };
 }
 
@@ -114,6 +116,30 @@ describe('loadImageAsync — local file cache-busting', () => {
         vi.clearAllMocks();
     });
 
+    it.each(['success', 'failure'])('ignores a late %s from before a reload', async (result) => {
+        const { loadImage } = await import('../../../utils/image');
+        const r = makeRenderer();
+        const image = { src: 'file:///tmp/replaced.png', isUnknownType: false };
+        let finish!: () => void;
+        vi.mocked(loadImage).mockImplementationOnce(url => new Promise((resolve, reject) => {
+            finish = () => result === 'success'
+                ? resolve({ url, width: 300, height: 150 })
+                : reject(new Error('old file is gone'));
+        })).mockResolvedValueOnce({ url: 'new.png', width: 1000, height: 500 });
+        loadImageAsync.call(asRenderer(r), image, {});
+        r.loadImageMap.clear();
+        r.pendingImageLoads.clear();
+        const fresh = loadImageAsync.call(asRenderer(r), image, {});
+        await Promise.resolve();
+        r.urlMap.set(image.src, 'new preview');
+        finish();
+        await new Promise(resolve => setTimeout(resolve, 0));
+
+        expect(r.loadImageMap.get(image.src)).toMatchObject({ id: fresh.id, isSuccess: true, width: 1000 });
+        expect(r.urlMap.get(image.src)).toBe('new preview');
+        expect(r.pendingImageLoads.size).toBe(0);
+    });
+
     it('appends a cache-busting query to file:// sources', async () => {
         const { loadImage } = await import('../../../utils/image');
         const r = makeRenderer();
@@ -192,10 +218,7 @@ describe('loadImageAsync — small image class on first load', () => {
         const { loadImage } = await import('../../../utils/image');
         vi.mocked(loadImage).mockResolvedValueOnce(loadResult as unknown as Awaited<ReturnType<typeof loadImage>>);
 
-        const r = {
-            loadImageMap: new Map(),
-            urlMap: new Map(),
-        };
+        const r = makeRenderer();
 
         const { id } = loadImageAsync.call(
             asRenderer(r),
@@ -298,7 +321,7 @@ describe('loadImageAsync — pins a width for images with no intrinsic size', ()
             loadResult as unknown as Awaited<ReturnType<typeof loadImage>>,
         );
 
-        const r = { loadImageMap: new Map(), urlMap: new Map() };
+        const r = makeRenderer();
         const { id } = loadImageAsync.call(
             asRenderer(r),
             { isUnknownType: false, src: 'https://example.com/diagram.svg' },
