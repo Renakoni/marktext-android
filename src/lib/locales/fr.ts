@@ -73,6 +73,8 @@ export const fr = {
     'Renommé, mais Android n’a conservé qu’un accès temporaire. Rouvrez-le depuis Android pour le retrouver dans les documents récents.',
   'app.notice.sharedTextImported': 'Texte partagé importé comme brouillon local.',
   'app.notice.incomingFileImported': 'Fichier importé comme brouillon local.',
+  'app.notice.draftLoadFailed': 'Impossible de charger les brouillons. Rouvrez l’application pour réessayer.',
+  'app.notice.draftRemoveFailed': 'Impossible de supprimer le brouillon local.',
   'app.notice.androidSaveRecovery': 'Échec de l’enregistrement. Un brouillon de récupération local a été conservé.',
   'app.notice.androidExitRecovery': 'Les modifications non enregistrées ont été conservées comme brouillon de récupération.',
   'app.notice.androidExitDiscard': 'Les modifications non enregistrées ont été abandonnées.',

@@ -74,11 +74,11 @@ export interface IncomingDocumentOrchestrationOptions {
   // is what keeps them alive.
   protectIncomingDocumentImages: (document: OpenedAndroidDocument) => void
   saveAndroidDocument: (options?: SaveAndroidDocumentOptions) => Promise<boolean>
-  saveDraft: () => boolean
+  saveDraft: () => boolean | Promise<boolean>
   syncDocumentFromEditor: (markDirty: boolean, flushPending: boolean) => void
-  persistAndroidRecoveryDraft: (sourceUri: string, markdown: string) => boolean
+  persistAndroidRecoveryDraft: (sourceUri: string, markdown: string) => boolean | Promise<boolean>
   canPersistLocalDrafts: () => boolean
-  persistLocalDrafts: (drafts: LocalDraftRecord[]) => void
+  persistLocalDrafts: (drafts: LocalDraftRecord[]) => void | Promise<void>
   // Called instead of replacing the editor when preservation was blocked: keep
   // the current editor mounted and let the user keep editing or discard + open.
   confirmIncomingOpenAfterBlockedPreserve: (request: BlockedIncomingOpenRequest) => void
@@ -113,7 +113,7 @@ export function createIncomingDocumentOrchestration(
     })
 
     if (options.canPersistLocalDrafts()) {
-      options.persistLocalDrafts(upsertLocalDraft(options.localDrafts.value, openResult.localDraft))
+      await options.persistLocalDrafts(upsertLocalDraft(options.localDrafts.value, openResult.localDraft))
     }
     options.homeNotice.value = openResult.homeNotice
     options.promptLocalDraftSaveOnExit.value = openResult.promptLocalDraftSaveOnExit
@@ -144,7 +144,7 @@ export function createIncomingDocumentOrchestration(
 
     options.protectIncomingDocumentImages(document)
     if (openResult.localDraft && options.canPersistLocalDrafts()) {
-      options.persistLocalDrafts(upsertLocalDraft(options.localDrafts.value, openResult.localDraft))
+      await options.persistLocalDrafts(upsertLocalDraft(options.localDrafts.value, openResult.localDraft))
     }
     options.homeNotice.value = openResult.homeNotice
     options.promptLocalDraftSaveOnExit.value = openResult.promptLocalDraftSaveOnExit
@@ -196,7 +196,9 @@ export function createIncomingDocumentOrchestration(
       if (
         shouldKeepAndroidRecoveryAfterPreserveFailure(saved, sourceUri, markdown)
         && sourceUri
-        && options.persistAndroidRecoveryDraft(sourceUri, markdown)
+        && await options.persistAndroidRecoveryDraft(sourceUri, markdown)
+        && options.documentState.value.sourceUri === sourceUri
+        && options.documentState.value.markdown === markdown
       ) {
         return { kind: 'preserved' }
       }
@@ -206,7 +208,7 @@ export function createIncomingDocumentOrchestration(
     }
 
     // Local draft: saveDraft reports whether the content is durably safe.
-    if (options.saveDraft()) {
+    if (await options.saveDraft()) {
       return { kind: 'preserved' }
     }
 

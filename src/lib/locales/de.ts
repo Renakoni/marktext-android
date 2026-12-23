@@ -73,6 +73,8 @@ export const de = {
     'Umbenannt, aber Android hat nur temporären Zugriff behalten. Öffne die Datei erneut über Android, um sie wieder zu „Zuletzt verwendet“ hinzuzufügen.',
   'app.notice.sharedTextImported': 'Geteilten Text als lokalen Entwurf importiert.',
   'app.notice.incomingFileImported': 'Diese Datei als lokalen Entwurf importiert.',
+  'app.notice.draftLoadFailed': 'Entwürfe konnten nicht geladen werden. Öffne die App erneut, um es noch einmal zu versuchen.',
+  'app.notice.draftRemoveFailed': 'Der lokale Entwurf konnte nicht gelöscht werden.',
   'app.notice.androidSaveRecovery':
     'Speichern fehlgeschlagen. Die Änderungen bleiben als lokaler Wiederherstellungsentwurf erhalten.',
   'app.notice.androidExitRecovery': 'Ungespeicherte Änderungen bleiben als Wiederherstellungsentwurf erhalten.',

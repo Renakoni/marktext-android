@@ -27,9 +27,12 @@ const newerDraft: LocalDraftRecord = {
 }
 
 describe('localDrafts', () => {
-  it('parses invalid storage values as an empty draft list', () => {
-    expect(parseLocalDrafts('not-json')).toEqual([])
-    expect(parseLocalDrafts(JSON.stringify({ id: 'not-array' }))).toEqual([])
+  it('distinguishes an empty store from an unreadable snapshot', () => {
+    expect(parseLocalDrafts(null)).toEqual([])
+    expect(parseLocalDrafts('[]')).toEqual([])
+    expect(() => parseLocalDrafts('not-json')).toThrow()
+    expect(() => parseLocalDrafts(JSON.stringify({ id: 'not-array' }))).toThrow()
+    expect(() => parseLocalDrafts(JSON.stringify([olderDraft, { markdown: 'unreadable' }]))).toThrow()
   })
 
   it('sorts drafts newest first and removes empty drafts', () => {

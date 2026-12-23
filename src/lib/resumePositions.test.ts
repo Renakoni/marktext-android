@@ -4,7 +4,7 @@ import {
   createResumePositionRecord,
   matchesResumeDocument,
   normalizeResumeDisplayText,
-  MAX_RESUME_POSITIONS,
+  pruneStoredResumePositions,
   readStoredResumePosition,
   removeStoredResumePosition,
   RESUME_DISPLAY_TEXT_MAX_LENGTH,
@@ -163,21 +163,28 @@ describe('resume position storage', () => {
     expect(storage.dump()[RESUME_POSITIONS_STORAGE_KEY]).toBeUndefined()
   })
 
-  it('evicts the oldest captures beyond the retention cap', () => {
+  it('keeps earlier reading positions when more documents are opened', () => {
     const storage = createMemoryStorage()
-    for (let index = 0; index <= MAX_RESUME_POSITIONS; index += 1) {
-      const capturedAt = new Date(Date.UTC(2026, 0, 1 + index)).toISOString()
-      writeStoredResumePosition(`doc-${index}`, createRecord({ capturedAt }), storage)
+    for (let index = 0; index < 42; index += 1) {
+      writeStoredResumePosition(`local-draft:${index}`, createRecord(), storage)
     }
+    expect(readStoredResumePosition('local-draft:0', storage)).toEqual(createRecord())
+    expect(readStoredResumePosition('local-draft:41', storage)).toEqual(createRecord())
+  })
 
-    const stored = JSON.parse(storage.dump()[RESUME_POSITIONS_STORAGE_KEY]) as Record<
-      string,
-      unknown
-    >
-    expect(Object.keys(stored)).toHaveLength(MAX_RESUME_POSITIONS)
-    // doc-0 carries the oldest capturedAt and is the one evicted.
-    expect(readStoredResumePosition('doc-0', storage)).toBeNull()
-    expect(readStoredResumePosition(`doc-${MAX_RESUME_POSITIONS}`, storage)).not.toBeNull()
+  it('only removes positions for documents that have left storage', () => {
+    const storage = createMemoryStorage()
+    const keys = new Set(['local-draft:one', 'android-document:content://two'])
+    for (const key of [...keys, 'local-draft:removed']) {
+      writeStoredResumePosition(key, createRecord(), storage)
+    }
+    pruneStoredResumePositions(keys, storage)
+    for (const key of keys) {
+      expect(readStoredResumePosition(key, storage)).toEqual(createRecord())
+    }
+    expect(readStoredResumePosition('local-draft:removed', storage)).toBeNull()
+    pruneStoredResumePositions(new Set(), storage)
+    expect(storage.getItem(RESUME_POSITIONS_STORAGE_KEY)).toBeNull()
   })
 
   it('drops malformed entries and survives corrupted JSON', () => {
@@ -228,6 +235,7 @@ describe('resume position storage', () => {
 
     expect(() => writeStoredResumePosition('k', createRecord(), failing)).not.toThrow()
     expect(() => removeStoredResumePosition('k', failing)).not.toThrow()
+    expect(() => pruneStoredResumePositions(new Set(), failing)).not.toThrow()
     expect(readStoredResumePosition('k', failing)).toBeNull()
   })
 })

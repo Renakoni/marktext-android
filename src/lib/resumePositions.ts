@@ -1,9 +1,5 @@
 export const RESUME_POSITIONS_STORAGE_KEY = 'marktext-for-android:resume-positions'
 export const RESUME_POSITION_SCHEMA_VERSION = 1
-// Bounded retention: positions are convenience state, not documents. The
-// newest records by capture time win; orphans (deleted drafts, renamed URIs)
-// age out through the same cap instead of hooking into delete/rename flows.
-export const MAX_RESUME_POSITIONS = 30
 export const RESUME_DISPLAY_TEXT_MAX_LENGTH = 64
 
 /**
@@ -46,9 +42,12 @@ export function canonicalizeMarkdownForResume(markdown: string) {
 
 /** Collapse whitespace and cap at a code-point length that fits the card. */
 export function normalizeResumeDisplayText(text: string) {
-  const collapsed = text.replace(/\s+/g, ' ').trim()
-  // Slice by code points so a CJK/emoji boundary never yields a lone surrogate.
-  return [...collapsed].slice(0, RESUME_DISPLAY_TEXT_MAX_LENGTH).join('').trim()
+  const preview: string[] = []
+  for (const point of text.replace(/\s+/g, ' ').trim()) {
+    preview.push(point)
+    if (preview.length === RESUME_DISPLAY_TEXT_MAX_LENGTH) break
+  }
+  return preview.join('').trimEnd()
 }
 
 /**
@@ -117,16 +116,6 @@ function parseStoredResumePositions(value: string | null): Record<string, Resume
   }
 }
 
-function pruneResumePositions(records: Record<string, ResumePositionRecord>) {
-  const entries = Object.entries(records)
-  if (entries.length <= MAX_RESUME_POSITIONS) {
-    return records
-  }
-
-  entries.sort(([, left], [, right]) => Date.parse(right.capturedAt) - Date.parse(left.capturedAt))
-  return Object.fromEntries(entries.slice(0, MAX_RESUME_POSITIONS))
-}
-
 // Storage failures (quota, disabled storage) must never break an exit or
 // open flow; a lost position only costs one resume opportunity.
 function writeResumePositionsSafely(
@@ -163,9 +152,24 @@ export function writeStoredResumePosition(
   try {
     const records = parseStoredResumePositions(storage.getItem(RESUME_POSITIONS_STORAGE_KEY))
     records[docKey] = record
-    writeResumePositionsSafely(pruneResumePositions(records), storage)
+    writeResumePositionsSafely(records, storage)
   } catch {
     // Fail safe: a position that cannot be stored is silently dropped.
+  }
+}
+
+export function pruneStoredResumePositions(
+  documentKeys: ReadonlySet<string>,
+  storage: ResumePositionStorage = localStorage,
+) {
+  try {
+    const records = parseStoredResumePositions(storage.getItem(RESUME_POSITIONS_STORAGE_KEY))
+    const removed = Object.keys(records).filter(key => !documentKeys.has(key))
+    if (removed.length === 0) return
+    for (const key of removed) delete records[key]
+    writeResumePositionsSafely(records, storage)
+  } catch {
+    // An unavailable position store must not block startup.
   }
 }
 

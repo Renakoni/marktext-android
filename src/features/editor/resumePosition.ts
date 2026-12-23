@@ -346,7 +346,7 @@ export function createResumePosition({
       return null
     }
 
-    const blocks = Array.from(blockContainer.children)
+    const blocks = blockContainer.children
     const viewportTop = scrollContainer.getBoundingClientRect().top
     const computed = computeResumeAnchorFromRects(viewportTop, blocks.length, index => {
       const rect = blocks[index].getBoundingClientRect()
@@ -740,10 +740,8 @@ export function createResumePosition({
       return Promise.resolve()
     }
 
-    // Everything is snapshotted synchronously — including capturedAt, so LRU
-    // recency reflects capture order, not hash completion order. The token
-    // makes overlapping writes latest-capture-wins: WebCrypto digests may
-    // resolve out of invocation order.
+    // Capture synchronously. The token makes overlapping writes latest-capture-wins
+    // even if WebCrypto digests resolve out of invocation order.
     const docKey = sessionDocKey
     const capturedAt = new Date().toISOString()
     const token = (persistTokens.get(docKey) ?? 0) + 1

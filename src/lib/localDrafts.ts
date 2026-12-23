@@ -71,20 +71,16 @@ export function normalizeLocalDrafts(records: StoredLocalDraftRecord[]) {
 }
 
 export function parseLocalDrafts(value: string | null) {
-  if (!value) {
+  if (value === null) {
     return []
   }
 
-  try {
-    const parsed: unknown = JSON.parse(value)
-    if (!Array.isArray(parsed)) {
-      return []
-    }
-
-    return normalizeLocalDrafts(parsed.filter(isStoredLocalDraftRecord))
-  } catch {
-    return []
+  // An empty or partial result would let the next autosave erase unreadable drafts.
+  const parsed: unknown = JSON.parse(value)
+  if (!Array.isArray(parsed) || !parsed.every(isStoredLocalDraftRecord)) {
+    throw new Error('Invalid draft snapshot')
   }
+  return normalizeLocalDrafts(parsed)
 }
 
 export function serializeLocalDrafts(records: LocalDraftRecord[]) {

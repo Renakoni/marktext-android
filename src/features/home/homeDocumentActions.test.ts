@@ -149,7 +149,7 @@ describe('homeDocumentActions', () => {
     expect(options.persistPinnedDocuments).not.toHaveBeenCalled()
   })
 
-  it('deletes drafts permanently, removes device files from the list, and prunes pins', () => {
+  it('deletes drafts permanently, removes device files from the list, and prunes pins', async () => {
     const { actions, options, selection } = createActions({
       selectedIds: ['draft-1', androidRecord.id],
       pins: [
@@ -158,7 +158,7 @@ describe('homeDocumentActions', () => {
       ],
     })
 
-    actions.deleteSelectedDocuments()
+    await actions.deleteSelectedDocuments()
 
     expect(options.localDrafts.value).toEqual([])
     expect(options.androidRecentDocuments.value).toEqual([])
@@ -168,7 +168,30 @@ describe('homeDocumentActions', () => {
     expect(selection.isActive.value).toBe(false)
   })
 
-  it('resets the open editor session when its document is deleted', () => {
+  it('does not unpin inaccessible drafts when removing an unrelated Android record', async () => {
+    const pin = { id: 'inaccessible', pinnedAt: '2026-07-09T00:00:00.000Z' }
+    const { actions, options } = createActions({
+      selectedIds: [androidRecord.id],
+      drafts: [],
+      pins: [pin],
+    })
+    await actions.deleteSelectedDocuments()
+    expect(options.pinnedDocuments.value).toEqual([pin])
+  })
+
+  it('keeps the selected entries and reports a draft write failure', async () => {
+    const { actions, options, selection } = createActions({ selectedIds: ['draft-1', androidRecord.id] })
+    options.persistLocalDrafts.mockImplementation(() => Promise.reject(new Error('disk full')))
+    await actions.renameSelectedDocument('draft-1', 'Trip plan')
+    expect(options.homeNotice.value).toBe('Autosave failed')
+    await actions.deleteSelectedDocuments()
+    expect(options.localDrafts.value).toEqual([draftRecord])
+    expect(options.persistAndroidRecentDocuments).not.toHaveBeenCalled()
+    expect(options.persistPinnedDocuments).not.toHaveBeenCalled()
+    expect(selection.isActive.value).toBe(true)
+  })
+
+  it('resets the open editor session when its document is deleted', async () => {
     const openDraftState = {
       ...createUntitledDocument({ markdown: '# Draft one', autosaveTarget: 'local-draft' }),
       id: 'draft-1',
@@ -178,7 +201,7 @@ describe('homeDocumentActions', () => {
       documentState: openDraftState,
     })
 
-    actions.deleteSelectedDocuments()
+    await actions.deleteSelectedDocuments()
 
     expect(options.documentState.value.id).not.toBe('draft-1')
     expect(options.documentState.value.markdown).toBe('')

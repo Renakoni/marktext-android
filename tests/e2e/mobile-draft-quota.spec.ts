@@ -1,11 +1,9 @@
 import { expect, test } from '@playwright/test'
+import { longPress } from './helpers/androidAppMock'
+import { expectEditorReady } from './helpers/editor'
 
-// #152 — the draft store is one JSON array in localStorage, and the quota
-// (~5 MB in Chromium-family engines) is its binding constraint. This pins
-// the FAILURE CONTRACT at that wall: a quota-rejected autosave must leave
-// the stored array untouched, keep the live edit in the editor, surface
-// "Autosave failed", and self-heal on the next successful write. The
-// measurement curves behind that verdict live on the issue.
+// A failed migration must leave both the previous draft store and the live
+// edit intact. A successful migration must survive a full page reload.
 
 const DRAFTS_KEY = 'marktext-for-android:drafts'
 
@@ -21,6 +19,161 @@ function makeDrafts(count: number, bytesEach: number) {
   }))
 }
 
+test('a draft with a large inline image survives quota, reload, editing and removal', async ({ page }) => {
+  test.setTimeout(120000)
+  await page.goto('/')
+  await page.evaluate(async () => {
+    const module = '/src/lib/documentStorage.ts'
+    const { writeStoredLocalDrafts } = await import(module)
+    const now = new Date().toISOString()
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1">'
+      + ' '.repeat(5_400_000) + '</svg>'
+    await writeStoredLocalDrafts([{
+      id: 'large',
+      markdown: '# Large\n\n![photo](data:image/svg+xml;base64,' + btoa(svg) + ')\n\n尾',
+      createdAt: now,
+      updatedAt: now,
+      lastSavedAt: now,
+    }])
+  })
+  await page.reload()
+  await page.getByRole('button', { name: /Large/ }).first().click()
+  const image = page.getByTestId('editor-host').locator('.mu-inline-image img[alt="photo"]')
+  await expect(image).toHaveJSProperty('naturalWidth', 1, { timeout: 30000 })
+  const tail = page.getByTestId('editor-host').getByText('尾', { exact: true })
+  await tail.click({ timeout: 30000 })
+  await page.keyboard.press('End')
+  await page.keyboard.insertText(' edited')
+  await expect(page.getByText('Autosaved locally')).toBeVisible({ timeout: 30000 })
+  await page.reload()
+  await page.getByRole('button', { name: /Large/ }).first().click()
+  await expect(image).toHaveJSProperty('naturalWidth', 1, { timeout: 30000 })
+  await expect(page.getByTestId('editor-host')).toContainText('尾 edited', { timeout: 30000 })
+  const result = await page.evaluate(async () => {
+    const module = '/src/lib/documentStorage.ts'
+    const { readStoredLocalDrafts, writeStoredLocalDrafts } = await import(module)
+    const [saved] = await readStoredLocalDrafts()
+    await writeStoredLocalDrafts([])
+    return {
+      length: saved.markdown.length,
+      tail: saved.markdown.trimEnd().slice(-8),
+      remaining: (await readStoredLocalDrafts()).length,
+    }
+  })
+  expect(result.length).toBeGreaterThan(7_200_000)
+  expect(result.tail).toBe('尾 edited')
+  expect(result.remaining).toBe(0)
+  await page.reload()
+  await expect(page.getByRole('button', { name: /Large/ })).toHaveCount(0)
+})
+
+test('a save and a clear queued during migration cannot resurrect old drafts', async ({ page }) => {
+  await page.goto('/')
+  const drafts = makeDrafts(2, 200)
+  const persisted = await page.evaluate(async ({ key, drafts }) => {
+    const module = '/src/lib/documentStorage.ts'
+    const { readStoredLocalDrafts, writeStoredLocalDrafts } = await import(module)
+    localStorage.setItem(key, JSON.stringify(drafts))
+    const first = writeStoredLocalDrafts([{ ...drafts[0], markdown: 'x'.repeat(6_000_000) }, drafts[1]])
+    const second = writeStoredLocalDrafts([{ ...drafts[0], markdown: '# Renamed' }, drafts[1]])
+    await Promise.all([first, second])
+    const saved = await readStoredLocalDrafts()
+    const pending = writeStoredLocalDrafts(drafts)
+    const clear = writeStoredLocalDrafts([])
+    await Promise.all([pending, clear])
+    return { saved, remaining: await readStoredLocalDrafts() }
+  }, { key: DRAFTS_KEY, drafts })
+  expect(persisted.saved).toEqual([drafts[1], { ...drafts[0], markdown: '# Renamed' }])
+  expect(persisted.remaining).toEqual([])
+})
+
+test('an aborted IndexedDB save leaves the last committed draft intact', async ({ page }) => {
+  await page.goto('/')
+  const actual = await page.evaluate(async drafts => {
+    const module = '/src/lib/documentStorage.ts'
+    const { readStoredLocalDrafts, writeStoredLocalDrafts } = await import(module)
+    const original = { ...drafts[0], markdown: '# Original\n\n' + 'x'.repeat(6_000_000) }
+    await writeStoredLocalDrafts([original])
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (...args) {
+      const request = put.apply(this, args)
+      if (this.name === 'snapshots') this.transaction.abort()
+      return request
+    }
+    const failed = await writeStoredLocalDrafts(drafts).then(() => false, () => true)
+    const [draft] = await readStoredLocalDrafts()
+    return { failed, retained: draft.markdown === original.markdown }
+  }, makeDrafts(1, 100))
+  expect(actual).toEqual({ failed: true, retained: true })
+})
+
+for (const [failure, snapshot] of [
+  ['missing IndexedDB data', 'indexeddb:v1'],
+  ['truncated localStorage data', '[{"id":"truncated"'],
+]) {
+  test('preserves drafts and pins after ' + failure, async ({ page }) => {
+    await page.goto('/')
+    const pinsKey = 'marktext-for-android:pinned-documents'
+    await page.evaluate(({ pinsKey, drafts, snapshot }) => {
+      localStorage.setItem('marktext-for-android:drafts', snapshot)
+      localStorage.setItem(pinsKey, JSON.stringify([{ id: drafts[0].id, pinnedAt: drafts[0].updatedAt }]))
+    }, { pinsKey, drafts: makeDrafts(1, 100), snapshot })
+    await page.reload()
+    await expect(page.getByText('Could not load drafts. Reopen the app to try again.')).toBeVisible()
+    await page.getByTestId('new-document-button').click()
+    await expectEditorReady(page)
+    await page.getByTestId('editor-host').click()
+    await page.keyboard.insertText('temporary')
+    await page.getByTestId('back-button').click()
+    await page.getByRole('button', { name: 'Discard', exact: true }).click()
+    await expect(page.getByTestId('new-document-button')).toBeVisible()
+    expect(await page.evaluate(key => localStorage.getItem(key), DRAFTS_KEY)).toBe(snapshot)
+    expect(await page.evaluate(key => localStorage.getItem(key), pinsKey)).toContain('probe-0000')
+  })
+}
+
+test('two failed deletes restore the committed list, including the first deleted draft', async ({ page }) => {
+  await page.goto('/')
+  await page.evaluate(({ key, drafts }) => {
+    localStorage.setItem(key, JSON.stringify(drafts))
+  }, { key: DRAFTS_KEY, drafts: makeDrafts(3, 150) })
+  await page.reload()
+  const first = page.getByRole('button', { name: /Probe 0/ })
+  const second = page.getByRole('button', { name: /Probe 1/ })
+  await expect(first).toBeVisible()
+  await page.evaluate(key => {
+    const set = Storage.prototype.setItem
+    Storage.prototype.setItem = function (name, value) {
+      if (name === key) throw new DOMException('full', 'QuotaExceededError')
+      set.call(this, name, value)
+    }
+    // Hold the first migration until both optimistic edits are visible.
+    let blocked = true
+    indexedDB.open = () => {
+      const request = { error: new DOMException('unavailable') } as IDBOpenDBRequest
+      const fail = () => request.onerror?.call(request, new Event('error'))
+      if (blocked) {
+        blocked = false
+        window.addEventListener('fail-migration', fail, { once: true })
+      } else {
+        queueMicrotask(fail)
+      }
+      return request
+    }
+  }, DRAFTS_KEY)
+
+  for (const row of [first, second]) {
+    await expect(page.getByTestId('open-file-button')).toBeVisible()
+    await longPress(page, row)
+    await page.getByTestId('home-selection-delete').click()
+    await page.getByTestId('home-delete-confirm').click()
+    await expect(row).toBeHidden()
+  }
+  await page.evaluate(() => window.dispatchEvent(new Event('fail-migration')))
+  await expect(second).toBeVisible()
+  await expect(first).toBeVisible()
+})
+
 test('autosave failure at quota keeps stored data and the live edit', async ({ page }) => {
   test.setTimeout(120000)
   // Seed one existing draft, open a new document, type, then make every
@@ -35,7 +188,7 @@ test('autosave failure at quota keeps stored data and the live edit', async ({ p
   )
   await page.reload()
   await page.getByTestId('new-document-button').click()
-  await expect(page.getByTestId('editor-host')).toBeVisible()
+  await expectEditorReady(page)
   await page.getByTestId('editor-host').click()
   await page.keyboard.type('quota probe content survives')
 
