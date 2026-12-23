@@ -1,7 +1,6 @@
 import { expect, test } from '@playwright/test'
 import {
   installAndroidAppMock,
-  installTransientAndroidCreateMock,
   type MockCapacitorWindow,
 } from './helpers/androidAppMock'
 import { expectEditorReady } from './helpers/editor'
@@ -405,7 +404,14 @@ test('keeps focus inside the OneDrive folder dialog across navigation', async ({
 })
 
 test('keeps the local draft when Android document access is not persisted', async ({ page }) => {
-  await installTransientAndroidCreateMock(page)
+  const sourceUri = 'content://test/transient-document'
+  const displayName = 'Transient grant note.md'
+  await installAndroidAppMock(page, {
+    sourceUri,
+    displayName,
+    markdown: '',
+    createResult: { sourceUri, displayName, persisted: false },
+  })
   await page.goto('/')
   await page.evaluate(() => localStorage.clear())
   await page.reload()

@@ -6,6 +6,8 @@ export interface MockCapacitorWindow {
   __emitCapacitorAppPause?: () => void
   __emitCapacitorAppStateChange?: (isActive: boolean) => void
   __emitAndroidOpenWithDocument?: (event: MockAndroidOpenWithEvent) => void
+  __emitAndroidShareDocument?: (event: MockAndroidShareEvent) => void
+  __lastAndroidShareOptions?: Record<string, unknown>
   __emitAndroidSelectionContextRequest?: () => void
   __emitAndroidImeVisibility?: (visible: boolean) => void
   __appListenerCount?: (eventName: string) => number
@@ -83,8 +85,25 @@ export interface MockOneDriveCloud {
   folders: Record<string, Array<{ id: string; name: string; isFolder: boolean }>>
 }
 
+interface MockAndroidShareEvent {
+  document?: {
+    sourceUri: string | null
+    displayName: string
+    providerName?: string
+    pathHint?: string
+    mimeType?: string
+    markdown: string
+    canWrite?: boolean
+    persisted?: boolean
+    shareKind?: 'text' | 'stream'
+  }
+  errorCode?: string
+  message?: string
+}
+
 interface MockAndroidAppOptions {
   pendingOpenWithEvent?: MockAndroidOpenWithEvent
+  pendingShareEvent?: MockAndroidShareEvent
   /** Presence installs a connected CloudDocuments mock for OneDrive. */
   oneDriveCloud?: MockOneDriveCloud
   /** Initial authoritative WindowInsets IME state; null means not known yet. */
@@ -117,85 +136,6 @@ export async function longPress(page: Page, target: Locator) {
   }
 }
 
-export async function installTransientAndroidCreateMock(page: Page) {
-  await page.addInitScript(() => {
-    const win = window as unknown as MockCapacitorWindow
-
-    win.androidBridge = {}
-    win.Capacitor = {
-      ...(win.Capacitor ?? {}),
-      PluginHeaders: [
-        ...((win.Capacitor?.PluginHeaders ?? []).filter(header => header.name !== 'App')),
-        {
-          name: 'App',
-          methods: [
-            { name: 'addListener', rtype: 'callback' },
-            { name: 'removeListener', rtype: 'promise' },
-            { name: 'exitApp', rtype: 'promise' },
-          ],
-        },
-        {
-          name: 'AndroidDocuments',
-          methods: [
-            { name: 'addListener', rtype: 'callback' },
-            { name: 'removeListener', rtype: 'promise' },
-            { name: 'createMarkdownDocument', rtype: 'promise' },
-            { name: 'openMarkdownDocument', rtype: 'promise' },
-            { name: 'readMarkdownDocument', rtype: 'promise' },
-            { name: 'renameMarkdownDocument', rtype: 'promise' },
-            { name: 'writeMarkdownDocument', rtype: 'promise' },
-          ],
-        },
-      ],
-      nativeCallback(pluginName, methodName, options) {
-        if (pluginName === 'App' && methodName === 'addListener') {
-          return Promise.resolve(`app-listener-${String(options.eventName)}`)
-        }
-
-        if (pluginName === 'AndroidDocuments' && methodName === 'addListener') {
-          return Promise.resolve(`android-documents-listener-${String(options.eventName)}`)
-        }
-
-        return Promise.reject({
-          code: 'UNIMPLEMENTED',
-          message: `${pluginName}.${methodName} is not mocked`,
-        })
-      },
-      nativePromise(pluginName, methodName, options = {}) {
-        if (pluginName === 'AndroidDocuments' && methodName === 'createMarkdownDocument') {
-          const markdown = typeof options.markdown === 'string' ? options.markdown : ''
-          const displayName =
-            typeof options.suggestedName === 'string' ? options.suggestedName : 'Transient.md'
-          return Promise.resolve({
-            canceled: false,
-            sourceUri: 'content://test/transient-document',
-            displayName,
-            providerName: 'Test Documents',
-            pathHint: displayName,
-            mimeType: 'text/markdown',
-            markdown,
-            canWrite: true,
-            persisted: false,
-          })
-        }
-
-        if (pluginName === 'App' && (methodName === 'removeListener' || methodName === 'exitApp')) {
-          return Promise.resolve()
-        }
-
-        if (pluginName === 'AndroidDocuments' && methodName === 'removeListener') {
-          return Promise.resolve()
-        }
-
-        return Promise.reject({
-          code: 'UNIMPLEMENTED',
-          message: `${pluginName}.${methodName} is not mocked`,
-        })
-      },
-    }
-  })
-}
-
 export async function installAndroidAppMock(
   page: Page,
   androidDocument?: MockAndroidDocument,
@@ -207,6 +147,7 @@ export async function installAndroidAppMock(
     const androidDocumentListeners = new Map<string, Array<(data: unknown) => void>>()
     const androidSelectionListeners = new Map<string, Array<(data: unknown) => void>>()
     let pendingOpenWithEvent = mockOptions.pendingOpenWithEvent ?? null
+    let pendingShareEvent = mockOptions.pendingShareEvent ?? null
     const emitAppEvent = (eventName: string, data: unknown) => {
       for (const listener of appListeners.get(eventName) ?? []) {
         listener(data)
@@ -236,6 +177,7 @@ export async function installAndroidAppMock(
     win.__emitAndroidOpenWithDocument = (event: MockAndroidOpenWithEvent) => {
       emitAndroidDocumentEvent('openWithDocument', event)
     }
+    win.__emitAndroidShareDocument = event => emitAndroidDocumentEvent('shareDocument', event)
     // Simulates MainActivity.notifySelectionContextRequest: the suppressed
     // native floating ActionMode started (long-press / double-tap select).
     win.__emitAndroidSelectionContextRequest = () => {
@@ -266,6 +208,10 @@ export async function installAndroidAppMock(
           methods: [
             { name: 'addListener', rtype: 'callback' },
             { name: 'removeListener', rtype: 'promise' },
+            { name: 'configureMarkdownSettings', rtype: 'promise' },
+            { name: 'cleanupDocumentGrants', rtype: 'promise' },
+            { name: 'getImportedImageDirectory', rtype: 'promise' },
+            { name: 'shareMarkdownDocument', rtype: 'promise' },
             { name: 'createMarkdownDocument', rtype: 'promise' },
             { name: 'openMarkdownDocument', rtype: 'promise' },
             { name: 'readMarkdownDocument', rtype: 'promise' },
@@ -330,6 +276,11 @@ export async function installAndroidAppMock(
             const listeners = androidDocumentListeners.get(options.eventName) ?? []
             listeners.push(callback)
             androidDocumentListeners.set(options.eventName, listeners)
+            if (options.eventName === 'shareDocument' && pendingShareEvent) {
+              const event = pendingShareEvent
+              pendingShareEvent = null
+              window.setTimeout(() => callback(event), 0)
+            }
             if (options.eventName === 'openWithDocument' && pendingOpenWithEvent) {
               window.setTimeout(() => {
                 if (pendingOpenWithEvent) {
@@ -356,8 +307,16 @@ export async function installAndroidAppMock(
           return Promise.resolve()
         }
 
-        if (pluginName === 'AndroidDocuments' && methodName === 'removeListener') {
-          return Promise.resolve()
+        if (pluginName === 'AndroidDocuments') {
+          if (methodName === 'removeListener' || methodName === 'configureMarkdownSettings') {
+            return Promise.resolve()
+          }
+          if (methodName === 'cleanupDocumentGrants') {
+            return Promise.resolve({ grantCount: 0, releasedGrantCount: 0, failedReleaseCount: 0 })
+          }
+          if (methodName === 'getImportedImageDirectory') {
+            return Promise.resolve({ fileUri: 'file:///data/user/0/io.github.renakoni.marktextandroid/files/images' })
+          }
         }
 
         if (pluginName === 'AndroidSelection') {
@@ -440,6 +399,22 @@ export async function installAndroidAppMock(
             }))
             return Promise.resolve({ entries })
           }
+        }
+
+        if (pluginName === 'AndroidDocuments' && methodName === 'shareMarkdownDocument') {
+          win.__lastAndroidShareOptions = options
+          const markdown = typeof options.markdown === 'string' ? options.markdown : ''
+          const displayName =
+            typeof options.suggestedName === 'string'
+              ? options.suggestedName
+              : 'Shared Markdown.md'
+          return Promise.resolve({
+            displayName,
+            mimeType: 'text/markdown',
+            bytes: new TextEncoder().encode(markdown).length,
+            imageCount: 0,
+            sharedFileCount: 1,
+          })
         }
 
         if (documentMock && pluginName === 'AndroidDocuments') {

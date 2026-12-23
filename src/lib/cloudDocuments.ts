@@ -1,4 +1,4 @@
-import { registerPlugin, type PluginListenerHandle } from '@capacitor/core'
+import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 import { AndroidDocumentError, isAndroidDocumentAccessAvailable } from './androidDocuments'
 import type { AndroidMarkdownSettings } from '../features/settings/advancedSettings'
 import type { MarkdownEncoding } from '../features/settings/advancedSettings'
@@ -109,7 +109,7 @@ interface CloudDocumentsPlugin {
 const CloudDocuments = registerPlugin<CloudDocumentsPlugin>('CloudDocuments')
 
 export function isCloudDocumentAccessAvailable() {
-  return isAndroidDocumentAccessAvailable()
+  return isAndroidDocumentAccessAvailable() && Capacitor.isPluginAvailable('CloudDocuments')
 }
 
 /** Wraps plugin rejections so existing error-code branching applies. */
