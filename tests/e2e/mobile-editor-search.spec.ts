@@ -30,6 +30,30 @@ test('finds matches, shows the counter, and highlights the active match', async 
   await expect(page.locator('span.mu-selection')).toHaveCount(2)
 })
 
+test('navigates, replaces and clears matches in a 1500-line paragraph', async ({ page }) => {
+  const line = '**needle** and `code`\n'
+  await openLocalDraft(page, {
+    id: 'long-search-paragraph',
+    markdown: '# Long search\n\n' + line.repeat(1500),
+    title: /Long search/,
+  })
+  await page.getByTestId('search-open-button').click()
+  await page.getByTestId('search-input').fill('needle')
+  const count = page.getByTestId('search-count')
+  await expect(count).toHaveText('1/1500')
+  await expect(page.locator('span.mu-highlight')).toHaveCount(1)
+  await expect(page.locator('span.mu-selection')).toHaveCount(0)
+  await page.getByTestId('search-next-button').click()
+  await expect(count).toHaveText('2/1500')
+  await page.getByTestId('search-replace-toggle').click()
+  await page.getByTestId('search-replace-input').fill('thread')
+  await page.getByTestId('search-replace-one-button').click()
+  await expect(count).toHaveText('2/1499')
+  await expect.poll(() => getStoredDraftMarkdown(page)).toContain(line + '**thread** and `code`\n' + line)
+  await page.getByTestId('search-close-button').click()
+  await expect(page.locator('span.mu-highlight, span.mu-selection')).toHaveCount(0)
+})
+
 test('Replace All treats braces in a plain-text query literally', async ({ page }) => {
   await openLocalDraft(page, {
     id: 'literal-braces-draft',

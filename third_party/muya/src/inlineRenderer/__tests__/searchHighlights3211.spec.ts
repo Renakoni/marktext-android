@@ -1,8 +1,7 @@
 // @vitest-environment happy-dom
 
 import type { IHighlight, Token } from '../types';
-import { describe, expect, it, vi } from 'vitest';
-import { Muya } from '../../muya';
+import { describe, expect, it } from 'vitest';
 import { union } from '../../utils';
 import { matchString } from '../../utils/search';
 import { tokenizer } from '../lexer';
@@ -15,42 +14,7 @@ function allTokens(tokens: Token[]): Token[] {
 }
 
 describe('search highlights in large paragraphs (#3211)', () => {
-    // Shared CI runners need headroom for the deliberately large DOM fixture;
-    // the separate range-access budget detects performance regressions without timing noise.
-    it('renders, navigates, replaces and clears matches in a 1500-line document', async () => {
-        const previousVersion = window.MUYA_VERSION;
-        window.MUYA_VERSION = 'test';
-        const host = document.createElement('div');
-        document.body.append(host);
-        const muya = new Muya(host, { markdown: '**needle** and `code`\n'.repeat(1500) });
-
-        try {
-            muya.init();
-            const search = muya.editor.searchModule;
-            search.search('needle');
-            expect(search.matches).toHaveLength(1500);
-            expect(muya.domNode.querySelectorAll('span.mu-highlight')).toHaveLength(1);
-            // Android draws only the active match for large result sets.
-            expect(muya.domNode.querySelectorAll('span.mu-selection')).toHaveLength(0);
-
-            search.find('next');
-            expect(search.index).toBe(1);
-            search.replace('thread');
-            await vi.waitFor(() => expect(muya.getMarkdown()).toContain('**thread**'));
-            expect(search.matches).toHaveLength(1499);
-
-            search.search('');
-            expect(muya.domNode.querySelectorAll('span.mu-highlight, span.mu-selection')).toHaveLength(0);
-        }
-        finally {
-            muya.destroy();
-            muya.domNode.remove();
-            if (previousVersion === undefined)
-                delete (window as Partial<Window>).MUYA_VERSION;
-            else
-                window.MUYA_VERSION = previousVersion;
-        }
-    }, 15000);
+    // The 1500-line DOM scenario runs in Chromium (mobile-editor-search.spec).
 
     it('does not scan every match for every token in a 1500-line paragraph', () => {
         const line = '**needle** and `code`\n';
