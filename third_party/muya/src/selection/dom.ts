@@ -1,6 +1,9 @@
 // utils used in selection/index.js
+import type Content from '../block/base/content';
+import type { IAnchorFocusInfo } from './types';
 import { CLASS_NAMES } from '../config';
-import { isElement } from '../utils';
+import { isElement, lineBounds } from '../utils';
+import { getBlock } from '../utils/dom';
 
 export function isContentDOM(element: HTMLElement) {
     return (
@@ -22,6 +25,75 @@ export function findContentDOM(node: Node | null | undefined) {
     } while (node);
 
     return null;
+}
+
+export function resolveEndpoint(node: Node, offset: number): IAnchorFocusInfo | null {
+    const contentDOM = findContentDOM(node);
+    if (!contentDOM)
+        return null;
+
+    const block = getBlock(contentDOM);
+    if (!block?.isContent() || !block.outMostBlock)
+        return null;
+
+    return {
+        offset: getSelectionOffset(node, offset, contentDOM),
+        block,
+        path: block.path,
+    };
+}
+
+function caretAt(doc: Document, x: number, y: number): IAnchorFocusInfo | null {
+    const position = doc.caretPositionFromPoint?.(x, y);
+    if (position)
+        return resolveEndpoint(position.offsetNode, position.offset);
+
+    const range = doc.caretRangeFromPoint?.(x, y);
+
+    return range ? resolveEndpoint(range.startContainer, range.startOffset) : null;
+}
+
+export function lineAtPoint(
+    doc: Document,
+    x: number,
+    y: number,
+): { block: Content; start: number; end: number } | null {
+    const clicked = caretAt(doc, x, y);
+    if (!clicked)
+        return null;
+
+    const { block, offset } = clicked;
+    const [start, end] = lineBounds(block.text, offset);
+
+    return { block, start, end };
+}
+
+/**
+ * Nearest offset on `block`'s first (`top`) or last (`bottom`) visual line at
+ * viewport x `x`; `null` when no caret can be placed there.
+ */
+export function offsetInBlockAtPoint(
+    doc: Document,
+    block: Content,
+    x: number,
+    edge: 'top' | 'bottom',
+): number | null {
+    const dom = block.domNode;
+    if (!dom?.isConnected)
+        return null;
+
+    const rect = dom.getBoundingClientRect();
+    if (rect.height === 0)
+        return null;
+
+    // One pixel inside the first/last line box keeps the probe on that line
+    // without depending on a numeric line-height (`normal` has none).
+    const y = edge === 'top' ? rect.top + 1 : rect.bottom - 1;
+    const resolved = caretAt(doc, x, y);
+    if (!resolved || resolved.block !== block)
+        return null;
+
+    return Math.min(Math.max(resolved.offset, 0), block.text.length);
 }
 
 export function compareParagraphsOrder(paragraph1: HTMLElement, paragraph2: HTMLElement) {

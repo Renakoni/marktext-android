@@ -122,13 +122,9 @@ describe('clickHandler forwards the backward anchor/focus (not normalized start/
         });
         const setCursorSpy = vi.spyOn(content, 'setCursor');
 
-        // `isMouseEvent` is `'x' in event`; happy-dom's MouseEvent never exposes
-        // `x`, and `event.target` is nulled once dispatch completes — so forge
-        // both a real Element target and the `x`/`y` keys the guard checks.
         const event = new MouseEvent('click', { bubbles: true });
         const target = content.domNode!.querySelector('span') ?? content.domNode!;
         Object.defineProperty(event, 'target', { value: target, configurable: true });
-        Object.assign(event, { x: 0, y: 0 });
 
         content.clickHandler(event);
 

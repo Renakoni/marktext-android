@@ -9,7 +9,7 @@ import TreeNode from '../../block/base/treeNode';
 import { ScrollPage } from '../../block/scrollPage';
 import { BACK_HASH, BRACKET_HASH, CLASS_NAMES, EVENT_KEYS } from '../../config';
 import Selection from '../../selection';
-import { trailingBlankLine } from '../../selection/dom';
+import { offsetInBlockAtPoint, trailingBlankLine } from '../../selection/dom';
 import {
     adjustOffset,
     diffToTextOp,
@@ -573,6 +573,15 @@ class Content extends TreeNode {
         }
 
         if (cursorBlock) {
+            if (event.key === EVENT_KEYS.ArrowUp || event.key === EVENT_KEYS.ArrowDown) {
+                const x = Selection.getCursorCoords()?.x;
+                const down = event.key === EVENT_KEYS.ArrowDown;
+                if (x != null) {
+                    const hit = offsetInBlockAtPoint(document, cursorBlock, x, down ? 'top' : 'bottom');
+                    if (hit != null)
+                        offset = down ? Math.max(offset, hit) : hit;
+                }
+            }
             this.update();
             cursorBlock.setCursor(offset, offset, true);
         }

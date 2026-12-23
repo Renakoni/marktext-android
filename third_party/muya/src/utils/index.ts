@@ -329,6 +329,12 @@ export function diffToTextOp(diffs: Diff[]) {
     return op;
 }
 
+export function lineBounds(text: string, offset: number): [number, number] {
+    const start = offset > 0 ? text.lastIndexOf('\n', offset - 1) + 1 : 0;
+    const end = text.indexOf('\n', start);
+    return [start, end === -1 ? text.length : end];
+}
+
 // If the next block is header, put cursor after the `#{1,6} *`
 export function adjustOffset<T extends Content>(offset: number, block: T, event: KeyboardEvent) {
     if (
@@ -414,7 +420,7 @@ export function isKeyboardEvent(event: Event): event is KeyboardEvent {
 
 // narrowing Event type to MouseEvent.
 export function isMouseEvent(event: Event): event is MouseEvent {
-    return 'x' in event;
+    return 'clientX' in event;
 }
 
 export function isInputEvent(event: Event): event is InputEvent {

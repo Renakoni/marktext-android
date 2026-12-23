@@ -51,6 +51,22 @@ test('arrow keys reach the empty row after a soft break without making a new par
   await expect.poll(() => getDraftMarkdown(page)).toBe('start\nnext\n')
 })
 
+test('vertical arrows carry the caret column between adjacent paragraphs', async ({ page }) => {
+  await newBlankDocument(page)
+  await page.locator('.mu-editor p').first().click()
+  await page.keyboard.insertText('abcdefghij')
+  await page.keyboard.press('Enter')
+  await page.keyboard.insertText('abcdefghij')
+  for (const [key, text] of [['ArrowUp', 'X'], ['ArrowDown', 'Y']]) {
+    await page.keyboard.press('Home')
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press(key)
+    await page.keyboard.insertText(text)
+  }
+  await expect.poll(() => getDraftMarkdown(page)).toBe('abXcdefghij\n\nabYcdefghij\n')
+})
+
 test('ArrowDown on a wrapped paragraph visits the next visual row before its final break', async ({ page }) => {
   await newBlankDocument(page)
   const paragraph = page.locator('.mu-editor p').first()
