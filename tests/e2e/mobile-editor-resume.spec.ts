@@ -60,6 +60,28 @@ async function seedCapturedPosition(page: Page) {
   await expect.poll(() => getResumeStorage(page)).toContain(DOC_KEY)
 }
 
+test('only drops missing documents after a successful startup read', async ({ page }) => {
+  await seedCapturedPosition(page)
+  await page.evaluate(({ key, docKey }) => {
+    const positions = JSON.parse(localStorage.getItem(key)!)
+    positions['local-draft:gone'] = positions[docKey]
+    localStorage.setItem(key, JSON.stringify(positions))
+    localStorage.setItem('marktext-for-android:drafts', 'indexeddb:v1')
+  }, { key: RESUME_STORAGE_KEY, docKey: DOC_KEY })
+  await page.reload()
+  await expect(page.getByText('Could not load drafts. Reopen the app to try again.')).toBeVisible()
+  expect(await getResumeStorage(page)).toContain(DOC_KEY)
+
+  await page.evaluate(({ key, id, markdown }) => {
+    const updatedAt = new Date().toISOString()
+    localStorage.setItem(key, JSON.stringify([{ id, markdown, updatedAt, lastSavedAt: updatedAt }]))
+  }, { key: DRAFTS_STORAGE_KEY, id: DRAFT_ID, markdown: LONG_MARKDOWN })
+  await page.reload()
+  await reopenDraft(page)
+  await expect(page.getByTestId('resume-card')).toBeVisible()
+  expect(await getResumeStorage(page)).not.toContain('local-draft:gone')
+})
+
 test('captures on exit and resumes from the card without auto-scrolling', async ({ page }) => {
   await seedCapturedPosition(page)
   await reopenDraft(page)

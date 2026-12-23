@@ -71,6 +71,7 @@ import type { SelectionToolbarCommandId } from './features/editor/selectionToolb
 import { createCaretFollow } from './features/editor/caretFollow'
 import { createResumePosition } from './features/editor/resumePosition'
 import {
+  pruneStoredResumePositions,
   readStoredResumePosition,
   removeStoredResumePosition,
   writeStoredResumePosition,
@@ -2781,9 +2782,15 @@ onMounted(async () => {
     ...localDrafts.value.map(draft => draft.id),
     ...androidRecentDocuments.value.map(record => record.id),
   ]
-  const prunedPins = prunePinnedDocuments(pinnedDocuments.value, storedDocumentIds)
-  if (!draftReadFailed && prunedPins.length !== pinnedDocuments.value.length) {
-    persistPinnedDocuments(prunedPins)
+  if (!draftReadFailed) {
+    const prunedPins = prunePinnedDocuments(pinnedDocuments.value, storedDocumentIds)
+    if (prunedPins.length !== pinnedDocuments.value.length) {
+      persistPinnedDocuments(prunedPins)
+    }
+    pruneStoredResumePositions(new Set([
+      ...restoredDrafts.map(draft => `local-draft:${draft.id}`),
+      ...restoredRecentDocuments.map(record => `android-document:${record.sourceUri}`),
+    ]))
   }
 
   draftLog.info('local draft checked', {
