@@ -10,7 +10,7 @@ test('copies raw code and distinct heading anchors on a phone', async ({ page })
   await openLocalDraft(page, {
     id: 'copy-buttons',
     title: /Copy buttons/,
-    markdown: ['# Copy buttons', '## Repeat', '## Repeat', '```js\n' + code + '\n```'].join('\n\n'),
+    markdown: ['# Copy buttons', '## Repeat', '##   Repeat  ###', '```js\n' + code + '\n```'].join('\n\n'),
   })
   const editor = page.getByTestId('editor-host')
   const clipboard = () => page.evaluate(() => navigator.clipboard.readText())

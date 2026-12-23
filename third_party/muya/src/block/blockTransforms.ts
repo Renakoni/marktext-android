@@ -1,8 +1,9 @@
 import type { Muya } from '../muya';
-import type { IFrontmatterMeta } from '../state/types';
+import type { IAtxHeadingState, IFrontmatterMeta } from '../state/types';
 import type Parent from './base/parent';
 import emptyStates from '../config/emptyStates';
 import { getCursorReference } from '../selection';
+import { changeAtxHeadingLevel } from '../state/headings';
 import { isParagraphState } from '../state/types';
 import { deepClone } from '../utils';
 import logger from '../utils/logger';
@@ -123,14 +124,16 @@ function buildLeafBlock(label: TLeafReplacementLabel, muya: Muya, text: string) 
     return ScrollPage.loadBlock(label).create(muya, cloned);
 }
 
-function buildHeadingBlock(label: string, muya: Muya, text: string) {
+function buildHeadingBlock(label: string, muya: Muya, text: string, source?: IAtxHeadingState) {
     const headingState = deepClone(emptyStates['atx-heading']);
 
     const [blockName, level] = label.split(' ');
     headingState.meta.level = +level;
     // An ATX heading is a single line; a newline left in its text is dropped
     // with everything after it when the document is saved (#5366).
-    headingState.text = `${'#'.repeat(+level)} ${text.replace(/\n/g, ' ')}`;
+    headingState.text = source
+        ? changeAtxHeadingLevel(source.text, +level)
+        : `${'#'.repeat(+level)} ${text.replace(/\n/g, ' ')}`;
 
     return ScrollPage.loadBlock(blockName).create(muya, headingState);
 }
@@ -178,9 +181,9 @@ function buildDiagramBlock(label: string, muya: Muya) {
     return ScrollPage.loadBlock(name).create(muya, diagramState);
 }
 
-export function buildReplacementBlock(label: string, muya: Muya, text: string) {
+export function buildReplacementBlock(label: string, muya: Muya, text: string, source?: IAtxHeadingState) {
     if (label.startsWith('atx-heading '))
-        return buildHeadingBlock(label, muya, text);
+        return buildHeadingBlock(label, muya, text, source);
     if (label.startsWith('diagram '))
         return buildDiagramBlock(label, muya);
 
@@ -250,7 +253,10 @@ export function replaceBlockByLabel({ block, muya, label, text = '' }: {
         return;
     }
 
-    const newBlock = buildReplacementBlock(label, muya, text);
+    const source = block.blockName === 'atx-heading' && label.startsWith('atx-heading ')
+        ? block.getState()
+        : undefined;
+    const newBlock = buildReplacementBlock(label, muya, text, source?.name === 'atx-heading' ? source : undefined);
 
     block.replaceWith(newBlock);
     finishInsertedBlock(newBlock, muya, label);

@@ -3,6 +3,7 @@ import type { TState } from './types';
 import { tokenizer, tokensToPlainText } from '../inlineRenderer/lexer';
 import { getUniqueId } from '../utils';
 import { generateGithubSlug } from '../utils/slug';
+import { atxHeadingBody } from './headings';
 import { isAtxHeadingState, isSetextHeadingState } from './types';
 
 export interface ITocItem {
@@ -46,7 +47,7 @@ export function getTOC(muya: Muya): ITocItem[] {
         const text = state.text ?? '';
         const source = isSetextHeadingState(state)
             ? text.trim()
-            : text.replace(/^\s*#{1,6}\s+/, '').trim();
+            : atxHeadingBody(text);
 
         const { superSubScript, footnote } = muya.options;
         const content = tokensToPlainText(

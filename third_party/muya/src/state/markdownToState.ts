@@ -279,18 +279,18 @@ export class MarkdownToState {
             }
 
             case 'heading': {
-                const { headingStyle, depth, text } = token;
+                const { headingStyle, depth } = token;
+                const raw = token.raw.replace(/\n+$/, '');
 
                 if (headingStyle === 'atx') {
                     const atxState: IAtxHeadingState = {
                         name: 'atx-heading',
                         meta: { level: depth },
-                        text: `${'#'.repeat(+depth)} ${text}`,
+                        text: raw,
                     };
                     state = atxState;
                 }
                 else {
-                    const raw = token.raw.replace(/\n+$/, '');
                     const underlineStart = raw.lastIndexOf('\n');
                     const setextState: ISetextHeadingState = {
                         name: 'setext-heading',

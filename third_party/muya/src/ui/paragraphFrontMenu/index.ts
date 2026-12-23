@@ -14,6 +14,7 @@ import { replaceBlockByLabel } from '../../block/blockTransforms';
 import { ScrollPage } from '../../block/scrollPage';
 import emptyStates from '../../config/emptyStates';
 
+import { atxHeadingBody } from '../../state/headings';
 import { isAnyListState, isAtxHeadingState } from '../../state/types';
 import { deepClone, isHTMLElement } from '../../utils';
 import { h, patch } from '../../utils/snabbdom';
@@ -278,10 +279,7 @@ export class ParagraphFrontMenu extends BaseFloat {
                 }
 
                 const rawText = 'text' in oldState ? oldState.text : '';
-                const text
-                    = block.blockName === 'paragraph'
-                        ? rawText
-                        : rawText.replace(/^ {0,3}#{1,6}(?:\s+|$)/, '');
+                const text = isAtxHeadingState(oldState) ? atxHeadingBody(rawText) : rawText;
                 replaceBlockByLabel({
                     block,
                     label,

@@ -1,6 +1,7 @@
 import type { Muya } from '../../../muya';
 import type { IRenderCursor } from '../../../selection/types';
 import type AtxHeading from '../../commonMark/atxHeading';
+import { atxHeadingBody, atxHeadingPrefixLength, splitAtxHeading } from '../../../state/headings';
 import { isKeyboardEvent } from '../../../utils';
 import Format from '../../base/format';
 import { ScrollPage } from '../../scrollPage';
@@ -32,9 +33,7 @@ class AtxHeadingContent extends Format {
 
     override enterHandler(event: Event) {
         const { start, end } = this.getCursor()!;
-        const { level } = this.parent!.meta;
-
-        if (start.offset === end.offset && start.offset <= level + 1) {
+        if (start.offset === end.offset && start.offset <= atxHeadingPrefixLength(this.text)) {
             // Without preventDefault the browser still runs its native
             // Enter behavior on the contenteditable after we insert the
             // new paragraph, which can split or clone the heading's
@@ -57,7 +56,8 @@ class AtxHeadingContent extends Format {
             this.setCursor(start.offset, end.offset, true);
         }
         else if (isKeyboardEvent(event)) {
-            super.enterHandler(event);
+            const { head, tail, suffix } = splitAtxHeading(this.text, start.offset, end.offset);
+            this.splitToParagraph(event, head + suffix, tail);
         }
     }
 
@@ -65,7 +65,7 @@ class AtxHeadingContent extends Format {
         const { start, end } = this.getCursor()!;
         if (start.offset === 0 && end.offset === 0) {
             event.preventDefault();
-            this.text = this.text.replace(/^ {0,3}#{1,6} */, '');
+            this.text = atxHeadingBody(this.text);
             this.convertToParagraph();
         }
         else {

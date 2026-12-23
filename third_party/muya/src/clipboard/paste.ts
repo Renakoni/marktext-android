@@ -10,6 +10,7 @@ import LangInputContent from '../block/content/langInputContent';
 import { ScrollPage } from '../block/scrollPage';
 import { URL_REG } from '../config';
 import { tokenizer } from '../inlineRenderer/lexer';
+import { atxHeadingBody, splitAtxHeading } from '../state/headings';
 import HtmlToMarkdown from '../state/htmlToMarkdown';
 import { MarkdownToState } from '../state/markdownToState';
 import { isAnyListState, isParagraphState } from '../state/types';
@@ -147,7 +148,7 @@ function inlineMergeText(state: TState, anchorHasText: boolean): Nullable<string
         case 'paragraph':
             return state.text;
         case 'atx-heading':
-            return anchorHasText ? state.text.replace(/^ {0,3}#{1,6}\s+/, '') : null;
+            return anchorHasText ? atxHeadingBody(state.text) : null;
         case 'setext-heading':
             return anchorHasText ? state.text : null;
         default:
@@ -155,11 +156,9 @@ function inlineMergeText(state: TState, anchorHasText: boolean): Nullable<string
     }
 }
 
-// Heading anchor: the first line was spliced into the heading; insert the rest
-// as blocks below. The anchor's tail is sewn onto the last pasted block so it
-// trails the whole paste (muyajs `pasteCtrl`); only when nothing follows does
-// it stay in the heading.
-function pasteAfterHeading(muya: Muya, ctx: IPasteContext, remaining: TState[], tail: string): void {
+// The suffix of a closed heading stays on the heading when the rest of the
+// text moves to the final pasted block.
+function finishPaste(muya: Muya, ctx: IPasteContext, remaining: TState[], tail: string, removeEmptyOrigin = false): void {
     const { anchorBlock } = ctx;
 
     if (remaining.length === 0) {
@@ -173,8 +172,18 @@ function pasteAfterHeading(muya: Muya, ctx: IPasteContext, remaining: TState[], 
         return;
     }
 
+    if (ctx.wrapperBlock?.blockName === 'atx-heading') {
+        const split = splitAtxHeading(ctx.content, ctx.start.offset, ctx.end.offset);
+        if (split.suffix) {
+            anchorBlock.text += split.suffix;
+            anchorBlock.update();
+        }
+        tail = split.tail;
+    }
     const sewOffset = sewTail(remaining, tail);
     const last = insertStatesAfter(muya, ctx.wrapperBlock, remaining);
+    if (removeEmptyOrigin)
+        removeEmptyOriginWrapper(ctx.originWrapperBlock);
     seatCursorAtSeam(last, sewOffset);
 }
 
@@ -203,9 +212,7 @@ function pasteInlineMerge(
 
     anchorBlock.text = head + mergeText;
     anchorBlock.update();
-    const offset = sewTail(rest, tail);
-    const last = insertStatesAfter(muya, ctx.wrapperBlock, rest);
-    seatCursorAtSeam(last, offset);
+    finishPaste(muya, ctx, rest, tail);
 }
 
 // NEWLINE: the first state cannot merge into the anchor — insert every state as
@@ -223,12 +230,7 @@ function pasteNewline(
         anchorBlock.update();
     }
 
-    const offset = sewTail(states, tail);
-    const last = insertStatesAfter(muya, ctx.wrapperBlock, states);
-    if (head.length === 0)
-        removeEmptyOriginWrapper(ctx.originWrapperBlock);
-
-    seatCursorAtSeam(last, offset);
+    finishPaste(muya, ctx, states, tail, head.length === 0);
 }
 
 // The content leaf of the `paraIndex`-th block inside the `itemIndex`-th list
@@ -427,7 +429,7 @@ function applyParsedPaste(
         { startOffset: start.offset, endOffset: end.offset },
     );
     if (remaining !== states) {
-        pasteAfterHeading(muya, ctx, remaining, tail);
+        finishPaste(muya, ctx, remaining, tail);
 
         return;
     }
