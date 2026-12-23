@@ -2,38 +2,11 @@
 
 import type { Token } from '../../inlineRenderer/types';
 import { describe, expect, it } from 'vitest';
-import { tokenizer } from '../../inlineRenderer/lexer';
+import { generator, tokenizer } from '../../inlineRenderer/lexer';
+import { getClipBoardHtml } from '../../utils/marked/getClipboardHtml';
 import { renderToStaticHTML } from '../renderToStaticHTML';
 
-// Regression coverage ported from marktext#4307 (legacy desktop spec
-// `test/unit/specs/markdown-strong-cjk.spec.ts`). Strong emphasis (`**…**`)
-// whose `**` delimiters sit directly against a CJK character should still be
-// recognised, even when the emphasised content begins/ends with a punctuation
-// character (a quote, bracket, or paren).
-//
-// THE ENGINE GAP, AND HOW IT IS NOW CLOSED:
-//   muya tokenises inline markdown through TWO paths, and CommonMark's
-//   emphasis "flanking" rule denies bold in both for CJK-bounded runs. The
-//   spec classifies every character as whitespace, (Unicode) punctuation, or
-//   "other"; CJK ideographs and Hangul are "other". For a left-flanking `**`
-//   run, clause (2b) requires the character *before* the run to be whitespace
-//   or punctuation whenever the character *after* the run is punctuation. In
-//   `例子例子**"加粗"**例子例子` the char after the opening `**` is `"`
-//   (punctuation) and the char before it is `子` (a CJK ideograph → "other"),
-//   so the run is not left-flanking and the `**` stays literal.
-//
-//   Legacy marktext (muyajs) shipped a custom inline tokenizer whose
-//   `canOpen/canCloseEmphasis` flanking helpers treat CJK as punctuation. We
-//   restore that, additively, in both of muya's paths:
-//     - Static / export path  — marked@16, via the `cjkEmStrong` tokenizer
-//       override registered in `getHighlightHtml` / `getClipboardHtml`.
-//     - Live editor path       — muya's own inline lexer, via the CJK widening
-//       in `inlineRenderer/utils.ts` (`canOpen/canCloseEmphasis`).
-//
-//   The widening is additive: it never bolds anything CommonMark accepts as
-//   non-emphasis, so the CommonMark / GFM conformance suites are unaffected.
-//
-//   See marktext/marktext#4307.
+// CJK punctuation can sit against the delimiter in prose without spaces (#4307).
 
 const STATIC_OPTIONS = {
     footnote: false,
@@ -95,7 +68,33 @@ function tokenizesEmphasis(src: string): boolean {
 }
 
 describe('strong emphasis with CJK boundaries (#4307)', () => {
-    describe('static / export path — renderToStaticHTML (marked@16)', () => {
+    it.each([
+        ['a**中文**b', 'strong', 'a<strong>中文</strong>b'],
+        ['a**中文**', 'strong', 'a<strong>中文</strong>'],
+        ['**中文**b', 'strong', '<strong>中文</strong>b'],
+        ['a*日本語*b', 'em', 'a<em>日本語</em>b'],
+        ['a**한국어**b', 'strong', 'a<strong>한국어</strong>b'],
+        ['a**𠀀**b', 'strong', 'a<strong>𠀀</strong>b'],
+        ['a~~中文~~b', 'del', 'a<del>中文</del>b'],
+        ['中**"加粗**b', 'strong', '中<strong>&quot;加粗</strong>b'],
+        ['a**加粗"**文', 'strong', 'a<strong>加粗&quot;</strong>文'],
+        ['**来源：**2013年', 'strong', '<strong>来源：</strong>2013年'],
+        ['**核查／边界：**HTML 内容', 'strong', '<strong>核查／边界：</strong>HTML 内容'],
+        ['**𠀀：**123', 'strong', '<strong>𠀀：</strong>123'],
+    ])('keeps live, export and clipboard formatting aligned for %s', (source, type, html) => {
+        const tokens = tokenizer(source, { hasBeginRules: false, options: STATIC_OPTIONS });
+        expect(collectTypes(tokens)).toContain(type);
+        expect(generator(tokens)).toBe(source);
+        expect(renderToStaticHTML(source, STATIC_OPTIONS)).toBe(`<p>${html}</p>\n`);
+        expect(getClipBoardHtml(source, STATIC_OPTIONS)).toBe(`<p>${html}</p>\n`);
+    });
+
+    it.each(['**Label：**HTML', '**来源:**2013', '*来源：*2013', '__来源：__2013', '**来源，**2013'])('keeps %s literal', (source) => {
+        expect(tokenizesEmphasis(source)).toBe(false);
+        expect(renderToStaticHTML(source, STATIC_OPTIONS)).toBe(`<p>${source}</p>\n`);
+    });
+
+    describe('static / export path — renderToStaticHTML', () => {
         for (const src of SANITY_CASES) {
             it(`recognises strong in: ${src}`, () => {
                 expect(rendersStrong(src)).toBe(true);
