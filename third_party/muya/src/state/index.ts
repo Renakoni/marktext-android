@@ -1,5 +1,6 @@
 import type { Doc, JSONOp, JSONOpList, Path } from 'ot-json1';
 import type { Muya } from '../muya';
+import type { IHistorySelection } from '../selection/types';
 import type { TDiff } from '../utils';
 import type { TState } from './types';
 import * as json1 from 'ot-json1';
@@ -43,6 +44,7 @@ class JSONState {
     }
 
     private _operationCache: JSONOpList[] = [];
+    private _beforeEdit: IHistorySelection | null = null;
 
     // Handle of the scheduled deferred-op flush. Doubles as the "a flush is
     // already scheduled" guard (non-null ⇒ batching in progress), and lets
@@ -78,6 +80,7 @@ class JSONState {
             this._rafId = null;
         }
         this._operationCache = [];
+        this._beforeEdit = null;
 
         if (typeof content === 'object')
             this._setState(content);
@@ -201,6 +204,9 @@ class JSONState {
     editOperation(path: Path, diff: TDiff[]) {
         const operation = json1.editOp(path, 'text-unicode', diff)!;
 
+        // An animation-frame batch undoes as one edit, starting at its first caret.
+        if (!this._operationCache.length)
+            this._beforeEdit = this._muya.editor?.selectionBeforeEdit ?? null;
         this._operationCache.push(operation);
 
         this._emitStateChange();
@@ -297,6 +303,8 @@ class JSONState {
         this._apply(op);
         // Clear before emitting: a listener that edits synchronously then starts
         // a fresh batch instead of mutating the one being flushed.
+        const beforeEdit = this._beforeEdit;
+        this._beforeEdit = null;
         this._operationCache = [];
 
         if (op === null)
@@ -306,6 +314,7 @@ class JSONState {
             op,
             source: 'user',
             prevDoc,
+            beforeEdit,
         });
     }
 }

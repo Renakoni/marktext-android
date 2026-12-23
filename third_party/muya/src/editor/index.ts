@@ -245,6 +245,13 @@ export class Editor {
     scrollPage: Nullable<ScrollPage> = null;
 
     private _activeContentBlock: Nullable<Content> = null;
+    private _pendingInput: { event: Event; selection: Nullable<IHistorySelection> } | null = null;
+    private _inputSelection: Nullable<IHistorySelection> = null;
+    private _lastInputEnd: Nullable<IHistorySelection> = null;
+
+    get selectionBeforeEdit() {
+        return this._inputSelection ?? this.selection.getSelection();
+    }
 
     constructor(private _muya: Muya) {
         const state = _muya.options.json || _muya.options.markdown || '';
@@ -295,6 +302,16 @@ export class Editor {
 
     private _dispatchEvents() {
         const { domNode } = this._muya;
+
+        // Native edits move the DOM caret before input. A composition has one
+        // starting selection even if the IME sends several beforeinput events.
+        const rememberInput = (event: Event) => {
+            if (event.type === 'beforeinput' && this._pendingInput?.event.type === 'compositionstart')
+                return;
+            this._pendingInput = { event, selection: this.selection.getSelection() };
+        };
+        this._muya.eventCenter.attachDOMEvent(domNode, 'beforeinput', rememberInput, true);
+        this._muya.eventCenter.attachDOMEvent(domNode, 'compositionstart', rememberInput, true);
 
         const eventHandler = (event: Event) => {
             const selectionResult = this.selection.getSelection();
@@ -351,7 +368,39 @@ export class Editor {
             fromEvent(domNode, 'keyup'),
             fromEvent(domNode, 'compositionend'),
             fromEvent(domNode, 'compositionstart'),
-        ).subscribe(eventHandler);
+        ).subscribe((event) => {
+            const pending = this._pendingInput;
+            if (!pending || (event.type !== 'input' && event.type !== 'compositionend'))
+                return eventHandler(event);
+
+            if (event.type === 'input' && pending.event.type === 'compositionstart')
+                return eventHandler(event);
+
+            this._pendingInput = null;
+            if (pending.event.defaultPrevented || pending.event.target !== event.target)
+                return eventHandler(event);
+
+            const { selection } = pending;
+            const last = this._lastInputEnd;
+            // A second input can arrive before the previous frame was
+            // committed. Split it only if the user moved the caret.
+            if (selection && last && (
+                !selection.isCollapsed || !last.isCollapsed
+                || selection.anchor.block !== last.anchor.block
+                || selection.anchor.offset !== last.anchor.offset
+            )) {
+                this.jsonState.flush();
+                this.history.cutoff();
+            }
+            this._inputSelection = selection;
+            try {
+                eventHandler(event);
+                this._lastInputEnd = this.selection.getSelection();
+            }
+            finally {
+                this._inputSelection = null;
+            }
+        });
     }
 
     focus() {
@@ -480,7 +529,7 @@ export class Editor {
 
         if (isSelectionInSameBlock && cursorContent) {
             if (cursorContent === cursorBlock)
-                cursorContent.setCursor(begin, end, true);
+                cursorContent.setCursor(anchor.offset, focus.offset, true);
             else
                 cursorContent.setCursor(0, 0, true);
 
@@ -545,6 +594,8 @@ export class Editor {
     }
 
     setContent(content: TState[] | string, autoFocus = false) {
+        this._pendingInput = null;
+        this._lastInputEnd = null;
         this.jsonState.setContent(content);
         const state = this.jsonState.getState();
 

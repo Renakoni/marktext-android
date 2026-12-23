@@ -67,6 +67,20 @@ async function placeCaret(page: Page, needle: string, unitOffset: number) {
   expect(placed).toBe(true)
 }
 
+test('undo of the first input restores the caret after an emoji for the next edit', async ({ page }) => {
+  const errors = collectPageErrors(page)
+  await openDraftWithText(page, `ab${EMOJI}cd`, /ab/)
+  await placeCaret(page, EMOJI, EMOJI.length)
+  await page.keyboard.insertText('X')
+  await expect(paragraph(page)).toHaveText(`ab${EMOJI}Xcd`)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(paragraph(page)).toHaveText(`ab${EMOJI}cd`)
+  await page.keyboard.insertText('Y')
+  await expect(paragraph(page)).toHaveText(`ab${EMOJI}Ycd`)
+  await expect.poll(() => getDraftStorage(page)).toContain(`ab${EMOJI}Ycd`)
+  expect(errors).toEqual([])
+})
+
 for (const key of DELETE_KEYS) {
   test(`${key} inside an emoji removes the whole code point without corruption`, async ({
     page,
