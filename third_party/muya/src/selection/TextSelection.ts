@@ -146,6 +146,7 @@ class TextSelection {
     }
 
     collapse(): void {
+        this._selectInfo = { isSelect: false, selection: null };
         this.anchor = null;
         this.focus = null;
         this.anchorBlock = null;
@@ -317,13 +318,17 @@ class TextSelection {
         };
 
         const handleMouseupOrLeave = () => {
-            if (this._selectInfo.selection)
-                this.setSelection(this._selectInfo.selection.anchor, this._selectInfo.selection.focus);
+            const { selection } = this._selectInfo;
+            this._selectInfo = { isSelect: false, selection: null };
+            if (!selection?.anchor.block.outMostBlock || !selection.focus.block.outMostBlock)
+                return;
 
-            this._selectInfo = {
-                isSelect: false,
-                selection: null,
-            };
+            // The endpoints can survive an edit while their paths shift.
+            const { anchor, focus } = selection;
+            this.setSelection(
+                { ...anchor, path: anchor.block.path },
+                { ...focus, path: focus.block.path },
+            );
         };
 
         const handleMousemoveOrClick = (event: Event) => {
@@ -343,19 +348,12 @@ class TextSelection {
 
             const { anchor, focus, isSelectionInSameBlock } = selection;
 
-            if (isSelectionInSameBlock) {
-                return;
+            if (type === 'mousemove') {
+                this._selectInfo.selection = isSelectionInSameBlock ? null : { anchor, focus };
             }
-
-            const anchorBlock = anchor.block;
-            const focusBlock = focus.block;
-            const endpointAnchor = { offset: anchor.offset, block: anchorBlock, path: anchorBlock.path };
-            const endpointFocus = { offset: focus.offset, block: focusBlock, path: focusBlock.path };
-
-            if (type === 'mousemove')
-                this._selectInfo.selection = { anchor: endpointAnchor, focus: endpointFocus };
-            else
-                this.setSelection(endpointAnchor, endpointFocus);
+            else if (!isSelectionInSameBlock) {
+                this.setSelection(anchor, focus);
+            }
         };
 
         eventCenter.attachDOMEvent(domNode, 'mousedown', handleMousedown);
