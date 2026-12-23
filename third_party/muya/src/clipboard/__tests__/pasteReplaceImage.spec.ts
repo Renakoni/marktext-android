@@ -81,6 +81,20 @@ function pasteEvent() {
 }
 
 describe('paste — replace a selected inline image (muyajs parity)', () => {
+    it('leaves the previous image alone when selection changes during a clipboard read', async () => {
+        const markdown = '![old](https://example.com/old.png)\n';
+        const muya = bootMuya(markdown, {
+            clipboardFilePath: async () => {
+                muya.editor.selection.clear();
+                return '/tmp/new.png';
+            },
+        });
+        selectWholeImage(muya);
+        await muya.editor.clipboard.pasteHandler(pasteEvent(), '', '');
+        muya.editor.jsonState.flush();
+        expect(muya.getMarkdown()).toBe(markdown);
+    });
+
     it('pasting an image while one is selected replaces it', async () => {
         const muya = bootMuya('![old](https://example.com/old.png)\n', {
             clipboardFilePath: () => Promise.resolve('/tmp/new.png'),

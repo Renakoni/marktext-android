@@ -77,7 +77,7 @@ function replacePlaceholderImage(
  * placeholder while the upload/copy runs. When no
  * `imageAction` is configured the placeholder's src is the final one.
  */
-async function insertImageSrc(
+export async function insertImageSrc(
     clipboard: Clipboard,
     anchorBlock: Content,
     src: string,
@@ -106,7 +106,7 @@ async function insertImageSrc(
 // Resolve a pasted image to an `src`: a clipboard FILE path (via the
 // `clipboardFilePath` hook) first, then an in-memory bitmap File read as a
 // base64 `data:` URL. Returns null when the clipboard carries no image.
-async function resolveImageSrc(
+export async function resolveImageSrc(
     clipboard: Clipboard,
     imageFile: Nullable<File>,
 ): Promise<Nullable<string>> {
@@ -147,25 +147,6 @@ export async function pasteImageSrc(
         return;
 
     await insertImageSrc(clipboard, anchorBlock, src);
-}
-
-/**
- * Insert a pasted image when the clipboard carries one. Returns `true` when an
- * image was inserted so the caller skips the text/HTML paste, `false` to fall
- * through.
- */
-export async function tryPasteImage(
-    clipboard: Clipboard,
-    anchorBlock: Content,
-    imageFile: Nullable<File>,
-): Promise<boolean> {
-    const src = await resolveImageSrc(clipboard, imageFile);
-    if (src == null)
-        return false;
-
-    await insertImageSrc(clipboard, anchorBlock, src);
-
-    return true;
 }
 
 /**
@@ -314,7 +295,10 @@ export async function tryReplaceSelectedImage(
     if (selectedImage == null)
         return false;
 
+    const before = selectedImage.block.text;
     const src = await resolveImageSrc(clipboard, imageFile);
+    if (clipboard.selection.image !== selectedImage || selectedImage.block.text !== before)
+        return true;
     if (src == null)
         return false;
 

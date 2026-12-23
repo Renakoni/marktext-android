@@ -189,6 +189,45 @@ describe('paste URL over selected text (#2029)', () => {
         expect(muya.getMarkdown()).toBe('foo bar foo\n');
     });
 
+    it('ignores a clipboard without supported content without erasing selected text', async () => {
+        const muya = bootMuya('foo bar foo\n');
+        expect(await paste(muya, contentBlocks(muya)[0], 4, 7, '')).toBe('foo bar foo\n');
+    });
+
+    it('stops after one cut if the cross-block selection remains', async () => {
+        const muya = bootMuya('foo\n\nbar\n');
+        const [first, last] = contentBlocks(muya);
+        stubSelection(muya, first, 1, 2);
+        const selection = muya.editor.selection.getSelection()!;
+        muya.editor.selection.getSelection = () => ({
+            ...selection,
+            focus: { block: last, path: last.path, offset: 1 },
+            isSelectionInSameBlock: false,
+        });
+        const cut = vi.spyOn(muya.editor.clipboard, 'cutHandler').mockImplementationOnce(() => {}).mockImplementation(() => {
+            throw new Error('retried cut without progress');
+        });
+
+        await muya.editor.clipboard.pasteHandler(pasteEvent(''));
+        expect(cut).not.toHaveBeenCalled();
+        await muya.editor.clipboard.pasteHandler(pasteEvent('text'));
+        expect(cut).toHaveBeenCalledTimes(1);
+        expect(muya.getMarkdown()).toBe('foo\n\nbar\n');
+    });
+
+    it.each(['', 'image.png'])('ignores a stale target while reading the clipboard image path %s', async (path) => {
+        const muya = bootMuya('foo bar foo\n');
+        const block = contentBlocks(muya)[0];
+        stubSelection(muya, block, 4, 7);
+        muya.options.clipboardFilePath = async () => {
+            stubSelection(muya, block, 8, 11);
+            return path;
+        };
+        await muya.editor.clipboard.pasteHandler(pasteEvent('replacement'));
+        muya.editor.jsonState.flush();
+        expect(muya.getMarkdown()).toBe('foo bar foo\n');
+    });
+
     it('plain-text paste still replaces the selection', async () => {
         const muya = bootMuya('foo bar foo\n');
         stubSelection(muya, contentBlocks(muya)[0], 4, 7);
