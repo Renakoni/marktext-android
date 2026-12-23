@@ -1,169 +1,11 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { installAndroidAppMock, type MockCapacitorWindow } from './helpers/androidAppMock'
 import { expectEditorReady } from './helpers/editor'
 
 test.describe.configure({ timeout: 60000 })
 
-interface MockCapacitorWindow {
-  androidBridge?: unknown
-  __emitAndroidShareDocument?: (event: MockAndroidShareEvent) => void
-  __androidDocumentListenerCount?: (eventName: string) => number
-  __lastAndroidShareOptions?: Record<string, unknown>
-  Capacitor?: {
-    PluginHeaders?: Array<{
-      name: string
-      methods: Array<{ name: string; rtype: string }>
-    }>
-    nativeCallback?: (
-      pluginName: string,
-      methodName: string,
-      options: Record<string, unknown>,
-      callback?: (data: unknown) => void,
-    ) => Promise<string>
-    nativePromise?: (
-      pluginName: string,
-      methodName: string,
-      options?: Record<string, unknown>,
-    ) => Promise<unknown>
-  }
-}
-
-interface MockAndroidShareEvent {
-  document?: {
-    sourceUri: string | null
-    displayName: string
-    providerName?: string
-    pathHint?: string
-    mimeType?: string
-    markdown: string
-    canWrite?: boolean
-    persisted?: boolean
-    shareKind?: 'text' | 'stream'
-  }
-  errorCode?: string
-  message?: string
-}
-
-interface MockAndroidShareOptions {
-  pendingShareEvent?: MockAndroidShareEvent
-}
-
-async function installAndroidShareAppMock(
-  page: Page,
-  options: MockAndroidShareOptions = {},
-) {
-  await page.addInitScript(({ mockOptions }) => {
-    const win = window as unknown as MockCapacitorWindow
-    const appListeners = new Map<string, Array<(data: unknown) => void>>()
-    const androidDocumentListeners = new Map<string, Array<(data: unknown) => void>>()
-    let pendingShareEvent = mockOptions.pendingShareEvent ?? null
-
-    const emitAndroidDocumentEvent = (eventName: string, data: unknown) => {
-      for (const listener of androidDocumentListeners.get(eventName) ?? []) {
-        listener(data)
-      }
-    }
-
-    win.androidBridge = {}
-    win.__emitAndroidShareDocument = (event: MockAndroidShareEvent) => {
-      emitAndroidDocumentEvent('shareDocument', event)
-    }
-    win.__androidDocumentListenerCount = (eventName: string) =>
-      androidDocumentListeners.get(eventName)?.length ?? 0
-    win.Capacitor = {
-      ...(win.Capacitor ?? {}),
-      PluginHeaders: [
-        ...((win.Capacitor?.PluginHeaders ?? []).filter(
-          header => header.name !== 'App' && header.name !== 'AndroidDocuments',
-        )),
-        {
-          name: 'App',
-          methods: [
-            { name: 'addListener', rtype: 'callback' },
-            { name: 'removeListener', rtype: 'promise' },
-            { name: 'exitApp', rtype: 'promise' },
-          ],
-        },
-        {
-          name: 'AndroidDocuments',
-          methods: [
-            { name: 'addListener', rtype: 'callback' },
-            { name: 'removeListener', rtype: 'promise' },
-            { name: 'createMarkdownDocument', rtype: 'promise' },
-            { name: 'openMarkdownDocument', rtype: 'promise' },
-            { name: 'readMarkdownDocument', rtype: 'promise' },
-            { name: 'shareMarkdownDocument', rtype: 'promise' },
-            { name: 'writeMarkdownDocument', rtype: 'promise' },
-          ],
-        },
-      ],
-      nativeCallback(pluginName, methodName, callbackOptions, callback) {
-        if (pluginName === 'App' && methodName === 'addListener') {
-          if (typeof callbackOptions.eventName === 'string' && callback) {
-            const listeners = appListeners.get(callbackOptions.eventName) ?? []
-            listeners.push(callback)
-            appListeners.set(callbackOptions.eventName, listeners)
-          }
-          return Promise.resolve(`app-listener-${String(callbackOptions.eventName)}`)
-        }
-
-        if (pluginName === 'AndroidDocuments' && methodName === 'addListener') {
-          if (typeof callbackOptions.eventName === 'string' && callback) {
-            const listeners = androidDocumentListeners.get(callbackOptions.eventName) ?? []
-            listeners.push(callback)
-            androidDocumentListeners.set(callbackOptions.eventName, listeners)
-            if (callbackOptions.eventName === 'shareDocument' && pendingShareEvent) {
-              window.setTimeout(() => {
-                if (pendingShareEvent) {
-                  callback(pendingShareEvent)
-                  pendingShareEvent = null
-                }
-              }, 0)
-            }
-          }
-          return Promise.resolve(`android-documents-listener-${String(callbackOptions.eventName)}`)
-        }
-
-        return Promise.reject({
-          code: 'UNIMPLEMENTED',
-          message: `${pluginName}.${methodName} is not mocked`,
-        })
-      },
-      nativePromise(pluginName, methodName, promiseOptions = {}) {
-        if (pluginName === 'App' && (methodName === 'removeListener' || methodName === 'exitApp')) {
-          return Promise.resolve()
-        }
-
-        if (pluginName === 'AndroidDocuments' && methodName === 'removeListener') {
-          return Promise.resolve()
-        }
-
-        if (pluginName === 'AndroidDocuments' && methodName === 'shareMarkdownDocument') {
-          win.__lastAndroidShareOptions = promiseOptions
-          const markdown = typeof promiseOptions.markdown === 'string' ? promiseOptions.markdown : ''
-          const displayName =
-            typeof promiseOptions.suggestedName === 'string'
-              ? promiseOptions.suggestedName
-              : 'Shared Markdown.md'
-          return Promise.resolve({
-            displayName,
-            mimeType: 'text/markdown',
-            bytes: new TextEncoder().encode(markdown).length,
-            imageCount: 0,
-            sharedFileCount: 1,
-          })
-        }
-
-        return Promise.reject({
-          code: 'UNIMPLEMENTED',
-          message: `${pluginName}.${methodName} is not mocked`,
-        })
-      },
-    }
-  }, { mockOptions: options })
-}
-
 test('imports shared Android text as a local draft on app launch', async ({ page }) => {
-  await installAndroidShareAppMock(page, {
+  await installAndroidAppMock(page, undefined, {
     pendingShareEvent: {
       document: {
         sourceUri: null,
@@ -194,7 +36,7 @@ test('imports shared Android text as a local draft on app launch', async ({ page
 })
 
 test('imports a shared Markdown file without durable access as a local draft', async ({ page }) => {
-  await installAndroidShareAppMock(page, {
+  await installAndroidAppMock(page, undefined, {
     pendingShareEvent: {
       document: {
         sourceUri: 'content://test/share-stream',
@@ -226,7 +68,7 @@ test('imports a shared Markdown file without durable access as a local draft', a
 })
 
 test('shares the current draft as a Markdown file through Android', async ({ page }) => {
-  await installAndroidShareAppMock(page)
+  await installAndroidAppMock(page)
   await page.addInitScript(() => localStorage.clear())
   await page.goto('/')
   await page.waitForFunction(() => {
@@ -261,7 +103,7 @@ test('shares the current draft as a Markdown file through Android', async ({ pag
 })
 
 test('passes the Markdown-only image sharing setting to Android share', async ({ page }) => {
-  await installAndroidShareAppMock(page)
+  await installAndroidAppMock(page)
   await page.goto('/')
   await page.evaluate(() => {
     localStorage.clear()
@@ -292,7 +134,7 @@ test('passes the Markdown-only image sharing setting to Android share', async ({
 })
 
 test('preserves an active local draft before opening a warm Android share', async ({ page }) => {
-  await installAndroidShareAppMock(page)
+  await installAndroidAppMock(page)
   await page.addInitScript(() => localStorage.clear())
   await page.goto('/')
   await page.waitForFunction(() => {
@@ -338,7 +180,7 @@ test('preserves an active local draft before opening a warm Android share', asyn
 test('a warm Android share closes an open table sheet and never touches the new document', async ({
   page,
 }) => {
-  await installAndroidShareAppMock(page)
+  await installAndroidAppMock(page)
   await page.addInitScript(() => localStorage.clear())
   await page.goto('/')
   await page.waitForFunction(() => {
@@ -384,7 +226,7 @@ test('a warm Android share closes an open table sheet and never touches the new 
 test('a warm Android share closes an open link sheet and never touches the new document', async ({
   page,
 }) => {
-  await installAndroidShareAppMock(page)
+  await installAndroidAppMock(page)
   await page.addInitScript(() => localStorage.clear())
   await page.goto('/')
   await page.waitForFunction(() => {
@@ -429,7 +271,7 @@ test('a warm Android share closes an open link sheet and never touches the new d
 })
 
 test('shows a safe notice when an Android share is rejected', async ({ page }) => {
-  await installAndroidShareAppMock(page, {
+  await installAndroidAppMock(page, undefined, {
     pendingShareEvent: {
       errorCode: 'UNSUPPORTED_SHARE_DOCUMENT',
       message: 'Share a Markdown file',
@@ -444,7 +286,7 @@ test('shows a safe notice when an Android share is rejected', async ({ page }) =
 })
 
 test('uses share-specific copy for unsupported shared file URIs', async ({ page }) => {
-  await installAndroidShareAppMock(page, {
+  await installAndroidAppMock(page, undefined, {
     pendingShareEvent: {
       errorCode: 'INVALID_SHARE_SOURCE_URI',
       message: 'This Android share did not provide a supported file URI',

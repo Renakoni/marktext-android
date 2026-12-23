@@ -223,6 +223,16 @@ test('flushes local draft edits when the WebView page is hidden', async ({ page 
   expect(draftsAfterPageHide).toContain('pagehide extension')
 })
 
+test('opens a local document without unhandled errors when CloudDocuments is unavailable', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  await installAndroidAppMock(page)
+  await page.goto('/')
+  await page.getByTestId('new-document-button').click()
+  await expectEditorReady(page)
+  expect(errors).toEqual([])
+})
+
 test('flushes local draft edits on Capacitor app pause', async ({ page }) => {
   await installAndroidAppMock(page)
   await page.goto('/')
