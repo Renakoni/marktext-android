@@ -49,11 +49,12 @@ function buildRawHtmlTag(
     // Because we can not nest a block level element in span element(line is span element)
     // we also recommand user not use block level element in paragraph. use block element in html block.
     // Use code !sanitize(`<${tag}>`) to filter some malicious tags. for example: <embed>.
-    let selector
+    const selector
         = BLOCK_TYPE6.includes(tag) || !sanitize(`<${tag}>`) ? 'span' : tag;
-    selector += `.${CLASS_NAMES.MU_INLINE_RULE}.${CLASS_NAMES.MU_RAW_HTML}`;
+    // Snabbdom parses dots, slashes and hashes in selectors. Keep raw ids
+    // and class names in the escaped attribute path instead.
     const data = {
-        attrs: {} as Record<string, string>,
+        attrs: { class: `${CLASS_NAMES.MU_INLINE_RULE} ${CLASS_NAMES.MU_RAW_HTML}` } as Record<string, string>,
         dataset: {
             start: String(start),
             end: String(end),
@@ -65,22 +66,12 @@ function buildRawHtmlTag(
     if (tag === 'code' || tag === 'kbd')
         Object.assign(data.attrs, { spellcheck: 'false' });
 
-    if (attrs.id)
-        selector += `#${attrs.id}`;
+    if (attrs.class)
+        data.attrs.class += ` ${attrs.class}`;
 
-    if (attrs.class && /\S/.test(attrs.class)) {
-        const classNames = attrs.class.split(/\s+/);
-
-        for (const className of classNames)
-            selector += `.${className}`;
-    }
-
-    for (const attr of Object.keys(attrs)) {
-        if (attr !== 'id' && attr !== 'class') {
-            const attrData = attrs[attr];
-            if (attrData && isValidAttribute(tag, attr, attrData))
-                data.attrs[attr] = attrData;
-        }
+    for (const [attr, value] of Object.entries(attrs)) {
+        if (attr !== 'class' && value && isValidAttribute(tag, attr, value))
+            data.attrs[attr] = value;
     }
 
     return [
@@ -93,7 +84,7 @@ function buildRawHtmlTag(
             },
             openContent,
         ),
-        h(`${selector}`, data, anchor),
+        h(selector, data, anchor),
         h(
             `span.${tagClassName}.${CLASS_NAMES.MU_OUTPUT_REMOVE}`,
             {

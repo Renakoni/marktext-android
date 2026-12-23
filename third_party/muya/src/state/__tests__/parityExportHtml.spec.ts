@@ -71,6 +71,23 @@ describe('export ships the table-of-contents stylesheet', () => {
 });
 
 describe('parity PG8: exported headings carry slug ids (live TOC anchors)', () => {
+    it('keeps Unicode links and repeated headings aligned in the exported document', async () => {
+        const out = await generateExport(
+            '[目录](#中文标题) [再读](#中文标题-1) [Café](#café)\n\n# 中文标题\n\n## 中文标题\n\n## Café\n',
+        );
+        const doc = new DOMParser().parseFromString(out, 'text/html');
+        const links = Array.from(doc.querySelectorAll('a'), a => decodeURIComponent(a.hash.slice(1)));
+        expect(links).toEqual(['中文标题', '中文标题-1', 'café']);
+        expect(Array.from(doc.querySelectorAll('h1, h2'), h => h.id)).toEqual(links);
+    });
+
+    it('reserves inline HTML anchors before assigning heading ids', async () => {
+        const out = await generateExport('# 表格\n\n正文 <a id="表格">明细</a>\n');
+        const doc = new DOMParser().parseFromString(out, 'text/html');
+        expect(doc.querySelector('a')?.id).toBe('表格');
+        expect(doc.querySelector('h1')?.id).toBe('表格-1');
+    });
+
     it(
         'PG8: exported <h1>..<hN> carry an id attribute',
         async () => {

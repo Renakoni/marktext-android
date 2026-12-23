@@ -321,12 +321,9 @@ export class MarkdownToHtml {
         const headings = container.querySelectorAll('h1, h2, h3, h4, h5, h6');
         const seen = new Set<string>();
 
-        // Reserve any pre-existing ids first so generated slugs never collide
-        // with them.
-        for (const heading of headings) {
-            if (heading.id)
-                seen.add(heading.id);
-        }
+        // Inline HTML and footnotes can already own an anchor in this document.
+        for (const element of container.querySelectorAll('[id]'))
+            seen.add(element.id);
 
         for (const heading of headings) {
             if (heading.id)
