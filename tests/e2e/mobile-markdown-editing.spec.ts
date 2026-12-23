@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import {
   getDraftStorage,
+  getStoredDraftMarkdown,
   newBlankDocument,
   openLocalDraft,
 } from './helpers/drafts'
@@ -36,6 +37,20 @@ test('toggles a task list checkbox and persists the checked markdown state', asy
   await checkbox.click()
 
   await expect.poll(() => getDraftStorage(page)).toContain('- [x] Tap this task')
+})
+
+test('toggling a numbered task preserves other list markers, spacing and nested items', async ({ page }) => {
+  const markdown = '# Numbered tasks\n\n3) [ ] First\n4) [x] Second\n\n- parent\n\n  20. child\n\n      141. grandchild\n'
+  await openLocalDraft(page, { id: 'numbered', markdown, title: /Numbered tasks/ })
+
+  const boxes = page.locator('ol.mu-task-list .mu-task-list-checkbox')
+  await expect(boxes).toHaveCount(2)
+  await boxes.first().tap()
+  await expect.poll(() => getStoredDraftMarkdown(page)).toBe(markdown.replace('[ ]', '[x]'))
+
+  await page.reload()
+  await page.getByRole('button', { name: /Numbered tasks/ }).click()
+  await expect(page.locator('ol.mu-task-list .mu-checkbox-checked')).toHaveCount(2)
 })
 
 test('keeps broken image alt text visible and accessible', async ({ page }) => {

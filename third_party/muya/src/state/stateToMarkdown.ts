@@ -33,6 +33,7 @@ import { deepClone } from '../utils';
 
 import logger from '../utils/logger';
 import stringWidth from '../utils/stringWidth';
+import { BlockBoundaryResolver } from './blockBoundary';
 import { isAnyListState } from './types';
 
 const debug = logger('export markdown: ');
@@ -46,6 +47,8 @@ export interface IExportMarkdownOptions {
 }
 
 export default class ExportMarkdown {
+    private _blockBoundary = new BlockBoundaryResolver();
+
     // Stack of currently-open list metas while serializing a tree (push on
     // descent into bullet/order/task list, pop on ascent). The serializer
     // reads `loose` / `marker` / `delimiter` / `start` from the top entry
@@ -86,6 +89,7 @@ export default class ExportMarkdown {
     }
 
     generate(states: TState[]) {
+        this._blockBoundary.reset();
         return this._convertStatesToMarkdown(states);
     }
 
@@ -93,37 +97,27 @@ export default class ExportMarkdown {
         states: TState[],
         indent = '',
         listIndent = '',
+        tightListItem = false,
     ): string {
         const result: string[] = [];
-        // helper for CommonMark 264
-        let lastListBullet = '';
         let previousState: TState | undefined;
 
-        for (const state of states) {
-            if (
-                state.name !== 'order-list'
-                && state.name !== 'bullet-list'
-                && state.name !== 'task-list'
-            ) {
-                lastListBullet = '';
-            }
-
+        for (let state of states) {
             if (isAnyListState(state)) {
-                const followsParagraph = previousState?.name === 'paragraph'
-                    && previousState.text.trim() !== '';
-                lastListBullet = this._serializeListBlock(
-                    state,
-                    result,
-                    indent,
-                    listIndent,
-                    lastListBullet,
-                    followsParagraph,
-                );
+                this._serializeListBlock(state, result, indent, listIndent, previousState);
             }
             else if (state.name === 'list-item' || state.name === 'task-list-item') {
                 this._serializeListItemBlock(state, result, indent, listIndent);
             }
             else {
+                const separation = previousState
+                    ? this._blockBoundary.resolve(previousState, state, { tightListItem })
+                    : 'adjacent';
+                // Blank lines alone would combine two indented code blocks.
+                if (separation === 'rewrite-required' && state.name === 'code-block')
+                    state = { ...state, meta: { ...state.meta, type: 'fenced' } };
+                if (separation === 'blank-line' || (separation === 'rewrite-required' && !tightListItem))
+                    this._insertLineBreak(result, indent);
                 this._serializeSimpleBlock(state, result, indent);
             }
 
@@ -142,52 +136,42 @@ export default class ExportMarkdown {
             case 'paragraph':
 
             case 'thematic-break':
-                this._insertLineBreak(result, indent);
                 result.push(this._serializeTextParagraph(state, indent));
                 break;
 
             case 'atx-heading':
-                this._insertLineBreak(result, indent);
                 result.push(this._serializeAtxHeading(state, indent));
                 break;
 
             case 'setext-heading':
-                this._insertLineBreak(result, indent);
                 result.push(this._serializeSetextHeading(state, indent));
                 break;
 
             case 'code-block':
-                this._insertLineBreak(result, indent);
                 result.push(this._serializeCodeBlock(state, indent));
                 break;
 
             case 'html-block':
-                this._insertLineBreak(result, indent);
                 result.push(this._serializeHtmlBlock(state, indent));
                 break;
 
             case 'math-block':
-                this._insertLineBreak(result, indent);
                 result.push(this._serializeMathBlock(state, indent));
                 break;
 
             case 'diagram':
-                this._insertLineBreak(result, indent);
                 result.push(this._serializeDiagramBlock(state, indent));
                 break;
 
             case 'block-quote':
-                this._insertLineBreak(result, indent);
                 result.push(this._serializeBlockquote(state, indent));
                 break;
 
             case 'table':
-                this._insertLineBreak(result, indent);
                 result.push(this._serializeTable(state, indent));
                 break;
 
             case 'footnote':
-                this._insertLineBreak(result, indent);
                 result.push(this._serializeFootnote(state, indent));
                 break;
 
@@ -206,20 +190,19 @@ export default class ExportMarkdown {
         result: string[],
         indent: string,
         listIndent: string,
-        lastListBullet: string,
-        followsParagraph: boolean,
-    ): string {
+        previous: TState | undefined,
+    ) {
         let insertNewLine = this._isLooseParentList;
         this._isLooseParentList = true;
         const meta = deepClone(state.meta);
         // Insertions, removals and moves invalidate the original numbering.
-        if (state.name === 'order-list' && 'sourceMarkers' in meta && meta.sourceMarkers) {
+        if (state.name !== 'bullet-list' && 'sourceMarkers' in meta && meta.sourceMarkers) {
             const markers = meta.sourceMarkers;
             if (markers.length !== state.children.length
                 || !state.children.every((child, index) => child.meta?.orderMarker === markers[index]))
                 delete meta.sourceMarkers;
         }
-        if (followsParagraph) {
+        if (previous?.name === 'paragraph' && previous.text.trim() !== '') {
             // Empty items and non-1 ordered lists cannot interrupt a paragraph.
             const first = state.children[0]?.children[0];
             const empty = !first || (first.name === 'paragraph' && first.text.trim() === '');
@@ -230,12 +213,13 @@ export default class ExportMarkdown {
                 insertNewLine = true;
         }
 
-        // Start a new list without separation due changing the bullet or ordered list delimiter starts a new list.
-        const bulletMarkerOrDelimiter
-            = 'delimiter' in meta ? meta.delimiter : meta.marker;
-
-        if (lastListBullet && lastListBullet !== bulletMarkerOrDelimiter)
-            insertNewLine = false;
+        // A tight list can be split into plain and task lists by the parser.
+        // Preserve a separator only if it was present or the shared list is loose.
+        if (previous && isAnyListState(previous)) {
+            const prevMarker = 'delimiter' in previous.meta ? previous.meta.delimiter : previous.meta.marker;
+            const marker = 'delimiter' in meta ? meta.delimiter : meta.marker;
+            insertNewLine = !!meta.blankLineBefore || (prevMarker === marker && (previous.meta.loose || meta.loose));
+        }
 
         if (insertNewLine)
             this._insertLineBreak(result, indent);
@@ -243,8 +227,6 @@ export default class ExportMarkdown {
         this._listType.push(meta);
         result.push(this._serializeList(state, indent, listIndent));
         this._listType.pop();
-
-        return bulletMarkerOrDelimiter;
     }
 
     private _serializeListItemBlock(
@@ -260,7 +242,7 @@ export default class ExportMarkdown {
         if (loose)
             this._insertLineBreak(result, indent);
 
-        result.push(this._serializeListItem(state, indent + listIndent));
+        result.push(this._serializeListItem(state, indent + listIndent, !loose));
         this._isLooseParentList = true;
     }
 
@@ -545,6 +527,7 @@ export default class ExportMarkdown {
     private _serializeListItem(
         state: IListItemState | ITaskListItemState,
         indent: string,
+        tightListItem: boolean,
     ) {
         const result = [];
         const listInfo = this._listType[this._listType.length - 1];
@@ -561,7 +544,7 @@ export default class ExportMarkdown {
             itemMarker = marker ? `${marker} ` : '- ';
         }
         else if ('start' in listInfo) {
-            const sourceMarker = listInfo.sourceMarkers && state.name === 'list-item' ? state.meta?.orderMarker : undefined;
+            const sourceMarker = listInfo.sourceMarkers ? state.meta?.orderMarker : undefined;
             // NOTE: GitHub and Bitbucket limit the list count to 99 but this is nowhere defined.
             //  We limit the number to 99 for Daring Fireball Markdown to prevent indentation issues.
             let n = listInfo.start;
@@ -611,7 +594,7 @@ export default class ExportMarkdown {
 
         result.push(`${indent}${itemMarker}`);
         result.push(
-            this._convertStatesToMarkdown(children, newIndent, listIndent).substring(
+            this._convertStatesToMarkdown(children, newIndent, listIndent, tightListItem).substring(
                 newIndent.length,
             ),
         );

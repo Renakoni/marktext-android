@@ -14,7 +14,7 @@ export function cloneStateTree(states: readonly TState[]): TState[] {
                     ...state,
                     meta: {
                         ...state.meta,
-                        ...(state.name === 'order-list' && state.meta.sourceMarkers
+                        ...('sourceMarkers' in state.meta && state.meta.sourceMarkers
                             ? { sourceMarkers: [...state.meta.sourceMarkers] }
                             : {}),
                     },
