@@ -2,13 +2,21 @@ package io.github.renakoni.marktextandroid;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import android.app.Activity;
 import android.content.ContentResolver;
 import android.content.Context;
+import android.content.Intent;
 import android.net.Uri;
+import androidx.activity.result.ActivityResult;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.PluginCall;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
@@ -33,6 +41,40 @@ public final class SafDocumentIoInstrumentationTest {
 
     private ContentResolver resolver;
 
+    private static final class SaveAsPlugin extends AndroidDocumentsPlugin {
+        boolean launched;
+
+        @Override
+        public Context getContext() {
+            return InstrumentationRegistry.getInstrumentation().getTargetContext();
+        }
+
+        @Override
+        public void startActivityForResult(PluginCall call, Intent intent, String callbackName) {
+            assertEquals(Intent.ACTION_CREATE_DOCUMENT, intent.getAction());
+            launched = true;
+        }
+    }
+
+    private static final class SaveAsCall extends PluginCall {
+        JSObject result;
+        String error;
+
+        SaveAsCall(JSObject data) {
+            super(null, "AndroidDocuments", "1", "createMarkdownDocument", data);
+        }
+
+        @Override
+        public void resolve(JSObject data) {
+            result = data;
+        }
+
+        @Override
+        public void reject(String message, String code, Exception ex, JSObject data) {
+            error = code;
+        }
+    }
+
     @Before
     public void setUp() {
         // The app (target) context owns the resolver the production code uses.
@@ -56,6 +98,68 @@ public final class SafDocumentIoInstrumentationTest {
         } catch (IOException other) {
             throw new AssertionError("unexpected error probing " + uri, other);
         }
+    }
+
+    @Test
+    public void saveAsRestoresLargeSnapshotWithoutBundlingOrEchoingTheDocument() throws Exception {
+        SaveAsPlugin plugin = new SaveAsPlugin();
+        char[] payload = new char[6 * 1024 * 1024];
+        java.util.Arrays.fill(payload, 'a');
+        String markdown = "![大图](data:image/png;base64," + new String(payload) + ")";
+        JSObject data = new JSObject();
+        data.put("markdown", markdown);
+        data.put("writeBom", true);
+        SaveAsCall call = new SaveAsCall(data);
+        plugin.createMarkdownDocument(call);
+        assertTrue(plugin.launched);
+        assertFalse(call.getData().has("markdown"));
+
+        // Capacitor restores the plugin call from serialized options after recreation.
+        SaveAsCall restored = new SaveAsCall(new JSObject(call.getData().toString()));
+        Uri uri = TestDocumentProvider.uriFor("save-as.md");
+        try {
+            new SaveAsPlugin().createMarkdownDocumentResult(restored,
+                new ActivityResult(Activity.RESULT_OK, new Intent().setData(uri)));
+            assertNull(restored.error);
+            assertFalse(restored.result.has("markdown"));
+            assertTrue(restored.result.getBoolean("hasEncodingBom"));
+            assertArrayEquals(("\uFEFF" + markdown).getBytes(StandardCharsets.UTF_8),
+                new ContentResolverDocumentIo(resolver, uri).readBytes());
+            assertFalse(new File(plugin.getContext().getCacheDir(), data.getString("pendingMarkdownFile")).exists());
+        } finally {
+            resolver.delete(uri, null, null);
+        }
+    }
+
+    @Test
+    public void saveAsDiscardsCanceledSnapshotAndRejectsEncodingBeforeOpeningPicker() {
+        SaveAsPlugin plugin = new SaveAsPlugin();
+        SaveAsCall invalid = new SaveAsCall(new JSObject().put("markdown", "图").put("encoding", "ascii"));
+        plugin.createMarkdownDocument(invalid);
+        assertEquals("DOCUMENT_ENCODING_FAILED", invalid.error);
+        assertFalse(plugin.launched);
+
+        SaveAsCall call = new SaveAsCall(new JSObject().put("markdown", ""));
+        plugin.createMarkdownDocument(call);
+        File pending = new File(plugin.getContext().getCacheDir(), call.getString("pendingMarkdownFile"));
+        assertTrue(pending.isFile());
+        plugin.createMarkdownDocumentResult(call, new ActivityResult(Activity.RESULT_CANCELED, null));
+        assertTrue(call.result.optBoolean("canceled"));
+        assertFalse(pending.exists());
+    }
+
+    @Test
+    public void missingPendingSnapshotDoesNotTruncateDestination() throws Exception {
+        SaveAsPlugin plugin = new SaveAsPlugin();
+        SaveAsCall call = new SaveAsCall(new JSObject().put("markdown", "# New"));
+        plugin.createMarkdownDocument(call);
+        File pending = new File(plugin.getContext().getCacheDir(), call.getString("pendingMarkdownFile"));
+        assertTrue(pending.delete());
+        Uri uri = seedDocument("missing-snapshot.md", "# Original");
+        plugin.createMarkdownDocumentResult(call, new ActivityResult(Activity.RESULT_OK, new Intent().setData(uri)));
+        assertEquals("DOCUMENT_WRITE_FAILED", call.error);
+        assertArrayEquals("# Original".getBytes(StandardCharsets.UTF_8),
+            new ContentResolverDocumentIo(resolver, uri).readBytes());
     }
 
     @Test

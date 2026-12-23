@@ -163,7 +163,6 @@ export async function installTransientAndroidCreateMock(page: Page) {
       },
       nativePromise(pluginName, methodName, options = {}) {
         if (pluginName === 'AndroidDocuments' && methodName === 'createMarkdownDocument') {
-          const markdown = typeof options.markdown === 'string' ? options.markdown : ''
           const displayName =
             typeof options.suggestedName === 'string' ? options.suggestedName : 'Transient.md'
           return Promise.resolve({
@@ -173,7 +172,6 @@ export async function installTransientAndroidCreateMock(page: Page) {
             providerName: 'Test Documents',
             pathHint: displayName,
             mimeType: 'text/markdown',
-            markdown,
             canWrite: true,
             persisted: false,
           })
@@ -461,7 +459,6 @@ export async function installAndroidAppMock(
               return Promise.reject(documentMock.createError)
             }
 
-            const markdown = typeof options.markdown === 'string' ? options.markdown : ''
             const displayName =
               documentMock.createResult?.displayName ??
               (typeof options.suggestedName === 'string' ? options.suggestedName : 'Saved Copy.md')
@@ -473,7 +470,6 @@ export async function installAndroidAppMock(
               providerName: 'Test Documents',
               pathHint: displayName,
               mimeType: 'text/markdown',
-              markdown,
               canWrite: documentMock.createResult?.canWrite ?? true,
               persisted: documentMock.createResult?.persisted ?? true,
             })

@@ -26,7 +26,9 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.DataInputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -45,6 +47,8 @@ public class AndroidDocumentsPlugin extends Plugin {
     private static final String TAG = "MarkTextAndroid";
     private static final String CALLBACK_OPEN_MARKDOWN_DOCUMENT = "openMarkdownDocumentResult";
     private static final String CALLBACK_CREATE_MARKDOWN_DOCUMENT = "createMarkdownDocumentResult";
+    private static final String PENDING_MARKDOWN_FILE = "pendingMarkdownFile";
+    private static final String PENDING_MARKDOWN_BYTES = "pendingMarkdownBytes";
     private static final String CALLBACK_PICK_IMAGE_DOCUMENT = "pickImageDocumentResult";
     private static final String EVENT_OPEN_WITH_DOCUMENT = "openWithDocument";
     private static final String EVENT_SHARE_DOCUMENT = "shareDocument";
@@ -145,11 +149,31 @@ public class AndroidDocumentsPlugin extends Plugin {
             Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
         );
 
+        File pending = null;
         try {
+            // Capacitor puts call options into the Activity state while the picker
+            // is open. Keep only a reference to the exact bytes being saved.
+            MarkdownWriteOptions options = getMarkdownWriteOptions(call);
+            byte[] bytes = MarkdownCodec.encode(markdown, options);
+            pending = File.createTempFile("create-markdown-", ".pending", getContext().getCacheDir());
+            try (FileOutputStream output = new FileOutputStream(pending)) {
+                output.write(bytes);
+            }
+            call.getData().remove("markdown");
+            call.getData().put("encoding", options.encoding);
+            call.getData().put(PENDING_MARKDOWN_FILE, pending.getName());
+            call.getData().put(PENDING_MARKDOWN_BYTES, bytes.length);
             startActivityForResult(call, intent, CALLBACK_CREATE_MARKDOWN_DOCUMENT);
+            pending = null; // The result callback owns the file now.
+        } catch (DocumentReadException ex) {
+            call.reject(ex.getMessage(), ex.code, ex);
+        } catch (IOException ex) {
+            call.reject("Failed to prepare Android document", "DOCUMENT_WRITE_FAILED", ex);
         } catch (ActivityNotFoundException ex) {
             Log.e(TAG, "No Android document creator is available", ex);
             call.reject("No Android document creator is available", "DOCUMENT_CREATOR_UNAVAILABLE", ex);
+        } finally {
+            if (pending != null) pending.delete();
         }
     }
 
@@ -846,42 +870,46 @@ public class AndroidDocumentsPlugin extends Plugin {
     }
 
     @ActivityCallback
-    private void createMarkdownDocumentResult(PluginCall call, ActivityResult result) {
+    void createMarkdownDocumentResult(PluginCall call, ActivityResult result) {
         if (call == null) {
             Log.w(TAG, "Missing plugin call for Android document create result");
             return;
         }
 
-        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
-            JSObject canceled = new JSObject();
-            canceled.put("canceled", true);
-            call.resolve(canceled);
+        String name = call.getString(PENDING_MARKDOWN_FILE, "");
+        if (!name.startsWith("create-markdown-") || !name.equals(new File(name).getName())) {
+            call.reject("Missing pending Android document", "DOCUMENT_WRITE_FAILED");
             return;
         }
-
-        String markdown = call.getString("markdown", null);
-        Intent data = result.getData();
-        Uri uri = data.getData();
-        if (uri == null) {
-            call.reject("Android document creator returned no URI", "DOCUMENT_URI_MISSING");
-            return;
-        }
-
+        File pending = new File(getContext().getCacheDir(), name);
         try {
-            JSObject document = createDocumentResult(uri, markdown, getMarkdownWriteOptions(call));
+            Intent data = result.getData();
+            if (result.getResultCode() != Activity.RESULT_OK || data == null) {
+                call.resolve(new JSObject().put("canceled", true));
+                return;
+            }
+            Uri uri = data.getData();
+            if (uri == null) {
+                call.reject("Android document creator returned no URI", "DOCUMENT_URI_MISSING");
+                return;
+            }
+            byte[] bytes = new byte[call.getInt(PENDING_MARKDOWN_BYTES)];
+            try (DataInputStream input = new DataInputStream(new FileInputStream(pending))) {
+                input.readFully(bytes);
+            }
+            JSObject document = createDocumentResult(uri, bytes, getMarkdownWriteOptions(call));
             persistUriPermission(uri, data, DocumentGrantPolicy.Kind.DOCUMENT);
             putDocumentAccess(document, uri, data);
             Log.i(TAG, "Created Android document: " + safeForLog(document.getString("displayName")));
             call.resolve(document);
-        } catch (DocumentReadException ex) {
-            Log.w(TAG, "Android document create rejected: " + ex.getMessage());
-            call.reject(ex.getMessage(), ex.code, ex);
         } catch (SecurityException ex) {
             Log.e(TAG, "Missing write permission for created Android document", ex);
             call.reject("Missing write permission for Android document", "DOCUMENT_WRITE_PERMISSION_MISSING", ex);
         } catch (IOException ex) {
             Log.e(TAG, "Failed to create Android document", ex);
             call.reject("Failed to create Android document", "DOCUMENT_WRITE_FAILED", ex);
+        } finally {
+            pending.delete();
         }
     }
 
@@ -1082,10 +1110,9 @@ public class AndroidDocumentsPlugin extends Plugin {
 
     private JSObject createDocumentResult(
         Uri uri,
-        String markdown,
+        byte[] bytes,
         MarkdownWriteOptions writeOptions
-    ) throws IOException, DocumentReadException {
-        byte[] bytes = MarkdownCodec.encode(markdown, writeOptions);
+    ) throws IOException {
         // A freshly created document has no prior content to protect.
         writeText(uri, bytes, false);
 
@@ -1098,7 +1125,6 @@ public class AndroidDocumentsPlugin extends Plugin {
         result.put("providerName", getProviderName(uri));
         result.put("pathHint", displayName);
         result.put("mimeType", mimeType);
-        result.put("markdown", markdown);
         putMarkdownEncodingMetadata(result, writeOptions.encoding, writeOptions.writeBom);
         return result;
     }
