@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 import {
   PDF_EXPORT_PRINT_CSS,
   renderMarkdownToPdfExportHtml,
-  rewriteMarkdownImageSourcesForExport,
 } from './pdfExportHtml'
 import type { MuyaEditor } from './editorRuntime'
 
@@ -15,31 +14,6 @@ function fakeMuya(options: Record<string, unknown>) {
 }
 
 describe('pdfExportHtml', () => {
-  it('rewrites MarkText image sources through the export resolver', () => {
-    const markdown = 'before ![alt](marktext-image://local/photo%201.png) after'
-    const rewritten = rewriteMarkdownImageSourcesForExport(markdown, source =>
-      source.includes('local') ? 'file:///data/cache/images/photo%201.png' : null,
-    )
-
-    expect(rewritten).toBe('before ![alt](file:///data/cache/images/photo%201.png) after')
-  })
-
-  it('leaves sources alone when the resolver cannot map them or throws', () => {
-    const markdown = '![a](marktext-image://android/content%3A%2F%2Fx) ![b](marktext-image://local/pic.png)'
-
-    expect(rewriteMarkdownImageSourcesForExport(markdown, () => null)).toBe(markdown)
-    expect(
-      rewriteMarkdownImageSourcesForExport(markdown, () => {
-        throw new Error('bad source')
-      }),
-    ).toBe(markdown)
-  })
-
-  it('does not touch regular image URLs', () => {
-    const markdown = '![web](https://example.com/pic.png) ![rel](./pic.png)'
-    expect(rewriteMarkdownImageSourcesForExport(markdown, () => 'file:///nope')).toBe(markdown)
-  })
-
   it('keeps page geometry, background printing, and front-matter hiding in the print stylesheet', () => {
     expect(PDF_EXPORT_PRINT_CSS).toContain('@page')
     expect(PDF_EXPORT_PRINT_CSS).toContain('print-color-adjust: exact')

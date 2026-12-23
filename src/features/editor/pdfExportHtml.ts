@@ -44,26 +44,6 @@ pre.front-matter {
 }
 `
 
-const MARKTEXT_IMAGE_SOURCE_REGEXP = /marktext-image:\/\/(?:local|android)\/[^\s)'"<>]+/gi
-
-// Rewrites MarkText image sources in the markdown itself, before rendering:
-// the export sanitizer only lets standard protocols through, so an
-// unrecognized marktext-image:// src would be stripped from the output with
-// no way to recover the file it pointed at. Sources the resolver cannot map
-// are left untouched.
-export function rewriteMarkdownImageSourcesForExport(
-  markdown: string,
-  resolveImageSource: (source: string) => string | null,
-) {
-  return markdown.replace(MARKTEXT_IMAGE_SOURCE_REGEXP, source => {
-    try {
-      return resolveImageSource(source) ?? source
-    } catch {
-      return source
-    }
-  })
-}
-
 export interface RenderPdfExportHtmlOptions {
   markdown: string
   title: string
@@ -79,7 +59,7 @@ export interface RenderPdfExportHtmlOptions {
 // Builds the self-contained export document the native PDF printer renders:
 // Muya's desktop export pipeline (inlined GitHub styles, KaTeX with embedded
 // fonts, Prism highlighting, diagrams pre-rendered to SVG in this WebView)
-// plus the print CSS above. Image sources are resolved to file URIs the
+// plus the print CSS above. Images resolve to file or content URIs the
 // offscreen native WebView can load directly.
 export async function renderMarkdownToPdfExportHtml({
   markdown,
@@ -89,14 +69,10 @@ export async function renderMarkdownToPdfExportHtml({
 }: RenderPdfExportHtmlOptions) {
   await ensureAndroidImageResolver()
   const imageDirectory = getImportedAndroidImageDirectory()
-  const exportMarkdown = rewriteMarkdownImageSourcesForExport(
-    markdown,
-    source => getMarkTextImageExportFileSource(source, imageDirectory),
-  )
-
   const { MarkdownToHtml } = await import('@muyajs/core')
-  return new MarkdownToHtml(exportMarkdown, muya ?? undefined).generate({
+  return new MarkdownToHtml(markdown, muya ?? undefined).generate({
     title,
+    resolveImageSource: source => getMarkTextImageExportFileSource(source, imageDirectory),
     extraCSS: PDF_EXPORT_PRINT_CSS,
     dir: textDirection === 'rtl' ? 'rtl' : undefined,
   })

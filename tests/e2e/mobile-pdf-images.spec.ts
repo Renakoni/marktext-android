@@ -1,0 +1,39 @@
+import { expect, test } from '@playwright/test'
+import { installAndroidAppMock, type MockCapacitorWindow } from './helpers/androidAppMock'
+import { openLocalDraft } from './helpers/drafts'
+
+test('PDF export resolves only app image sources and keeps code examples literal', async ({ page }) => {
+  await installAndroidAppMock(page)
+  const local = 'marktext-image://local/photo%201.png'
+  const uri = "content://media/album(1)/John's%20photo?x=1&y=2"
+  const linked = 'marktext-image://android/' + encodeURIComponent(uri)
+  const markdown = [
+    '# Image export',
+    '![copied](' + local + ')',
+    '![linked](' + linked + ')',
+    '`' + local + '`',
+    '<img alt="html" src="' + linked + '" onload="void 0">',
+    '<img alt="other" src="content://media/unlinked">',
+    '<a href="' + local + '">sample</a>',
+  ].join('\n\n')
+  await openLocalDraft(page, { id: 'print-images', markdown, title: /Image export/ })
+  await page.getByTestId('editor-menu-button').click()
+  await page.getByTestId('export-pdf-button').click()
+  const html = await page.waitForFunction(() => (window as unknown as MockCapacitorWindow).__lastAndroidPdfHtml)
+  const output = await html.evaluate(value => {
+    const doc = new DOMParser().parseFromString(value ?? '', 'text/html')
+    return {
+      images: Array.from(doc.querySelectorAll('img'), img => [img.alt, img.getAttribute('src')]),
+      example: doc.querySelector('code')?.textContent,
+      unsafe: doc.querySelectorAll('[onload], a[href]').length,
+    }
+  })
+  expect(output.images).toEqual([
+    ['copied', 'file:///data/user/0/io.github.renakoni.marktextandroid/files/images/photo%201.png'],
+    ['linked', uri],
+    ['html', uri],
+    ['other', null],
+  ])
+  expect(output.example).toBe(local)
+  expect(output.unsafe).toBe(0)
+})

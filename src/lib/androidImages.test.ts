@@ -3,6 +3,7 @@ import {
   AndroidImageError,
   collectMarkTextLocalImageFileNames,
   formatImportedImageStorageBytes,
+  getMarkTextImageExportFileSource,
   resolveMarkTextImageSource,
 } from './androidImages'
 
@@ -31,6 +32,17 @@ describe('androidImages', () => {
         fileUri: 'file:///data/user/0/io.github.renakoni.marktextandroid/files/images',
       }),
     ).toThrow(AndroidImageError)
+  })
+
+  it('exports local files using a single file name under the image directory', () => {
+    const directory = { fileUri: 'file:///data/images/' }
+    expect(getMarkTextImageExportFileSource('marktext-image://local/photo%201.png', directory))
+      .toBe('file:///data/images/photo%201.png')
+    expect(getMarkTextImageExportFileSource('marktext-image://local/photo.png', null)).toBeNull()
+    for (const name of ['.', '..', '%2e%2E']) {
+      expect(() => getMarkTextImageExportFileSource('marktext-image://local/' + name, directory))
+        .toThrow(AndroidImageError)
+    }
   })
 
   it('rejects non-content Android image source URIs', () => {

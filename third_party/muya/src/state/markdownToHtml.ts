@@ -1,14 +1,42 @@
 import type { Muya } from '../muya';
+import DOMPurify from 'dompurify';
 import githubMarkdownCss from 'github-markdown-css/github-markdown-light.css?inline';
 import katexCss from 'katex/dist/katex.css?inline';
 import prismCss from 'prismjs/themes/prism.css?inline';
 import exportStyle from '../assets/styles/exportStyle.css?inline';
 import { EXPORT_DOMPURIFY_CONFIG } from '../config';
-import { isHTMLElement, sanitize, unescapeHTML } from '../utils';
+import { escapeInBlockHtml, isHTMLElement, sanitize, unescapeHTML } from '../utils';
 import loadRenderer from '../utils/diagram';
 
 import { getHighlightHtml } from '../utils/marked';
 import { generateGithubSlug } from '../utils/slug';
+
+type ImageSourceResolver = (source: string) => string | null;
+
+function sanitizeExport(html: string, resolveImageSource?: ImageSourceResolver) {
+    if (!resolveImageSource || !/marktext-image:/i.test(html))
+        return sanitize(html, EXPORT_DOMPURIFY_CONFIG, false) as string;
+
+    // Only this export may resolve app images. Keep the shared sanitizer and
+    // the URI policy for links, raw content: URLs and other attributes intact.
+    const purifier = DOMPurify();
+    purifier.addHook('uponSanitizeAttribute', (node, attr) => {
+        if (node.localName !== 'img' || attr.attrName !== 'src' || !/^marktext-image:\/\//i.test(attr.attrValue))
+            return;
+
+        try {
+            const uri = resolveImageSource(attr.attrValue);
+            if (uri && /^(?:file|content):\/\//i.test(uri)) {
+                node.setAttribute('src', uri);
+                attr.forceKeepAttr = true;
+            }
+        }
+        catch {
+            // Leave malformed sources to the normal URI filter.
+        }
+    });
+    return purifier.sanitize(escapeInBlockHtml(html), EXPORT_DOMPURIFY_CONFIG);
+}
 
 // The core stylesheets (github-markdown-css, katex, prism) are inlined into the
 // exported document so the output is fully self-contained and renders offline /
@@ -340,7 +368,7 @@ export class MarkdownToHtml {
     }
 
     // render pure html by marked
-    async renderHtml() {
+    async renderHtml(resolveImageSource?: ImageSourceResolver) {
         const footnote = this._muya?.options?.footnote ?? false;
         const softBreakSentinel = pickSoftBreakSentinel();
         let html = getHighlightHtml(this.markdown, {
@@ -354,7 +382,7 @@ export class MarkdownToHtml {
         // getHighlightHtml assembles footnotes first so their content passes
         // through the same sanitizer as the rest of the document.
 
-        html = sanitize(html, EXPORT_DOMPURIFY_CONFIG, false) as string;
+        html = sanitizeExport(html, resolveImageSource);
 
         const exportContainer = (this._exportContainer
             = document.createElement('div'));
@@ -406,6 +434,7 @@ export class MarkdownToHtml {
      * @param options Document options.
      * @param options.title Document `<title>`.
      * @param options.extraCSS Extra CSS appended after the base stylesheets.
+     * @param options.resolveImageSource Resolve app image URIs for native printing.
      * @param options.inlineStyles Inline the core stylesheets so the output is
      * self-contained and renders offline (default `true`); pass `false` to fall
      * back to CDN `<link>` tags.
@@ -416,11 +445,12 @@ export class MarkdownToHtml {
         options: {
             title?: string;
             extraCSS?: string;
+            resolveImageSource?: ImageSourceResolver;
             inlineStyles?: boolean;
             dir?: string;
         } = {},
     ) {
-        const html = await this.renderHtml();
+        const html = await this.renderHtml(options.resolveImageSource);
 
         // `extraCSS` may changed in the mean time.
         const { title = '', extraCSS = '', inlineStyles = true, dir } = options;
