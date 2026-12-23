@@ -15,9 +15,7 @@ import { ScrollPage } from './block/scrollPage';
 import emptyStates from './config/emptyStates';
 import {
     CLASS_NAMES,
-    DATA_URL_REG,
     MUYA_DEFAULT_OPTIONS,
-    URL_REG,
 } from './config/index';
 
 import { Editor } from './editor/index';
@@ -1047,18 +1045,7 @@ export class Muya {
             alt = match?.[1] ?? '';
         }
 
-        // Only percent-encode plain paths; leave full URLs / well-formed data
-        // URLs as-is. `DATA_URL_REG` requires the full `data:image/<type>...,<payload>`
-        // shape (the same regex `utils/image.ts` `getImageSrc` uses), so a bare
-        // `data:image/` prefix is not embedded verbatim and instead falls through
-        // to the plain-path branch.
-        let imgUrl: string;
-        if (URL_REG.test(src))
-            imgUrl = encodeURI(src);
-        else if (DATA_URL_REG.test(src))
-            imgUrl = src;
-        else
-            imgUrl = encodeImageSrc(src);
+        const imgUrl = encodeImageSrc(src);
 
         const { start, end } = cursor;
         const { text } = block;

@@ -41,6 +41,7 @@ describe('scrollPage.updateRefLinkAndImage', () => {
         ['a(b', 'see [a(b]', 'see [ab]'],
         ['a.c', '![logo][a.c]', 'see [abc]'],
         ['foo bar', 'see [  FOO   bar ]', 'see [foobar]'],
+        ['strasse b', 'see [Straße\tb]', 'see [strasseb]'],
         ['guide', 'see [guide]', '[guide]: https://example.org "[GUIDE]"'],
     ])('refreshes only references to %s', (label, reference, unrelated) => {
         vi.stubGlobal('MUYA_VERSION', 'test');

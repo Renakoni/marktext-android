@@ -1,6 +1,7 @@
 import type { ImageToken } from '../inlineRenderer/types';
-import { isWin } from '../config/index';
+import { DATA_URL_REG, isWin, URL_REG } from '../config/index';
 import { tokenizer } from '../inlineRenderer/lexer';
+import { escapeLinkAttribute } from '../inlineRenderer/linkDestination';
 import { findContentDOM, getOffsetOfParagraph } from '../selection/dom';
 
 export interface IImageInfo {
@@ -92,12 +93,7 @@ export function getImageSrc(src: string) {
         };
     }
 
-    const EXT_REG = /\.(?:jpeg|jpg|png|gif|svg|webp)(?=\?|$)/i;
-    // http[s] (domain or IPv4 or localhost or IPv6) [port] /not-white-space
-    const URL_REG
-        = /^https?:\/\/(?:[\w\-.~]+\.[a-z]{2,}|[0-9.]+|localhost|\[[a-f0-9.:]+\])(?::\d{1,5})?\/\S+/i;
-    const DATA_URL_REG
-        = /^data:image\/[\w+-]+(?:;[\w-]+=[\w-]+|;base64)*,[a-zA-Z0-9+/]+={0,2}$/;
+    const EXT_REG = /\.(?:jpeg|jpg|png|gif|svg|webp)(?=[?#]|$)/i;
     const imageExtension = EXT_REG.test(src);
     // An already-`file://` src must not be re-prefixed (avoids `file://file://`).
     const isFileUrl = /^file:\/\//i.test(src);
@@ -251,11 +247,14 @@ export async function checkImageContentType(url: string): Promise<boolean | null
 // unbalanced `)` truncates the path (#3060). `encodeURIComponent` leaves `(`/`)`
 // untouched, so encode them explicitly.
 export function encodeImageSrc(src: string): string {
-    return src
-        .replace(/ /g, encodeURI(' '))
-        .replace(/#/g, encodeURIComponent('#'))
+    // A hash in a local file name is literal. Preserve HTTP fragments as well
+    // as any existing percent escapes when serializing a decoded destination.
+    const destination = URL_REG.test(src) ? src : src.replace(/#/g, '%23');
+    const encoded = destination
+        .replace(/ /g, '%20')
         .replace(/\(/g, '%28')
         .replace(/\)/g, '%29');
+    return escapeLinkAttribute(encoded);
 }
 
 export function correctImageSrc(src: string) {

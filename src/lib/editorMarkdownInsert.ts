@@ -7,19 +7,18 @@ function escapeMarkdownLinkText(value: string) {
 }
 
 function escapeMarkdownLinkUrl(value: string) {
-  return value.trim().replace(/\)/g, '\\)')
+  return value.trim()
+    .replace(/[\\&()<>]/g, '\\$&')
+    .replace(/[ \t\r\n|]/g, character => encodeURIComponent(character))
 }
 
 export function buildMarkdownLink(text: string, url: string) {
   const normalizedUrl = escapeMarkdownLinkUrl(url)
-  const normalizedText = escapeMarkdownLinkText(text || normalizedUrl)
+  const normalizedText = escapeMarkdownLinkText(text || url)
   return `[${normalizedText}](${normalizedUrl})`
 }
 
-function escapeMarkdownImageAlt(value: string) {
-  return value.replace(/[\r\n]+/g, ' ').replace(/]/g, '\\]').trim()
-}
-
 export function buildMarkdownImage(alt: string, source: string) {
-  return `![${escapeMarkdownImageAlt(alt)}](${source})`
+  const label = alt.replace(/[\r\n]+/g, ' ').replace(/([\\[\]])/g, '\\$1').trim()
+  return `![${label}](${escapeMarkdownLinkUrl(source)})`
 }

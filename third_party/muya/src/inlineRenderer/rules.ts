@@ -21,22 +21,6 @@ export type BeginRules = typeof beginRules;
 export const commonMarkRules = {
     strong: /^(\*\*|__)(?=\S)([\s\S]*?[^\s\\])(\\*)\1(?!(\*|_))/, // can nest
     em: /^(\*|_)(?=\S)([\s\S]*?[^\s*\\])(\\*)\1(?!\1)/, // can nest
-    // Hand-tuned CommonMark/GFM patterns. Disabling the ReDoS-class regexp/*
-    // rules here on each line they fire: rewriting these patterns to please
-    // the linter would risk parser regressions, and the input is the user's
-    // own document, not untrusted network data.
-    // eslint-disable-next-line regexp/no-super-linear-backtracking, regexp/optimal-quantifier-concatenation, regexp/no-misleading-capturing-group
-    image: /^(!\[)(.*?)(\\*)\]\((.*)(\\*)\)/,
-    // eslint-disable-next-line regexp/no-super-linear-backtracking, regexp/optimal-quantifier-concatenation, regexp/no-misleading-capturing-group
-    link: /^(\[)((?:\[[^\]]*\]|[^[\]]|\](?=[^[]*\]))*?)(\\*)\]\((.*)(\\*)\)/, // can nest
-    // Link text can hold balanced brackets — notably an image `![alt](src)` —
-    // so mirror `link`'s nesting-capable anchor group instead of the bracket-
-    // free `[^\]]+?`, which stopped at the image's inner `]` and broke
-    // `[![alt](img)][ref]` (#4865).
-    // eslint-disable-next-line regexp/no-super-linear-backtracking
-    reference_link: /^\[((?:\[[^\]]*\]|[^[\]]|\](?=[^[]*\]))*?)(\\*)\](?:\[([^\]]*?)(\\*)\])?/,
-    // eslint-disable-next-line regexp/no-super-linear-backtracking
-    reference_image: /^!\[([^\]]+?)(\\*)\](?:\[([^\]]*?)(\\*)\])?/,
     // Consume multiline tags before considering hard breaks in their attributes (§6.7).
     html_tag:
     // eslint-disable-next-line regexp/no-super-linear-backtracking, regexp/optimal-quantifier-concatenation
@@ -164,14 +148,7 @@ export const validateRules: ValidateRules = (Object.keys(inlineRules) as InlineR
     }
 }, {} as ValidateRules);
 
-// Veto set used when validating a tentative `[text](url)` / reference link.
-// Per CommonMark §6.6 only code spans, raw HTML tags and `<...>` autolinks bind
-// more tightly than a link, so only those may defer a link that overlaps them
-// (CM 0.29 examples 520/521). Using the full `validateRules` here is wrong: a
-// GFM extended (bare-URL) autolink or the link rule's own greedy destination
-// match would extend past the tentative link and veto it, dropping links such
-// as `[t](https://x)、` or `[t](https://x)foo` and the first of two links on a
-// line (#4671).
+// Raw HTML and autolinks hide their brackets from the link scanner.
 // CommonMark §6.6 makes each raw HTML token atomic, not the paired elements
 // grouped by the renderer's html_tag rule; a closing tag may be in a link's URL.
 const htmlSpace = /[ \t]*(?:(?:\r\n?|\n)[ \t]*)?/.source;

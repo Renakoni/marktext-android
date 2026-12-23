@@ -7,14 +7,14 @@ import type {
 } from './types';
 import escapeCharactersMap from '../config/escapeCharacter';
 import { isLengthEven } from '../utils';
+import { BracketScanner } from './brackets';
 import { codeSpanContent, CodeSpanScanner } from './codeSpan';
-import { beginRules, execInlineDisplayMath, inlineRules, linkValidateRules, validateRules } from './rules';
+import { decodeLinkAttribute } from './linkDestination';
+import { beginRules, execInlineDisplayMath, inlineRules, validateRules } from './rules';
 import { applySearchHighlights } from './searchHighlights';
 import {
-    correctUrl,
     getAttributes,
     lowerPriority,
-    parseSrcAndTitle,
     validateEmphasize,
 } from './utils';
 
@@ -29,6 +29,7 @@ const disallowedHtmlTag
 interface ILexState {
     originSrc: string;
     codeSpans?: CodeSpanScanner;
+    brackets?: BracketScanner;
     src: string;
     pos: number;
     pending: string;
@@ -156,6 +157,7 @@ function tryStrongEm(state: ILexState): boolean {
                 state.pending,
                 validateRules,
                 state.codeSpans,
+                state.brackets,
             );
             if (isValid) {
                 pushPending(state);
@@ -246,7 +248,7 @@ function tryChunks(state: ILexState): boolean {
                 const prevChar = state.originSrc[state.pos - 1];
                 if (
                     (prevChar && /\w/.test(prevChar))
-                    || !lowerPriority(state.src, to[0].length, validateRules, state.codeSpans)
+                    || !lowerPriority(state.src, to[0].length, validateRules, state.codeSpans, state.brackets)
                 ) {
                     return false;
                 }
@@ -350,185 +352,71 @@ function tryFootnote(state: ILexState): boolean {
     return true;
 }
 
-function tryImage(state: ILexState): boolean {
-    const imageTo = state.inlineRules.image.exec(state.src);
-    correctUrl(imageTo);
-    if (!(imageTo && isLengthEven(imageTo[3]) && isLengthEven(imageTo[5])
-        && lowerPriority(state.src, imageTo[1].length + imageTo[2].length + imageTo[3].length, linkValidateRules, state.codeSpans)))
+function tryBracket(state: ILexState): boolean {
+    if (state.src[0] !== '[' && state.src[0] !== '!')
+        return false;
+    const match = state.brackets?.read(state.src);
+    if (!match)
         return false;
 
-    const { src: imageSrc, title } = parseSrcAndTitle(imageTo[4]);
     pushPending(state);
-    state.tokens.push({
-        type: 'image',
-        raw: imageTo[0],
-        marker: imageTo[1],
-        srcAndTitle: imageTo[4],
-        // This `attrs` used for render image.
-        attrs: {
-            src: imageSrc + encodeURI(imageTo[5]),
+    const { raw, description } = match;
+    const common = {
+        raw,
+        parent: state.tokens,
+        range: { start: state.pos, end: state.pos + raw.length },
+        // Raw label and tail retain their own backslashes.
+        backlash: { first: '', second: '' },
+    };
+    if (match.type === 'image') {
+        const { src, title } = match.tail;
+        state.tokens.push({
+            ...common,
+            type: 'image',
+            marker: '![',
+            srcAndTitle: match.srcAndTitle,
+            src,
             title,
-            alt: imageTo[2] + encodeURI(imageTo[3]),
-        },
-        src: imageSrc,
-        title,
-        parent: state.tokens,
-        range: {
-            start: state.pos,
-            end: state.pos + imageTo[0].length,
-        },
-        alt: imageTo[2],
-        backlash: {
-            first: imageTo[3],
-            second: imageTo[5],
-        },
-    });
-    state.src = state.src.substring(imageTo[0].length);
-    state.pos = state.pos + imageTo[0].length;
-
-    return true;
-}
-
-function tryLink(state: ILexState): boolean {
-    const linkTo = state.inlineRules.link.exec(state.src);
-    correctUrl(linkTo);
-    if (
-        !(
-            linkTo
-            && isLengthEven(linkTo[3])
-            && isLengthEven(linkTo[5])
-            // CommonMark §6.6: code spans, HTML tags, etc. group more tightly
-            // than links. If a higher-priority inline rule matches a span
-            // that extends past the closing bracket, defer to it.
-            // Covers CM 0.29 examples 520 (HTML tag) and 521 (code span).
-            && lowerPriority(state.src, linkTo[1].length + linkTo[2].length + linkTo[3].length, linkValidateRules, state.codeSpans)
-        )
-    ) {
-        return false;
+            alt: description,
+            attrs: { src, title, alt: decodeLinkAttribute(description) },
+        });
     }
-
-    const { src: href, title } = parseSrcAndTitle(linkTo[4]);
-    pushPending(state);
-    state.tokens.push({
-        type: 'link',
-        raw: linkTo[0],
-        marker: linkTo[1],
-        hrefAndTitle: linkTo[4],
-        href,
-        title,
-        parent: state.tokens,
-        anchor: linkTo[2],
-        range: {
-            start: state.pos,
-            end: state.pos + linkTo[0].length,
-        },
-        children: tokenizerFac(
-            linkTo[2],
-            null,
-            state.inlineRules,
-            state.pos + linkTo[1].length,
-            false,
-            state.labels,
-            state.options,
-        ),
-        backlash: {
-            first: linkTo[3],
-            second: linkTo[5],
-        },
-    });
-
-    state.src = state.src.substring(linkTo[0].length);
-    state.pos = state.pos + linkTo[0].length;
-
-    return true;
-}
-
-function tryReferenceLink(state: ILexState): boolean {
-    const rLinkTo = state.inlineRules.reference_link.exec(state.src);
-    if (
-        !(
-            rLinkTo
-            // CommonMark §6.5: link labels match case-insensitively. The
-            // labels Map is populated by `collectReferenceDefinitions` with
-            // lowercased keys, so normalize the candidate before lookup.
-            && state.labels.has((rLinkTo[3] || rLinkTo[1]).toLowerCase())
-            && isLengthEven(rLinkTo[2])
-            && isLengthEven(rLinkTo[4])
-            && lowerPriority(state.src, 1 + rLinkTo[1].length + rLinkTo[2].length, linkValidateRules, state.codeSpans)
-        )
-    ) {
-        return false;
+    else if (match.type === 'reference_image') {
+        state.tokens.push({
+            ...common,
+            type: 'reference_image',
+            alt: description,
+            isFullLink: match.isFullLink,
+            label: match.label,
+        });
     }
-
-    pushPending(state);
-    state.tokens.push({
-        type: 'reference_link',
-        raw: rLinkTo[0],
-        isFullLink: !!rLinkTo[3],
-        parent: state.tokens,
-        anchor: rLinkTo[1],
-        backlash: {
-            first: rLinkTo[2],
-            second: rLinkTo[4] || '',
-        },
-        label: rLinkTo[3] || rLinkTo[1],
-        range: {
-            start: state.pos,
-            end: state.pos + rLinkTo[0].length,
-        },
-        children: tokenizerFac(
-            rLinkTo[1],
-            null,
-            state.inlineRules,
-            state.pos + 1,
-            false,
-            state.labels,
-            state.options,
-        ),
-    });
-
-    state.src = state.src.substring(rLinkTo[0].length);
-    state.pos = state.pos + rLinkTo[0].length;
-
-    return true;
-}
-
-function tryReferenceImage(state: ILexState): boolean {
-    const rImageTo = state.inlineRules.reference_image.exec(state.src);
-    if (
-        !(
-            rImageTo
-            && state.labels.has((rImageTo[3] || rImageTo[1]).toLowerCase())
-            && isLengthEven(rImageTo[2])
-            && isLengthEven(rImageTo[4])
-            && lowerPriority(state.src, 2 + rImageTo[1].length + rImageTo[2].length, linkValidateRules, state.codeSpans)
-        )
-    ) {
-        return false;
+    else {
+        const children = tokenizerFac(description, null, state.inlineRules, state.pos + 1, false, state.labels, state.options);
+        if (match.type === 'link') {
+            state.tokens.push({
+                ...common,
+                type: 'link',
+                marker: '[',
+                anchor: description,
+                hrefAndTitle: match.srcAndTitle,
+                href: match.tail.src,
+                title: match.tail.title,
+                children,
+            });
+        }
+        else {
+            state.tokens.push({
+                ...common,
+                type: 'reference_link',
+                anchor: description,
+                isFullLink: match.isFullLink,
+                label: match.label,
+                children,
+            });
+        }
     }
-
-    pushPending(state);
-
-    state.tokens.push({
-        type: 'reference_image',
-        raw: rImageTo[0],
-        isFullLink: !!rImageTo[3],
-        parent: state.tokens,
-        alt: rImageTo[1],
-        backlash: {
-            first: rImageTo[2],
-            second: rImageTo[4] || '',
-        },
-        label: rImageTo[3] || rImageTo[1],
-        range: {
-            start: state.pos,
-            end: state.pos + rImageTo[0].length,
-        },
-    });
-
-    state.src = state.src.substring(rImageTo[0].length);
-    state.pos = state.pos + rImageTo[0].length;
-
+    state.src = state.src.substring(raw.length);
+    state.pos += raw.length;
     return true;
 }
 
@@ -835,10 +723,7 @@ const INLINE_HANDLERS: ReadonlyArray<(state: ILexState) => boolean> = [
     tryChunks,
     trySuperSubScript,
     tryFootnote,
-    tryImage,
-    tryLink,
-    tryReferenceLink,
-    tryReferenceImage,
+    tryBracket,
     tryHtmlEscape,
     tryAutoLinkExtension,
     tryAutoLink,
@@ -850,9 +735,11 @@ const INLINE_HANDLERS: ReadonlyArray<(state: ILexState) => boolean> = [
 
 function tokenizerFac(src: string, beginRules: BeginRules | null, inlineRules: InlineRules, pos = 0, top: boolean, labels: Labels, options: ITokenizerFacOptions) {
     const { superSubScript, footnote } = options;
+    const codeSpans = src.includes('`') ? new CodeSpanScanner(src) : undefined;
     const state: ILexState = {
         originSrc: src,
-        codeSpans: src.includes('`') ? new CodeSpanScanner(src) : undefined,
+        codeSpans,
+        brackets: src.includes('[') ? new BracketScanner(src, labels, codeSpans, options, pos) : undefined,
         src,
         pos,
         pending: '',
