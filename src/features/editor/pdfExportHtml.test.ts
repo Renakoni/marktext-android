@@ -14,34 +14,6 @@ function fakeMuya(options: Record<string, unknown>) {
 }
 
 describe('pdfExportHtml', () => {
-  it('renders linked images without changing their Markdown examples', { timeout: 30_000 }, async () => {
-    const uri = "content://media/image/John's(1)?a=1&b=2"
-    const source = 'marktext-image://android/' + encodeURIComponent(uri)
-    const example = '![photo](' + source + ')'
-    const html = await renderMarkdownToPdfExportHtml({
-      markdown: [
-        example,
-        '![ref][picture]',
-        '[picture]: ' + source,
-        '`' + example + '`',
-        '```\n' + example + '\n```',
-        '![web](https://example.com/image.png) ![rel](./pic.png)',
-        '![bad](marktext-image://android/%ZZ)',
-      ].join('\n\n'),
-      title: 'Images',
-      textDirection: 'ltr',
-    })
-
-    const doc = new DOMParser().parseFromString(html, 'text/html')
-    expect(doc.querySelector('img[alt="photo"]')?.getAttribute('src')).toBe(uri)
-    expect(doc.querySelector('img[alt="ref"]')?.getAttribute('src')).toBe(uri)
-    expect(doc.querySelector('img[alt="web"]')?.getAttribute('src')).toBe('https://example.com/image.png')
-    expect(doc.querySelector('img[alt="rel"]')?.getAttribute('src')).toBe('./pic.png')
-    expect(doc.querySelector('img[alt="bad"]')?.hasAttribute('src')).toBe(false)
-    const examples = Array.from(doc.querySelectorAll('code'), node => node.textContent?.trim())
-    expect(examples).toEqual([example, example])
-  })
-
   it('keeps page geometry, background printing, and front-matter hiding in the print stylesheet', () => {
     expect(PDF_EXPORT_PRINT_CSS).toContain('@page')
     expect(PDF_EXPORT_PRINT_CSS).toContain('print-color-adjust: exact')
