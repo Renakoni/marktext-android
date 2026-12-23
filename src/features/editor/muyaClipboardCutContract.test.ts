@@ -7,7 +7,7 @@ function readClipboardSource() {
 }
 
 function getCutSelectionToClipboardDataBody(source: string) {
-  const methodStart = source.indexOf('cutSelectionToClipboardData(): IClipboardPayload {')
+  const methodStart = source.indexOf('cutSelectionToClipboardData(')
   expect(methodStart).toBeGreaterThanOrEqual(0)
 
   const nextMethodStart = source.indexOf('\n    copyHandler(', methodStart)
@@ -20,7 +20,8 @@ describe('Muya clipboard Android cut contract', () => {
   it('captures clipboard data before deleting the selection', () => {
     const methodBody = getCutSelectionToClipboardDataBody(readClipboardSource())
 
-    expect(methodBody.indexOf('const payload = this.getClipboardData()')).toBeLessThan(
+    expect(methodBody).toContain('payload = this.getClipboardData()')
+    expect(methodBody.indexOf('payload = this.getClipboardData()')).toBeLessThan(
       methodBody.indexOf('this.cutHandler()'),
     )
   })

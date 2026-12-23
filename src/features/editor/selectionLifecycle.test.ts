@@ -149,7 +149,7 @@ describe('selectionLifecycle', () => {
 
     await lifecycle.runSelectionToolbarCommand('cut', range)
 
-    expect(fakeEditor.editor.clipboard.cutSelectionToClipboardData).toHaveBeenCalled()
+    expect(fakeEditor.editor.clipboard.cutSelectionToClipboardData).toHaveBeenCalledWith({ text: 'copied text' })
     expect(writeAndroidClipboardText).toHaveBeenCalledWith('copied text')
     expect(writeAndroidClipboardText).toHaveBeenCalledBefore(
       vi.mocked(fakeEditor.editor.clipboard.cutSelectionToClipboardData),
