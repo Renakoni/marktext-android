@@ -26,7 +26,6 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
@@ -44,7 +43,6 @@ import java.util.UUID;
 public class AndroidDocumentsPlugin extends Plugin {
 
     private static final String TAG = "MarkTextAndroid";
-    private static final int MAX_IMAGE_BYTES = 15 * 1024 * 1024;
     private static final String CALLBACK_OPEN_MARKDOWN_DOCUMENT = "openMarkdownDocumentResult";
     private static final String CALLBACK_CREATE_MARKDOWN_DOCUMENT = "createMarkdownDocumentResult";
     private static final String CALLBACK_PICK_IMAGE_DOCUMENT = "pickImageDocumentResult";
@@ -129,15 +127,6 @@ public class AndroidDocumentsPlugin extends Plugin {
             return;
         }
 
-        MarkdownWriteOptions writeOptions = getMarkdownWriteOptions(call);
-        try {
-            MarkdownCodec.validateBytes(markdown, writeOptions);
-        } catch (DocumentReadException ex) {
-            Log.w(TAG, "Android document create rejected: " + ex.getMessage());
-            call.reject(ex.getMessage(), ex.code, ex);
-            return;
-        }
-
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("text/markdown");
@@ -186,7 +175,7 @@ public class AndroidDocumentsPlugin extends Plugin {
             : new ShareMarkdownPayload(markdown, new LinkedHashMap<>());
         byte[] bytes;
         try {
-            bytes = MarkdownCodec.validateBytes(sharePayload.markdown, writeOptions);
+            bytes = MarkdownCodec.encode(sharePayload.markdown, writeOptions);
         } catch (DocumentReadException ex) {
             Log.w(TAG, "Android share rejected: " + ex.getMessage());
             call.reject(ex.getMessage(), ex.code, ex);
@@ -284,7 +273,7 @@ public class AndroidDocumentsPlugin extends Plugin {
                     return;
                 }
 
-                byte[] bytes = MarkdownCodec.validateBytes(markdown, writeOptions);
+                byte[] bytes = MarkdownCodec.encode(markdown, writeOptions);
                 String fileName = SharePreparation.uniqueShareFileName(
                     SharePreparation.normalizeSuggestedMarkdownName(document.optString("suggestedName", "")),
                     usedNames
@@ -687,7 +676,8 @@ public class AndroidDocumentsPlugin extends Plugin {
         }
 
         try {
-            JSObject result = buildDocumentResult(uri, null);
+            JSObject result = buildDocumentResult(uri);
+            putDocumentAccess(result, uri, null);
             Log.i(TAG, "Read Android document: " + safeForLog(result.getString("displayName")));
             call.resolve(result);
         } catch (DocumentReadException ex) {
@@ -785,8 +775,7 @@ public class AndroidDocumentsPlugin extends Plugin {
             if ((intent.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0) {
                 persistUriPermission(uri, intent, DocumentGrantPolicy.Kind.DOCUMENT);
             }
-            document.put("persisted", hasPersistedReadPermission(uri));
-            document.put("canWrite", canWrite(uri, intent));
+            putDocumentAccess(document, uri, intent);
             JSObject event = new JSObject();
             event.put("document", document);
             event.put("source", "open-with");
@@ -812,8 +801,7 @@ public class AndroidDocumentsPlugin extends Plugin {
             if ((intent.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0) {
                 persistUriPermission(uri, intent, DocumentGrantPolicy.Kind.DOCUMENT);
             }
-            document.put("persisted", hasPersistedReadPermission(uri));
-            document.put("canWrite", canWrite(uri, intent));
+            putDocumentAccess(document, uri, intent);
             JSObject event = new JSObject();
             event.put("document", document);
             event.put("source", "share");
@@ -872,11 +860,6 @@ public class AndroidDocumentsPlugin extends Plugin {
         }
 
         String markdown = call.getString("markdown", null);
-        if (markdown == null) {
-            call.reject("Markdown content is required", "INVALID_MARKDOWN");
-            return;
-        }
-
         Intent data = result.getData();
         Uri uri = data.getData();
         if (uri == null) {
@@ -885,10 +868,9 @@ public class AndroidDocumentsPlugin extends Plugin {
         }
 
         try {
-            JSObject document = createDocumentResult(uri, data, markdown, getMarkdownWriteOptions(call));
+            JSObject document = createDocumentResult(uri, markdown, getMarkdownWriteOptions(call));
             persistUriPermission(uri, data, DocumentGrantPolicy.Kind.DOCUMENT);
-            document.put("persisted", hasPersistedReadPermission(uri));
-            document.put("canWrite", canWrite(uri, data));
+            putDocumentAccess(document, uri, data);
             Log.i(TAG, "Created Android document: " + safeForLog(document.getString("displayName")));
             call.resolve(document);
         } catch (DocumentReadException ex) {
@@ -925,10 +907,9 @@ public class AndroidDocumentsPlugin extends Plugin {
         }
 
         try {
-            JSObject document = buildDocumentResult(uri, data);
+            JSObject document = buildDocumentResult(uri);
             persistUriPermission(uri, data, DocumentGrantPolicy.Kind.DOCUMENT);
-            document.put("persisted", hasPersistedReadPermission(uri));
-            document.put("canWrite", canWrite(uri, data));
+            putDocumentAccess(document, uri, data);
             Log.i(TAG, "Opened Android document: " + safeForLog(document.getString("displayName")));
             call.resolve(document);
         } catch (DocumentReadException ex) {
@@ -987,7 +968,7 @@ public class AndroidDocumentsPlugin extends Plugin {
         }
     }
 
-    private JSObject buildDocumentResult(Uri uri, Intent grantIntent) throws IOException, DocumentReadException {
+    private JSObject buildDocumentResult(Uri uri) throws IOException, DocumentReadException {
         String displayName = getDisplayName(uri);
         String mimeType = getMimeType(uri);
         if (!IncomingIntentParser.isMarkdownCandidate(displayName, mimeType)) {
@@ -997,6 +978,11 @@ public class AndroidDocumentsPlugin extends Plugin {
             );
         }
 
+        return readDocumentContent(uri, displayName, mimeType);
+    }
+
+    private JSObject readDocumentContent(Uri uri, String displayName, String mimeType)
+        throws IOException, DocumentReadException {
         DecodedMarkdown decoded = readText(uri);
         JSObject result = new JSObject();
         result.put("canceled", false);
@@ -1007,9 +993,12 @@ public class AndroidDocumentsPlugin extends Plugin {
         result.put("mimeType", mimeType);
         result.put("markdown", decoded.markdown);
         putMarkdownEncodingMetadata(result, decoded);
+        return result;
+    }
+
+    private void putDocumentAccess(JSObject result, Uri uri, Intent grantIntent) {
         result.put("canWrite", canWrite(uri, grantIntent));
         result.put("persisted", hasPersistedReadPermission(uri));
-        return result;
     }
 
     private JSObject importImageResult(Uri uri, Intent grantIntent) throws IOException, DocumentReadException {
@@ -1028,7 +1017,7 @@ public class AndroidDocumentsPlugin extends Plugin {
         }
 
         File outputFile = new File(outputDirectory, createStoredImageName(displayName, mimeType));
-        int bytes = copyImage(uri, outputFile);
+        long bytes = copyImage(getContext().getContentResolver(), uri, outputFile);
         JSObject result = new JSObject();
         result.put("canceled", false);
         result.put("sourceUri", uri.toString());
@@ -1073,19 +1062,7 @@ public class AndroidDocumentsPlugin extends Plugin {
             );
         }
 
-        DecodedMarkdown decoded = readText(uri);
-        JSObject result = new JSObject();
-        result.put("canceled", false);
-        result.put("sourceUri", uri.toString());
-        result.put("displayName", displayName);
-        result.put("providerName", getProviderName(uri));
-        result.put("pathHint", displayName);
-        result.put("mimeType", mimeType);
-        result.put("markdown", decoded.markdown);
-        putMarkdownEncodingMetadata(result, decoded);
-        result.put("canWrite", canWrite(uri, grantIntent));
-        result.put("persisted", hasPersistedReadPermission(uri));
-        return result;
+        return readDocumentContent(uri, displayName, mimeType);
     }
 
     private JSObject buildSharedStreamDocumentResult(Uri uri, Intent grantIntent) throws IOException, DocumentReadException {
@@ -1098,29 +1075,17 @@ public class AndroidDocumentsPlugin extends Plugin {
             );
         }
 
-        DecodedMarkdown decoded = readText(uri);
-        JSObject result = new JSObject();
-        result.put("canceled", false);
-        result.put("sourceUri", uri.toString());
-        result.put("displayName", displayName);
-        result.put("providerName", getProviderName(uri));
-        result.put("pathHint", displayName);
-        result.put("mimeType", mimeType);
-        result.put("markdown", decoded.markdown);
-        putMarkdownEncodingMetadata(result, decoded);
-        result.put("canWrite", canWrite(uri, grantIntent));
-        result.put("persisted", hasPersistedReadPermission(uri));
+        JSObject result = readDocumentContent(uri, displayName, mimeType);
         result.put("shareKind", "stream");
         return result;
     }
 
     private JSObject createDocumentResult(
         Uri uri,
-        Intent grantIntent,
         String markdown,
         MarkdownWriteOptions writeOptions
     ) throws IOException, DocumentReadException {
-        byte[] bytes = MarkdownCodec.validateBytes(markdown, writeOptions);
+        byte[] bytes = MarkdownCodec.encode(markdown, writeOptions);
         // A freshly created document has no prior content to protect.
         writeText(uri, bytes, false);
 
@@ -1135,8 +1100,6 @@ public class AndroidDocumentsPlugin extends Plugin {
         result.put("mimeType", mimeType);
         result.put("markdown", markdown);
         putMarkdownEncodingMetadata(result, writeOptions.encoding, writeOptions.writeBom);
-        result.put("canWrite", canWrite(uri, grantIntent));
-        result.put("persisted", hasPersistedReadPermission(uri));
         return result;
     }
 
@@ -1154,7 +1117,7 @@ public class AndroidDocumentsPlugin extends Plugin {
             );
         }
 
-        byte[] bytes = MarkdownCodec.validateBytes(markdown, writeOptions);
+        byte[] bytes = MarkdownCodec.encode(markdown, writeOptions);
         // Overwriting an existing document: protect its bytes with backup+rollback.
         writeText(uri, bytes, true);
         JSObject result = new JSObject();
@@ -1164,8 +1127,7 @@ public class AndroidDocumentsPlugin extends Plugin {
         result.put("pathHint", displayName);
         result.put("mimeType", mimeType);
         putMarkdownEncodingMetadata(result, writeOptions.encoding, writeOptions.writeBom);
-        result.put("canWrite", canWrite(uri, null));
-        result.put("persisted", hasPersistedReadPermission(uri));
+        putDocumentAccess(result, uri, null);
         return result;
     }
 
@@ -1201,8 +1163,7 @@ public class AndroidDocumentsPlugin extends Plugin {
         return "file://" + file.getAbsolutePath();
     }
 
-    private int copyImage(Uri uri, File outputFile) throws IOException, DocumentReadException {
-        ContentResolver resolver = getContext().getContentResolver();
+    static long copyImage(ContentResolver resolver, Uri uri, File outputFile) throws IOException {
         boolean copied = false;
         try {
             try (
@@ -1214,16 +1175,10 @@ public class AndroidDocumentsPlugin extends Plugin {
                 }
 
                 byte[] buffer = new byte[8192];
-                int totalBytes = 0;
+                long totalBytes = 0;
                 int read;
                 while ((read = input.read(buffer)) != -1) {
                     totalBytes += read;
-                    if (totalBytes > MAX_IMAGE_BYTES) {
-                        throw new DocumentReadException(
-                            "IMAGE_TOO_LARGE",
-                            "Image is larger than the current 15 MB limit"
-                        );
-                    }
                     output.write(buffer, 0, read);
                 }
                 output.flush();
@@ -1286,40 +1241,18 @@ public class AndroidDocumentsPlugin extends Plugin {
     // it to the resolver + URI.
     private void writeText(Uri uri, byte[] bytes, boolean protectExisting) throws IOException {
         SafeDocumentWriter.write(
-            new ContentResolverDocumentIo(
-                getContext().getContentResolver(), uri, MarkdownCodec.MAX_MARKDOWN_BYTES),
+            new ContentResolverDocumentIo(getContext().getContentResolver(), uri),
             bytes,
             protectExisting);
     }
 
     private DecodedMarkdown readText(Uri uri) throws IOException, DocumentReadException {
-        ContentResolver resolver = getContext().getContentResolver();
-        try (InputStream input = resolver.openInputStream(uri)) {
-            if (input == null) {
-                throw new IOException("Content resolver returned no stream");
-            }
-
-            ByteArrayOutputStream output = new ByteArrayOutputStream();
-            byte[] buffer = new byte[8192];
-            int totalBytes = 0;
-            int read;
-            while ((read = input.read(buffer)) != -1) {
-                totalBytes += read;
-                if (totalBytes > MarkdownCodec.MAX_MARKDOWN_BYTES) {
-                    throw new DocumentReadException(
-                        "DOCUMENT_TOO_LARGE",
-                        "Markdown document is larger than the current 5 MB limit"
-                    );
-                }
-                output.write(buffer, 0, read);
-            }
-            return MarkdownCodec.decode(
-                output.toByteArray(),
-                defaultMarkdownEncoding,
-                autoDetectMarkdownEncoding,
-                markdownCharsetSniffer
-            );
-        }
+        return MarkdownCodec.decode(
+            new ContentResolverDocumentIo(getContext().getContentResolver(), uri).readBytes(),
+            defaultMarkdownEncoding,
+            autoDetectMarkdownEncoding,
+            markdownCharsetSniffer
+        );
     }
 
     private void applyMarkdownSettingsFromCall(PluginCall call) {
@@ -1565,7 +1498,7 @@ public class AndroidDocumentsPlugin extends Plugin {
         return false;
     }
 
-    private String safeForLog(String value) {
+    private static String safeForLog(String value) {
         if (value == null) {
             return "";
         }

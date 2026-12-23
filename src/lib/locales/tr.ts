@@ -230,8 +230,6 @@ export const tr = {
   'android.message.sharePrepareFailed': 'Bu Markdown dosyası paylaşım için hazırlanamadı.',
   'android.message.pdfExportFailed': 'Bu belge PDF olarak dışa aktarılamadı.',
   'android.message.pdfPrepareFailed': 'PDF dosyası paylaşım için hazırlanamadı.',
-  'android.message.markdownTooLarge':
-    'Bu Markdown dosyası 5 MB sınırını aşıyor.',
   'android.message.recentGone': 'Bu son kullanılan dosya artık açılamıyor.',
   'android.message.fileMoved': 'Bu dosya taşındı veya silindi. Android’den yeniden açın.',
   'android.message.permissionLost': 'Tekrar kaydetmeden önce bu dosyayı Android’den yeniden açın.',
@@ -249,7 +247,6 @@ export const tr = {
   'android.image.fromAppBuild': 'Görselleri Android uygulamasında ekleyin.',
   'android.image.noPicker': 'Kullanılabilir bir Android görsel seçici yok.',
   'android.image.unsupportedType': 'Bir JPEG, PNG, GIF, WebP veya SVG görseli seçin.',
-  'android.image.tooLarge': 'Bu görsel 15 MB sınırını aşıyor.',
   'android.image.moved': 'Bu görsel taşındı veya silindi.',
   'android.image.permissionLost': 'Bu görseli Android’den yeniden seçin.',
   'android.image.importFailed': 'Bu görsel içe aktarılamadı.',

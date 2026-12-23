@@ -13,12 +13,10 @@ import java.util.Locale;
 /**
  * Markdown byte codec: encoding-name normalization, charset lookup, BOM
  * detection and emission, conservative non-BOM charset detection, strict
- * encode/decode, and the document byte-size validation. Pure JVM logic — no
+ * encode/decode. Pure JVM logic — no
  * Capacitor, URI, ContentResolver, or Activity concerns.
  */
 final class MarkdownCodec {
-
-    static final int MAX_MARKDOWN_BYTES = 5 * 1024 * 1024;
 
     // Statistical guesses below this confidence are ignored; the decode then
     // falls back to the user-selected default and its explicit failure.
@@ -40,48 +38,25 @@ final class MarkdownCodec {
 
     private MarkdownCodec() {}
 
-    static byte[] validateBytes(String markdown) throws DocumentReadException {
-        return validateBytes(markdown, new MarkdownWriteOptions("utf8", false));
-    }
-
-    static byte[] validateBytes(String markdown, MarkdownWriteOptions writeOptions) throws DocumentReadException {
-        byte[] bytes = encode(markdown, writeOptions);
-        if (bytes.length > MAX_MARKDOWN_BYTES) {
-            throw new DocumentReadException(
-                "DOCUMENT_TOO_LARGE",
-                "Markdown document is larger than the current 5 MB limit"
-            );
-        }
-        return bytes;
-    }
-
     static byte[] encode(String markdown, MarkdownWriteOptions writeOptions) throws DocumentReadException {
         Charset charset = getCharset(writeOptions.encoding);
-        byte[] body;
         try {
             ByteBuffer buffer = charset
                 .newEncoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
                 .encode(CharBuffer.wrap(markdown));
-            body = new byte[buffer.remaining()];
-            buffer.get(body);
+            byte[] bom = encodingBom(writeOptions);
+            byte[] bytes = new byte[bom.length + buffer.remaining()];
+            System.arraycopy(bom, 0, bytes, 0, bom.length);
+            buffer.get(bytes, bom.length, buffer.remaining());
+            return bytes;
         } catch (CharacterCodingException ex) {
             throw new DocumentReadException(
                 "DOCUMENT_ENCODING_FAILED",
                 "Could not encode Markdown with the selected encoding"
             );
         }
-
-        byte[] bom = encodingBom(writeOptions);
-        if (bom.length == 0) {
-            return body;
-        }
-
-        byte[] bytes = new byte[bom.length + body.length];
-        System.arraycopy(bom, 0, bytes, 0, bom.length);
-        System.arraycopy(body, 0, bytes, bom.length, body.length);
-        return bytes;
     }
 
     static DecodedMarkdown decode(

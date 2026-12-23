@@ -143,7 +143,7 @@ public class OneDriveGraphClientTest {
         transport.enqueue(200, "hello");
 
         OneDriveGraphClient.FileContent file =
-            new OneDriveGraphClient(transport).readFile("AT", "d1", 1024);
+            new OneDriveGraphClient(transport).readFile("AT", "d1");
 
         assertEquals("readme.md", file.name);
         assertEquals("etag-1", file.eTag);
@@ -151,57 +151,20 @@ public class OneDriveGraphClientTest {
         HttpTransport.Request download = transport.requests.get(2);
         assertEquals("https://download.example/readme", download.url);
         assertFalse(download.headers.containsKey("Authorization"));
+        assertEquals(0, download.maxResponseBytes);
     }
 
     @Test
-    public void downloadRequestsCarryTheByteCapForBoundedTransportReads() throws Exception {
-        // Codex round 1: the cap must ride the download requests so the
-        // transport can stop reading a swapped-in huge file early, instead
-        // of buffering it fully before the length check.
+    public void readKeepsTheWholeDocumentRegardlessOfReportedSize() throws Exception {
         FakeTransport transport = new FakeTransport();
-        transport.enqueue(200, "{\"id\":\"d1\",\"name\":\"a.md\",\"eTag\":\"e\",\"size\":5}");
-        Map<String, String> redirectHeaders = new LinkedHashMap<>();
-        redirectHeaders.put("Location", "https://download.example/a");
-        transport.enqueue(302, redirectHeaders, "");
-        transport.enqueue(200, "hello");
+        transport.enqueue(200, "{\"name\":\"large.md\",\"size\":1}");
+        String markdown = "a".repeat(6 * 1024 * 1024) + "end";
+        transport.enqueue(200, markdown);
 
-        new OneDriveGraphClient(transport).readFile("AT", "d1", 1024);
+        OneDriveGraphClient.FileContent file = new OneDriveGraphClient(transport).readFile("AT", "d1");
 
-        assertEquals(1024, transport.requests.get(1).maxResponseBytes);
-        assertEquals(1024, transport.requests.get(2).maxResponseBytes);
-    }
-
-    @Test
-    public void readRejectsAnOversizedDownloadEvenWhenMetadataLied() {
-        FakeTransport transport = new FakeTransport();
-        transport.enqueue(200, "{\"id\":\"d1\",\"name\":\"a.md\",\"eTag\":\"e\",\"size\":5}");
-        byte[] oversized = new byte[1025];
-        transport.enqueue(200, new LinkedHashMap<>(), new String(oversized, StandardCharsets.ISO_8859_1));
-
-        try {
-            new OneDriveGraphClient(transport).readFile("AT", "d1", 1024);
-            fail("expected CloudProviderException");
-        } catch (CloudProviderException ex) {
-            assertEquals("DOCUMENT_TOO_LARGE", ex.code);
-        } catch (Exception ex) {
-            fail("unexpected " + ex);
-        }
-    }
-
-    @Test
-    public void readRejectsOversizedFilesBeforeDownloading() {
-        FakeTransport transport = new FakeTransport();
-        transport.enqueue(200, "{\"id\":\"d1\",\"name\":\"big.md\",\"eTag\":\"e\",\"size\":9999}");
-
-        try {
-            new OneDriveGraphClient(transport).readFile("AT", "d1", 1024);
-            fail("expected CloudProviderException");
-        } catch (CloudProviderException ex) {
-            assertEquals("DOCUMENT_TOO_LARGE", ex.code);
-            assertEquals(1, transport.requests.size());
-        } catch (Exception ex) {
-            fail("unexpected " + ex);
-        }
+        assertEquals(markdown, new String(file.bytes, StandardCharsets.UTF_8));
+        assertEquals(0, transport.requests.get(1).maxResponseBytes);
     }
 
     @Test
@@ -270,18 +233,22 @@ public class OneDriveGraphClientTest {
     }
 
     @Test
-    public void createRejectsFilesOverTheSimpleUploadCap() {
-        FakeTransport transport = new FakeTransport();
+    public void createKeepsTheFullPayloadAcrossFormerUploadLimits() throws Exception {
+        int fourMiB = 4 * 1024 * 1024;
+        for (int size : new int[] {fourMiB, fourMiB + 1, 6 * 1024 * 1024}) {
+            FakeTransport transport = new FakeTransport();
+            transport.enqueue(201, "{\"id\":\"new-1\",\"name\":\"big.md\",\"eTag\":\"e\","
+                + "\"lastModifiedDateTime\":\"2026-08-08T01:00:00Z\"}");
 
-        try {
-            new OneDriveGraphClient(transport)
-                .createFile("AT", null, "big.md", new byte[OneDriveGraphClient.MAX_SIMPLE_UPLOAD_BYTES + 1]);
-            fail("expected CloudProviderException");
-        } catch (CloudProviderException ex) {
-            assertEquals("DOCUMENT_TOO_LARGE", ex.code);
-            assertEquals(0, transport.requests.size());
-        } catch (Exception ex) {
-            fail("unexpected " + ex);
+            OneDriveGraphClient.CreateResult result = new OneDriveGraphClient(transport)
+                .createFile("AT", null, "big.md", new byte[size]);
+
+            assertEquals("new-1", result.id);
+            assertEquals("big.md", result.name);
+            assertEquals("e", result.eTag);
+            assertEquals("2026-08-08T01:00:00Z", result.lastModified);
+            assertEquals(size, transport.requests.get(0).body.length);
+            assertTrue(transport.requests.get(0).url.endsWith("?@microsoft.graph.conflictBehavior=fail"));
         }
     }
 

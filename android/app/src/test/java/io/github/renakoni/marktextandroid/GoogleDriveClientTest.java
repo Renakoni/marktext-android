@@ -221,7 +221,7 @@ public class GoogleDriveClientTest {
     }
 
     @Test
-    public void readFetchesMetadataThenMediaWithTheByteCap() throws Exception {
+    public void readFetchesMetadataThenAllMedia() throws Exception {
         FakeTransport transport = new FakeTransport();
         // Drive v3 serializes size as a string.
         transport.enqueue(200, "{\"name\":\"notes.md\",\"mimeType\":\"text/markdown\","
@@ -229,7 +229,7 @@ public class GoogleDriveClientTest {
         transport.enqueue(200, "hello");
 
         GoogleDriveClient.FileContent file =
-            new GoogleDriveClient(transport).readFile("AT", "file-1", 1024);
+            new GoogleDriveClient(transport).readFile("AT", "file-1");
 
         assertEquals("notes.md", file.name);
         assertEquals("rev-1", file.headRevisionId);
@@ -242,7 +242,7 @@ public class GoogleDriveClientTest {
         HttpTransport.Request download = transport.requests.get(1);
         assertEquals(GoogleDriveClient.DRIVE + "/files/file-1?alt=media", download.url);
         assertEquals("Bearer AT", download.headers.get("Authorization"));
-        assertEquals(1024, download.maxResponseBytes);
+        assertEquals(0, download.maxResponseBytes);
     }
 
     @Test
@@ -256,7 +256,7 @@ public class GoogleDriveClientTest {
         transport.enqueue(200, "hello");
 
         GoogleDriveClient.FileContent file =
-            new GoogleDriveClient(transport).readFile("AT", "file-1", 1024);
+            new GoogleDriveClient(transport).readFile("AT", "file-1");
 
         assertFalse(file.canWrite);
     }
@@ -269,7 +269,7 @@ public class GoogleDriveClientTest {
         transport.enqueue(200, "hello");
 
         GoogleDriveClient.FileContent file =
-            new GoogleDriveClient(transport).readFile("AT", "file-1", 1024);
+            new GoogleDriveClient(transport).readFile("AT", "file-1");
 
         assertFalse(file.canWrite);
     }
@@ -285,7 +285,7 @@ public class GoogleDriveClientTest {
             + "\"headRevisionId\":\"rev-1\",\"size\":\"5\"}");
 
         try {
-            new GoogleDriveClient(transport).readFile("AT", "file-1", 1024);
+            new GoogleDriveClient(transport).readFile("AT", "file-1");
             fail("expected CloudProviderException");
         } catch (CloudProviderException ex) {
             assertEquals("UNSUPPORTED_DOCUMENT", ex.code);
@@ -303,42 +303,21 @@ public class GoogleDriveClientTest {
         transport.enqueue(200, "hello");
 
         GoogleDriveClient.FileContent file =
-            new GoogleDriveClient(transport).readFile("AT", "file-1", 1024);
+            new GoogleDriveClient(transport).readFile("AT", "file-1");
 
         assertEquals("legacy.md", file.name);
     }
 
     @Test
-    public void readRejectsOversizedFilesBeforeDownloading() {
+    public void readKeepsLargeDocumentsAndIgnoresStaleSizeMetadata() throws Exception {
         FakeTransport transport = new FakeTransport();
-        transport.enqueue(200, "{\"name\":\"big.md\",\"headRevisionId\":\"r\",\"size\":\"9999\"}");
+        transport.enqueue(200, "{\"name\":\"large.md\",\"size\":\"99999999\"}");
+        String markdown = "a".repeat(6 * 1024 * 1024) + "end";
+        transport.enqueue(200, markdown);
 
-        try {
-            new GoogleDriveClient(transport).readFile("AT", "file-1", 1024);
-            fail("expected CloudProviderException");
-        } catch (CloudProviderException ex) {
-            assertEquals("DOCUMENT_TOO_LARGE", ex.code);
-            assertEquals(1, transport.requests.size());
-        } catch (Exception ex) {
-            fail("unexpected " + ex);
-        }
-    }
+        GoogleDriveClient.FileContent file = new GoogleDriveClient(transport).readFile("AT", "file-1");
 
-    @Test
-    public void readRejectsAnOversizedDownloadEvenWhenMetadataLied() {
-        FakeTransport transport = new FakeTransport();
-        transport.enqueue(200, "{\"name\":\"a.md\",\"headRevisionId\":\"r\",\"size\":\"5\"}");
-        byte[] oversized = new byte[1025];
-        transport.enqueue(200, new String(oversized, StandardCharsets.ISO_8859_1));
-
-        try {
-            new GoogleDriveClient(transport).readFile("AT", "file-1", 1024);
-            fail("expected CloudProviderException");
-        } catch (CloudProviderException ex) {
-            assertEquals("DOCUMENT_TOO_LARGE", ex.code);
-        } catch (Exception ex) {
-            fail("unexpected " + ex);
-        }
+        assertEquals(markdown, new String(file.bytes, StandardCharsets.UTF_8));
     }
 
     @Test
@@ -347,7 +326,7 @@ public class GoogleDriveClientTest {
         transport.enqueue(200, "{\"name\":\"gone.md\",\"trashed\":true,\"size\":\"5\"}");
 
         try {
-            new GoogleDriveClient(transport).readFile("AT", "file-1", 1024);
+            new GoogleDriveClient(transport).readFile("AT", "file-1");
             fail("expected CloudProviderException");
         } catch (CloudProviderException ex) {
             assertEquals("CLOUD_DOCUMENT_NOT_FOUND", ex.code);
@@ -420,7 +399,7 @@ public class GoogleDriveClientTest {
         transport.enqueue(401, "{\"error\":{\"code\":401,\"message\":\"Invalid Credentials\"}}");
 
         try {
-            new GoogleDriveClient(transport).readFile("AT", "file-1", 1024);
+            new GoogleDriveClient(transport).readFile("AT", "file-1");
             fail("expected CloudProviderException");
         } catch (CloudProviderException ex) {
             assertEquals("CLOUD_AUTH_EXPIRED", ex.code);
@@ -436,7 +415,7 @@ public class GoogleDriveClientTest {
         FakeTransport throttled = new FakeTransport();
         throttled.enqueue(403, "{\"error\":{\"errors\":[{\"reason\":\"userRateLimitExceeded\"}],\"code\":403}}");
         try {
-            new GoogleDriveClient(throttled).readFile("AT", "file-1", 1024);
+            new GoogleDriveClient(throttled).readFile("AT", "file-1");
             fail("expected CloudProviderException");
         } catch (CloudProviderException ex) {
             assertEquals("CLOUD_UNAVAILABLE", ex.code);
@@ -450,7 +429,7 @@ public class GoogleDriveClientTest {
         FakeTransport forbidden = new FakeTransport();
         forbidden.enqueue(403, "{\"error\":{\"errors\":[{\"reason\":\"forbidden\"}],\"code\":403}}");
         try {
-            new GoogleDriveClient(forbidden).readFile("AT", "file-1", 1024);
+            new GoogleDriveClient(forbidden).readFile("AT", "file-1");
             fail("expected CloudProviderException");
         } catch (CloudProviderException ex) {
             assertEquals("CLOUD_AUTH_EXPIRED", ex.code);
@@ -469,7 +448,7 @@ public class GoogleDriveClientTest {
             "{\"error\":{\"errors\":[{\"reason\":\"insufficientFilePermissions\"}],\"code\":403}}");
 
         try {
-            new GoogleDriveClient(transport).readFile("AT", "file-1", 1024);
+            new GoogleDriveClient(transport).readFile("AT", "file-1");
             fail("expected CloudProviderException");
         } catch (CloudProviderException ex) {
             assertEquals("CLOUD_REQUEST_FAILED", ex.code);
@@ -495,7 +474,7 @@ public class GoogleDriveClientTest {
         transport.enqueue(404, "{\"error\":{\"code\":404,\"message\":\"File not found\"}}");
 
         try {
-            new GoogleDriveClient(transport).readFile("AT", "file-1", 1024);
+            new GoogleDriveClient(transport).readFile("AT", "file-1");
             fail("expected CloudProviderException");
         } catch (CloudProviderException ex) {
             assertEquals("CLOUD_DOCUMENT_NOT_FOUND", ex.code);

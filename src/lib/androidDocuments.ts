@@ -462,10 +462,6 @@ export function getAndroidDocumentUserMessage(error: unknown) {
     return 'Could not prepare the PDF file for sharing.'
   }
 
-  if (code === 'DOCUMENT_TOO_LARGE') {
-    return 'This Markdown file is larger than the current 5 MB limit.'
-  }
-
   if (code === 'INVALID_SOURCE_URI') {
     return 'This recent file can no longer be opened.'
   }

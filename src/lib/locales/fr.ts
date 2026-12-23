@@ -230,8 +230,6 @@ export const fr = {
   'android.message.sharePrepareFailed': 'Impossible de préparer ce fichier Markdown pour le partage.',
   'android.message.pdfExportFailed': 'Impossible d’exporter ce document au format PDF.',
   'android.message.pdfPrepareFailed': 'Impossible de préparer le fichier PDF pour le partage.',
-  'android.message.markdownTooLarge':
-    'Ce fichier Markdown dépasse la limite actuelle de 5 Mo.',
   'android.message.recentGone': 'Ce fichier récent ne peut plus être ouvert.',
   'android.message.fileMoved': 'Ce fichier a été déplacé ou supprimé. Rouvrez-le depuis Android.',
   'android.message.permissionLost': 'Rouvrez ce fichier depuis Android avant de l’enregistrer à nouveau.',
@@ -249,7 +247,6 @@ export const fr = {
   'android.image.fromAppBuild': 'Insérez des images depuis la version Android de l’application.',
   'android.image.noPicker': 'Aucun sélecteur d’images Android n’est disponible.',
   'android.image.unsupportedType': 'Choisissez une image JPEG, PNG, GIF, WebP ou SVG.',
-  'android.image.tooLarge': 'Cette image dépasse la limite actuelle de 15 Mo.',
   'android.image.moved': 'Cette image a été déplacée ou supprimée.',
   'android.image.permissionLost': 'Choisissez à nouveau cette image depuis Android.',
   'android.image.importFailed': 'Impossible d’importer cette image.',

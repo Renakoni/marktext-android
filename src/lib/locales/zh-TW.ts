@@ -230,8 +230,6 @@ export const zhTW = {
   'android.message.sharePrepareFailed': '無法準備此 Markdown 檔案以供分享。',
   'android.message.pdfExportFailed': '無法將此文件匯出為 PDF。',
   'android.message.pdfPrepareFailed': '無法準備 PDF 檔案以供分享。',
-  'android.message.markdownTooLarge':
-    '此 Markdown 檔案超過目前的 5 MB 上限。',
   'android.message.recentGone': '這個最近使用的檔案已無法開啟。',
   'android.message.fileMoved': '此檔案已移動或刪除。請從 Android 重新開啟。',
   'android.message.permissionLost': '請先從 Android 重新開啟此檔案，才能再次儲存。',
@@ -249,7 +247,6 @@ export const zhTW = {
   'android.image.fromAppBuild': '請在 Android 應用程式版本中插入圖片。',
   'android.image.noPicker': '沒有可用的 Android 圖片選擇器。',
   'android.image.unsupportedType': '請選擇 JPEG、PNG、GIF、WebP 或 SVG 圖片。',
-  'android.image.tooLarge': '此圖片超過目前的 15 MB 上限。',
   'android.image.moved': '此圖片已移動或刪除。',
   'android.image.permissionLost': '請從 Android 重新選擇此圖片。',
   'android.image.importFailed': '無法匯入此圖片。',

@@ -19,12 +19,10 @@ import java.io.SyncFailedException;
 final class ContentResolverDocumentIo implements SafeDocumentWriter.DocumentIo {
     private final ContentResolver resolver;
     private final Uri uri;
-    private final int maxBytes;
 
-    ContentResolverDocumentIo(ContentResolver resolver, Uri uri, int maxBytes) {
+    ContentResolverDocumentIo(ContentResolver resolver, Uri uri) {
         this.resolver = resolver;
         this.uri = uri;
-        this.maxBytes = maxBytes;
     }
 
     @Override
@@ -35,13 +33,8 @@ final class ContentResolverDocumentIo implements SafeDocumentWriter.DocumentIo {
             }
             ByteArrayOutputStream output = new ByteArrayOutputStream();
             byte[] buffer = new byte[8192];
-            int total = 0;
             int read;
             while ((read = input.read(buffer)) != -1) {
-                total += read;
-                if (total > maxBytes) {
-                    throw new IOException("Existing document exceeds the " + maxBytes + " byte limit");
-                }
                 output.write(buffer, 0, read);
             }
             return output.toByteArray();

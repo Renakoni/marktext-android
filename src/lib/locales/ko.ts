@@ -230,8 +230,6 @@ export const ko = {
   'android.message.sharePrepareFailed': '공유를 위해 이 Markdown 파일을 준비하지 못했습니다.',
   'android.message.pdfExportFailed': '이 문서를 PDF로 내보내지 못했습니다.',
   'android.message.pdfPrepareFailed': '공유를 위해 PDF 파일을 준비하지 못했습니다.',
-  'android.message.markdownTooLarge':
-    '이 Markdown 파일이 5MB 크기 제한을 초과합니다.',
   'android.message.recentGone': '최근 목록에 있는 이 파일은 더 이상 열 수 없습니다.',
   'android.message.fileMoved': '이 파일이 이동되었거나 삭제되었습니다. Android에서 다시 여세요.',
   'android.message.permissionLost': '저장하려면 먼저 Android에서 이 파일을 다시 여세요.',
@@ -249,7 +247,6 @@ export const ko = {
   'android.image.fromAppBuild': 'Android 앱 빌드에서 이미지를 삽입하세요.',
   'android.image.noPicker': '사용 가능한 Android 이미지 선택기가 없습니다.',
   'android.image.unsupportedType': 'JPEG, PNG, GIF, WebP 또는 SVG 이미지를 선택하세요.',
-  'android.image.tooLarge': '이 이미지가 15MB 크기 제한을 초과합니다.',
   'android.image.moved': '이 이미지가 이동되었거나 삭제되었습니다.',
   'android.image.permissionLost': 'Android에서 이 이미지를 다시 선택하세요.',
   'android.image.importFailed': '이 이미지를 가져오지 못했습니다.',

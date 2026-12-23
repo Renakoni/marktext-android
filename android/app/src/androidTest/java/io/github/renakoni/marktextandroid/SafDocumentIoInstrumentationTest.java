@@ -9,6 +9,7 @@ import android.content.Context;
 import android.net.Uri;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
+import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
@@ -61,10 +62,44 @@ public final class SafDocumentIoInstrumentationTest {
     public void readsExistingDocumentThroughRealResolver() throws Exception {
         Uri uri = seedDocument("read.md", "# Existing\n\nReal resolver read.");
 
-        byte[] bytes = new ContentResolverDocumentIo(resolver, uri, MarkdownCodec.MAX_MARKDOWN_BYTES)
+        byte[] bytes = new ContentResolverDocumentIo(resolver, uri)
             .readBytes();
 
         assertEquals("# Existing\n\nReal resolver read.", new String(bytes, StandardCharsets.UTF_8));
+    }
+
+    @Test
+    public void largeDocumentCanBeOpenedOverwrittenAndReopened() throws Exception {
+        char[] data = new char[7_200_000];
+        java.util.Arrays.fill(data, 'A');
+        String markdown = "![image](data:image/png;base64," + new String(data) + ")\n\n尾";
+        Uri uri = seedDocument("large.md", markdown);
+        ContentResolverDocumentIo io = new ContentResolverDocumentIo(resolver, uri);
+        assertEquals(markdown, new String(io.readBytes(), StandardCharsets.UTF_8));
+
+        byte[] next = (markdown + " edited").getBytes(StandardCharsets.UTF_8);
+        SafeDocumentWriter.write(io, next, true);
+        assertArrayEquals(next, io.readBytes());
+    }
+
+    @Test
+    public void imageCopyStreamsPastTheFormerImportLimit() throws Exception {
+        Uri uri = TestDocumentProvider.uriFor("large.png");
+        byte[] chunk = new byte[8192];
+        try (OutputStream output = resolver.openOutputStream(uri, "wt")) {
+            for (int i = 0; i < 2048; i++) {
+                output.write(chunk);
+            }
+        }
+        File file = File.createTempFile("image-copy", ".png",
+            InstrumentationRegistry.getInstrumentation().getTargetContext().getCacheDir());
+        try {
+            assertEquals(16L * 1024 * 1024, AndroidDocumentsPlugin.copyImage(resolver, uri, file));
+            assertEquals(16L * 1024 * 1024, file.length());
+        } finally {
+            file.delete();
+            resolver.delete(uri, null, null);
+        }
     }
 
     @Test
@@ -74,7 +109,7 @@ public final class SafDocumentIoInstrumentationTest {
             .getBytes(StandardCharsets.UTF_8);
 
         ContentResolverDocumentIo io =
-            new ContentResolverDocumentIo(resolver, uri, MarkdownCodec.MAX_MARKDOWN_BYTES);
+            new ContentResolverDocumentIo(resolver, uri);
         // protectExisting=true drives the full read-backup -> truncate -> write
         // -> fsync -> length-verify path against a real content descriptor.
         SafeDocumentWriter.write(io, next, true);
@@ -94,7 +129,7 @@ public final class SafDocumentIoInstrumentationTest {
 
         byte[] body = "# Fresh\n\nNo backup path.".getBytes(StandardCharsets.UTF_8);
         ContentResolverDocumentIo io =
-            new ContentResolverDocumentIo(resolver, uri, MarkdownCodec.MAX_MARKDOWN_BYTES);
+            new ContentResolverDocumentIo(resolver, uri);
         SafeDocumentWriter.write(io, body, false);
 
         assertArrayEquals(body, io.readBytes());

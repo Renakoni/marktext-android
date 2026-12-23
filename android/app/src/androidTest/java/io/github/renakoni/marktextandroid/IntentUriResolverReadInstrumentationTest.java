@@ -52,7 +52,7 @@ public final class IntentUriResolverReadInstrumentationTest {
     }
 
     private String readThrough(Uri uri) throws Exception {
-        byte[] bytes = new ContentResolverDocumentIo(resolver, uri, MarkdownCodec.MAX_MARKDOWN_BYTES)
+        byte[] bytes = new ContentResolverDocumentIo(resolver, uri)
             .readBytes();
         return new String(bytes, StandardCharsets.UTF_8);
     }
