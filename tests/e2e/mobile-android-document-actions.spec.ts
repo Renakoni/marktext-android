@@ -218,8 +218,8 @@ test('saves a read-only Android document as a writable copy', async ({ page }) =
   await page.reload()
 
   await page.getByRole('button', { name: /Read Only Original/ }).click()
-  await expect(page.getByText('Read only', { exact: true })).toBeVisible()
   await expectEditorReady(page)
+  await expect(page.getByText('Read only', { exact: true })).toBeVisible()
   await page.getByTestId('editor-host').click()
   await page.keyboard.press('End')
   await page.keyboard.press('Enter')
