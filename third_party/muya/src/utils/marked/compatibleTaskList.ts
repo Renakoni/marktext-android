@@ -151,10 +151,12 @@ function firstMarkerNumber(items: ListItemToken[], fallback: number | ''): numbe
 
 function splitIntoRuns(
     base: Omit<IListRun, 'listType' | 'items'>,
-    classified: Array<{ item: ListItemToken; listItemType: IListRun['listType'] }>,
+    items: ListItemToken[],
 ): IListRun[] {
     const runs: IListRun[] = [];
-    for (const [index, { item, listItemType }] of classified.entries()) {
+    const classify = base.ordered ? classifyOrderedItem : classifyBulletItem;
+    for (const [index, item] of items.entries()) {
+        const listItemType = classify(item);
         const last = runs[runs.length - 1];
         if (last && last.listType === listItemType) {
             last.items.push(item);
@@ -185,31 +187,11 @@ function compatibleTaskList(tokens: (Token | ListToken | ListItemToken)[] = []) 
 
     for (const token of tokens) {
         if (isListToken(token)) {
-            if (token.ordered === true) {
-                const { type, raw, loose, start } = token;
-                const items = token.items as ListItemToken[];
-                results.push(
-                    ...splitIntoRuns(
-                        { type, raw, ordered: true, start: firstMarkerNumber(items, start), loose },
-                        items.map(item => ({
-                            item: item as ListItemToken,
-                            listItemType: classifyOrderedItem(item as ListItemToken),
-                        })),
-                    ),
-                );
-            }
-            else {
-                const { type, raw, ordered, loose } = token;
-                results.push(
-                    ...splitIntoRuns(
-                        { type, raw, ordered, start: '', loose },
-                        token.items.map(item => ({
-                            item: item as ListItemToken,
-                            listItemType: classifyBulletItem(item as ListItemToken),
-                        })),
-                    ),
-                );
-            }
+            const { type, raw, loose, ordered, items } = token;
+            const start = ordered ? firstMarkerNumber(items, token.start) : '';
+            const runs = splitIntoRuns({ type, raw, ordered, start, loose }, items);
+            for (const run of runs)
+                results.push(run);
         }
         else if (token.type === 'blockquote') {
             token.tokens = compatibleTaskList(token.tokens);
