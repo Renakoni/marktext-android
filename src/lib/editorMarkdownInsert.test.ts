@@ -31,6 +31,13 @@ describe('editorMarkdownInsert', () => {
     )
   })
 
+  it('preserves literal entities and pre-encoded URL parts in link and image destinations', () => {
+    const url = 'https://example.org/a%20b&copy;.svg#one'
+    const escaped = 'https://example.org/a%20b\\&copy;.svg#one'
+    expect(buildMarkdownLink('link', url)).toBe('[link](' + escaped + ')')
+    expect(buildMarkdownImage('pic', url)).toBe('![pic](' + escaped + ')')
+  })
+
   it('builds image Markdown with a single-line escaped alt label', () => {
     expect(buildMarkdownImage('Picked\nicon]', 'marktext-image://local/icon.png')).toBe(
       '![Picked icon\\]](marktext-image://local/icon.png)',

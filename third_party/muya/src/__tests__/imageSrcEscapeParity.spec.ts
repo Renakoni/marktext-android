@@ -7,18 +7,8 @@ import { pasteImageSrc } from '../clipboard/pasteImage';
 import { tokenizer } from '../inlineRenderer/lexer';
 import { Muya } from '../muya';
 
-// Item 132 — the image-src escape rule (space -> %20, '#' -> %23) is duplicated
-// across three insert paths:
-//   muya.insertImage              (muya.ts)
-//   clipboard insertImageText     (clipboard/pasteImage.ts, via pasteImageSrc)
-//   Format.replaceImage           (block/base/format.ts, the image-edit confirm)
-// All three run `.replace(/ /g, encodeURI(' ')).replace(/#/g, encodeURIComponent('#'))`.
-// insertImage + the paste path are individually covered elsewhere; replaceImage
-// was not. This pins replaceImage AND asserts the three stay byte-identical so
-// the copied logic can't drift apart.
-//
-// Tree/text mutations dispatch json1 ops that flush on the next animation frame,
-// so getMarkdown() assertions are wrapped in vi.waitFor.
+// Every image entry point must produce the same destination. Text mutations
+// flush on the next animation frame, so read the result inside vi.waitFor.
 
 const RAW_SRC = '/my photos/a#b.png';
 const ESCAPED_SRC = '/my%20photos/a%23b.png';
@@ -70,10 +60,10 @@ function srcFromMarkdown(markdown: string): string {
 
 // Drive each path on a freshly booted engine and return the escaped src it produced.
 
-async function viaInsertImage(): Promise<string> {
+async function viaInsertImage(raw = RAW_SRC): Promise<string> {
     const muya = bootMuya('\n');
     placeCursorOnFirstBlock(muya, 0);
-    muya.insertImage({ src: RAW_SRC, alt: 'pic' });
+    muya.insertImage({ src: raw, alt: 'pic' });
     let src = '';
     await vi.waitFor(() => {
         src = srcFromMarkdown(muya.getMarkdown());
@@ -82,13 +72,13 @@ async function viaInsertImage(): Promise<string> {
     return src;
 }
 
-async function viaClipboardPaste(): Promise<string> {
+async function viaClipboardPaste(raw = RAW_SRC): Promise<string> {
     const muya = bootMuya('\n');
     placeCursorOnFirstBlock(muya, 0);
     // pasteImageSrc resolves the anchor from the live selection; with no
     // `imageAction` configured it writes the final image directly via
     // insertImageText (the duplicated escape under test).
-    await pasteImageSrc(muya.editor.clipboard, RAW_SRC);
+    await pasteImageSrc(muya.editor.clipboard, raw);
     let src = '';
     await vi.waitFor(() => {
         src = srcFromMarkdown(muya.getMarkdown());
@@ -97,14 +87,14 @@ async function viaClipboardPaste(): Promise<string> {
     return src;
 }
 
-async function viaReplaceImage(): Promise<string> {
+async function viaReplaceImage(raw = RAW_SRC): Promise<string> {
     // Boot with an existing image so replaceImage has a real token + range to
     // splice over (the image-edit-tool confirm path).
     const muya = bootMuya('![old](/old.png)\n');
     const block = placeCursorOnFirstBlock(muya, 0);
     const token = tokenizer(block.text)[0];
     const imageInfo = { token, imageId: 'id' } as unknown as IImageInfo;
-    block.replaceImage(imageInfo, { alt: 'pic', src: RAW_SRC, title: '' });
+    block.replaceImage(imageInfo, { alt: 'pic', src: raw, title: '' });
     let src = '';
     await vi.waitFor(() => {
         src = srcFromMarkdown(muya.getMarkdown());
@@ -114,6 +104,17 @@ async function viaReplaceImage(): Promise<string> {
 }
 
 describe('image src escaping parity', () => {
+    it.each([
+        '/tmp/a&copy;.png',
+        'https://example.org/images/a%20b.svg?x=1&y=2#layer',
+        'https://example.org/a&#x41;.png',
+    ])('keeps the requested destination through insert, paste and replacement: %s', async (src) => {
+        for (const insert of [viaInsertImage, viaClipboardPaste, viaReplaceImage]) {
+            const destination = await insert(src);
+            expect(tokenizer('![pic](' + destination + ')')[0]).toMatchObject({ attrs: { src } });
+        }
+    });
+
     it('replaceImage percent-encodes spaces (%20) and # (%23)', async () => {
         const src = await viaReplaceImage();
         expect(src).toBe(ESCAPED_SRC);

@@ -8,7 +8,7 @@ function escapeMarkdownLinkText(value: string) {
 
 function escapeMarkdownLinkUrl(value: string) {
   return value.trim()
-    .replace(/[\\()<>]/g, '\\$&')
+    .replace(/[\\&()<>]/g, '\\$&')
     .replace(/[ \t\r\n|]/g, character => encodeURIComponent(character))
 }
 
