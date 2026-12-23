@@ -1,3 +1,5 @@
+import { atxHeadingBody } from '@muyajs/core/state/headings.ts'
+
 export type LineEnding = 'lf' | 'crlf'
 export type AutosaveTarget = 'local-draft' | 'android-document'
 export type AutosaveState = 'clean' | 'dirty' | 'saving' | 'save-failed'
@@ -134,7 +136,6 @@ export function stripMarkdownExtension(displayName: string) {
 const UNTITLED_NAME_REGEXP = /^Untitled-\d+$/
 const FRONTMATTER_DELIMITER_REGEXP = /^---\s*$/
 const THEMATIC_BREAK_REGEXP = /^\s*([-*_])(\s*\1){2,}\s*$/
-const CODE_FENCE_REGEXP = /^\s*(?:`{3,}|~{3,})/
 const TITLE_MAX_LENGTH = 48
 
 // Matches inline HTML tags the way CommonMark treats raw HTML: a letter-led
@@ -167,10 +168,10 @@ function stripInlineMarkdown(text: string) {
 
 // Best-effort plain-text reduction of a Markdown line for use as a title:
 // strips the common block prefixes and inline markers without a full parse.
-// Lines that are pure syntax (fences, thematic breaks) reduce to nothing.
+// Fence delimiters have already been skipped by the title scan.
 function extractTitleTextFromLine(line: string) {
   const trimmed = line.trim()
-  if (!trimmed || THEMATIC_BREAK_REGEXP.test(trimmed) || CODE_FENCE_REGEXP.test(trimmed)) {
+  if (!trimmed || THEMATIC_BREAK_REGEXP.test(trimmed)) {
     return ''
   }
 
@@ -183,29 +184,45 @@ function extractTitleTextFromLine(line: string) {
   )
 }
 
-// The first line of the document that still reads as text once Markdown
-// syntax is stripped, skipping a leading YAML front matter block.
-function getLeadingTitleText(markdown: string) {
+// Prefer the first readable heading, then a real file name, then a short
+// preview. A line of code can be a preview but never outranks a file name.
+function deriveDocumentTitle(markdown: string, fallback = '') {
   const lines = markdown.split(/\r\n|\r|\n/)
   let index = 0
-
-  if (lines[0] !== undefined && FRONTMATTER_DELIMITER_REGEXP.test(lines[0])) {
-    const closing = lines.findIndex(
-      (line, lineIndex) => lineIndex > 0 && FRONTMATTER_DELIMITER_REGEXP.test(line),
-    )
-    if (closing > 0) {
-      index = closing + 1
-    }
+  if (FRONTMATTER_DELIMITER_REGEXP.test(lines[0] ?? '')) {
+    const closing = lines.findIndex((line, i) => i > 0 && FRONTMATTER_DELIMITER_REGEXP.test(line))
+    if (closing > 0) index = closing + 1
   }
 
+  let fence: FenceDelimiter | null = null
   for (; index < lines.length; index += 1) {
-    const text = extractTitleTextFromLine(lines[index])
-    if (text) {
-      return text.length > TITLE_MAX_LENGTH ? text.slice(0, TITLE_MAX_LENGTH).trim() : text
+    const line = lines[index]
+    if (fence) {
+      if (isFenceClose(line, fence)) {
+        fence = null
+        continue
+      }
+    } else {
+      fence = parseFenceOpen(line)
+      if (fence) continue
+
+      const body = atxHeadingBody(line)
+      if (body !== line) {
+        const heading = stripInlineMarkdown(body)
+        if (heading) return heading
+        continue
+      }
+    }
+
+    if (!fallback) {
+      for (const point of extractTitleTextFromLine(line)) {
+        if (fallback.length + point.length > TITLE_MAX_LENGTH) break
+        fallback += point
+      }
+      fallback = fallback.trimEnd()
     }
   }
-
-  return ''
+  return fallback
 }
 
 export function normalizeMarkdownForEditor(
@@ -423,41 +440,13 @@ export function getNextUntitledDisplayName(
  * be told apart from one that shows real content.
  */
 export function hasDerivedTitle(markdown: string): boolean {
-  const heading = markdown
-    .split(/\r\n|\r|\n/)
-    .map(line => line.match(/^#{1,6}\s+(.+)$/)?.[1]?.trim())
-    .find(Boolean)
-
-  if (heading && stripInlineMarkdown(heading)) {
-    return true
-  }
-
-  return getLeadingTitleText(markdown).length > 0
+  return deriveDocumentTitle(markdown).length > 0
 }
 
 export function getDocumentTitle(markdown: string, displayName = DEFAULT_UNTITLED_NAME) {
-  const heading = markdown
-    .split(/\r\n|\r|\n/)
-    .map(line => line.match(/^#{1,6}\s+(.+)$/)?.[1]?.trim())
-    .find(Boolean)
-
-  // Titles are plain text: a styled heading like `# ***<u>alpha</u>***` must
-  // not leak its markers or tags. A pure-markup heading reduces to nothing
-  // and falls through to the display-name / leading-text fallbacks.
-  const headingText = heading ? stripInlineMarkdown(heading) : ''
-  if (headingText) {
-    return headingText
-  }
-
-  // A real display name (an opened file's name) still wins over content, but
-  // the generic Untitled-N placeholder yields to the document's own leading
-  // text so drafts name themselves instead of all reading "Untitled-1".
   const name = stripMarkdownExtension(displayName)
-  if (name && !UNTITLED_NAME_REGEXP.test(displayName)) {
-    return name
-  }
-
-  return getLeadingTitleText(markdown) || name || 'Untitled'
+  const fallback = UNTITLED_NAME_REGEXP.test(displayName) ? '' : name
+  return deriveDocumentTitle(markdown, fallback) || name || 'Untitled'
 }
 
 export function getSuggestedMarkdownFileName(markdown: string, displayName = DEFAULT_UNTITLED_NAME) {
@@ -489,18 +478,16 @@ export function getSuggestedMarkdownCopyFileName(
   const copyBaseName = copySuffix
     ? baseName.slice(0, copySuffix.index).trim() || 'Untitled'
     : baseName
-  const firstCopyIndex = copySuffix ? Number(copySuffix[1] ?? '1') + 1 : 1
+  const firstCopyIndex = copySuffix ? BigInt(copySuffix[1] ?? '1') + 1n : 1n
   const normalizedReservedNames = new Set(reservedNames.map(name => name.toLocaleLowerCase()))
 
-  for (let index = firstCopyIndex; index < firstCopyIndex + 100; index += 1) {
-    const suffix = index === 1 ? 'copy' : `copy ${index}`
+  for (let index = firstCopyIndex; ; index += 1n) {
+    const suffix = index === 1n ? 'copy' : `copy ${index}`
     const candidate = `${copyBaseName} ${suffix}${extension}`
     if (!normalizedReservedNames.has(candidate.toLocaleLowerCase())) {
       return candidate
     }
   }
-
-  return `${copyBaseName} copy ${Date.now()}${extension}`
 }
 
 export function createUntitledDocument(options: CreateDocumentOptions = {}): MarkdownDocumentState {
