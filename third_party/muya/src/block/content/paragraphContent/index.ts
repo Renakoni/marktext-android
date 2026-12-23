@@ -244,10 +244,6 @@ class ParagraphContent extends Format {
 
     override update(cursor?: IRenderCursor, highlights = []) {
         this.inlineRenderer.patch(this, cursor, highlights);
-        const { label } = this.inlineRenderer.getLabelInfo(this);
-
-        if (this.scrollPage && label)
-            this.scrollPage.updateRefLinkAndImage(label);
     }
 
     override backspaceHandler(event: Event) {
