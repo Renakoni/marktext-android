@@ -1238,9 +1238,12 @@ async function insertImageFromAndroidPicker(restoreRange: Range | null = null) {
   }
 
   const beforeMarkdown = activeEditor.getMarkdown()
+  const documentId = documentState.value.id
+  const ownsTarget = () =>
+    currentScreen.value === 'editor' && getEditor() === activeEditor && documentState.value.id === documentId
   const protectImportedImageFromCleanup = Boolean(documentState.value.sourceUri)
-  pendingInlineInsertRange = restoreRange?.cloneRange() ?? captureEditorSelection()
-  const selectedText = normalizeToolbarSelectionText(pendingInlineInsertRange?.toString() ?? '')
+  const imageRange = restoreRange?.cloneRange() ?? captureEditorSelection()
+  const selectedText = normalizeToolbarSelectionText(imageRange?.toString() ?? '')
   closeEditorMenu()
   closeEditorToolbar()
   importingAndroidImage.value = true
@@ -1251,6 +1254,7 @@ async function insertImageFromAndroidPicker(restoreRange: Range | null = null) {
       selectedText,
       ensureAndroidImageResolver,
       pickAndroidImageDocument: async () => {
+        if (!ownsTarget()) return { canceled: true }
         const image = await pickAndroidImageDocument({
           copyImage: imageSharingSettings.value.imageCopyImages,
         })
@@ -1262,17 +1266,21 @@ async function insertImageFromAndroidPicker(restoreRange: Range | null = null) {
         }
         return image
       },
-      insertMarkdown: insertMarkdownAtPendingSelection,
+      insertMarkdown: markdown => {
+        if (!ownsTarget() || activeEditor.getMarkdown() !== beforeMarkdown) return false
+        activeEditor.focus()
+        return insertTextAtRestoredSelection(markdown, imageRange)
+      },
       getAndroidImageUserMessage,
       logger: editorLog,
     })
+    if (!ownsTarget()) return
     status.value = result.status
     if (result.kind === 'inserted') {
       syncAfterToolbarCommand(beforeMarkdown)
     }
   } finally {
     importingAndroidImage.value = false
-    pendingInlineInsertRange = null
   }
 }
 
