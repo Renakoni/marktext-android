@@ -147,6 +147,7 @@ class Clipboard {
         const payload = this.getClipboardData();
         if (payload.text) {
             this.cutHandler();
+            this.muya.editor.jsonState.flush();
             const changedBlock = this.selection.getSelection()?.focus.block
                 ?? selectionBeforeCut?.focus.block
                 ?? selectionBeforeCut?.anchor.block;

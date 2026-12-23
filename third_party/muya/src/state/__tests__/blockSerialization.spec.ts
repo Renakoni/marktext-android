@@ -63,6 +63,12 @@ function findCodeBlock(muya: Muya): CodeBlock {
 }
 
 describe('stateToMarkdown — heading round-trip', () => {
+    it('keeps a non-breaking space next to the hashes as paragraph text', () => {
+        const source = '##\u00A0title\n';
+        expect(parse(source)).toEqual([{ name: 'paragraph', text: '##\u00A0title' }]);
+        expect(roundTrip(source)).toBe(source);
+    });
+
     it('round-trips an atx heading at every level', () => {
         const md = `# h1
 
@@ -114,6 +120,12 @@ describe('Muya block tree — ordered list source markers', () => {
 });
 
 describe('stateToMarkdown — code block round-trip', () => {
+    it('preserves Unicode whitespace in fence metadata and blank lines in the body', () => {
+        const source = '```\u00A0js meta\u2003\nx\n\n```\n';
+        expect(roundTrip(source)).toBe(source);
+        expect(roundTrip(roundTrip(source))).toBe(source);
+    });
+
     it('round-trips a fenced code block with a language tag', () => {
         const md = `\`\`\`js
 const x = 1;
@@ -198,6 +210,17 @@ describe('stateToMarkdown — table round-trip', () => {
 });
 
 describe('stateToMarkdown — table edge cases', () => {
+    it('keeps Unicode spaces at the edges of table headers and cells', () => {
+        const source = '| \u00A0head\u00A0 |\n| --- |\n| \u2003body\u2003 |\n';
+        expect(parse(roundTrip(source))).toMatchObject([{
+            name: 'table',
+            children: [
+                { children: [{ text: '\u00A0head\u00A0' }] },
+                { children: [{ text: '\u2003body\u2003' }] },
+            ],
+        }]);
+    });
+
     it('round-trips a cell containing an escaped pipe', () => {
         // Pipes inside cells must be `\|`-escaped both at parse time
         // (markdownToState.restoreTableEscapeCharacters) and at serialize
