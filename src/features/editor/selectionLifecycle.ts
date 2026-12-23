@@ -379,10 +379,7 @@ export function createEditorSelectionLifecycle(
           // This avoids depending on execCommand + ClipboardEvent behavior in
           // OEM WebViews, which cannot be debugged remotely.
           const fallbackSelectionText = getSelectionTextFallback(rangeBeforeCommand)
-          const payload
-            = commandId === 'cut'
-              ? activeEditor.editor.clipboard.cutSelectionToClipboardData()
-              : activeEditor.editor.clipboard.getClipboardData()
+          const payload = activeEditor.editor.clipboard.getClipboardData()
           const clipboardText = payload.text || fallbackSelectionText
           if (!clipboardText) {
             options.logger.warn('selection clipboard payload empty, command skipped', {
@@ -396,6 +393,21 @@ export function createEditorSelectionLifecycle(
           if (!written) {
             options.logger.warn('android clipboard write failed', { commandId })
             return
+          }
+          // The bridge is asynchronous. A live Range can also change its text
+          // while retaining the same endpoints.
+          if (
+            options.currentScreen.value !== 'editor' ||
+            !options.editorReady.value ||
+            options.getEditor() !== activeEditor ||
+            !rangeBeforeCommand ||
+            !liveSelectionMatchesRange(rangeBeforeCommand) ||
+            rangeBeforeCommand.toString() !== fallbackSelectionText
+          ) {
+            return
+          }
+          if (commandId === 'cut') {
+            activeEditor.editor.clipboard.cutSelectionToClipboardData(payload)
           }
         } else {
           // Web path: execCommand routes through Muya's document-level copy/cut

@@ -71,6 +71,17 @@ describe('clipboard.cutSelectionToClipboardData', () => {
         expect(muya.getMarkdown()).toBe(' beta\n');
     });
 
+    it('uses the snapshot already written by the Android toolbar', () => {
+        const muya = bootMuya('alpha beta\n');
+        stubSameBlockSelection(muya, firstContent(muya), 0, 5);
+        const { clipboard } = muya.editor;
+        const payload = clipboard.getClipboardData();
+        const serialize = vi.spyOn(clipboard, 'getClipboardData');
+        expect(clipboard.cutSelectionToClipboardData(payload)).toBe(payload);
+        expect(serialize).not.toHaveBeenCalled();
+        expect(muya.getMarkdown()).toBe(' beta\n');
+    });
+
     it('does not delete when there is no clipboard payload', () => {
         const muya = bootMuya('alpha beta\n');
         const block = firstContent(muya);

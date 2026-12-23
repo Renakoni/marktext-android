@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { installAndroidAppMock, type MockCapacitorWindow } from './helpers/androidAppMock'
+import { getStoredDraftMarkdown, openLocalDraft } from './helpers/drafts'
 import { expectEditorReady } from './helpers/editor'
 
 test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
@@ -109,6 +110,69 @@ test('cut removes the text, fills the clipboard, and undo restores it', async ({
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect(page.getByTestId('editor-host')).toContainText('Alpha bravo charlie delta echo')
 })
+
+test('an Android cut keeps the draft intact until the clipboard accepts it', async ({ page }) => {
+  await installAndroidAppMock(page)
+  await openDraft(page)
+  const original = await getStoredDraftMarkdown(page)
+  await page.evaluate(() => {
+    // The native bridge mock translates a rejected write to { written: false }.
+    Object.defineProperty(navigator.clipboard, 'writeText', {
+      configurable: true,
+      value: () => {
+        Reflect.deleteProperty(navigator.clipboard, 'writeText')
+        return Promise.reject(new Error('Clipboard unavailable'))
+      },
+    })
+  })
+  const cut = page.getByTestId('selection-command-cut')
+  await selectParagraph(page, 'Alpha bravo')
+  await cut.tap()
+  await page.waitForFunction(() => !Object.hasOwn(navigator.clipboard, 'writeText'))
+  await expect(page.getByTestId('editor-host')).toContainText('Alpha bravo')
+  expect(await getStoredDraftMarkdown(page)).toBe(original)
+
+  await selectParagraph(page, 'Alpha bravo')
+  await cut.tap()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('Alpha bravo')
+  await expect.poll(() => getStoredDraftMarkdown(page)).not.toContain('Alpha bravo')
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(() => getStoredDraftMarkdown(page)).toBe(original)
+})
+
+for (const action of ['cut', 'insert', 'delete'] as const) {
+  test('cross-block ' + action + ' preserves the tail, saves and undoes in one step', async ({ page }) => {
+    const markdown = '# Range\n\nAlpha bravo\n\nSecond tail\n\nKeep this\n'
+    await openLocalDraft(page, { id: 'cross-block', markdown, title: /Range/ })
+    await page.evaluate(() => {
+      const [from, to] = document.querySelectorAll('[data-testid="editor-host"] .mu-editor p')
+      const start = document.createTreeWalker(from!, NodeFilter.SHOW_TEXT).nextNode()!
+      const end = document.createTreeWalker(to!, NodeFilter.SHOW_TEXT).nextNode()!
+      document.getSelection()!.setBaseAndExtent(end, 'Second'.length, start, 'Alpha '.length)
+    })
+    const toolbar = page.getByTestId('mobile-selection-toolbar')
+    await expect(toolbar).toBeVisible()
+
+    if (action === 'cut') {
+      await toolbar.getByTestId('selection-command-cut').tap()
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('bravo')
+    } else if (action === 'insert') {
+      await page.keyboard.insertText('中')
+    } else {
+      await page.evaluate(() => {
+        const target = document.getSelection()!.focusNode!
+        target.dispatchEvent(new InputEvent('beforeinput', {
+          inputType: 'deleteContentBackward', bubbles: true, cancelable: true,
+        }))
+      })
+    }
+
+    const result = markdown.replace('bravo\n\nSecond', action === 'insert' ? '中' : '')
+    await expect.poll(() => getStoredDraftMarkdown(page)).toBe(result)
+    await page.getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(() => getStoredDraftMarkdown(page)).toBe(markdown)
+  })
+}
 
 test('select all expands to the document and stays selected', async ({ page }) => {
   await openDraft(page)
