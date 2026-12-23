@@ -4,6 +4,7 @@ import { fromEvent } from 'rxjs';
 import { CLASS_NAMES, PREVIEW_DOMPURIFY_CONFIG } from '../../../config';
 import { sanitize } from '../../../utils';
 import loadRenderer from '../../../utils/diagram';
+import { renderMermaid } from '../../../utils/diagram/mermaid';
 import logger from '../../../utils/logger';
 import Parent from '../../base/parent';
 
@@ -99,17 +100,7 @@ async function renderDiagram({
         ensureViewBox(target);
     }
     else if (type === 'mermaid') {
-        render.initialize({
-            startOnLoad: false,
-            securityLevel: 'strict',
-            theme: mermaidTheme,
-        });
-        await render.parse(code);
-        target.innerHTML = sanitize(code, PREVIEW_DOMPURIFY_CONFIG, true) as string;
-        target.removeAttribute('data-processed');
-        await render.run({
-            nodes: [target],
-        });
+        await renderMermaid(render, { target, code, theme: mermaidTheme });
     }
 }
 
