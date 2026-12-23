@@ -522,6 +522,26 @@ test('converts the current paragraph through every heading level and back', asyn
   await expect(editor.locator('p.mu-paragraph')).toContainText('Heading matrix probe')
 })
 
+test('converting a multiline paragraph to a heading preserves every line after reload', async ({ page }) => {
+  await openLocalDraft(page, {
+    id: 'multiline-heading',
+    markdown: 'First line\nsecond line\nthird line\n\nNext paragraph\n',
+    title: /First line/,
+  })
+  const editor = page.getByTestId('editor-host')
+  await editor.locator('p.mu-paragraph').first().click()
+  await selectToolbarPanel(page, 'paragraph')
+  await page.getByTestId('toolbar-command-paragraph.heading-2').click()
+  const title = 'First line second line third line'
+  await expect.poll(async () => (await getStoredDraftMarkdown(page)).trimEnd())
+    .toBe('## ' + title + '\n\nNext paragraph')
+  await page.reload()
+  await page.getByRole('button', { name: /First line/ }).click()
+  await expectEditorReady(page)
+  await expect(editor.locator('h2.mu-atx-heading')).toContainText(title)
+  await expect(editor.locator('p.mu-paragraph')).toContainText('Next paragraph')
+})
+
 test('promotes and demotes the current heading level', async ({ page }) => {
   await newBlankDocument(page)
 
