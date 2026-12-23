@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /* eslint-disable test/prefer-lowercase-title */
 
-import type { StrongEmToken, Token } from '../types';
+import type { Labels, StrongEmToken, Token } from '../types';
 // @ts-expect-error commonmark-spec is plain CommonJS w/o types
 import cms from 'commonmark-spec';
 
@@ -68,7 +68,7 @@ function renderTokens(tokens: Token[]): string {
     return html;
 }
 
-function renderInline(markdown: string, labels = new Map()) {
+function renderInline(markdown: string, labels: Labels = new Map()) {
     return renderTokens(
         tokenizer(markdown.replace(/\n$/, ''), {
             hasBeginRules: false,
@@ -117,7 +117,7 @@ describe('nested emphasis delimiters (#2086)', () => {
     });
 
     it('the outer token spans the whole run', () => {
-        const [token] = tokenizer('*a *b* c*', { profile: 'inline' });
+        const [token] = tokenizer('*a *b* c*', { hasBeginRules: false });
 
         expect(token.type).toBe('em');
         expect(token.raw).toBe('*a *b* c*');
@@ -156,13 +156,13 @@ describe('constructs that outrank emphasis', () => {
         expect(renderInline('*a $x*y$ b*')).toBe('<em>a $x*y$ b</em>');
     });
 
-    it.each([
+    it.each<[string, Labels, string[]]>([
         ['resolved', new Map([['ref', { href: '/uri', title: '' }]]), ['text', 'reference_link']],
         ['undefined', new Map(), ['em', 'text']],
     ])('reference link — %s', (_name, labels, expected) => {
         const tokens = tokenizer('*[foo*][ref]', {
             hasBeginRules: false,
-            labels: labels as never,
+            labels,
             options: OPTIONS,
         });
 
