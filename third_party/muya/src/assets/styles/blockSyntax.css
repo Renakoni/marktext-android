@@ -91,50 +91,20 @@
     font-size: 1em;
 }
 
-/* heading copy-anchor affordance — revealed on heading hover, sits in the
-   left gutter (matches the legacy `ag-copy-header-link` placement). */
-.mu-container h1 > .mu-copy-header-link,
-.mu-container h2 > .mu-copy-header-link,
-.mu-container h3 > .mu-copy-header-link,
-.mu-container h4 > .mu-copy-header-link,
-.mu-container h5 > .mu-copy-header-link,
-.mu-container h6 > .mu-copy-header-link {
-    position: absolute;
-    top: 0;
-    left: -40px;
+/* Keep the heading action inside even a phone's narrow editor gutter. */
+.mu-container .mu-copy-header-link {
+    position: relative;
+    float: inline-end;
 
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 18px;
-    height: 18px;
+    width: 28px;
+    height: 28px;
+    margin-inline-start: 4px;
 
-    cursor: pointer;
-
-    transform: translateY(calc(0.7em - 9px));
-    opacity: 0;
-
-    transition: opacity 0.2s ease;
-
+    transform: translateY(calc(0.7em - 14px));
     user-select: none;
-}
-
-.mu-container h1:hover > .mu-copy-header-link,
-.mu-container h2:hover > .mu-copy-header-link,
-.mu-container h3:hover > .mu-copy-header-link,
-.mu-container h4:hover > .mu-copy-header-link,
-.mu-container h5:hover > .mu-copy-header-link,
-.mu-container h6:hover > .mu-copy-header-link {
-    opacity: 0.6;
-}
-
-.mu-container h1 > .mu-copy-header-link:hover,
-.mu-container h2 > .mu-copy-header-link:hover,
-.mu-container h3 > .mu-copy-header-link:hover,
-.mu-container h4 > .mu-copy-header-link:hover,
-.mu-container h5 > .mu-copy-header-link:hover,
-.mu-container h6 > .mu-copy-header-link:hover {
-    opacity: 1;
 }
 
 .mu-container .mu-copy-header-link > .mu-icon-inner {
@@ -262,38 +232,81 @@
     white-space: inherit;
 }
 
+.mu-code-block:has(> .mu-code-copy:not([hidden])) {
+    padding-right: 40px;
+}
+
 .mu-code-copy {
     position: absolute;
-    top: 0.5em;
-    right: 0.5em;
+    top: 4px;
+    right: 4px;
     z-index: 1;
 
-    width: 20px;
-    height: 20px;
+    width: 32px;
+    height: 32px;
+    padding: 0;
 
+    background: transparent;
+    border: 0;
+}
+
+.mu-code-copy,
+.mu-container .mu-copy-header-link {
     border-radius: 4px;
     cursor: pointer;
-    opacity: 0;
-
-    transition: opacity 0.2s ease-in-out;
+    opacity: 0.65;
 }
 
-.mu-code.mu-active .mu-code-copy {
-    opacity: 0.5;
+.mu-container :is(.mu-code-copy, .mu-copy-header-link):is(:hover, :focus-visible, .mu-copy-success, [data-copy-feedback]) {
+    opacity: 1;
+    background-color: var(--float-hover-color);
 }
 
-code.mu-code .mu-code-copy:hover {
-    opacity: 1 !important;
+.mu-container :is(.mu-code-copy, .mu-copy-header-link):focus-visible {
+    outline: 2px solid var(--theme-color);
 }
 
-.mu-code:not(.mu-active):hover .mu-code-copy {
-    opacity: 0.5;
+.mu-container [data-copy-feedback]::after {
+    position: absolute;
+    bottom: 100%;
+    inset-inline-end: 0;
+    z-index: 2;
+
+    width: max-content;
+    max-width: min(240px, 70vw);
+    padding: 4px 8px;
+
+    color: var(--editor-color);
+    font: 12px sans-serif;
+    white-space: normal;
+
+    background: var(--float-bg-color);
+    border-radius: 4px;
+    box-shadow: var(--float-shadow);
+    content: attr(data-copy-feedback);
+}
+
+.mu-copy-success > * {
+    visibility: hidden;
+}
+
+.mu-copy-success::before {
+    position: absolute;
+    inset: 50% auto auto 50%;
+
+    width: 6px;
+    height: 12px;
+
+    border: solid var(--theme-color);
+    border-width: 0 2px 2px 0;
+    transform: translate(-50%, -60%) rotate(45deg);
+    content: '';
 }
 
 .mu-code-copy i.icon {
     position: absolute;
-    top: 2px;
-    left: 2px;
+    top: 8px;
+    left: 8px;
 
     width: 16px;
     height: 16px;

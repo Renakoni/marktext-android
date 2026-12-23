@@ -1,3 +1,4 @@
+import { copyTextToClipboard } from '../../lib/clipboard'
 import {
   resolveEditorFontFamily,
   type AppearanceTextSettings,
@@ -144,6 +145,26 @@ export async function applyMuyaEditorLocale(
   logger?.debug('Muya locale applied', { appLocale })
 }
 
+function copyHeadingAnchor(editor: MuyaEditor, key: string) {
+  // The event key identifies a live heading. Only its exported anchor is stable
+  // across reloads, including the numeric suffix for duplicate headings.
+  const used = new Map<string, number>()
+  for (const item of editor.getTOC()) {
+    const base = item.githubSlug || 'heading'
+    let suffix = used.get(base) ?? 0
+    let anchor = base
+    while (used.has(anchor)) {
+      anchor = base + '-' + ++suffix
+    }
+    if (item.slug === key) {
+      return copyTextToClipboard('#' + anchor)
+    }
+    used.set(anchor, 0)
+    used.set(base, suffix)
+  }
+  return Promise.resolve(false)
+}
+
 export async function createMuyaEditor({
   element,
   markdown,
@@ -175,6 +196,7 @@ export async function createMuyaEditor({
       ...getMuyaAppearanceOptions(appearanceTextSettings),
       ...(editingSettings ? getMuyaEditingOptions(editingSettings) : {}),
       ...(clipboardText ? { clipboardText } : {}),
+      clipboardWriteText: copyTextToClipboard,
       frontMatter: true,
       math: true,
       locale: resolveMuyaLocale(core, appLocale),
@@ -186,6 +208,11 @@ export async function createMuyaEditor({
     }
     editor.on('content-change', onContentChange)
     editor.on('json-change', onJsonChange)
+    const current = editor
+    editor.on('heading-copy-link', event => {
+      const { key, onCopied } = event as { key: string; onCopied: (ok: boolean) => void }
+      void copyHeadingAnchor(current, key).then(onCopied, () => onCopied(false))
+    })
     if (onSelectionChange) {
       editor.on('selection-change', onSelectionChange)
     }

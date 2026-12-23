@@ -1,6 +1,8 @@
 export const tr = {
     name: 'tr',
     resource: {
+        'Copied': 'Kopyalandı',
+        'Copy failed': 'Kopyalama başarısız oldu. Lütfen tekrar deneyin.',
     // tableTools
         'Insert Row Above': 'Üste Satır Ekle',
         'Insert Row Below': 'Alta Satır Ekle',

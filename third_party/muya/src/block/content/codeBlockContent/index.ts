@@ -162,6 +162,8 @@ class CodeBlockContent extends Content {
 
     override update(_cursor?: IRenderCursor, highlights = this.searchHighlights) {
         const { _lang: lang, text } = this;
+        if (this.parent?.copyButton)
+            this.parent.copyButton.hidden = !text;
         const fullLengthLang = getLoadedGrammar(lang);
         const domNode = this.domNode!;
         // While the IME owns the DOM, text still holds the pre-composition
