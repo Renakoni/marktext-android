@@ -76,6 +76,26 @@ class InlineRenderer {
         domNode!.innerHTML = html;
     }
 
+    // While the user types, the paragraph already has the new text but the
+    // document state still holds the previous revision. Compare after flush
+    // so renamed and deleted definitions also refresh their old references.
+    refreshReferenceTargets() {
+        const previous = this.labels;
+        const current = this.collectReferenceDefinitions();
+        if (previous === current)
+            return;
+        const page = this.muya.editor.scrollPage;
+        for (const [label, info] of previous) {
+            const next = current.get(label);
+            if (!next || next.href !== info.href || next.title !== info.title)
+                page?.updateRefLinkAndImage(label);
+        }
+        for (const label of current.keys()) {
+            if (!previous.has(label))
+                page?.updateRefLinkAndImage(label);
+        }
+    }
+
     collectReferenceDefinitions(): Labels {
         const { jsonState } = this.muya.editor;
         if (this._labelsRevision === jsonState.revision)

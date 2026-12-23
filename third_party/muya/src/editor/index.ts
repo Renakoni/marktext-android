@@ -281,6 +281,7 @@ export class Editor {
 
         this.scrollPage = ScrollPage.create(muya, state);
 
+        muya.eventCenter.on('json-change', () => this.inlineRenderer.refreshReferenceTargets());
         this._dispatchEvents();
         // Hovering a rendered link wrapper dispatches `muya-link-tools` so the
         // staged popover lights up. Cleanup is handled by `muya.destroy()` →
