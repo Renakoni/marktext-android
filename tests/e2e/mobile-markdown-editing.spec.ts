@@ -8,6 +8,24 @@ import {
 
 test.describe.configure({ timeout: 60000 })
 
+test('fits the emoji picker on screen near the left edge on a narrow phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await newBlankDocument(page)
+  await page.locator('.mu-editor p').first().click()
+  await page.keyboard.type('::')
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.type('smi')
+
+  const picker = page.locator('.mu-emoji-picker')
+  await expect(picker.locator('.item').first()).toBeVisible()
+  await expect.poll(() => picker.evaluate(node => {
+    const box = node.getBoundingClientRect()
+    return box.left >= 7 && box.right <= window.innerWidth - 7
+  })).toBe(true)
+  await picker.locator('[data-label="smile"]').click()
+  await expect.poll(() => getStoredDraftMarkdown(page)).toContain(':smile:')
+})
+
 // The "/" quick-insert menu is deliberately not registered on Android (the
 // toolbar is the insert surface), so the empty-paragraph hint must not
 // advertise it.

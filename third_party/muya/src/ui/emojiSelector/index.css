@@ -1,5 +1,5 @@
 .mu-emoji-picker {
-    width: 348px;
+    width: min(348px, 100vw - 16px);
     max-height: 350px;
     overflow-y: auto;
 }
