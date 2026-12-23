@@ -268,3 +268,34 @@ Inline image: ![App icon](${appIconUrl})
   await expect(editor.locator('.mu-inline-image img[alt="App icon"]')).toHaveCount(1)
   await expect.poll(() => editor.locator('.mu-inline-image.mu-image-success').count()).toBeGreaterThan(0)
 })
+
+test('hard breaks keep their source offsets and do not wrap a full line twice', async ({ page }) => {
+  const words = 'AAAA BBBB CCCC DDDD EEEE FFFF GGGG HHHH'
+  const markdown = `# Break layout\n\n${words}  \nsecond\n\n${words}\nsecond\n\n正文\\\n   下一行\n`
+  await openLocalDraft(page, {
+    id: 'hard-line-breaks',
+    markdown,
+    title: /Break layout/,
+    now: '2026-07-01T10:00:00.000Z',
+  })
+
+  const paragraphs = page.getByTestId('editor-host').locator('p.mu-paragraph')
+  const extraRows = await paragraphs.evaluateAll(([hard, control]) => {
+    const mismatches: number[] = []
+    for (let width = 210; width <= 360; width++) {
+      for (const paragraph of [hard, control])
+        (paragraph as HTMLElement).style.width = `${width}px`
+      if (hard.getBoundingClientRect().height !== control.getBoundingClientRect().height)
+        mismatches.push(width)
+    }
+    return mismatches
+  })
+  expect(extraRows).toEqual([])
+  const last = paragraphs.last()
+  await expect(last.locator('.mu-hard-line-break-space > .mu-remove')).toHaveText('\\')
+  expect(await last.textContent()).toBe('正文\\\n   下一行')
+  await last.click()
+  await page.keyboard.press('Control+End')
+  await page.keyboard.insertText('尾')
+  await expect.poll(() => getStoredDraftMarkdown(page)).toContain('正文\\\n   下一行尾')
+})

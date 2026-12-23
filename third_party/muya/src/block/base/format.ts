@@ -317,7 +317,7 @@ class Format extends Content {
         const focusOffset = cEnd ? cEnd.offset : focus?.offset;
         if (anchorOffset == null || focusOffset == null)
             return false;
-        const NO_NEED_TOKEN_REG = /text|hard_line_break|soft_line_break/;
+        const NO_NEED_TOKEN_REG = /text|soft_line_break/;
 
         for (const token of tokenizer(text, {
             labels,
