@@ -263,6 +263,33 @@ describe('currentDocumentPersistence', () => {
     expect(options.localDrafts.value).toEqual([])
   })
 
+  it('keeps later edits dirty if the user types while removing the old recovery', async () => {
+    const { persistence, options } = createPersistence({
+      documentState: dirtyAndroidDocumentState(),
+      drafts: [{ id: `android-recovery:${ANDROID_URI}`, markdown: 'old', createdAt: '', updatedAt: '', lastSavedAt: null }],
+      androidDocuments: [androidRecentRecord()],
+    })
+    options.persistLocalDrafts.mockImplementation(async () => {
+      options.documentState.value = dirtyAndroidDocumentState('latest')
+      options.status.value = 'Edited'
+    })
+    expect(await persistence.saveAndroidDocument()).toBe(false)
+    expect(options.status.value).toBe('Edited')
+    expect(options.scheduleAndroidDocumentSave).toHaveBeenCalledOnce()
+  })
+
+  it('does not mark a new document failed when an old Android write rejects', async () => {
+    const { persistence, options } = createPersistence({ documentState: dirtyAndroidDocumentState() })
+    const next = createUntitledDocument({ markdown: 'new document', autosaveTarget: 'local-draft' })
+    options.writeAndroidMarkdownDocument.mockImplementation(async () => {
+      options.documentState.value = next
+      throw new Error('old file failed')
+    })
+    expect(await persistence.saveAndroidDocument()).toBe(false)
+    expect(options.documentState.value).toEqual(next)
+    expect(options.persistLocalDrafts).not.toHaveBeenCalled()
+  })
+
   it('keeps a recovery draft and the recovery status when the Android save fails', async () => {
     const { persistence, options } = createPersistence({
       documentState: dirtyAndroidDocumentState(),
@@ -429,6 +456,43 @@ describe('currentDocumentPersistence', () => {
     expect(options.savingLocalDraftToAndroid.value).toBe(false)
   })
 
+  it('does not close a newer edit when a device save is finishing', async () => {
+    const { persistence, options } = createPersistence({
+      documentState: createUntitledDocument({ markdown: 'before', autosaveTarget: 'local-draft' }),
+    })
+    options.persistLocalDrafts.mockImplementation(async drafts => {
+      options.localDrafts.value = drafts
+      if (!drafts.length)
+        options.documentState.value = updateDocumentMarkdown(options.documentState.value, 'latest', { markDirty: true })
+    })
+    expect(await persistence.saveLocalDraftToAndroidDocument({ returnHomeAfterSave: true })).toBe(false)
+    expect(options.documentState.value.markdown).toBe('latest')
+    expect(options.documentState.value.isDirty).toBe(true)
+    expect(options.closeEditorToHome).not.toHaveBeenCalled()
+  })
+
+  it('does not save another document when the original draft changes during storage I/O', async () => {
+    const { persistence, options } = createPersistence({
+      documentState: createUntitledDocument({ markdown: 'before', autosaveTarget: 'local-draft' }),
+    })
+    options.persistLocalDrafts.mockImplementation(async () => {
+      options.documentState.value = dirtyAndroidDocumentState()
+    })
+    expect(await persistence.saveLocalDraftToAndroidDocument()).toBe(false)
+    expect(options.createAndroidMarkdownDocument).not.toHaveBeenCalled()
+    expect(options.savingLocalDraftToAndroid.value).toBe(false)
+  })
+
+  it('does not claim a failed local save succeeded after the device picker is canceled', async () => {
+    const { persistence, options } = createPersistence({
+      documentState: createUntitledDocument({ markdown: 'before', autosaveTarget: 'local-draft' }),
+    })
+    options.persistLocalDrafts.mockImplementation(async () => { throw new Error('quota') })
+    options.createAndroidMarkdownDocument.mockResolvedValue({ canceled: true })
+    expect(await persistence.saveLocalDraftToAndroidDocument()).toBe(false)
+    expect(options.status.value).toBe('Autosave failed')
+  })
+
   it('keeps a completed device save when removing the draft fails', async () => {
     const { persistence, options } = createPersistence({
       documentState: createUntitledDocument({ markdown: '# Saved', autosaveTarget: 'local-draft' }),
@@ -494,6 +558,30 @@ describe('currentDocumentPersistence', () => {
     expect(options.androidExitPromptOpen.value).toBe(false)
     expect(options.localDrafts.value).toEqual([])
   })
+
+  it('keeps the current edit when returning from a stale Save a copy request', async () => {
+    const { persistence, options } = createPersistence({ documentState: dirtyAndroidDocumentState() })
+    options.createAndroidMarkdownDocument.mockImplementation(async () => {
+      options.documentState.value = dirtyAndroidDocumentState('latest')
+      return createdDocument
+    })
+    expect(await persistence.saveAndroidDocumentCopy({ returnHomeAfterSave: true })).toBe(false)
+    expect(options.documentState.value.markdown).toBe('latest')
+    expect(options.closeEditorToHome).not.toHaveBeenCalled()
+  })
+
+  it.each(['shareCurrentMarkdownDocument', 'exportCurrentDocumentPdf'] as const)(
+    'starts only one %s while saving the draft',
+    async action => {
+      const { persistence, options } = createPersistence({
+        documentState: createUntitledDocument({ markdown: 'share once', autosaveTarget: 'local-draft' }),
+      })
+      const first = persistence[action]()
+      expect(await persistence[action]()).toBe(false)
+      expect(await first).toBe(true)
+      expect(options.persistLocalDrafts).toHaveBeenCalledOnce()
+    },
+  )
 
   it('shares the current document and restores the busy flag', async () => {
     const { persistence, options } = createPersistence({

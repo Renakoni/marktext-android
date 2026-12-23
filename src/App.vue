@@ -244,6 +244,7 @@ const ANDROID_EXIT_RECOVERY_MESSAGE = 'Unsaved changes were kept as a recovery d
 const ANDROID_EXIT_DISCARD_MESSAGE = 'Unsaved changes were discarded.'
 const documentState = ref(createUntitledDocument())
 const localDrafts = ref<LocalDraftRecord[]>([])
+let committedDrafts = localDrafts.value
 const draftsReady = ref(false)
 let draftReadFailed = false
 const androidRecentDocuments = ref<RecentDocumentRecord[]>([])
@@ -1375,13 +1376,14 @@ function logContentSnapshot(reason: string) {
 }
 
 async function persistLocalDrafts(nextDrafts: LocalDraftRecord[]) {
-  const previous = localDrafts.value
   localDrafts.value = nextDrafts
   const pending = localDrafts.value
   try {
     await writeStoredLocalDrafts(nextDrafts)
+    committedDrafts = pending
   } catch (error) {
-    if (localDrafts.value === pending) localDrafts.value = previous
+    // An earlier optimistic edit may have failed while this write was queued.
+    if (localDrafts.value === pending) localDrafts.value = committedDrafts
     throw error
   }
 }
@@ -2353,6 +2355,7 @@ async function keepAndroidRecoveryAndShowHome() {
       status.value = 'Autosave failed'
       return
     }
+    if (documentState.value.sourceUri !== sourceUri || documentState.value.markdown !== currentDocument.markdown) return
     homeNotice.value = ANDROID_EXIT_RECOVERY_MESSAGE
   } else {
     homeNotice.value = ANDROID_EXIT_DISCARD_MESSAGE
@@ -2626,6 +2629,7 @@ async function clearLocalDraftMaintenanceState() {
   await writeStoredLocalDrafts([])
   draftReadFailed = false
   localDrafts.value = []
+  committedDrafts = localDrafts.value
   if (documentState.value.autosaveTarget === 'local-draft') {
     documentState.value = createUntitledDocument({ autosaveTarget: 'local-draft' })
     promptLocalDraftSaveOnExit.value = false
@@ -2762,6 +2766,7 @@ onMounted(async () => {
   }
 
   localDrafts.value = restoredDrafts
+  committedDrafts = localDrafts.value
   if (restoredDrafts !== storedDrafts) {
     try {
       await writeStoredLocalDrafts(restoredDrafts)

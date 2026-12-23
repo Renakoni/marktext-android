@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { longPress } from './helpers/androidAppMock'
 import { expectEditorReady } from './helpers/editor'
 
 // A failed migration must leave both the previous draft store and the live
@@ -106,24 +107,71 @@ test('an aborted IndexedDB save leaves the last committed draft intact', async (
   expect(actual).toEqual({ failed: true, retained: true })
 })
 
-test('a temporary load failure preserves the snapshot and pins even after discarding a new document', async ({ page }) => {
+for (const [failure, snapshot] of [
+  ['missing IndexedDB data', 'indexeddb:v1'],
+  ['truncated localStorage data', '[{"id":"truncated"'],
+]) {
+  test('preserves drafts and pins after ' + failure, async ({ page }) => {
+    await page.goto('/')
+    const pinsKey = 'marktext-for-android:pinned-documents'
+    await page.evaluate(({ pinsKey, drafts, snapshot }) => {
+      localStorage.setItem('marktext-for-android:drafts', snapshot)
+      localStorage.setItem(pinsKey, JSON.stringify([{ id: drafts[0].id, pinnedAt: drafts[0].updatedAt }]))
+    }, { pinsKey, drafts: makeDrafts(1, 100), snapshot })
+    await page.reload()
+    await expect(page.getByText('Could not load drafts. Reopen the app to try again.')).toBeVisible()
+    await page.getByTestId('new-document-button').click()
+    await expectEditorReady(page)
+    await page.getByTestId('editor-host').click()
+    await page.keyboard.insertText('temporary')
+    await page.getByTestId('back-button').click()
+    await page.getByRole('button', { name: 'Discard', exact: true }).click()
+    await expect(page.getByTestId('new-document-button')).toBeVisible()
+    expect(await page.evaluate(key => localStorage.getItem(key), DRAFTS_KEY)).toBe(snapshot)
+    expect(await page.evaluate(key => localStorage.getItem(key), pinsKey)).toContain('probe-0000')
+  })
+}
+
+test('two failed deletes restore the committed list, including the first deleted draft', async ({ page }) => {
   await page.goto('/')
-  const pinsKey = 'marktext-for-android:pinned-documents'
-  await page.evaluate(({ pinsKey, drafts }) => {
-    localStorage.setItem('marktext-for-android:drafts', 'indexeddb:v1')
-    localStorage.setItem(pinsKey, JSON.stringify([{ id: drafts[0].id, pinnedAt: drafts[0].updatedAt }]))
-  }, { pinsKey, drafts: makeDrafts(1, 100) })
+  await page.evaluate(({ key, drafts }) => {
+    localStorage.setItem(key, JSON.stringify(drafts))
+  }, { key: DRAFTS_KEY, drafts: makeDrafts(3, 150) })
   await page.reload()
-  await expect(page.getByText('Could not load drafts. Reopen the app to try again.')).toBeVisible()
-  await page.getByTestId('new-document-button').click()
-  await expectEditorReady(page)
-  await page.getByTestId('editor-host').click()
-  await page.keyboard.insertText('temporary')
-  await page.getByTestId('back-button').click()
-  await page.getByRole('button', { name: 'Discard', exact: true }).click()
-  await expect(page.getByTestId('new-document-button')).toBeVisible()
-  expect(await page.evaluate(key => localStorage.getItem(key), DRAFTS_KEY)).toBe('indexeddb:v1')
-  expect(await page.evaluate(key => localStorage.getItem(key), pinsKey)).toContain('probe-0000')
+  const first = page.getByRole('button', { name: /Probe 0/ })
+  const second = page.getByRole('button', { name: /Probe 1/ })
+  await expect(first).toBeVisible()
+  await page.evaluate(key => {
+    const set = Storage.prototype.setItem
+    Storage.prototype.setItem = function (name, value) {
+      if (name === key) throw new DOMException('full', 'QuotaExceededError')
+      set.call(this, name, value)
+    }
+    // Hold the first migration until both optimistic edits are visible.
+    let blocked = true
+    indexedDB.open = () => {
+      const request = { error: new DOMException('unavailable') } as IDBOpenDBRequest
+      const fail = () => request.onerror?.call(request, new Event('error'))
+      if (blocked) {
+        blocked = false
+        window.addEventListener('fail-migration', fail, { once: true })
+      } else {
+        queueMicrotask(fail)
+      }
+      return request
+    }
+  }, DRAFTS_KEY)
+
+  for (const row of [first, second]) {
+    await expect(page.getByTestId('open-file-button')).toBeVisible()
+    await longPress(page, row)
+    await page.getByTestId('home-selection-delete').click()
+    await page.getByTestId('home-delete-confirm').click()
+    await expect(row).toBeHidden()
+  }
+  await page.evaluate(() => window.dispatchEvent(new Event('fail-migration')))
+  await expect(second).toBeVisible()
+  await expect(first).toBeVisible()
 })
 
 test('autosave failure at quota keeps stored data and the live edit', async ({ page }) => {
