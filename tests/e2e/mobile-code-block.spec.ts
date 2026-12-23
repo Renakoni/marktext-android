@@ -1,6 +1,23 @@
 import { expect, test } from '@playwright/test'
 import { getStoredDraftMarkdown, openLocalDraft } from './helpers/drafts'
 
+test('inline and fenced code use the selected typeface and readable text color', async ({ page }) => {
+  await openLocalDraft(page, {
+    id: 'code-font',
+    title: /Code font/,
+    markdown: '# Code font\n\nUse `inline` here.\n\n```\nplain code\n```\n',
+    settings: { codeFontFamily: 'system-mono', codeFontSize: 20 },
+  })
+  const block = page.locator('.mu-codeblock-content')
+  const inline = page.locator('code.mu-inline-rule')
+  await expect(block).toHaveCSS('font-size', '20px')
+  await expect(block).toHaveCSS('font-family', /ui-monospace/)
+  const family = await block.evaluate(node => getComputedStyle(node).fontFamily)
+  await expect(inline).toHaveCSS('font-family', family)
+  const color = await inline.evaluate(node => getComputedStyle(node).color)
+  await expect(block).toHaveCSS('color', color)
+})
+
 test('Ctrl+Backspace replaces a whole word at the end of a highlighted code token', async ({ page }) => {
   await openLocalDraft(page, {
     id: 'delete-word',
