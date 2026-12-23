@@ -255,16 +255,19 @@ code.mu-inline-rule {
     user-select: none;
 }
 
-/* A long inline-math formula must scroll horizontally (in the editing popup and
-   inline when hidden) instead of overflowing the editor area. The limit is the
-   ACTUAL containing block (the paragraph's text measure, or the popup body) —
-   not the configured --editor-area-width, which is only the column's maximum
-   and far exceeds the real measure on narrow viewports. */
+/* In-flow formulas stay inside the current paragraph, quote or list item. */
 .mu-math > .mu-math-render {
     max-width: 100%;
     overflow: auto hidden;
 
     scrollbar-width: thin;
+}
+
+/* The absolute popup's percentage width would resolve against the source
+   text. Use the editor column for the preview while the formula is active. */
+.mu-math:not(.mu-hide) > .mu-math-render {
+    box-sizing: border-box;
+    max-width: 100cqw;
 }
 
 .mu-math > .mu-math-render::-webkit-scrollbar {
