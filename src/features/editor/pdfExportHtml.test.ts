@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 import {
   PDF_EXPORT_PRINT_CSS,
   renderMarkdownToPdfExportHtml,
-  rewriteMarkdownImageSourcesForExport,
 } from './pdfExportHtml'
 import type { MuyaEditor } from './editorRuntime'
 
@@ -15,29 +14,32 @@ function fakeMuya(options: Record<string, unknown>) {
 }
 
 describe('pdfExportHtml', () => {
-  it('rewrites MarkText image sources through the export resolver', () => {
-    const markdown = 'before ![alt](marktext-image://local/photo%201.png) after'
-    const rewritten = rewriteMarkdownImageSourcesForExport(markdown, source =>
-      source.includes('local') ? 'file:///data/cache/images/photo%201.png' : null,
-    )
+  it('renders linked images without changing their Markdown examples', { timeout: 30_000 }, async () => {
+    const uri = "content://media/image/John's(1)?a=1&b=2"
+    const source = 'marktext-image://android/' + encodeURIComponent(uri)
+    const example = '![photo](' + source + ')'
+    const html = await renderMarkdownToPdfExportHtml({
+      markdown: [
+        example,
+        '![ref][picture]',
+        '[picture]: ' + source,
+        '`' + example + '`',
+        '```\n' + example + '\n```',
+        '![web](https://example.com/image.png) ![rel](./pic.png)',
+        '![bad](marktext-image://android/%ZZ)',
+      ].join('\n\n'),
+      title: 'Images',
+      textDirection: 'ltr',
+    })
 
-    expect(rewritten).toBe('before ![alt](file:///data/cache/images/photo%201.png) after')
-  })
-
-  it('leaves sources alone when the resolver cannot map them or throws', () => {
-    const markdown = '![a](marktext-image://android/content%3A%2F%2Fx) ![b](marktext-image://local/pic.png)'
-
-    expect(rewriteMarkdownImageSourcesForExport(markdown, () => null)).toBe(markdown)
-    expect(
-      rewriteMarkdownImageSourcesForExport(markdown, () => {
-        throw new Error('bad source')
-      }),
-    ).toBe(markdown)
-  })
-
-  it('does not touch regular image URLs', () => {
-    const markdown = '![web](https://example.com/pic.png) ![rel](./pic.png)'
-    expect(rewriteMarkdownImageSourcesForExport(markdown, () => 'file:///nope')).toBe(markdown)
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+    expect(doc.querySelector('img[alt="photo"]')?.getAttribute('src')).toBe(uri)
+    expect(doc.querySelector('img[alt="ref"]')?.getAttribute('src')).toBe(uri)
+    expect(doc.querySelector('img[alt="web"]')?.getAttribute('src')).toBe('https://example.com/image.png')
+    expect(doc.querySelector('img[alt="rel"]')?.getAttribute('src')).toBe('./pic.png')
+    expect(doc.querySelector('img[alt="bad"]')?.hasAttribute('src')).toBe(false)
+    const examples = Array.from(doc.querySelectorAll('code'), node => node.textContent?.trim())
+    expect(examples).toEqual([example, example])
   })
 
   it('keeps page geometry, background printing, and front-matter hiding in the print stylesheet', () => {

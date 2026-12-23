@@ -185,6 +185,7 @@ declare module '@muyajs/core' {
     generate(options?: {
       title?: string
       extraCSS?: string
+      resolveImageSource?: (source: string) => string | null
       inlineStyles?: boolean
       dir?: string
     }): Promise<string>

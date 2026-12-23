@@ -321,7 +321,7 @@ function getMarkTextAndroidImageUri(source: string) {
 
 function normalizeImageFileName(fileName: string) {
   const normalized = fileName.trim()
-  if (!normalized || normalized.includes('/') || normalized.includes('\\')) {
+  if (!normalized || normalized === '.' || normalized === '..' || normalized.includes('/') || normalized.includes('\\')) {
     throw new AndroidImageError('INVALID_IMAGE_RESULT', 'Android image plugin returned an invalid file name')
   }
   return normalized
