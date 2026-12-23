@@ -1,12 +1,11 @@
 import type { IMatch, ISearchOption } from '../search/types';
+import { segmenter } from '.';
 
 export interface IStringMatch {
     match: string;
     subMatches: (string | undefined)[];
     index: number;
 }
-
-const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter() : null;
 
 // Check only the ends of matches. A paragraph can contain an entire image
 // data URL and need no per-character table of grapheme boundaries.
