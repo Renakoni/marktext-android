@@ -222,8 +222,35 @@ export function getParagraphReference(ele: HTMLElement, id: string) {
     };
 }
 
-function visibleLength(str: string) {
-    return [...new Intl.Segmenter().segment(str)].length;
+// ot-text-unicode counts code points. A single visible emoji can span several.
+function codePointLength(text: string) {
+    let length = 0;
+    for (let i = 0; i < text.length; i += text.codePointAt(i)! > 0xFFFF ? 2 : 1)
+        length++;
+
+    return length;
+}
+
+// DOM offsets are UTF-16. Older WebViews without Segmenter can still delete
+// one complete code point without leaving half a surrogate pair behind.
+const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter() : null;
+
+export function firstGraphemeLength(text: string) {
+    if (!text.length)
+        return 0;
+    if (segmenter)
+        return segmenter.segment(text).containing(0)!.segment.length;
+
+    return text.codePointAt(0)! > 0xFFFF ? 2 : 1;
+}
+
+export function lastGraphemeLength(text: string) {
+    if (!text.length)
+        return 0;
+    if (segmenter)
+        return segmenter.segment(text).containing(text.length - 1)!.segment.length;
+
+    return text.length >= 2 && text.codePointAt(text.length - 2)! > 0xFFFF ? 2 : 1;
 }
 
 export type TDiff = (string | number | { d: string });
@@ -242,7 +269,7 @@ export function diffToTextOp(diffs: Diff[]) {
                 break;
 
             case 0:
-                op.push(visibleLength(diff[1]));
+                op.push(codePointLength(diff[1]));
                 break;
 
             case 1:
