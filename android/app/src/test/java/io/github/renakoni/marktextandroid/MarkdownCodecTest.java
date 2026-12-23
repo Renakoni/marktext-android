@@ -62,16 +62,12 @@ public class MarkdownCodecTest {
     }
 
     @Test
-    public void rejectsDocumentsOverTheByteLimit() {
-        char[] filler = new char[MarkdownCodec.MAX_MARKDOWN_BYTES + 1];
-        Arrays.fill(filler, 'a');
-
-        try {
-            MarkdownCodec.validateBytes(new String(filler));
-            fail("expected DOCUMENT_TOO_LARGE");
-        } catch (DocumentReadException ex) {
-            assertEquals("DOCUMENT_TOO_LARGE", ex.code);
-        }
+    public void largeInlineImageRoundTripsWithItsSuffixAndBom() throws Exception {
+        String markdown = "![photo](data:image/png;base64," + "AAAA".repeat(1_800_000) + ")\n\n结尾";
+        byte[] bytes = MarkdownCodec.encode(markdown, new MarkdownWriteOptions("utf8", true));
+        DecodedMarkdown decoded = MarkdownCodec.decode(bytes, "utf8", true);
+        assertTrue(decoded.hasBom);
+        assertEquals(markdown, decoded.markdown);
     }
 
     @Test

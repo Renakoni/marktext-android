@@ -92,14 +92,7 @@ final class SafeDocumentWriter {
             if (backup != null) {
                 restore(io, backup, writeError);
             }
-            // TODO(process-kill): `backup` lives only in memory, so a process
-            // kill DURING the write — not a catchable exception — could still
-            // leave the target truncated with no rollback source. Guarding that
-            // near-impossible case (the write is a single sub-second push of at
-            // most 5 MB while the app is foregrounded) would mean staging the
-            // backup + new bytes to a fsync'd cache file BEFORE truncating and
-            // adding a next-launch interrupted-save recovery pass. Deliberately
-            // deferred; tracked in todolist.
+            // An in-memory backup cannot recover an interrupted write after process death.
             throw writeError;
         }
     }

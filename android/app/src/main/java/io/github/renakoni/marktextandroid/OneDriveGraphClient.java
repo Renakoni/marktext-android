@@ -104,9 +104,6 @@ final class OneDriveGraphClient {
         }
     }
 
-    /** Simple (non-session) uploads cap at 4 MB on Microsoft Graph. */
-    static final int MAX_SIMPLE_UPLOAD_BYTES = 4 * 1024 * 1024;
-
     private final HttpTransport transport;
 
     OneDriveGraphClient(HttpTransport transport) {
@@ -240,19 +237,12 @@ final class OneDriveGraphClient {
         return entries;
     }
 
-    FileContent readFile(String accessToken, String itemId, int maxBytes)
+    FileContent readFile(String accessToken, String itemId)
         throws IOException, CloudProviderException {
         JSONObject metadata = graphJson(
             accessToken,
-            GRAPH + "/me/drive/items/" + urlEncode(itemId) + "?$select=id,name,eTag,size"
+            GRAPH + "/me/drive/items/" + urlEncode(itemId) + "?$select=name,eTag"
         );
-        long size = metadata.optLong("size", 0);
-        if (size > maxBytes) {
-            throw new CloudProviderException(
-                "DOCUMENT_TOO_LARGE",
-                "Markdown document is larger than the current 5 MB limit"
-            );
-        }
 
         // /content answers 302 with a pre-authenticated download URL; fetch it
         // WITHOUT the Authorization header (the URL carries its own token and
@@ -261,8 +251,7 @@ final class OneDriveGraphClient {
             "GET",
             GRAPH + "/me/drive/items/" + urlEncode(itemId) + "/content",
             bearerHeaders(accessToken),
-            null,
-            maxBytes
+            null
         ));
         byte[] bytes;
         if (redirect.status == 302 || redirect.status == 301 || redirect.status == 307) {
@@ -274,8 +263,7 @@ final class OneDriveGraphClient {
                 "GET",
                 location,
                 new LinkedHashMap<>(),
-                null,
-                maxBytes
+                null
             ));
             if (download.status != 200) {
                 throw statusException(download, "CLOUD_READ_FAILED", "OneDrive download failed");
@@ -289,12 +277,6 @@ final class OneDriveGraphClient {
 
         if (bytes == null) {
             bytes = new byte[0];
-        }
-        if (bytes.length > maxBytes) {
-            throw new CloudProviderException(
-                "DOCUMENT_TOO_LARGE",
-                "Markdown document is larger than the current 5 MB limit"
-            );
         }
         return new FileContent(
             metadata.optString("name", ""),
@@ -346,15 +328,6 @@ final class OneDriveGraphClient {
      */
     CreateResult createFile(String accessToken, String parentId, String name, byte[] bytes)
         throws IOException, CloudProviderException {
-        if (bytes.length > MAX_SIMPLE_UPLOAD_BYTES) {
-            // Brand-new documents above the simple-upload cap are rejected
-            // honestly; upload sessions are the follow-up if it ever matters.
-            throw new CloudProviderException(
-                "DOCUMENT_TOO_LARGE",
-                "New OneDrive documents are limited to 4 MB"
-            );
-        }
-
         String base = parentId == null || parentId.length() == 0
             ? GRAPH + "/me/drive/root:/"
             : GRAPH + "/me/drive/items/" + urlEncode(parentId) + ":/";

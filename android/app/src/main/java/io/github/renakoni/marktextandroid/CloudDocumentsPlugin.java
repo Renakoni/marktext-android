@@ -448,21 +448,13 @@ public class CloudDocumentsPlugin extends Plugin {
                 boolean canWrite;
                 byte[] bytes;
                 if (auth == googleDriveAuth) {
-                    GoogleDriveClient.FileContent file = driveClient.readFile(
-                        tokens.accessToken,
-                        fileId,
-                        MarkdownCodec.MAX_MARKDOWN_BYTES
-                    );
+                    GoogleDriveClient.FileContent file = driveClient.readFile(tokens.accessToken, fileId);
                     name = file.name;
                     versionTag = file.headRevisionId;
                     canWrite = file.canWrite;
                     bytes = file.bytes;
                 } else {
-                    OneDriveGraphClient.FileContent file = graphClient.readFile(
-                        tokens.accessToken,
-                        fileId,
-                        MarkdownCodec.MAX_MARKDOWN_BYTES
-                    );
+                    OneDriveGraphClient.FileContent file = graphClient.readFile(tokens.accessToken, fileId);
                     name = file.name;
                     versionTag = file.eTag;
                     canWrite = true;
@@ -524,7 +516,7 @@ public class CloudDocumentsPlugin extends Plugin {
         String documentName = name.trim();
         cloudExecutor.execute(() -> {
             try {
-                byte[] bytes = MarkdownCodec.validateBytes(
+                byte[] bytes = MarkdownCodec.encode(
                     markdown,
                     new MarkdownWriteOptions(encoding, writeBom)
                 );
@@ -592,7 +584,7 @@ public class CloudDocumentsPlugin extends Plugin {
 
         cloudExecutor.execute(() -> {
             try {
-                byte[] bytes = MarkdownCodec.validateBytes(
+                byte[] bytes = MarkdownCodec.encode(
                     markdown,
                     new MarkdownWriteOptions(encoding, writeBom)
                 );

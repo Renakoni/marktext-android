@@ -226,12 +226,12 @@ final class GoogleDriveClient {
         return email.length() > 0 ? email : user.optString("displayName", "");
     }
 
-    FileContent readFile(String accessToken, String fileId, int maxBytes)
+    FileContent readFile(String accessToken, String fileId)
         throws IOException, CloudProviderException {
         JSONObject metadata = driveJson(
             accessToken,
             DRIVE + "/files/" + urlEncode(fileId)
-                + "?fields=name,mimeType,headRevisionId,size,trashed,capabilities/canModifyContent"
+                + "?fields=name,mimeType,headRevisionId,trashed,capabilities/canModifyContent"
         );
         if (metadata.optBoolean("trashed", false)) {
             throw new CloudProviderException(
@@ -253,32 +253,17 @@ final class GoogleDriveClient {
                 "This Google Drive file is not a Markdown or plain text document"
             );
         }
-        // Drive v3 serializes size as a string; optLong parses it.
-        long size = metadata.optLong("size", 0);
-        if (size > maxBytes) {
-            throw new CloudProviderException(
-                "DOCUMENT_TOO_LARGE",
-                "Markdown document is larger than the current 5 MB limit"
-            );
-        }
 
         HttpTransport.Response download = transport.execute(new HttpTransport.Request(
             "GET",
             DRIVE + "/files/" + urlEncode(fileId) + "?alt=media",
             bearerHeaders(accessToken),
-            null,
-            maxBytes
+            null
         ));
         if (download.status != 200) {
             throw statusException(download, "CLOUD_READ_FAILED", "Google Drive download failed");
         }
         byte[] bytes = download.body == null ? new byte[0] : download.body;
-        if (bytes.length > maxBytes) {
-            throw new CloudProviderException(
-                "DOCUMENT_TOO_LARGE",
-                "Markdown document is larger than the current 5 MB limit"
-            );
-        }
         // The picker offers read-only shared files too; canWrite must be
         // the file's real capability or autosave runs into 403s.
         // canModifyContent is the capability that governs media uploads

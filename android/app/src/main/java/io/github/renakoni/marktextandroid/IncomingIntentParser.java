@@ -176,13 +176,6 @@ final class IncomingIntentParser {
             return Result.rejectedShare("UNSUPPORTED_SHARE_DOCUMENT", "Share Markdown text or a Markdown file");
         }
 
-        try {
-            MarkdownCodec.validateBytes(markdown);
-        } catch (DocumentReadException ex) {
-            Log.w(TAG, "Android shared text rejected: " + ex.getMessage());
-            return Result.rejectedShare(ex.code, ex.getMessage());
-        }
-
         return Result.shareText(markdown, mimeType, getSharedTextRawTitle(intent));
     }
 

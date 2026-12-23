@@ -137,7 +137,7 @@ interface AndroidDocumentsPlugin {
     suggestedName: string
     encoding?: string
     writeBom?: boolean
-  }): Promise<OpenedAndroidDocument | CanceledAndroidDocumentOpen>
+  }): Promise<Omit<OpenedAndroidDocument, 'markdown'> | CanceledAndroidDocumentOpen>
   openMarkdownDocument(options?: AndroidReadOptions): Promise<OpenedAndroidDocument | CanceledAndroidDocumentOpen>
   readMarkdownDocument(options: { sourceUri: string } & AndroidReadOptions): Promise<OpenedAndroidDocument>
   shareMarkdownDocument(options: {
@@ -242,7 +242,7 @@ export async function createAndroidMarkdownDocument(
     return result
   }
 
-  return normalizeOpenedDocument(result)
+  return normalizeOpenedDocument({ ...result, markdown })
 }
 
 export async function readAndroidMarkdownDocument(
@@ -460,10 +460,6 @@ export function getAndroidDocumentUserMessage(error: unknown) {
 
   if (code === 'PDF_WRITE_FAILED') {
     return 'Could not prepare the PDF file for sharing.'
-  }
-
-  if (code === 'DOCUMENT_TOO_LARGE') {
-    return 'This Markdown file is larger than the current 5 MB limit.'
   }
 
   if (code === 'INVALID_SOURCE_URI') {

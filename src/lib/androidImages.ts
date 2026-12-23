@@ -220,10 +220,6 @@ export function getAndroidImageUserMessage(error: unknown) {
     return 'Choose a JPEG, PNG, GIF, WebP, or SVG image.'
   }
 
-  if (code === 'IMAGE_TOO_LARGE') {
-    return 'This image is larger than the current 15 MB limit.'
-  }
-
   if (code === 'IMAGE_NOT_FOUND') {
     return 'This image was moved or deleted.'
   }

@@ -12,7 +12,7 @@ import java.util.List;
  *   browser OAuth flow; verify with an authenticated PROPFIND on the root,
  *   then persist credentials like {@link CloudTokenStore} persists tokens.
  * - listFolder: PROPFIND depth 1 -> folders plus Markdown candidates.
- * - readFile: GET with the byte cap enforced; ETag from the response.
+ * - readFile: GET the file contents; ETag from the response.
  * - writeFile: PUT with If-Match for conflict detection (412 -> conflict).
  *
  * Every method fails closed until the implementation lands, so the plugin
@@ -27,7 +27,7 @@ final class WebDavCloudClient {
         throw notImplemented();
     }
 
-    OneDriveGraphClient.FileContent readFile(String fileId, int maxBytes) throws CloudProviderException {
+    OneDriveGraphClient.FileContent readFile(String fileId) throws CloudProviderException {
         throw notImplemented();
     }
 

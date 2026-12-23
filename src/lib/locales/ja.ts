@@ -230,8 +230,6 @@ export const ja = {
   'android.message.sharePrepareFailed': 'この Markdown ファイルを共有用に準備できませんでした。',
   'android.message.pdfExportFailed': 'このドキュメントを PDF としてエクスポートできませんでした。',
   'android.message.pdfPrepareFailed': 'PDF ファイルを共有用に準備できませんでした。',
-  'android.message.markdownTooLarge':
-    'この Markdown ファイルは現在の上限 5 MB を超えています。',
   'android.message.recentGone': 'このファイルは開けなくなりました。',
   'android.message.fileMoved': 'このファイルは移動または削除されました。Android から開き直してください。',
   'android.message.permissionLost': '再度保存する前に、Android からこのファイルを開き直してください。',
@@ -249,7 +247,6 @@ export const ja = {
   'android.image.fromAppBuild': 'Android アプリ版で画像を挿入してください。',
   'android.image.noPicker': '利用できる Android の画像ピッカーがありません。',
   'android.image.unsupportedType': 'JPEG・PNG・GIF・WebP・SVG のいずれかの画像を選択してください。',
-  'android.image.tooLarge': 'この画像は現在の上限 15 MB を超えています。',
   'android.image.moved': 'この画像は移動または削除されました。',
   'android.image.permissionLost': 'Android からこの画像を選び直してください。',
   'android.image.importFailed': 'この画像を取り込めませんでした。',
