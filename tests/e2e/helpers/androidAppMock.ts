@@ -163,6 +163,7 @@ export async function installTransientAndroidCreateMock(page: Page) {
       },
       nativePromise(pluginName, methodName, options = {}) {
         if (pluginName === 'AndroidDocuments' && methodName === 'createMarkdownDocument') {
+          const markdown = typeof options.markdown === 'string' ? options.markdown : ''
           const displayName =
             typeof options.suggestedName === 'string' ? options.suggestedName : 'Transient.md'
           return Promise.resolve({
@@ -172,6 +173,7 @@ export async function installTransientAndroidCreateMock(page: Page) {
             providerName: 'Test Documents',
             pathHint: displayName,
             mimeType: 'text/markdown',
+            markdown,
             canWrite: true,
             persisted: false,
           })
