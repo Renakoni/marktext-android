@@ -213,6 +213,23 @@ test('select all expands to the document and stays selected', async ({ page }) =
   await expect(toolbar).toBeHidden()
 })
 
+test('Android paste uses the selection as the URL label and undoes in one step', async ({ page }) => {
+  await installAndroidAppMock(page)
+  await openDraft(page)
+  const before = await getStoredDraftMarkdown(page)
+  await page.evaluate(() => navigator.clipboard.writeText('https://example.org/a(b)'))
+  await selectParagraph(page, 'Alpha bravo')
+  await page.evaluate(() =>
+    (window as unknown as MockCapacitorWindow).__emitAndroidSelectionContextRequest?.(),
+  )
+  await page.getByTestId('selection-command-paste').tap()
+  await expect.poll(() => getStoredDraftMarkdown(page)).toContain(
+    '[Alpha bravo charlie delta echo](https://example.org/a\\(b\\))',
+  )
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(() => getStoredDraftMarkdown(page)).toBe(before)
+})
+
 test('paste replaces the selection with clipboard text', async ({ page }) => {
   await openDraft(page)
   await page.evaluate(() => navigator.clipboard.writeText('pasted-payload-123'))

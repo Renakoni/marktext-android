@@ -16,6 +16,7 @@ import { isAnyListState, isParagraphState } from '../state/types';
 import { getClipboardImageFile, getCopyTextType, isStandaloneTableHtml, normalizePastedHTML } from '../utils/paste';
 import { mergePasteIntoHeading } from './mergePasteIntoHeading';
 import { tryPasteImage, tryReplaceSelectedImage } from './pasteImage';
+import { tryPasteUrl } from './pasteUrl';
 import { PasteType } from './types';
 
 // Everything the per-anchor paste handlers need from the synchronous snapshot
@@ -578,12 +579,7 @@ interface IPasteData {
     pasteType: PasteType;
 }
 
-// The paste pipeline, decoupled from the DOM `paste` event so it can be driven
-// either by a trusted paste event (`pasteSelection`) or by an explicit
-// clipboard read (`pastePlainText`). The latter exists because Chromium removed
-// programmatic clipboard reads via `document.execCommand('paste')`, so the
-// "set a flag → execCommand('paste') → handle the synthetic event" approach no
-// longer fires any paste event at all.
+// Shared by trusted paste events, IME commits and explicit clipboard reads.
 async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void> {
     const { muya } = clipboard;
     const { bulletListMarker } = muya.options;
@@ -618,6 +614,9 @@ async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void>
         return applyPaste(clipboard, data);
     }
 
+    if (!imageFile && !clipboard.selection.image && tryPasteUrl(clipboard, anchorBlock, text, pasteType))
+        return;
+
     // When the clipboard holds an image — either a file resolved to a path
     // or an in-memory bitmap — insert it as an inline image
     // routed through `imageAction`, short-circuiting the text/HTML paste.
@@ -625,7 +624,7 @@ async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void>
         return;
 
     // Support pasted URLs from Firefox.
-    if (URL_REG.test(text) && !/\s/.test(text) && !html)
+    if (pasteType === PasteType.NORMAL && !html && isSinglePlainUrl(text))
         html = `<a href="${text}">${text}</a>`;
 
     // Apple Numbers and a handful of other sources only put a raw
@@ -726,25 +725,6 @@ export function pasteSelection(
 // keyboard clipboard chips, which insert through InputConnection.commitText
 // and never dispatch a DOM paste event). Same normal-paste semantics as
 // `pasteSelection`, but fed from a text snapshot instead of a ClipboardEvent.
-export function pasteRawText(clipboard: Clipboard, text: string): Promise<void> {
-    return applyPaste(clipboard, {
-        text,
-        html: '',
-        imageFile: null,
-        pasteType: clipboard.pasteType,
-    });
-}
-
-// Entry for "Paste as Plain Text". The caller has already read the clipboard's
-// plain text (Chromium no longer fires a paste event for
-// `document.execCommand('paste')`), so feed it straight into the pipeline with
-// the plain-text flag and no HTML — the text is treated as markdown source
-// rather than being synthesized from rich HTML.
-export function pastePlainText(clipboard: Clipboard, text: string): Promise<void> {
-    return applyPaste(clipboard, {
-        text,
-        html: '',
-        imageFile: null,
-        pasteType: PasteType.PASTE_AS_PLAIN_TEXT,
-    });
+export function pasteRawText(clipboard: Clipboard, text: string, pasteType = clipboard.pasteType): Promise<void> {
+    return applyPaste(clipboard, { text, html: '', imageFile: null, pasteType });
 }

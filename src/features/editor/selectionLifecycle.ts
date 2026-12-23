@@ -453,7 +453,7 @@ export function createEditorSelectionLifecycle(
           // cached selection.
           syncMuyaSelectionFromDom(activeEditor)
         }
-        await activeEditor.editor.clipboard.pasteAsPlainText()
+        await activeEditor.editor.clipboard.pasteFromClipboard()
         await finishEditorSelectionActionModeAndRestoreCaret(
           'selection-toolbar-paste',
           activeEditor,

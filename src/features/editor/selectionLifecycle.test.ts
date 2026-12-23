@@ -45,7 +45,7 @@ function createFakeEditor(root: HTMLElement) {
         getClipboardData: vi.fn(() => ({ text: 'copied text' })),
         cutSelectionToClipboardData: vi.fn(() => ({ text: 'cut text' })),
         cutHandler: vi.fn(),
-        pasteAsPlainText: vi.fn(async () => {}),
+        pasteFromClipboard: vi.fn(async () => {}),
       },
     },
     selectAll: vi.fn(),
@@ -210,7 +210,7 @@ describe('selectionLifecycle', () => {
 
     await lifecycle.runSelectionToolbarCommand('paste', range)
 
-    expect(fakeEditor.editor.clipboard.pasteAsPlainText).toHaveBeenCalled()
+    expect(fakeEditor.editor.clipboard.pasteFromClipboard).toHaveBeenCalled()
     expect(finishAndroidEditorSelectionActionMode).toHaveBeenCalledWith('selection-toolbar-paste')
   })
 

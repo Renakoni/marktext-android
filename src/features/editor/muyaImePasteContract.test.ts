@@ -16,7 +16,7 @@ describe('Muya IME paste interception contract', () => {
 
     expect(source).toContain("attachDOMEvent(document, 'beforeinput', beforeInputHandler)")
     expect(source).toContain("inputType === 'insertFromPaste'")
-    expect(source).toContain('pasteRawText(this, text.replace(')
+    expect(source).toContain('pasteRawText(this, text)')
   })
 
   it('treats multi-line insertText commits as paste-like', () => {
@@ -29,6 +29,6 @@ describe('Muya IME paste interception contract', () => {
     const start = source.indexOf('export function pasteRawText')
     expect(start).toBeGreaterThanOrEqual(0)
     const body = source.slice(start, source.indexOf('}', start))
-    expect(body).toContain('pasteType: clipboard.pasteType')
+    expect(body).toContain('pasteType = clipboard.pasteType')
   })
 })
