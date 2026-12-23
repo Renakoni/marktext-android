@@ -100,6 +100,19 @@ function checkedFlags(muya: Muya): boolean[] {
 }
 
 describe('parity PG3: autoCheck task-list cascade', () => {
+    it('does not deliver checkbox input or Space to the previous editing block', () => {
+        const muya = bootMuya('Intro\n\n- [ ] Task\n');
+        const paragraph = muya.editor.scrollPage!.firstContentInDescendant()!;
+        paragraph.setCursor(1, 1, true);
+        const input = vi.spyOn(paragraph, 'inputHandler');
+        const key = vi.spyOn(paragraph, 'keyupHandler');
+        const checkbox = muya.domNode.querySelector<HTMLInputElement>('.mu-task-list-checkbox')!;
+        checkbox.dispatchEvent(new Event('input', { bubbles: true }));
+        checkbox.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true }));
+        expect(input).not.toHaveBeenCalled();
+        expect(key).not.toHaveBeenCalled();
+    });
+
     it(
         'PG3: autoCheck cascades the toggle to descendant task items',
         async () => {

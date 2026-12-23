@@ -16,7 +16,7 @@ import InlineRenderer from '../inlineRenderer';
 import { Search } from '../search';
 import Selection from '../selection';
 import JSONState from '../state';
-import { hasPick, isHTMLElement } from '../utils';
+import { hasPick, isHTMLElement, isHTMLInputElement } from '../utils';
 import { getBlock } from '../utils/dom';
 import logger from '../utils/logger';
 import { attachDragDropImageHandlers } from './dragDropImage';
@@ -370,6 +370,11 @@ export class Editor {
             fromEvent(domNode, 'compositionend'),
             fromEvent(domNode, 'compositionstart'),
         ).subscribe((event) => {
+            // A checkbox emits input after its click. Forwarding it to the
+            // last text selection refocuses that paragraph and scrolls to it.
+            if (isHTMLInputElement(event.target) && event.target.type === 'checkbox')
+                return;
+
             const pending = this._pendingInput;
             if (!pending || (event.type !== 'input' && event.type !== 'compositionend'))
                 return eventHandler(event);
