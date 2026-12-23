@@ -110,12 +110,52 @@
 
 /* GitHub drops a task item's marker (bullet or number) and pulls the checkbox
    into the gutter, so an ordered task list shows no `1.`/`1)`. */
-.markdown-body li:has(input[type='checkbox']) {
+.markdown-body li:has(> input[type='checkbox'], > p:first-child > input[type='checkbox']) {
     list-style-type: none;
 }
 
 .markdown-body li input[type='checkbox'] {
-    margin: 0 0 0 -1.3em;
+    position: relative;
+
+    display: inline-block;
+    box-sizing: border-box;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    margin-inline-start: -1.3em;
+
+    vertical-align: -2px;
+
+    background: #fff;
+    border: 2px solid #1c1c1c;
+    border-radius: 2px;
+    opacity: 1;
+
+    appearance: none;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
+.markdown-body li input[type='checkbox']:checked {
+    background: #1c1c1c;
+    border-color: #1c1c1c;
+}
+
+.markdown-body li input[type='checkbox']:checked::after {
+    position: absolute;
+    top: 1px;
+    left: 2px;
+
+    box-sizing: content-box;
+    width: 7px;
+    height: 4px;
+
+    border: 2px solid #fff;
+    border-top: none;
+    border-right: none;
+    transform: rotate(-45deg);
+
+    content: '';
 }
 
 .markdown-body ol ol,
