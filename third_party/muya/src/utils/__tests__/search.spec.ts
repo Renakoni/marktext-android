@@ -103,6 +103,12 @@ describe('matchString — search option matrix', () => {
     });
 
     describe('isRegexp', () => {
+        it.each(['a{2}', 'a{1,3}'])('treats %s literally unless regexp mode is on', (query) => {
+            const text = `aa ${query}`;
+            expect(matchString(text, query, {}).map(m => m.index)).toEqual([3]);
+            expect(matchString('aa', query, { isRegexp: true }).map(m => m.match)).toEqual(['aa']);
+        });
+
         it('treats the value as a RegExp when true', () => {
             const matches = matchString('2026-05-20', '\\d{4}', { isRegexp: true });
             expect(matches).toHaveLength(1);

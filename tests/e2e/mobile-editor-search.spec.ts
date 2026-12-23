@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openLocalDraft } from './helpers/drafts'
+import { getStoredDraftMarkdown, openLocalDraft } from './helpers/drafts'
 
 test.describe.configure({ timeout: 60000 })
 
@@ -28,6 +28,22 @@ test('finds matches, shows the counter, and highlights the active match', async 
   await expect(page.getByTestId('search-count')).toHaveText('1/3')
   await expect(page.locator('span.mu-highlight')).toHaveCount(1)
   await expect(page.locator('span.mu-selection')).toHaveCount(2)
+})
+
+test('Replace All treats braces in a plain-text query literally', async ({ page }) => {
+  await openLocalDraft(page, {
+    id: 'literal-braces-draft',
+    markdown: '# Literal braces\n\naa a{2} aa\n',
+    title: /Literal braces/,
+  })
+  await page.getByTestId('search-open-button').click()
+  await page.getByTestId('search-input').fill('a{2}')
+  await expect(page.getByTestId('search-count')).toHaveText('1/1')
+  await page.getByTestId('search-replace-toggle').click()
+  await page.getByTestId('search-replace-input').fill('done')
+  await page.getByTestId('search-replace-all-button').click()
+
+  await expect.poll(() => getStoredDraftMarkdown(page)).toContain('aa done aa')
 })
 
 test('navigates next and previous with wrap-around', async ({ page }) => {
