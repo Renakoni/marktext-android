@@ -120,45 +120,24 @@ export class Search {
         if (isSingle && index < 0)
             return this;
 
-        if (matches.length) {
-            const replacementOf = (match: IMatch) => options.isRegexp ? buildRegexValue(match, replaceValue) : replaceValue;
+        const selected = isSingle ? [matches[index]] : matches;
+        if (!selected.length)
+            return this;
 
-            if (isSingle) {
-                const inserted = replacementOf(matches[index]);
-                this._innerReplace([matches[index]], () => inserted);
+        // A native edit or undo may arrive before the find bar refreshes.
+        if (selected.some(({ block, start, end, match }) => !block.outMostBlock || block.text.slice(start, end) !== match))
+            return this.search(value, options);
 
-                // After the re-search the match array is [before (index
-                // entries), inserted (matches the replacement itself
-                // contains), after]. The active match must never land inside
-                // an insertion — a replacement that still contains the query
-                // (cat -> wildcat) would otherwise compound the same spot on
-                // every tap. Prefer the first match after the insertion. When
-                // none remains: an inert replacement steps back to the last
-                // match before it (the classic behavior — nothing it could
-                // select is ever an insertion), while a query-containing one
-                // deselects (-1), because earlier "before" matches may be
-                // this session's own previous insertions. The surviving
-                // highlights stay reachable through deliberate arrow
-                // navigation, and find() recovers from -1.
-                const inside = matchString(inserted, value, options).length;
-                this.search(value, { ...options, highlightIndex: -1 });
-                const total = this.matches.length;
-                let desired = index + inside;
-                if (desired > total - 1)
-                    desired = inside === 0 ? index - 1 : -1;
-                if (desired !== this.index) {
-                    this.index = desired;
-                    this._updateMatches();
-                }
-            }
-            else {
-                // replace all
-                this._innerReplace(matches, replacementOf);
-                this.search(value, { ...options, highlightIndex: -1 });
-            }
+        const replacementOf = (match: IMatch) => options.isRegexp ? buildRegexValue(match, replaceValue) : replaceValue;
+        if (!isSingle) {
+            this._innerReplace(selected, replacementOf);
+            return this.search(value, options);
         }
 
-        return this;
+        const target = selected[0];
+        const inserted = replacementOf(target);
+        this._innerReplace(selected, () => inserted);
+        return this._search(value, options, { target, end: target.start + inserted.length });
     }
 
     /**
@@ -196,11 +175,16 @@ export class Search {
      * @param {string} value
      * @param {object} opts
      */
-    search(value: string, opts = {}) {
+    search(value: string, opts: ISearchOption = {}) {
+        return this._search(value, opts);
+    }
+
+    private _search(value: string, opts: ISearchOption, replacement?: { target: IMatch; end: number }) {
         const matches: IMatch[] = [];
         const options = Object.assign({}, DEFAULT_SEARCH_OPTIONS, opts);
         const { highlightIndex, selectHighlight } = options;
         let index = -1;
+        let overlapsInsertion = false;
 
         // The currently active match, captured before it is cleared below, so a
         // `selectHighlight` request can drop the cursor back onto it when the
@@ -221,15 +205,31 @@ export class Search {
             this._scrollPage?.depthFirstTraverse((block: TreeNode) => {
                 if (block.isContent()) {
                     const { text } = block;
+                    // Select the first match past a single replacement before
+                    // painting. A new match can span either insertion boundary.
+                    const atTarget = replacement?.target.block === block;
+                    if (atTarget)
+                        index = matches.length;
                     if (text && typeof text === 'string') {
-                        for (const { index, match, subMatches } of matchString(text, value, options))
-                            matches.push({ block, start: index, end: index + match.length, match, subMatches });
+                        for (const { index: start, match, subMatches } of matchString(text, value, options)) {
+                            const end = start + match.length;
+                            matches.push({ block, start, end, match, subMatches });
+                            if (atTarget && (start < replacement.end || (!replacement.target.match && start === replacement.end))) {
+                                index = matches.length;
+                                overlapsInsertion = end > replacement.target.start || !replacement.target.match;
+                            }
+                        }
                     }
                 }
             });
         }
 
-        if (highlightIndex >= 0 && highlightIndex < matches.length) {
+        if (replacement) {
+            // Only step back when doing so cannot compound the insertion.
+            if (index >= matches.length)
+                index = overlapsInsertion ? -1 : matches.length - 1;
+        }
+        else if (highlightIndex >= 0 && highlightIndex < matches.length) {
             // If set a valid highlight index, highlight that match.
             index = highlightIndex;
         }

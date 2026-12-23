@@ -271,6 +271,49 @@ describe('search.replace() — replace all across multiple blocks', () => {
 });
 
 describe('search.replace() — single replace advances past the insertion', () => {
+    it('leaves a single highlight in the next block after replacing a later result', () => {
+        const muya = bootMuya('cat\n\ncat\n\n' + 'cat '.repeat(MAX_FULL_SEARCH_HIGHLIGHTS) + '\n');
+        const search = muya.editor.searchModule;
+        search.search('cat').find('next').replace('dog');
+        expect(search.index).toBe(1);
+        expect(highlightCount(muya)).toBe(1);
+        search.search('');
+        expect(highlightCount(muya)).toBe(0);
+    });
+
+    it('skips a new match spanning the left edge of the replacement', () => {
+        const muya = bootMuya('aab ab\n');
+        const search = muya.editor.searchModule;
+        search.search('ab').replace('b');
+        expect(search.matches[search.index].start).toBe(3);
+        search.replace('done');
+        muya.editor.jsonState.flush();
+        expect(muya.getMarkdown()).toBe('ab done\n');
+    });
+
+    it('refreshes a stale result instead of overwriting newly typed text', () => {
+        const muya = bootMuya('cat dog\n');
+        const block = placeCursorOnFirstBlock(muya);
+        const search = muya.editor.searchModule;
+        search.search('cat');
+        block.text = 'new cat dog';
+        search.replace('bird');
+        expect(block.text).toBe('new cat dog');
+        expect(search.matches[0].start).toBe(4);
+    });
+
+    it('does not consume the same zero-width result repeatedly', () => {
+        const muya = bootMuya('a a\n');
+        const search = muya.editor.searchModule;
+        search.search('(?=a)', { isRegexp: true });
+        search.replace('x', { isRegexp: true });
+        expect(search.matches[search.index].start).toBe(3);
+        search.replace('x', { isRegexp: true });
+        expect(search.index).toBe(-1);
+        muya.editor.jsonState.flush();
+        expect(muya.getMarkdown()).toBe('xa xa\n');
+    });
+
     it('keeps the classic next-match behavior when the replacement is inert', () => {
         const muya = bootMuya('cat dog cat dog cat\n');
         placeCursorOnFirstBlock(muya);
