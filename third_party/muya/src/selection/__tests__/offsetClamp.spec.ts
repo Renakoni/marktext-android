@@ -1,7 +1,37 @@
 // @vitest-environment happy-dom
 
 import { describe, expect, it } from 'vitest';
-import { getLegalOffset, getNodeAndOffset } from '../dom';
+import { getLegalOffset, getNodeAndOffset, getSelectionOffset } from '../dom';
+
+describe('selection after a native delete (#5239)', () => {
+    it('converts an element child index to a character offset before a trailing break', () => {
+        const block = document.createElement('span');
+        block.innerHTML = 'foo\n<br>';
+        expect(getSelectionOffset(block, 1, block)).toBe(4);
+        expect(getSelectionOffset(block.firstChild!, 2, block)).toBe(2);
+    });
+
+    it('counts source text in nested markup and excludes rendered math', () => {
+        const block = document.createElement('span');
+        block.innerHTML = '文<strong>foo<span class="mu-math-render">preview</span>🙂</strong>tail';
+        const strong = block.querySelector('strong')!;
+        expect(getSelectionOffset(strong, 0, block)).toBe(1);
+        expect(getSelectionOffset(strong, 2, block)).toBe(4);
+        expect(getSelectionOffset(strong, 3, block)).toBe(6);
+        expect(getSelectionOffset(block, 2, block)).toBe(6);
+    });
+
+    it('counts the complete image source on either side of the rendered image', () => {
+        const block = document.createElement('span');
+        const raw = '![图](img.png)';
+        block.innerHTML = `文<span class="mu-inline-image" data-raw="${raw}"><span class="mu-image-container"><img></span></span>尾`;
+        const container = block.querySelector('.mu-image-container')!;
+        expect(getSelectionOffset(container, 0, block)).toBe(1);
+        expect(getSelectionOffset(container, 1, block)).toBe(1 + raw.length);
+        expect(getSelectionOffset(block, 2, block)).toBe(1 + raw.length);
+        expect(getSelectionOffset(block.lastChild!, 1, block)).toBe(2 + raw.length);
+    });
+});
 
 // Regression coverage for the `Failed to execute 'setStart' on 'Range'`
 // crashes reported in #4575 / #4464 (offset past the rendered text after a

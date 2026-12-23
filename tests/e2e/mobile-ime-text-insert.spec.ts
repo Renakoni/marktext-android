@@ -25,6 +25,17 @@ async function startCompositionAfterSoftBreak(page: Page) {
   return { cdp, paragraph }
 }
 
+test('Ctrl+Backspace replaces a whole word at the end of a paragraph', async ({ page }) => {
+  await newBlankDocument(page)
+  const paragraph = page.locator('.mu-editor p').first()
+  await paragraph.click()
+  await page.keyboard.insertText('hello world')
+  await page.keyboard.press('Control+Backspace')
+  await page.keyboard.insertText('again')
+  expect(await paragraph.textContent()).toBe('hello again')
+  await expect.poll(() => getDraftMarkdown(page)).toBe('hello again\n')
+})
+
 test('arrow keys reach the empty row after a soft break without making a new paragraph', async ({ page }) => {
   await newBlankDocument(page)
   const paragraphs = page.locator('.mu-editor p')
