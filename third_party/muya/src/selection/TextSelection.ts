@@ -304,7 +304,7 @@ class TextSelection {
                 return;
 
             const line = lineAtPoint(this._doc, event.clientX, event.clientY);
-            if (!line || !domNode.contains(line.block.domNode))
+            if (!line?.block.domNode || !domNode.contains(line.block.domNode))
                 return;
 
             event.preventDefault();
