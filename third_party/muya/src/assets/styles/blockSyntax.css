@@ -993,6 +993,10 @@ pre.mu-active.mu-fenced-code::after {
 }
 
 .mu-table-cell-content {
+    /* Paint text and the caret above the rectangular selection tint. */
+    position: relative;
+    z-index: 2;
+
     /* Leave room to tap an empty cell without forcing every column wide. */
     min-width: 2em;
 
