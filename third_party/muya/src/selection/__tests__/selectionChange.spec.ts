@@ -39,6 +39,64 @@ function bootMuya(markdown: string): Muya {
     return muya;
 }
 
+describe('cross-paragraph drag selection', () => {
+    function startDrag() {
+        const muya = bootMuya('before\n\nfirst\n\nlast\n');
+        const page = muya.editor.scrollPage!;
+        const before = page.firstContentInDescendant()!;
+        const first = before.outMostBlock!.next!.firstContentInDescendant()!;
+        const last = page.lastContentInDescendant()!;
+        const mouse = (type: string) => muya.domNode.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+        mouse('mousedown');
+        muya.editor.selection.setSelection(
+            { offset: 1, block: first, path: first.path },
+            { offset: 2, block: last, path: last.path },
+        );
+        mouse('mousemove');
+        return { muya, mouse, before, first, last };
+    }
+
+    it.each(['mouseup', 'mouseleave'])('ignores either detached endpoint on %s', (event) => {
+        for (const removeAnchor of [true, false]) {
+            const { muya, mouse, first, last } = startDrag();
+            const survivor = removeAnchor ? last : first;
+            (removeAnchor ? first : last).outMostBlock!.remove();
+            survivor.setCursor(2, 2, true);
+            mouse(event);
+            expect(muya.editor.selection.anchorBlock).toBe(survivor);
+            expect(muya.editor.selection.focusBlock).toBe(survivor);
+            expect(muya.editor.selection.getSelection()?.isCollapsed).toBe(true);
+        }
+    });
+
+    it('does not resurrect a cross-block selection after dragging back into the first paragraph', () => {
+        const { muya, mouse, first } = startDrag();
+        first.setCursor(1, 3, true);
+        mouse('mousemove');
+        mouse('mouseup');
+        expect(muya.editor.selection.focusBlock).toBe(first);
+        expect(muya.editor.selection.getSelection()?.focus.offset).toBe(3);
+    });
+
+    it('uses updated paths when a preceding paragraph was removed', () => {
+        const { muya, mouse, before, first, last } = startDrag();
+        before.outMostBlock!.remove();
+        mouse('mouseup');
+        expect(muya.editor.selection.anchorPath).toEqual(first.path);
+        expect(muya.editor.selection.focusPath).toEqual(last.path);
+        expect(muya.editor.selection.anchor?.offset).toBe(1);
+        expect(muya.editor.selection.focus?.offset).toBe(2);
+    });
+
+    it('discards a pending drag on a document switch', () => {
+        const { muya, mouse } = startDrag();
+        muya.setContent('replacement');
+        mouse('mouseleave');
+        expect(muya.editor.selection.anchorBlock).toBeNull();
+        expect(muya.editor.selection.focusBlock).toBeNull();
+    });
+});
+
 describe('selection-change payload', () => {
     it('reports whether the caret came from a user pointer or a programmatic selection', () => {
         const muya = bootMuya('hello world\n');
