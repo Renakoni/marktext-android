@@ -4,6 +4,11 @@ const config: CapacitorConfig = {
   appId: 'io.github.renakoni.marktextandroid',
   appName: 'MarkText',
   webDir: 'dist',
+  plugins: {
+    // The app uses env(safe-area-inset-*). Skip the extra CSS variable
+    // injection, which can run before the WebView has a document element.
+    SystemBars: { insetsHandling: 'native' }
+  },
   android: {
     // The bundle targets Vite's baseline-widely-available (Chrome 111);
     // older System WebViews fail at JS parse time, so gate them to the
