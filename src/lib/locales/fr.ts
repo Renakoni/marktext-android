@@ -643,6 +643,8 @@ export const fr = {
   'saveAs.nameTitle': 'Nom du document',
   'saveAs.nameConfirm': 'Enregistrer',
   'saveAs.cancel': 'Annuler',
+  'saveAs.chooseFolder': 'Choisir un dossier',
+  'saveAs.myDrive': 'Mon Drive',
   'saveAs.drivePickingFolder': 'Choisissez un dossier dans le navigateur…',
   'saveAs.saving': 'Enregistrement…',
   'cloudBrowser.disconnect': 'Se déconnecter',

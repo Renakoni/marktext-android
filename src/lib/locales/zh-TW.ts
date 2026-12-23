@@ -643,6 +643,8 @@ export const zhTW = {
   'saveAs.nameTitle': '檔案名稱',
   'saveAs.nameConfirm': '儲存',
   'saveAs.cancel': '取消',
+  'saveAs.chooseFolder': '選擇資料夾',
+  'saveAs.myDrive': '我的雲端硬碟',
   'saveAs.drivePickingFolder': '正在瀏覽器中選擇資料夾…',
   'saveAs.saving': '正在儲存…',
   'cloudBrowser.disconnect': '登出',

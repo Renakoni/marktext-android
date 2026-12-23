@@ -1816,24 +1816,28 @@ function chooseSaveDestination(choice: 'device' | 'onedrive' | 'googledrive' | n
   saveDestinationResolver?.(choice)
 }
 
-const cloudNameSheetOpen = ref(false)
+type CloudSaveName = { name: string; myDrive: boolean }
+const cloudNameProvider = ref<'onedrive' | 'googledrive' | null>(null)
 const cloudNameSuggested = ref('')
-let cloudNameResolver: ((name: string | null) => void) | null = null
+let cloudNameResolver: ((choice: CloudSaveName | null) => void) | null = null
 
-function promptCloudDocumentName(suggestedName: string): Promise<string | null> {
+function promptCloudDocumentName(
+  suggestedName: string,
+  provider: 'onedrive' | 'googledrive',
+): Promise<CloudSaveName | null> {
   return new Promise(resolve => {
-    cloudNameResolver = name => {
+    cloudNameResolver = choice => {
       cloudNameResolver = null
-      cloudNameSheetOpen.value = false
-      resolve(name)
+      cloudNameProvider.value = null
+      resolve(choice)
     }
     cloudNameSuggested.value = suggestedName
-    cloudNameSheetOpen.value = true
+    cloudNameProvider.value = provider
   })
 }
 
-function resolveCloudDocumentName(name: string | null) {
-  cloudNameResolver?.(name)
+function resolveCloudDocumentName(name: string | null, myDrive = false) {
+  cloudNameResolver?.(name === null ? null : { name, myDrive })
 }
 
 const cloudBrowserSaveModeActive = ref(false)
@@ -1867,21 +1871,26 @@ function cancelOneDriveSaveFolderPick() {
   oneDriveSaveFolderResolver?.(null)
 }
 
-const googleDrivePickingFolder = ref(false)
+const googleDriveSaveMode = ref<'root' | 'folder' | null>(null)
 let googleDriveSaveFolderResolver: ((folderId: string | null) => void) | null = null
 
-function pickGoogleDriveSaveFolder(): Promise<string | null> {
+function pickGoogleDriveSaveFolder(myDrive: boolean): Promise<string | null> {
+  if (myDrive && googleDriveAccountState.value?.connected) {
+    return Promise.resolve('')
+  }
   return new Promise((resolve, reject) => {
-    googleDriveSaveFolderResolver = folderId => {
+    const pickMode = myDrive ? 'root' : 'folder'
+    const finish = (folderId: string | null) => {
       googleDriveSaveFolderResolver = null
-      googleDrivePickingFolder.value = false
+      googleDriveSaveMode.value = null
       resolve(folderId)
     }
-    googleDrivePickingFolder.value = true
-    connectCloudAccount('googledrive', { pickMode: 'folder' }).catch(error => {
-      if (googleDriveSaveFolderResolver !== null) {
+    googleDriveSaveFolderResolver = finish
+    googleDriveSaveMode.value = pickMode
+    connectCloudAccount('googledrive', { pickMode }).catch(error => {
+      if (googleDriveSaveFolderResolver === finish) {
         googleDriveSaveFolderResolver = null
-        googleDrivePickingFolder.value = false
+        googleDriveSaveMode.value = null
         reject(error)
       }
     })
@@ -1955,14 +1964,15 @@ async function createMarkdownDocumentAtChosenDestination(
     if (destination === 'device') {
       return await createAndroidMarkdownDocument(markdown, suggestedName, options)
     }
-    const name = await promptCloudDocumentName(suggestedName)
-    if (name === null) {
+    const choice = await promptCloudDocumentName(suggestedName, destination)
+    if (choice === null) {
       return { canceled: true as const }
     }
+    const { name, myDrive } = choice
     const folderId =
       destination === 'onedrive'
         ? await pickOneDriveSaveFolder()
-        : await pickGoogleDriveSaveFolder()
+        : await pickGoogleDriveSaveFolder(myDrive)
     if (folderId === null) {
       return { canceled: true as const }
     }
@@ -2027,7 +2037,7 @@ function installCloudAuthListener() {
         const resolveFolder = googleDriveSaveFolderResolver
         if (event.connected) {
           void refreshGoogleDriveAccountState()
-          resolveFolder(event.pickedFileIds?.[0] ?? null)
+          resolveFolder(googleDriveSaveMode.value === 'root' ? '' : event.pickedFileIds?.[0] ?? null)
         } else {
           androidDocumentLog.warn('Google Drive folder pick did not complete', {
             errorCode: event.errorCode,
@@ -2453,8 +2463,8 @@ async function handleAppBackButton() {
     homeSheetOpen: homeDeleteSheetOpen.value || homeRenameSheetOpen.value,
     cloudBrowserAtRoot: cloudBrowserPath.value.length === 0,
     cloudBrowserSaveModeActive: cloudBrowserSaveModeActive.value,
-    cloudNameSheetOpen: cloudNameSheetOpen.value,
-    googleDriveFolderPickActive: googleDrivePickingFolder.value,
+    cloudNameSheetOpen: cloudNameProvider.value !== null,
+    googleDriveFolderPickActive: googleDriveSaveMode.value !== null,
     cloudSaveInProgress: cloudSaveInProgress.value !== null,
   })
 
@@ -3058,14 +3068,15 @@ onBeforeUnmount(() => {
   </div>
 
   <CloudNameSheet
-    v-if="cloudNameSheetOpen"
+    v-if="cloudNameProvider"
     :suggested-name="cloudNameSuggested"
-    @confirm="name => resolveCloudDocumentName(name)"
+    :google-drive="cloudNameProvider === 'googledrive'"
+    @confirm="resolveCloudDocumentName"
     @cancel="resolveCloudDocumentName(null)"
   />
 
   <section
-    v-if="googleDrivePickingFolder"
+    v-if="googleDriveSaveMode"
     ref="googleDrivePickOverlay"
     class="draft-save-sheet save-flow-modal"
     role="dialog"
@@ -3075,7 +3086,9 @@ onBeforeUnmount(() => {
     @keydown="onGoogleDrivePickOverlayKeydown"
   >
     <div class="draft-save-panel">
-      <h2 id="drive-folder-pick-title">{{ t('saveAs.drivePickingFolder') }}</h2>
+      <h2 id="drive-folder-pick-title">
+        {{ t(googleDriveSaveMode === 'root' ? 'openLocations.cloudConnecting' : 'saveAs.drivePickingFolder') }}
+      </h2>
       <div class="draft-save-actions">
         <button type="button" @click="cancelGoogleDriveSaveFolderPick">
           {{ t('saveAs.cancel') }}

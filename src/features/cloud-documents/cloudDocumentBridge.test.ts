@@ -142,7 +142,7 @@ describe('cloudDocumentBridge', () => {
     expect(writeCloudDocument).not.toHaveBeenCalled()
   })
 
-  it('save-as adopts the created document and seeds its ETag for autosave', async () => {
+  it.each(['', 'folder-1'])('save-as uses Drive parent %j and seeds autosave', async parentId => {
     createCloudDocument.mockResolvedValue({
       fileId: 'new-1',
       displayName: 'fresh.md',
@@ -156,13 +156,13 @@ describe('cloudDocumentBridge', () => {
       lastModified: '2026-08-08T02:01:00Z',
     })
 
-    const created = await createRoutedCloudDocument('googledrive', 'folder-1', 'fresh.md', '# new', {
+    const created = await createRoutedCloudDocument('googledrive', parentId, 'fresh.md', '# new', {
       encoding: 'utf8',
       writeBom: false,
     })
 
     expect(createCloudDocument).toHaveBeenCalledWith('googledrive', {
-      parentId: 'folder-1',
+      parentId,
       name: 'fresh.md',
       markdown: '# new',
       encoding: 'utf8',

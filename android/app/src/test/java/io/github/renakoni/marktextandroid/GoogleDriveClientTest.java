@@ -41,6 +41,21 @@ public class GoogleDriveClientTest {
     }
 
     @Test
+    public void myDriveSignInRetainsFileScopeWithoutLaunchingThePicker() {
+        String url = GoogleDriveClient.buildSignInUrl(
+            "client-123.apps.googleusercontent.com",
+            "com.googleusercontent.apps.client-123:/oauth2redirect",
+            "state-x",
+            "challenge-y");
+
+        assertTrue(url.contains("scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fdrive.file"));
+        assertTrue(url.contains("state=state-x"));
+        assertTrue(url.contains("code_challenge=challenge-y"));
+        assertFalse(url.contains("trigger_onepick"));
+        assertFalse(url.contains("mimetypes="));
+    }
+
+    @Test
     public void pickerAuthorizeUrlCarriesPkceStateScopeAndThePickerTrigger() {
         String url = GoogleDriveClient.buildPickerAuthorizeUrl(
             "client-123.apps.googleusercontent.com",
@@ -108,7 +123,7 @@ public class GoogleDriveClientTest {
         FakeTransport transport = new FakeTransport();
         transport.enqueue(200, "{\"id\":\"new-1\",\"name\":\"a.md\",\"headRevisionId\":\"r\"}");
 
-        new GoogleDriveClient(transport).createFile("AT", null, "a.md", new byte[] {65});
+        new GoogleDriveClient(transport).createFile("AT", "", "a.md", new byte[] {65});
 
         String body = new String(transport.requests.get(0).body, StandardCharsets.UTF_8);
         assertFalse(body.contains("parents"));

@@ -38,8 +38,8 @@ export interface CloudDocumentWriteResult {
   lastModified: string
 }
 
-/** 'document' opens the file picker; 'folder' picks a save-as destination. */
-export type CloudPickMode = 'document' | 'folder'
+/** Root creation needs sign-in only. The other modes invoke Google's picker. */
+export type CloudPickMode = 'document' | 'folder' | 'root'
 
 export interface CloudAuthEvent {
   provider: CloudProviderId

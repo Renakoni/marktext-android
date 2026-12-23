@@ -643,6 +643,8 @@ export const ja = {
   'saveAs.nameTitle': 'ドキュメント名',
   'saveAs.nameConfirm': '保存',
   'saveAs.cancel': 'キャンセル',
+  'saveAs.chooseFolder': 'フォルダを選択',
+  'saveAs.myDrive': 'マイドライブ',
   'saveAs.drivePickingFolder': 'ブラウザーでフォルダーを選択してください…',
   'saveAs.saving': '保存しています…',
   'cloudBrowser.disconnect': 'サインアウト',

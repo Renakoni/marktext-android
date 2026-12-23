@@ -644,6 +644,8 @@ export const de = {
   'saveAs.nameTitle': 'Dokumentname',
   'saveAs.nameConfirm': 'Speichern',
   'saveAs.cancel': 'Abbrechen',
+  'saveAs.chooseFolder': 'Ordner auswählen',
+  'saveAs.myDrive': 'Meine Ablage',
   'saveAs.drivePickingFolder': 'Ordner im Browser wählen …',
   'saveAs.saving': 'Wird gespeichert …',
   'cloudBrowser.disconnect': 'Abmelden',
