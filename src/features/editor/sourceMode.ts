@@ -166,21 +166,27 @@ export function createSourceModeController(
     const nextText = text.value
     const exitCaret = caret ?? lastCaret
 
-    // Deactivate FIRST: from here the document reads come from Muya again,
-    // so the post-hand-back sync picks up the canonical serialization.
-    active.value = false
-
     if (!editor) {
       // Teardown race: the document state was already synced from the
       // textarea on every input, so nothing is lost.
       options.logger.warn('source mode exit without editor; text already synced')
+      active.value = false
       clearEntryState()
       return
     }
 
     // One undo boundary; the ENTRY selection is recorded explicitly because
     // the live DOM selection points at the (now unmounting) textarea.
-    const changed = editor.replaceContent(nextText, entrySelection ?? null)
+    // Keep the textarea authoritative until Muya accepts the edit. Otherwise
+    // an exception would expose the old tree to the next autosave.
+    let changed: boolean
+    try {
+      changed = editor.replaceContent(nextText, entrySelection ?? null)
+    } catch (error) {
+      options.logger.warn('source mode exit failed; keeping source text', { error })
+      return
+    }
+    active.value = false
 
     if (changed && exitCaret) {
       // The caret coordinates are expressed against the RAW textarea text,

@@ -5,6 +5,7 @@ import Prism from 'prismjs';
 import cjkEmStrongExtension from './extensions/cjkEmStrong';
 import emojiExtension from './extensions/emoji';
 import footnoteExtension from './extensions/footnote';
+import { longLines } from './extensions/longLines';
 import mathExtension from './extensions/math';
 import superSubScriptExtension from './extensions/superSubscript';
 import fm, { frontMatterRender } from './frontMatter';
@@ -79,7 +80,7 @@ export function getHighlightHtml(
     // chains rather than replaces, so reusing a module-level singleton would
     // cause walkTokens to fire N times after N invocations and corrupt token
     // state (e.g. wiping `lang` on subsequent runs).
-    const marked = new Marked(markedHighlight({ highlight }));
+    const marked = new Marked(longLines, markedHighlight({ highlight }));
 
     marked.use({
         walkTokens: walkTokens({ math, isGitlabCompatibilityEnabled }),

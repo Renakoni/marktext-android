@@ -3,6 +3,7 @@ import type { IFrontmatterToken, ILexOption, TLexedToken } from './types';
 import { Marked } from 'marked';
 import compatibleTaskList from './compatibleTaskList';
 import footnoteExtension from './extensions/footnote';
+import { createLexer } from './extensions/longLines';
 import mathExtension from './extensions/math';
 import fm from './frontMatter';
 import { DEFAULT_OPTIONS } from './options';
@@ -80,7 +81,7 @@ export function lexBlock(
 
     // Pass `m.defaults` to the Lexer so the extensions registered via m.use()
     // are picked up; the no-arg constructor would fall back to global defaults.
-    tokens.push(...new m.Lexer(m.defaults).blockTokens(src));
+    tokens = tokens.concat(createLexer(m.defaults).blockTokens(src));
     tokens = compatibleTaskList(tokens as Token[]);
     walkTokensLinear(tokens as Token[], walkTokens(options));
 
