@@ -650,7 +650,7 @@ async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void>
         && tryPasteUrl(clipboard, selection.anchor.block, text, pasteType))
         return;
 
-    let src: string | null = null;
+    let src: Nullable<string> = null;
     if (imageFile || muya.options.clipboardFilePath) {
         src = await resolveImageSrc(clipboard, imageFile);
         if (!target.isCurrent())
@@ -679,7 +679,7 @@ async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void>
 
     const copyType = getCopyTextType(html, text, pasteType);
     const converted = !src && copyType === 'html'
-        && (!target.cursor || selection.anchor.block.blockName !== 'codeblock.content')
+        && (!text || !target.cursor || selection.anchor.block.blockName !== 'codeblock.content')
         ? new HtmlToMarkdown({ bulletListMarker }).generate(html)
         : '';
     if (!src && !converted && !text)

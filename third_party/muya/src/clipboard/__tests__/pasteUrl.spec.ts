@@ -259,6 +259,14 @@ describe('paste URL over selected text (#2029)', () => {
         expect(muya.getMarkdown()).toBe('fXar\n');
     });
 
+    it.each([['', 'X'], ['plain', 'plain']])('pastes HTML in code only when plain text is missing (%s)', async (text, expected) => {
+        const muya = bootMuya('```\nbar\n```\n');
+        const block = contentBlocks(muya).find(block => block.text === 'bar')!;
+        stubSelection(muya, block, 0, 3);
+        await muya.editor.clipboard.pasteHandler(pasteEvent(text), text, '<p>X</p>');
+        expect(block.text).toBe(expected);
+    });
+
     it('stops after one cut if the cross-block selection remains', async () => {
         const muya = bootMuya('foo\n\nbar\n');
         const [first, last] = contentBlocks(muya);
