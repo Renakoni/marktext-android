@@ -1,6 +1,40 @@
 import { expect, test } from '@playwright/test'
 import { getStoredDraftMarkdown, openLocalDraft } from './helpers/drafts'
 
+test('Ctrl+Backspace replaces a whole word at the end of a highlighted code token', async ({ page }) => {
+  await openLocalDraft(page, {
+    id: 'delete-word',
+    title: /Delete word/,
+    markdown: '# Delete word\n\n```js\nconst value = true\n```\n',
+  })
+  const code = page.locator('.mu-codeblock-content')
+  await expect(code.locator('.token.boolean')).toHaveText('true')
+  await code.click()
+  await page.keyboard.press('End')
+  await page.keyboard.press('Control+Backspace')
+  await page.keyboard.insertText('false')
+  expect(await code.textContent()).toBe('const value = false')
+  await expect.poll(() => getStoredDraftMarkdown(page)).toBe('# Delete word\n\n```js\nconst value = false\n```\n')
+})
+
+test('Ctrl+Backspace on a final code line leaves the caret on that line and can be undone', async ({ page }) => {
+  const markdown = '# Delete line\n\n```\n中文🙂\nword\n```\n'
+  await openLocalDraft(page, { id: 'delete-line', title: /Delete line/, markdown })
+  const code = page.locator('.mu-codeblock-content')
+  await code.click({ position: { x: 4, y: 4 } })
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('End')
+  await page.keyboard.press('Control+Backspace')
+  expect(await code.textContent()).toBe('中文🙂\n')
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(() => code.textContent()).toBe('中文🙂\nword')
+  await page.getByTestId('toolbar-expand-button').click()
+  await page.getByTestId('toolbar-command-edit.redo').click()
+  await expect.poll(() => code.textContent()).toBe('中文🙂\n')
+  await page.keyboard.insertText('next')
+  await expect.poll(() => getStoredDraftMarkdown(page)).toBe(markdown.replace('word', 'next'))
+})
+
 test('splitting a wrapped row updates the gutter even when the block height stays the same', async ({ page }) => {
   await openLocalDraft(page, {
     id: 'wrap-code',

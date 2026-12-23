@@ -91,6 +91,8 @@ export function trailingBlankLine(paragraph: HTMLElement) {
     return last;
 }
 
+const renderedContent = [CLASS_NAMES.MU_MATH_RENDER, CLASS_NAMES.MU_RUBY_RENDER];
+
 export function getSelectionOffset(node: Node, offset: number, paragraph: HTMLElement): number {
     // Chromium can place the caret on either side of the newline in the
     // final blank row. During composition the span may hold real text.
@@ -98,7 +100,16 @@ export function getSelectionOffset(node: Node, offset: number, paragraph: HTMLEl
     if (last?.contains(node))
         return getOffsetOfParagraph(last, paragraph) + 1;
 
-    return getOffsetOfParagraph(node, paragraph) + offset;
+    let position = getOffsetOfParagraph(node, paragraph);
+    if (node.nodeType !== Node.ELEMENT_NODE)
+        return position + offset;
+
+    // After native deletion the caret can be between children of an element.
+    const children = node.childNodes;
+    const end = Math.min(offset, children.length);
+    for (let i = 0; i < end; i++)
+        position += getTextContent(children[i], renderedContent).length;
+    return position;
 }
 
 export function getOffsetOfParagraph(node: Node, paragraph: HTMLElement): number {
@@ -110,12 +121,8 @@ export function getOffsetOfParagraph(node: Node, paragraph: HTMLElement): number
 
     do {
         preSibling = preSibling.previousSibling;
-        if (preSibling) {
-            offset += getTextContent(preSibling, [
-                CLASS_NAMES.MU_MATH_RENDER,
-                CLASS_NAMES.MU_RUBY_RENDER,
-            ]).length;
-        }
+        if (preSibling)
+            offset += getTextContent(preSibling, renderedContent).length;
     } while (preSibling);
 
     return node === paragraph || node.parentNode === paragraph
@@ -141,10 +148,7 @@ export function getNodeAndOffset(
 
     for (i = 0; i < len; i++) {
         const child = childNodes[i];
-        const textContent = getTextContent(child, [
-            CLASS_NAMES.MU_MATH_RENDER,
-            CLASS_NAMES.MU_RUBY_RENDER,
-        ]);
+        const textContent = getTextContent(child, renderedContent);
         const textLength = textContent.length;
 
         // Fix #1460 - put the cursor at the next text node or element if it can be put at the last of /^\n$/ or the next text node/element.
