@@ -57,7 +57,7 @@ describe('inline <br> marker', () => {
         expect(marker.classList.contains(CLASS_NAMES.MU_HIDE)).toBe(false);
     });
 
-    it.each(['<br>', '<br />', '<br/>'])('keeps %s intact when editing the next line', async (tag) => {
+    it.each(['<br>', '<br />', '<br/>', '<BR>', '<Br />'])('keeps %s intact when editing the next line', async (tag) => {
         const muya = boot(`one${tag}two`);
         const leaf = muya.editor.scrollPage!.firstContentInDescendant()!;
         leaf.setCursor(3 + tag.length, 3 + tag.length, true);
