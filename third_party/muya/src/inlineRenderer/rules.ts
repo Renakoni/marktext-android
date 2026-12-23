@@ -122,7 +122,7 @@ export const inlineExtensionRules = {
     // This is not the best regexp, because it not support `2^2\\^`.
     superscript: /^(\^)((?:[^^\s]|(?<=\\)\1|(?<=\\) )+?)(?<!\\)\1(?!\1)/,
     subscript: /^(~)((?:[^~\s]|(?<=\\)\1|(?<=\\) )+?)(?<!\\)\1(?!\1)/,
-    footnote_identifier: /^(\[\^)([^^[\]\s]+)(?<!\\)\]/,
+    footnote_identifier: /^(\[\^)([^^[\]\s]+)(?<!\\)\](?!\()/,
 };
 
 export type InlineExtensionRules = typeof inlineExtensionRules;

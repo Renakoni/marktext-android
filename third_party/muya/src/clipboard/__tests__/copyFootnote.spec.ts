@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { describe, expect, it } from 'vitest';
-import { getClipBoardHtml } from '../../utils/marked/getClipboardHtml';
+import { getClipBoardHtml, getSanitizeClipboardHtml } from '../../utils/marked/getClipboardHtml';
 
 // Copy-as-HTML / copy-as-rich must render footnote definitions in the clipboard
 // HTML the same way the static / export render path does. muyajs passed the
@@ -11,7 +11,13 @@ const MD = 'See the note[^1].\n\n[^1]: The footnote body.';
 describe('getClipBoardHtml — footnote rendering', () => {
     it('renders footnote definitions when footnote is enabled', () => {
         const html = getClipBoardHtml(MD, { footnote: true });
+        expect(html).toContain('See the note[^1].');
         expect(html).toContain('footnote-block');
+    });
+
+    it('keeps references readable when only the paragraph is copied as rich text', () => {
+        const html = getSanitizeClipboardHtml('One[^a&b] two[^1]', { footnote: true });
+        expect(html).toContain('One[^a&amp;b] two[^1]');
     });
 
     it('leaves footnote definitions unrendered when footnote is disabled', () => {

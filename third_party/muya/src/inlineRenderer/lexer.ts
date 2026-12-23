@@ -296,11 +296,11 @@ function trySuperSubScript(state: ILexState): boolean {
 }
 
 function tryFootnote(state: ILexState): boolean {
-    if (state.pos === 0 || !state.footnote)
+    if (!state.footnote)
         return false;
 
     const footnoteTo = state.inlineRules.footnote_identifier.exec(state.src);
-    if (!footnoteTo)
+    if (!footnoteTo || (state.pos === 0 && state.src[footnoteTo[0].length] === ':'))
         return false;
 
     pushPending(state);
