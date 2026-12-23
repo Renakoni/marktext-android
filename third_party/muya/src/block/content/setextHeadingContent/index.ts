@@ -31,12 +31,8 @@ class SetextHeadingContent extends Format {
         if (!isKeyboardEvent(event))
             return;
 
-        if (event.shiftKey) {
-            event.preventDefault();
-            event.stopPropagation();
-
-            return this.shiftEnterHandler(event);
-        }
+        if (event.shiftKey && this.shiftEnterHandler(event))
+            return;
 
         const { text } = this;
         if (text.length === 0) {

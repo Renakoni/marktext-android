@@ -62,6 +62,18 @@ const INLINE_UPDATE_FRAGMENTS = [
 
 const INLINE_UPDATE_REG = new RegExp(INLINE_UPDATE_FRAGMENTS.join('|'), 'i');
 
+function stripHardBreakMarker(line: string) {
+    let end = line.length;
+    while (line[end - 1] === ' ' || line[end - 1] === '\t')
+        end--;
+    if (end < line.length)
+        return line.slice(0, end);
+
+    while (line[end - 1] === '\\')
+        end--;
+    return (line.length - end) % 2 ? line.slice(0, -1) : line;
+}
+
 // Offset of the cursor relative to a symmetric/asymmetric marker pair
 // (strong/em/code/math/html_tag). `open`/`close` are the opening/closing
 // marker lengths; for the symmetric inline markers they are equal.
@@ -1608,15 +1620,27 @@ class Format extends Content {
         needRemovedBlock!.remove();
     }
 
-    protected shiftEnterHandler(event: Event): void {
+    // Return false to let the containing paragraph, list or heading split
+    // exactly as it would on Enter. Markdown cannot keep a blank line inside it.
+    protected shiftEnterHandler(event: Event): boolean {
         event.preventDefault();
         event.stopPropagation();
 
-        const { text: oldText } = this;
         const { start, end } = this.getCursor()!;
-        this.text
-            = `${oldText.substring(0, start.offset)}\n${oldText.substring(end.offset)}`;
-        this.setCursor(start.offset + 1, end.offset + 1, true);
+        const head = this.text.slice(0, start.offset);
+        const tail = this.text.slice(end.offset);
+        const lineBreak = head.lastIndexOf('\n');
+        if (lineBreak !== -1 && !/[^ \t]/.test(head.slice(lineBreak + 1))) {
+            this.muya.editor.history.markInputBoundary('insertParagraph', '\n');
+            const before = stripHardBreakMarker(head.slice(0, lineBreak));
+            this.text = before + tail.replace(/^[ \t]*\n/, '');
+            this.setCursor(before.length, before.length, true);
+            return false;
+        }
+
+        this.text = head + '\n' + tail;
+        this.setCursor(start.offset + 1, start.offset + 1, true);
+        return true;
     }
 
     override enterHandler(event: KeyboardEvent): void {
