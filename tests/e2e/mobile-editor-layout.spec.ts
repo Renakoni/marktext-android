@@ -168,7 +168,7 @@ test('editing a short formula leaves enough room for its typeset preview', async
     title: /Formula preview/,
     settings: { editorLineWidth: '30ch' },
   })
-  await page.locator('.mu-math-render .katex').click()
+  await page.locator('.mu-math-render').click()
   const preview = page.locator('.mu-math:not(.mu-hide) > .mu-math-render')
   await expect(preview).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
@@ -183,12 +183,12 @@ test('a wide display equation scrolls together with its equation number', async 
     title: /Numbered equation/,
   })
   const display = page.locator('.mu-math-preview .katex-display')
-  await expect(display.locator('.katex-html > .tag')).toBeVisible()
+  await expect(display.locator('.katex-html > .katex-tag')).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
   const layout = await display.evaluate(el => {
-    const bases = el.querySelectorAll('.katex-html > .base')
+    const bases = el.querySelectorAll('.katex-html > .katex-base')
     const end = bases[bases.length - 1]!.getBoundingClientRect().right
-    const tag = el.querySelector('.katex-html > .tag')!.getBoundingClientRect()
+    const tag = el.querySelector('.katex-html > .katex-tag')!.getBoundingClientRect()
     return {
       overflow: el.scrollWidth - el.clientWidth,
       gap: tag.left - end,
