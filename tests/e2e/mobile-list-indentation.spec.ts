@@ -10,6 +10,12 @@ for (const { title, input, key, output } of [
     output: '1. Parent\n   - [ ] Nested\n   1. Move me',
   },
   {
+    title: 'keep the checkbox and child when lifting a task out of an empty parent',
+    input: 'Parent\n\n- - [x] Move me\n    - Child',
+    key: 'Shift+Tab',
+    output: 'Parent\n\n- [x] Move me\n  - Child',
+  },
+  {
     title: 'lift a checked task between ordered items',
     input: '1. Parent\n   - [x] Move me\n2. Following',
     key: 'Shift+Tab',

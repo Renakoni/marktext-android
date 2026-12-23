@@ -110,16 +110,24 @@ describe('paragraphContent — Shift+Tab still outdents nested list items', () =
         ['nested task item (INDENT)', '- [ ] a\n  - [ ] b\n', 'b', '- [ ] a\n- [ ] b\n'],
         ['nested item with trailing paragraph (#4899)', '- a\n  - b\n\n  c\n', 'b', '- a\n\n- b\n\n  c\n'],
         ['nested list as the first child of an item (REPLACEMENT)', '- - b\n', 'b', '- b\n'],
+        ['keeps the child list of a promoted item', '- - b\n    - child\n', 'b', '- b\n  - child\n'],
+        ['keeps the first paragraph when outdenting from a later one', '- - b\n\n    detail\n', 'detail', '- b\n\n  detail\n'],
+        ['leaves earlier siblings before the promoted item', '- - a\n  - b\n', 'b', '- - a\n- b\n'],
+        ['keeps a task checked when replacing an empty parent', '- - [x] done\n', 'done', '- [x] done\n'],
     ];
 
     for (const [name, markdown, target, expected] of cases) {
         it(name, async () => {
             const muya = bootMuya(markdown);
+            const original = muya.getMarkdown();
 
             shiftTabAt(muya, target);
             await settle(muya);
 
             expect(muya.getMarkdown()).toBe(expected);
+            expect(bootMuya(expected).getMarkdown()).toBe(expected);
+            muya.undo();
+            await vi.waitFor(() => expect(muya.getMarkdown()).toBe(original));
         });
     }
 });

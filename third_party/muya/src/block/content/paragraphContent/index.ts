@@ -724,7 +724,7 @@ class ParagraphContent extends Format {
         if (!isListItemBlock(listItem) || !isListBlock(list) || !isListItemBlock(listParent))
             return null;
 
-        return list.prev ? UnindentType.INDENT : UnindentType.REPLACEMENT;
+        return list.prev || listItem.prev ? UnindentType.INDENT : UnindentType.REPLACEMENT;
     }
 
     private _canIndentListItem() {
@@ -775,87 +775,77 @@ class ParagraphContent extends Format {
 
         const cursorParagraphOffset = listItem.offset(parent);
 
-        if (type === UnindentType.REPLACEMENT) {
-            const paragraph = parent.clone() as Paragraph;
-            listParent.insertBefore(paragraph, list);
+        // At runtime, when unindentListItem runs, the surrounding `list`
+        // is always one of the three list block kinds — narrow once
+        // so `meta` resolves without `as any`.
+        const listAsList = list as TListBlock;
+        const newListItem = this._insertOutdentedListItem(listItem, listParent, listAsList);
 
-            if (listItem.isOnlyChild())
-                list.remove();
-            else
-                listItem.remove();
-
-            this._placeCursorIn(paragraph, start.offset, end.offset);
-        }
-        else if (type === UnindentType.INDENT) {
-            // At runtime, when unindentListItem runs, the surrounding `list`
-            // is always one of the three list block kinds — narrow once
-            // so `meta` resolves without `as any`.
-            const listAsList = list as TListBlock;
-            const newListItem = this._insertOutdentedListItem(listItem, listParent, listAsList);
-
-            // The nested child list only exists to carry the SIBLING LIST
-            // ITEMS that stay indented below the outdented item.
-            if (
-                listItem.next
-                && newListItem.lastChild!.blockName !== list.blockName
-            ) {
-                const state = {
-                    name: list.blockName,
-                    meta: { ...listAsList.meta },
-                    children: [],
-                };
-                const childList = ScrollPage.loadBlock(state.name).create(
-                    this.muya,
-                    state,
-                );
-                newListItem.append(childList, 'user');
-            }
-
-            if (listItem.next) {
-                const offset = list.offset(listItem);
-
-                list.forEachAt(offset + 1, undefined, (node) => {
-                    if (node.isParent()) {
-                        (newListItem.lastChild as Parent).append(
-                            node.clone() as Parent,
-                            'user',
-                        );
-                    }
-                    node.remove();
-                });
-            }
-
-            if (list.next) {
-                const offset = listParent.offset(list);
-                listParent.forEachAt(offset + 1, undefined, (node) => {
-                    if (node.isParent()) {
-                        // Blocks that followed the nested list are the list
-                        // item's own trailing content (paragraphs etc.), not
-                        // list items — putting them inside a list block
-                        // corrupts the state and the next composed op crashes
-                        // ot-json1 (#4899). Append them to the item itself.
-                        newListItem.append(node.clone() as Parent, 'user');
-                    }
-                    node.remove();
-                });
-            }
-
-            if (listItem.isOnlyChild())
-                list.remove();
-            else
-                listItem.remove();
-
-            if (newListItem == null) {
-                debug.error('newListItem is null');
-                return;
-            }
-
-            this._placeCursorIn(
-                newListItem.find(cursorParagraphOffset) as Parent,
-                start.offset,
-                end.offset,
+        // The nested child list only exists to carry the SIBLING LIST
+        // ITEMS that stay indented below the outdented item.
+        if (
+            listItem.next
+            && newListItem.lastChild!.blockName !== list.blockName
+        ) {
+            const state = {
+                name: list.blockName,
+                meta: { ...listAsList.meta },
+                children: [],
+            };
+            const childList = ScrollPage.loadBlock(state.name).create(
+                this.muya,
+                state,
             );
+            newListItem.append(childList, 'user');
         }
+
+        if (listItem.next) {
+            const offset = list.offset(listItem);
+
+            list.forEachAt(offset + 1, undefined, (node) => {
+                if (node.isParent()) {
+                    (newListItem.lastChild as Parent).append(
+                        node.clone() as Parent,
+                        'user',
+                    );
+                }
+                node.remove();
+            });
+        }
+
+        if (list.next) {
+            const offset = listParent.offset(list);
+            listParent.forEachAt(offset + 1, undefined, (node) => {
+                if (node.isParent()) {
+                    // Blocks that followed the nested list are the list
+                    // item's own trailing content (paragraphs etc.), not
+                    // list items — putting them inside a list block
+                    // corrupts the state and the next composed op crashes
+                    // ot-json1 (#4899). Append them to the item itself.
+                    newListItem.append(node.clone() as Parent, 'user');
+                }
+                node.remove();
+            });
+        }
+
+        // When the outer item started directly with this first nested item,
+        // its entire content is now part of the promoted copy.
+        if (type === UnindentType.REPLACEMENT) {
+            const emptyParent = listParent.isOnlyChild() ? listParent.parent! : listParent;
+            emptyParent.remove();
+        }
+        else if (listItem.isOnlyChild()) {
+            list.remove();
+        }
+        else {
+            listItem.remove();
+        }
+
+        this._placeCursorIn(
+            newListItem.find(cursorParagraphOffset) as Parent,
+            start.offset,
+            end.offset,
+        );
     }
 
     // Puts a copy of `listItem` into the list around `parentItem`, right after
