@@ -5,7 +5,9 @@ import { resolve } from 'node:path';
 import process from 'node:process';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CLASS_NAMES } from '../config';
+import { tokenizer } from '../inlineRenderer/lexer';
 import hardLineBreak from '../inlineRenderer/renderer/hardLineBreak';
+import lineBreakHighlights from '../inlineRenderer/renderer/lineBreakHighlights';
 import softLineBreak from '../inlineRenderer/renderer/softLineBreak';
 import { Muya } from '../muya';
 import { getHighlightHtml } from '../utils/highlightHTML';
@@ -42,9 +44,10 @@ function ruleHits(el: Element, rule: string): boolean {
 type EmitH = (selector: string, children?: unknown) => string;
 const emitH: EmitH = selector => selector;
 
-function emittedSelectors(renderer: unknown, token: Record<string, unknown>): string[] {
+function emittedSelectors(renderer: unknown, source: string): string[] {
     const fn = renderer as (args: { h: EmitH; token: unknown }) => string[];
-    return fn.call(undefined, { h: emitH, token });
+    const context = { lineBreakHighlights, getClassName: () => CLASS_NAMES.MU_HIDE };
+    return fn.call(context, { h: emitH, token: tokenizer(source)[0] });
 }
 
 function elementFrom(selector: string): HTMLElement {
@@ -117,25 +120,21 @@ describe('soft-break-as-space CSS/DOM contract (#142)', () => {
         };
 
         // Trailing soft break: one span carrying both classes — both rules hit.
-        const [softAtEnd] = emittedSelectors(softLineBreak, { lineBreak: '\n', isAtEnd: true });
+        const [softAtEnd] = emittedSelectors(softLineBreak, '\n');
         expect(softAtEnd).toBe(`span.${CLASS_NAMES.MU_SOFT_LINE_BREAK}.${CLASS_NAMES.MU_LINE_END}`);
         const softAtEndEl = attach(softAtEnd);
         expect(ruleHits(softAtEndEl, SPACE_RULE)).toBe(true);
         expect(ruleHits(softAtEndEl, LINE_END_RULE)).toBe(true);
 
         // Mid-paragraph soft break: white-space rule only.
-        const [softMid] = emittedSelectors(softLineBreak, { lineBreak: '\n', isAtEnd: false });
+        const [softMid] = emittedSelectors(softLineBreak, '\nx');
         const softMidEl = attach(softMid);
         expect(ruleHits(softMidEl, SPACE_RULE)).toBe(true);
         expect(ruleHits(softMidEl, LINE_END_RULE)).toBe(false);
 
         // Trailing hard break: its separate `.mu-line-end` span must match
         // neither rule — the preference is about soft breaks only.
-        const hardEmissions = emittedSelectors(hardLineBreak, {
-            spaces: '  ',
-            lineBreak: '\n',
-            isAtEnd: true,
-        });
+        const hardEmissions = emittedSelectors(hardLineBreak, '  \n');
         expect(hardEmissions[1]).toBe(`span.${CLASS_NAMES.MU_LINE_END}`);
         const hardLineEndEl = attach(hardEmissions[1]);
         expect(ruleHits(hardLineEndEl, SPACE_RULE)).toBe(false);
