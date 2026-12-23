@@ -48,7 +48,7 @@ for (const name of Object.keys(languages)) {
     }
 }
 
-const loadLanguage = initLoadLanguage(Prism);
+const loadLanguage: ReturnType<typeof initLoadLanguage> = initLoadLanguage(Prism);
 
 function search(text: string) {
     if (!text || typeof text !== 'string')

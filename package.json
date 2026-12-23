@@ -4,6 +4,12 @@
   "version": "0.2.1",
   "packageManager": "pnpm@10.33.3",
   "type": "module",
+  "pnpm": {
+    "overrides": {
+      "katex@<0.18.2": "^0.18.2",
+      "plist@<5.0.1": "^5.2.2"
+    }
+  },
   "scripts": {
     "dev": "vite",
     "test": "vitest run src",
@@ -18,30 +24,30 @@
     "logs:android": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/capture-android-logs.ps1"
   },
   "dependencies": {
-    "@capacitor/android": "^8.4.1",
-    "@capacitor/app": "^8.1.0",
-    "@capacitor/app-launcher": "^8.0.1",
-    "@capacitor/core": "^8.4.1",
+    "@capacitor/android": "^8.7.2",
+    "@capacitor/app": "^8.1.3",
+    "@capacitor/app-launcher": "^8.0.2",
+    "@capacitor/core": "^8.7.2",
     "@muyajs/core": "file:third_party/muya",
     "sortablejs": "^1.15.7",
-    "vue": "^3.5.38"
+    "vue": "^3.5.48"
   },
   "devDependencies": {
-    "@capacitor/cli": "^8.4.1",
+    "@capacitor/cli": "^8.7.2",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.61.1",
     "@types/node": "^24.13.2",
     "@types/sortablejs": "^1.15.9",
     "@vitejs/plugin-vue": "^6.0.7",
     "@vue/tsconfig": "^0.9.1",
-    "eslint": "^10.6.0",
+    "eslint": "^10.17.0",
     "eslint-plugin-vue": "^10.9.2",
     "globals": "^17.7.0",
-    "happy-dom": "^20.10.6",
+    "happy-dom": "^21.0.4",
     "typescript": "~6.0.2",
-    "typescript-eslint": "^8.62.0",
-    "vite": "^8.1.0",
-    "vitest": "^4.1.9",
+    "typescript-eslint": "^8.77.0",
+    "vite": "^8.4.5",
+    "vitest": "^4.1.12",
     "vue-tsc": "^3.3.5"
   }
 }
