@@ -978,7 +978,10 @@ pre.mu-active.mu-fenced-code::after {
 }
 
 .mu-table-cell-content {
-    min-width: 10em;
+    /* Leave room to tap an empty cell without forcing every column wide. */
+    min-width: 2em;
+
+    overflow-wrap: anywhere;
 }
 
 /* Footnote definition block — port of marktext's `figure[data-role='FOOTNOTE']`

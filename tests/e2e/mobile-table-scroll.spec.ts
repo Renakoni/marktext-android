@@ -1,16 +1,23 @@
 import { expect, test } from '@playwright/test'
+import { installAndroidAppMock, type MockCapacitorWindow } from './helpers/androidAppMock'
 import { openLocalDraft } from './helpers/drafts'
 
 test.describe.configure({ timeout: 60000 })
 
-// Five 10em columns are far wider than a Pixel 5 portrait editor column, so the
-// table reliably exercises the horizontal-overflow path.
+const IDENTIFIER = 'a'.repeat(200)
+const COMPACT_TABLE = `# Compact table
+
+| ID | Name | OK |
+| --- | --- | --- |
+| 1 | ${IDENTIFIER} | |
+`
+
+// Enough columns to overflow even when narrow values fit their contents.
 const WIDE_TABLE_MARKDOWN = `# Wide table
 
-| Alpha | Bravo | Charlie | Delta | Echo |
-| --- | --- | --- | --- | --- |
-| one | two | three | four | five |
-| six | seven | eight | nine | ten |
+| A | B | C | D | E | F | G | H | I | J | K | L |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
 `
 
 async function overflow(locator: import('@playwright/test').Locator) {
@@ -20,6 +27,33 @@ async function overflow(locator: import('@playwright/test').Locator) {
     scrollLeft: el.scrollLeft,
   }))
 }
+
+test('short columns fit beside a long identifier and empty cells stay editable', async ({ page }) => {
+  await openLocalDraft(page, { id: 'compact-table', markdown: COMPACT_TABLE, title: /Compact table/ })
+  const figure = page.getByTestId('editor-host').locator('figure.mu-table')
+  await expect(figure).toContainText(IDENTIFIER)
+  const { scrollWidth, clientWidth } = await overflow(figure)
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth + 1)
+
+  const empty = figure.locator('td').last()
+  await empty.tap()
+  await page.keyboard.insertText('yes')
+  await expect(empty).toHaveText('yes')
+})
+
+test('PDF export wraps long identifiers within the printed table', async ({ page }) => {
+  await installAndroidAppMock(page)
+  await openLocalDraft(page, { id: 'print-table', markdown: COMPACT_TABLE, title: /Compact table/ })
+  await page.getByTestId('editor-menu-button').click()
+  await page.getByTestId('export-pdf-button').click()
+  const html = await page.waitForFunction(() => (window as unknown as MockCapacitorWindow).__lastAndroidPdfHtml)
+  await page.emulateMedia({ media: 'print' })
+  await page.setContent(await html.jsonValue() ?? '')
+  const body = page.locator('.markdown-body')
+  await expect(body.locator('table')).toContainText(IDENTIFIER)
+  const { scrollWidth, clientWidth } = await overflow(body)
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth + 1)
+})
 
 test('a wide table scrolls inside its own figure, never the editor root', async ({ page }) => {
   await openLocalDraft(page, {

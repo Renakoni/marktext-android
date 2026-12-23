@@ -8,6 +8,7 @@ export interface MockCapacitorWindow {
   __emitAndroidOpenWithDocument?: (event: MockAndroidOpenWithEvent) => void
   __emitAndroidShareDocument?: (event: MockAndroidShareEvent) => void
   __lastAndroidShareOptions?: Record<string, unknown>
+  __lastAndroidPdfHtml?: string
   __emitAndroidSelectionContextRequest?: () => void
   __emitAndroidImeVisibility?: (visible: boolean) => void
   __appListenerCount?: (eventName: string) => number
@@ -216,6 +217,7 @@ export async function installAndroidAppMock(
             { name: 'cleanupDocumentGrants', rtype: 'promise' },
             { name: 'getImportedImageDirectory', rtype: 'promise' },
             { name: 'shareMarkdownDocument', rtype: 'promise' },
+            { name: 'exportMarkdownPdf', rtype: 'promise' },
             { name: 'createMarkdownDocument', rtype: 'promise' },
             { name: 'openMarkdownDocument', rtype: 'promise' },
             { name: 'readMarkdownDocument', rtype: 'promise' },
@@ -423,6 +425,15 @@ export async function installAndroidAppMock(
             }))
             return Promise.resolve({ entries })
           }
+        }
+
+        if (pluginName === 'AndroidDocuments' && methodName === 'exportMarkdownPdf') {
+          win.__lastAndroidPdfHtml = String(options.html)
+          return Promise.resolve({
+            displayName: options.suggestedName,
+            mimeType: 'application/pdf',
+            bytes: 1024,
+          })
         }
 
         if (pluginName === 'AndroidDocuments' && methodName === 'shareMarkdownDocument') {
