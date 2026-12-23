@@ -48,4 +48,21 @@ describe('long lines in the editor, clipboard and HTML export', () => {
         const html = getHighlightHtml('![photo](<' + url + '>)');
         expect(html.includes('src="' + url + '"')).toBe(true);
     });
+
+    it('handles parentheses and escapes following a long data URI', () => {
+        const html = getHighlightHtml('![photo](' + url + ' "title (1) \\"demo\\"")');
+        expect(html.includes('src="' + url + '"')).toBe(true);
+        expect(html.includes('title (1)')).toBe(true);
+    });
+
+    it('keeps an unfinished image editable after deleting the closing parenthesis', () => {
+        const source = '![photo](' + url;
+        expect(lexBlock(source)[0]?.raw === source).toBe(true);
+        expect(getHighlightHtml(source).includes(payload)).toBe(true);
+    });
+
+    it('preserves escaped and nested parentheses in long destinations', () => {
+        const html = getClipBoardHtml('![photo](' + url + '(a\\(b\\)))');
+        expect(html.includes('src="' + url + '(a(b))"')).toBe(true);
+    });
 });

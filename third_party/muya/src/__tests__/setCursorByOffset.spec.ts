@@ -40,6 +40,21 @@ function bootMuya(markdown: string): Muya {
 }
 
 describe('muya.setCursorByOffset() (PG2)', () => {
+    it('restores the document and undo history after a failed cursor probe', () => {
+        const muya = bootMuya('original\n');
+        muya.replaceContent('edited\n');
+        const setContent = muya.editor.setContent.bind(muya.editor);
+        vi.spyOn(muya.editor, 'setContent').mockImplementationOnce((...args) => {
+            setContent(...args);
+            throw new Error('render interrupted');
+        });
+        const point = { line: 0, ch: 2 };
+        expect(() => muya.setCursorByOffset({ anchor: point, focus: point })).toThrow('render interrupted');
+        expect(muya.getMarkdown()).toBe('edited\n');
+        muya.undo();
+        expect(muya.getMarkdown()).toBe('original\n');
+    });
+
     it('PG2: maps a source-mode {line, ch} cursor onto the matching paragraph block', async () => {
         const muya = bootMuya('first para\n\nsecond para\n\nthird para here\n');
         // Line 4 = "third para here" (lines: 0 first, 1 blank, 2 second, 3 blank, 4 third).

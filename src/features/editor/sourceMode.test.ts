@@ -83,6 +83,21 @@ function createController(fake: ReturnType<typeof createFakeEditor> | null) {
 }
 
 describe('source mode controller', () => {
+  it('keeps the source authoritative if restoring the selection throws', () => {
+    const fake = createFakeEditor()
+    const { controller } = createController(fake)
+    vi.spyOn(fake.editor, 'setCursorByOffset').mockImplementationOnce(() => {
+      throw new Error('render interrupted')
+    })
+    controller.enter()
+    controller.updateText('accepted\n', { start: 4, end: 4 })
+    controller.exit(null)
+    expect(controller.activeText()).toBe('accepted\n')
+    controller.exit(null)
+    expect(controller.active.value).toBe(false)
+    expect(fake.getMarkdown()).toBe('accepted\n')
+  })
+
   it('keeps the draft in source mode if the visual editor cannot parse it', () => {
     const fake = createFakeEditor()
     const { controller, onDocumentEdited } = createController(fake)

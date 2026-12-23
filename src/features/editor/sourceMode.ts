@@ -182,43 +182,42 @@ export function createSourceModeController(
     let changed: boolean
     try {
       changed = editor.replaceContent(nextText, entrySelection ?? null)
+      if (changed && exitCaret) {
+        // The caret coordinates are expressed against the RAW textarea text,
+        // but the document is now the CANONICAL re-serialization — hand the
+        // raw text along so the engine injects its position sentinels into
+        // what the user actually saw (audited: both parse to the same state,
+        // so the located block + offset are valid in the canonical tree).
+        // The engine's own contract already snaps a syntax-boundary caret to
+        // the nearest editable position at or before it; if even that fails,
+        // the DETERMINISTIC fallback is the document start — never a silent
+        // caret loss.
+        const restored = editor.setCursorByOffset(
+          {
+            anchor: offsetToIndexPosition(nextText, exitCaret.start),
+            focus: offsetToIndexPosition(nextText, exitCaret.end),
+          },
+          nextText,
+        )
+        if (!restored) {
+          const snappedToStart = editor.setCursorByOffset(
+            {
+              anchor: { line: 0, ch: 0 },
+              focus: { line: 0, ch: 0 },
+            },
+            nextText,
+          )
+          options.logger.warn('source mode exit caret snapped to document start', {
+            exitCaret,
+            snappedToStart,
+          })
+        }
+      }
     } catch (error) {
       options.logger.warn('source mode exit failed; keeping source text', { error })
       return
     }
     active.value = false
-
-    if (changed && exitCaret) {
-      // The caret coordinates are expressed against the RAW textarea text,
-      // but the document is now the CANONICAL re-serialization — hand the
-      // raw text along so the engine injects its position sentinels into
-      // what the user actually saw (audited: both parse to the same state,
-      // so the located block + offset are valid in the canonical tree).
-      // The engine's own contract already snaps a syntax-boundary caret to
-      // the nearest editable position at or before it; if even that fails,
-      // the DETERMINISTIC fallback is the document start — never a silent
-      // caret loss.
-      const restored = editor.setCursorByOffset(
-        {
-          anchor: offsetToIndexPosition(nextText, exitCaret.start),
-          focus: offsetToIndexPosition(nextText, exitCaret.end),
-        },
-        nextText,
-      )
-      if (!restored) {
-        const snappedToStart = editor.setCursorByOffset(
-          {
-            anchor: { line: 0, ch: 0 },
-            focus: { line: 0, ch: 0 },
-          },
-          nextText,
-        )
-        options.logger.warn('source mode exit caret snapped to document start', {
-          exitCaret,
-          snappedToStart,
-        })
-      }
-    }
 
     if (changed) {
       options.onDocumentEdited()

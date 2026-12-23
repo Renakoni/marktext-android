@@ -14,23 +14,24 @@ const { block, inline } = Lexer.rules;
 const lheading = byLine(block.gfm.lheading);
 const lheadingAfterDef = byLine(block.gfm.lheadingAfterDef);
 
-// Unescaped destinations can be consumed in a single run. Leave escapes
-// and balanced parentheses to the original alternatives.
-const link = new RegExp(inline.gfm.link.source.replace(
-    '(<(?:',
-    '(<[^\\n<>\\\\]+>|(?!<)[^\\x00-\\x20\\\\()]+|<(?:',
-), inline.gfm.link.flags);
+// In both the emphasis mask and link tokenizer, consume each run of ordinary
+// destination characters together. The lookahead prevents splitting the run
+// during backtracking, including when a closing parenthesis is still missing.
+function byRun(rule: RegExp, ...classes: RegExp[]) {
+    let source = rule.source;
+    for (const { source: chars } of classes)
+        source = source.split(chars).join(`${chars}+(?!${chars})`);
+    return new RegExp(source, rule.flags);
+}
 
-// The emphasis pass masks link destinations before tokenizing them.
-const simpleLink = /\[[^[\]`]*\]\([^\\()]*\)/;
+const link = byRun(inline.gfm.link, /[^ \t\n\x00-\x1f\\()]/, /[^\n<>\\]/);
+const blockSkip = byRun(inline.gfm.blockSkip, /[^\\\(\)]/);
 
 export function createLexer(options: MarkedOptions = {}) {
     const lexer = new Lexer(options);
     const { rules } = lexer.options.tokenizer!;
     // Marked shares the grammar between lexers. Only change our local copy.
     rules.block = { ...rules.block, lheading, lheadingAfterDef };
-    const mask = rules.inline.blockSkip;
-    const blockSkip = new RegExp(simpleLink.source + '|' + mask.source, mask.flags);
     rules.inline = { ...rules.inline, link, blockSkip };
     return lexer;
 }
