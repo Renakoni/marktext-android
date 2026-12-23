@@ -1,4 +1,4 @@
-// @vitest-environment happy-dom
+// @vitest-environment jsdom
 
 import type { CodeEmojiMathToken } from '../types';
 import { describe, expect, it } from 'vitest';
