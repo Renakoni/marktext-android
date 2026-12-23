@@ -73,6 +73,8 @@ const KNOWN_TEXT_MESSAGE_KEYS = {
     'app.notice.shareTemporaryAccess',
   'Imported shared text as a local draft.': 'app.notice.sharedTextImported',
   'Imported this file as a local draft.': 'app.notice.incomingFileImported',
+  'Could not load drafts. Reopen the app to try again.': 'app.notice.draftLoadFailed',
+  'Could not remove the local draft.': 'app.notice.draftRemoveFailed',
   'Save failed. A local recovery draft was kept.': 'app.notice.androidSaveRecovery',
   'Unsaved changes were kept as a recovery draft.': 'app.notice.androidExitRecovery',
   'Unsaved changes were discarded.': 'app.notice.androidExitDiscard',

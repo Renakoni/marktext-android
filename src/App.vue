@@ -144,7 +144,6 @@ import {
 } from './features/editor/editorRuntime'
 import {
   assignUntitledDraftNames,
-  removeLocalDraft,
   type LocalDraftRecord,
 } from './lib/localDrafts'
 import {
@@ -244,6 +243,8 @@ const ANDROID_EXIT_RECOVERY_MESSAGE = 'Unsaved changes were kept as a recovery d
 const ANDROID_EXIT_DISCARD_MESSAGE = 'Unsaved changes were discarded.'
 const documentState = ref(createUntitledDocument())
 const localDrafts = ref<LocalDraftRecord[]>([])
+const draftsReady = ref(false)
+let draftReadFailed = false
 const androidRecentDocuments = ref<RecentDocumentRecord[]>([])
 const pinnedDocuments = ref<PinnedDocumentRecord[]>([])
 const homeSelection = useDocumentSelection()
@@ -540,11 +541,11 @@ function shouldShowLocalDraftRecord(id: string) {
 }
 
 function canPersistLocalDrafts() {
-  return documentSettings.value.localDrafts
+  return !draftReadFailed && documentSettings.value.localDrafts
 }
 
 function canPersistAndroidRecoveryDrafts() {
-  return documentSettings.value.recoveryDrafts
+  return !draftReadFailed && documentSettings.value.recoveryDrafts
 }
 
 const {
@@ -1372,9 +1373,16 @@ function logContentSnapshot(reason: string) {
   })
 }
 
-function persistLocalDrafts(nextDrafts: LocalDraftRecord[]) {
+async function persistLocalDrafts(nextDrafts: LocalDraftRecord[]) {
+  const previous = localDrafts.value
   localDrafts.value = nextDrafts
-  writeStoredLocalDrafts(nextDrafts)
+  const pending = localDrafts.value
+  try {
+    await writeStoredLocalDrafts(nextDrafts)
+  } catch (error) {
+    if (localDrafts.value === pending) localDrafts.value = previous
+    throw error
+  }
 }
 
 function persistAndroidRecentDocuments(nextDocuments: RecentDocumentRecord[]) {
@@ -1420,6 +1428,7 @@ function persistPinnedDocuments(nextPins: PinnedDocumentRecord[]) {
 
 const {
   persistAndroidRecoveryDraft,
+  removeStoredDraft,
   removeAndroidRecoveryDraft,
   saveDraft,
   saveAndroidDocument,
@@ -2320,7 +2329,8 @@ async function showHome() {
       return
     }
   } else {
-    saveDraft()
+    const saved = await saveDraft()
+    if (!saved && canPersistLocalDrafts()) return
     const afterSaveAction = getShowHomeAfterLocalDraftSaveAction({
       shouldPromptLocalDraftSaveToDevice: shouldPromptLocalDraftSaveToDevice(),
     })
@@ -2334,11 +2344,14 @@ async function showHome() {
   closeEditorToHome()
 }
 
-function keepAndroidRecoveryAndShowHome() {
+async function keepAndroidRecoveryAndShowHome() {
   const sourceUri = documentState.value.sourceUri
   const currentDocument = syncDocumentFromEditor(documentState.value.isDirty, true)
   if (sourceUri && currentDocument.markdown.trim() && canPersistAndroidRecoveryDrafts()) {
-    persistAndroidRecoveryDraft(sourceUri, currentDocument.markdown)
+    if (!await persistAndroidRecoveryDraft(sourceUri, currentDocument.markdown)) {
+      status.value = 'Autosave failed'
+      return
+    }
     homeNotice.value = ANDROID_EXIT_RECOVERY_MESSAGE
   } else {
     homeNotice.value = ANDROID_EXIT_DISCARD_MESSAGE
@@ -2347,11 +2360,9 @@ function keepAndroidRecoveryAndShowHome() {
   closeEditorToHome()
 }
 
-function discardAndroidChangesAndShowHome() {
+async function discardAndroidChangesAndShowHome() {
   const sourceUri = documentState.value.sourceUri
-  if (sourceUri) {
-    removeAndroidRecoveryDraft(sourceUri)
-  }
+  if (sourceUri && !await removeAndroidRecoveryDraft(sourceUri)) return
 
   homeNotice.value = ANDROID_EXIT_DISCARD_MESSAGE
   closeEditorToHome()
@@ -2595,26 +2606,25 @@ function removeAppLifecycleListeners() {
   incomingDocuments.removeListeners()
 }
 
-function keepLocalDraftAndShowHome() {
+async function keepLocalDraftAndShowHome() {
   appLog.info('keep local draft and show recent home')
+  if (canPersistLocalDrafts() && !await saveDraft()) return
   promptLocalDraftSaveOnExit.value = false
-  if (canPersistLocalDrafts()) {
-    saveDraft()
-  }
   closeEditorToHome()
 }
 
-function discardLocalDraftAndShowHome() {
+async function discardLocalDraftAndShowHome() {
   appLog.info('discard local draft and show recent home', { id: documentState.value.id })
+  if (!await removeStoredDraft(documentState.value.id)) return
   promptLocalDraftSaveOnExit.value = false
-  persistLocalDrafts(removeLocalDraft(localDrafts.value, documentState.value.id))
   closeEditorToHome()
 }
 
-function clearLocalDraftMaintenanceState() {
+async function clearLocalDraftMaintenanceState() {
   clearDraftSaveTimer()
+  await writeStoredLocalDrafts([])
+  draftReadFailed = false
   localDrafts.value = []
-  writeStoredLocalDrafts([])
   if (documentState.value.autosaveTarget === 'local-draft') {
     documentState.value = createUntitledDocument({ autosaveTarget: 'local-draft' })
     promptLocalDraftSaveOnExit.value = false
@@ -2629,6 +2639,9 @@ function resetSettingsMaintenanceState() {
 }
 
 async function cleanImportedImagesMaintenanceState() {
+  if (draftReadFailed) {
+    throw new Error(t('app.notice.draftLoadFailed'))
+  }
   if (!isAndroidImageImportAvailable()) {
     throw new Error(t('settings.maintenance.cleanImagesUnavailable'))
   }
@@ -2707,14 +2720,14 @@ async function runAdvancedMaintenanceAction(action: AdvancedMaintenanceActionId)
   }
 
   if (action === 'clearDrafts') {
-    clearLocalDraftMaintenanceState()
+    await clearLocalDraftMaintenanceState()
     return
   }
 
   resetSettingsMaintenanceState()
 }
 
-onMounted(() => {
+onMounted(async () => {
   appLog.info('app mounted')
   installAppLifecycleListeners()
   systemColorSchemeCleanup = watchSystemColorScheme(prefersDark => {
@@ -2723,42 +2736,44 @@ onMounted(() => {
   // Drafts saved before per-draft numbering shared the generic Untitled-1;
   // give each genuinely untitled one a distinct, frozen Untitled-N once so
   // their identities are stable from here on.
-  const storedDrafts = readStoredLocalDrafts()
-  const restoredDrafts = assignUntitledDraftNames(storedDrafts)
+  let storedDrafts: LocalDraftRecord[]
+  try {
+    storedDrafts = await readStoredLocalDrafts()
+  } catch (error) {
+    draftReadFailed = true
+    storedDrafts = []
+    homeNotice.value = 'Could not load drafts. Reopen the app to try again.'
+    draftLog.error('could not load local drafts', error)
+  }
+  let restoredDrafts = assignUntitledDraftNames(storedDrafts)
   const restoredRecentDocuments = readStoredAndroidRecentDocuments()
-  const legacyDraft = readLegacyDraft()
+  const legacyDraft = restoredDrafts.length === 0 && canPersistLocalDrafts() ? readLegacyDraft() : null
 
   androidRecentDocuments.value = restoredRecentDocuments
   pinnedDocuments.value = readStoredPinnedDocuments()
 
-  if (restoredDrafts.length > 0) {
-    if (restoredDrafts !== storedDrafts) {
-      persistLocalDrafts(restoredDrafts)
-    }
-    localDrafts.value = restoredDrafts
-    const visibleDraft = restoredDrafts.find(draft => shouldShowLocalDraftRecord(draft.id))
-    if (visibleDraft) {
-      documentState.value = createDocumentStateFromLocalDraft(visibleDraft)
-    } else {
-      documentState.value = createUntitledDocument({ autosaveTarget: 'local-draft' })
-    }
-  } else if (legacyDraft?.trim() && canPersistLocalDrafts()) {
-    const migratedDocument = createUntitledDocument({
+  if (legacyDraft?.trim()) {
+    const { id, markdown, createdAt, updatedAt, lastSavedAt } = createUntitledDocument({
       markdown: legacyDraft,
       autosaveTarget: 'local-draft',
     })
-    const migratedDraft = {
-      id: migratedDocument.id,
-      markdown: migratedDocument.markdown,
-      createdAt: migratedDocument.createdAt,
-      updatedAt: migratedDocument.updatedAt,
-      lastSavedAt: migratedDocument.lastSavedAt,
-    }
-    persistLocalDrafts([migratedDraft])
-    documentState.value = migratedDocument
-  } else {
-    documentState.value = createUntitledDocument({ autosaveTarget: 'local-draft' })
+    restoredDrafts = [{ id, markdown, createdAt, updatedAt, lastSavedAt }]
   }
+
+  localDrafts.value = restoredDrafts
+  if (restoredDrafts !== storedDrafts) {
+    try {
+      await writeStoredLocalDrafts(restoredDrafts)
+    } catch (error) {
+      homeNotice.value = 'Autosave failed'
+      draftLog.error('could not migrate local drafts', error)
+    }
+  }
+  const visibleDraft = restoredDrafts.find(draft => shouldShowLocalDraftRecord(draft.id))
+  documentState.value = visibleDraft
+    ? createDocumentStateFromLocalDraft(visibleDraft)
+    : createUntitledDocument({ autosaveTarget: 'local-draft' })
+  draftsReady.value = true
 
   // Prune against everything in storage, not the filtered home list — hidden
   // recovery drafts and setting-disabled drafts still exist and keep pins.
@@ -2767,7 +2782,7 @@ onMounted(() => {
     ...androidRecentDocuments.value.map(record => record.id),
   ]
   const prunedPins = prunePinnedDocuments(pinnedDocuments.value, storedDocumentIds)
-  if (prunedPins.length !== pinnedDocuments.value.length) {
+  if (!draftReadFailed && prunedPins.length !== pinnedDocuments.value.length) {
     persistPinnedDocuments(prunedPins)
   }
 
@@ -2815,7 +2830,7 @@ onBeforeUnmount(() => {
   if (documentState.value.autosaveTarget === 'android-document') {
     void saveAndroidDocument()
   } else {
-    saveDraft()
+    void saveDraft()
   }
   destroyEditor()
 })
@@ -2823,7 +2838,7 @@ onBeforeUnmount(() => {
 
 <template>
   <HomeScreen
-    v-if="currentScreen === 'home'"
+    v-if="currentScreen === 'home' && draftsReady"
     :active-tab="homeTab"
     :settings-page="settingsPage"
     :continue-document="continueDocument"
@@ -2889,7 +2904,7 @@ onBeforeUnmount(() => {
   />
 
   <EditorScreen
-    v-else
+    v-else-if="draftsReady"
     v-model:link-text="linkText"
     v-model:link-url="linkUrl"
     v-model:table-rows="tableRows"

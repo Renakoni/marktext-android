@@ -152,7 +152,7 @@ function createPersistence(overrides: {
 }
 
 describe('currentDocumentPersistence', () => {
-  it('autosaves a dirty local draft and reports the saved status', () => {
+  it('autosaves a dirty local draft and reports the saved status', async () => {
     const dirtyDraft = updateDocumentMarkdown(
       createUntitledDocument({ markdown: '', autosaveTarget: 'local-draft' }),
       '# Draft body',
@@ -160,7 +160,7 @@ describe('currentDocumentPersistence', () => {
     )
     const { persistence, options } = createPersistence({ documentState: dirtyDraft })
 
-    persistence.saveDraft()
+    await persistence.saveDraft()
 
     expect(options.clearDraftSaveTimer).toHaveBeenCalled()
     expect(options.localDrafts.value[0]?.markdown).toBe('# Draft body')
@@ -168,17 +168,17 @@ describe('currentDocumentPersistence', () => {
     expect(options.status.value).toBe('Autosaved locally')
   })
 
-  it('skips draft autosave for Android documents and when drafts are disabled', () => {
+  it('skips draft autosave for Android documents and when drafts are disabled', async () => {
     const android = createPersistence({ documentState: dirtyAndroidDocumentState() })
-    android.persistence.saveDraft()
+    await android.persistence.saveDraft()
     expect(android.options.persistLocalDrafts).not.toHaveBeenCalled()
 
     const disabled = createPersistence({ canPersistLocalDrafts: false })
-    disabled.persistence.saveDraft()
+    await disabled.persistence.saveDraft()
     expect(disabled.options.persistLocalDrafts).not.toHaveBeenCalled()
   })
 
-  it('reports whether the local draft is durably safe for the incoming-open guard', () => {
+  it('reports whether the local draft is durably safe for the incoming-open guard', async () => {
     const dirty = updateDocumentMarkdown(
       createUntitledDocument({ markdown: '', autosaveTarget: 'local-draft' }),
       '# Draft body',
@@ -186,15 +186,15 @@ describe('currentDocumentPersistence', () => {
     )
 
     // Persisted content, or nothing to keep, is durable.
-    expect(createPersistence({ documentState: dirty }).persistence.saveDraft()).toBe(true)
+    expect(await createPersistence({ documentState: dirty }).persistence.saveDraft()).toBe(true)
     expect(
-      createPersistence({ canPersistLocalDrafts: false, markdownSnapshot: '   ' })
+      await createPersistence({ canPersistLocalDrafts: false, markdownSnapshot: '   ' })
         .persistence.saveDraft(),
     ).toBe(true)
 
     // Content that cannot be persisted (drafts disabled, or a storage failure) is not.
     expect(
-      createPersistence({ canPersistLocalDrafts: false, markdownSnapshot: '# unsaved' })
+      await createPersistence({ canPersistLocalDrafts: false, markdownSnapshot: '# unsaved' })
         .persistence.saveDraft(),
     ).toBe(false)
 
@@ -202,26 +202,42 @@ describe('currentDocumentPersistence', () => {
     failing.options.persistLocalDrafts.mockImplementation(() => {
       throw new Error('quota exceeded')
     })
-    expect(failing.persistence.saveDraft()).toBe(false)
+    expect(await failing.persistence.saveDraft()).toBe(false)
     expect(failing.options.status.value).toBe('Autosave failed')
   })
 
-  it('reports whether an Android recovery draft was durably written', () => {
+  it('does not clear newer edits when a draft save completes late', async () => {
+    const { persistence, options } = createPersistence()
+    let finish!: () => void
+    options.persistLocalDrafts.mockImplementation(() => new Promise<void>(resolve => {
+      finish = resolve
+    }))
+    const pending = persistence.saveDraft()
+    options.documentState.value = updateDocumentMarkdown(
+      options.documentState.value, '# New edit', { markDirty: true },
+    )
+    finish()
+    expect(await pending).toBe(false)
+    expect(options.documentState.value.markdown).toBe('# New edit')
+    expect(options.documentState.value.isDirty).toBe(true)
+  })
+
+  it('reports whether an Android recovery draft was durably written', async () => {
     const kept = createPersistence()
-    expect(kept.persistence.persistAndroidRecoveryDraft(ANDROID_URI, '# edits')).toBe(true)
+    expect(await kept.persistence.persistAndroidRecoveryDraft(ANDROID_URI, '# edits')).toBe(true)
     expect(
       kept.options.localDrafts.value.some(draft => draft.id === `android-recovery:${ANDROID_URI}`),
     ).toBe(true)
 
     const disabled = createPersistence({ canPersistRecoveryDrafts: false })
-    expect(disabled.persistence.persistAndroidRecoveryDraft(ANDROID_URI, '# edits')).toBe(false)
+    expect(await disabled.persistence.persistAndroidRecoveryDraft(ANDROID_URI, '# edits')).toBe(false)
     expect(disabled.options.persistLocalDrafts).not.toHaveBeenCalled()
 
     const failing = createPersistence()
     failing.options.persistLocalDrafts.mockImplementation(() => {
       throw new Error('quota exceeded')
     })
-    expect(failing.persistence.persistAndroidRecoveryDraft(ANDROID_URI, '# edits')).toBe(false)
+    expect(await failing.persistence.persistAndroidRecoveryDraft(ANDROID_URI, '# edits')).toBe(false)
   })
 
   it('saves a dirty Android document, updates recents, and drops its recovery draft', async () => {
@@ -411,6 +427,31 @@ describe('currentDocumentPersistence', () => {
     expect(options.documentState.value.autosaveTarget).toBe('android-document')
     expect(options.closeEditorToHome).toHaveBeenCalled()
     expect(options.savingLocalDraftToAndroid.value).toBe(false)
+  })
+
+  it('keeps a completed device save when removing the draft fails', async () => {
+    const { persistence, options } = createPersistence({
+      documentState: createUntitledDocument({ markdown: '# Saved', autosaveTarget: 'local-draft' }),
+    })
+    options.persistLocalDrafts.mockImplementation(drafts => {
+      if (!drafts.length) return Promise.reject(new Error('database unavailable'))
+      options.localDrafts.value = drafts
+    })
+
+    await expect(persistence.saveLocalDraftToAndroidDocument()).resolves.toBe(true)
+    expect(options.documentState.value.autosaveTarget).toBe('android-document')
+    expect(options.status.value).toBe('Saved')
+    expect(options.homeNotice.value).toBe('Could not remove the local draft.')
+    expect(options.localDrafts.value[0].markdown).toBe('# Saved')
+  })
+
+  it('saves to the device without overwriting unavailable draft storage', async () => {
+    const { persistence, options } = createPersistence({
+      documentState: createUntitledDocument({ markdown: '# Draft body', autosaveTarget: 'local-draft' }),
+      canPersistLocalDrafts: false,
+    })
+    await expect(persistence.saveLocalDraftToAndroidDocument()).resolves.toBe(true)
+    expect(options.persistLocalDrafts).not.toHaveBeenCalled()
   })
 
   it('reopens the exit prompt when a return-home draft save is canceled', async () => {

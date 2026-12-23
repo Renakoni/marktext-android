@@ -73,6 +73,8 @@ export const es = {
     'Renombrado, pero Android solo mantuvo acceso temporal. Vuelve a abrirlo desde Android para añadirlo de nuevo a Recientes.',
   'app.notice.sharedTextImported': 'Se importó el texto compartido como borrador local.',
   'app.notice.incomingFileImported': 'Se importó este archivo como borrador local.',
+  'app.notice.draftLoadFailed': 'No se pudieron cargar los borradores. Vuelve a abrir la aplicación para intentarlo de nuevo.',
+  'app.notice.draftRemoveFailed': 'No se pudo eliminar el borrador local.',
   'app.notice.androidSaveRecovery': 'No se pudo guardar. Se conservó un borrador de recuperación local.',
   'app.notice.androidExitRecovery': 'Los cambios sin guardar se conservaron como borrador de recuperación.',
   'app.notice.androidExitDiscard': 'Se descartaron los cambios sin guardar.',

@@ -13,7 +13,6 @@ import type {
 import { createUntitledDocument, type MarkdownDocumentState } from '../../lib/documentState'
 import { removeLocalDraft, renameLocalDraft, type LocalDraftRecord } from '../../lib/localDrafts'
 import {
-  prunePinnedDocuments,
   togglePinnedDocuments,
   type PinnedDocumentRecord,
 } from '../../lib/pinnedDocuments'
@@ -32,7 +31,7 @@ export interface HomeDocumentActionsOptions {
   homeNotice: Ref<string | null>
   // Document stores and their persistence, owned by App.
   localDrafts: Ref<LocalDraftRecord[]>
-  persistLocalDrafts: (drafts: LocalDraftRecord[]) => void
+  persistLocalDrafts: (drafts: LocalDraftRecord[]) => void | Promise<void>
   androidRecentDocuments: Ref<RecentDocumentRecord[]>
   persistAndroidRecentDocuments: (records: RecentDocumentRecord[]) => void
   pinnedDocuments: Ref<PinnedDocumentRecord[]>
@@ -65,7 +64,7 @@ export interface HomeDocumentActionsOptions {
 
 export interface HomeDocumentActions {
   pinSelectedDocuments(): void
-  deleteSelectedDocuments(): void
+  deleteSelectedDocuments(): Promise<void>
   shareSelectedDocuments(): Promise<void>
   renameSelectedDocument(id: string, name: string): Promise<void>
 }
@@ -81,13 +80,15 @@ export function createHomeDocumentActions(options: HomeDocumentActionsOptions): 
     return options.documentItems.value.filter(record => selectedIds.has(record.id))
   }
 
-  // Pins may only be pruned against everything in storage: the home list hides
-  // recovery drafts and setting-disabled drafts without deleting them.
-  function getAllStoredDocumentIds() {
-    return [
-      ...options.localDrafts.value.map(draft => draft.id),
-      ...options.androidRecentDocuments.value.map(record => record.id),
-    ]
+  async function saveDrafts(drafts: LocalDraftRecord[]) {
+    try {
+      await options.persistLocalDrafts(drafts)
+      return true
+    } catch (error) {
+      options.appLogger.error('failed to update local drafts', error)
+      options.homeNotice.value = 'Autosave failed'
+      return false
+    }
   }
 
   function pinSelectedDocuments() {
@@ -103,7 +104,7 @@ export function createHomeDocumentActions(options: HomeDocumentActionsOptions): 
     options.selection.clear()
   }
 
-  function deleteSelectedDocuments() {
+  async function deleteSelectedDocuments() {
     const selectedRecords = getSelectedDocumentRecords()
     if (selectedRecords.length === 0) {
       return
@@ -115,7 +116,8 @@ export function createHomeDocumentActions(options: HomeDocumentActionsOptions): 
     const androidRecords = selectedRecords.filter(record => record.kind === 'android-document')
 
     if (draftIds.size > 0) {
-      options.persistLocalDrafts(options.localDrafts.value.filter(draft => !draftIds.has(draft.id)))
+      const remaining = options.localDrafts.value.filter(draft => !draftIds.has(draft.id))
+      if (!await saveDrafts(remaining)) return
     }
 
     if (androidRecords.length > 0) {
@@ -125,9 +127,8 @@ export function createHomeDocumentActions(options: HomeDocumentActionsOptions): 
       )
     }
 
-    options.persistPinnedDocuments(
-      prunePinnedDocuments(options.pinnedDocuments.value, getAllStoredDocumentIds()),
-    )
+    const removedIds = new Set(selectedRecords.map(record => record.id))
+    options.persistPinnedDocuments(options.pinnedDocuments.value.filter(pin => !removedIds.has(pin.id)))
 
     // A deleted document must not resurrect from the open editor session.
     if (selectedRecords.some(record => record.id === options.documentState.value.id)) {
@@ -177,7 +178,7 @@ export function createHomeDocumentActions(options: HomeDocumentActionsOptions): 
     }
 
     if (record.kind === 'local-draft') {
-      options.persistLocalDrafts(renameLocalDraft(options.localDrafts.value, id, name))
+      if (!await saveDrafts(renameLocalDraft(options.localDrafts.value, id, name))) return
       if (options.documentState.value.id === id) {
         // Keeps the new name flowing through the next autosave of an open session.
         options.documentState.value = { ...options.documentState.value, displayName: name.trim() }
@@ -230,6 +231,7 @@ export function createHomeDocumentActions(options: HomeDocumentActionsOptions): 
         : remainingRecentDocuments,
     )
 
+    let recoverySaved = true
     // Everything else keyed by the SAF URI migrates after the stores are
     // consistent.
     if (result.updatedRecord.id !== result.previousId) {
@@ -241,7 +243,7 @@ export function createHomeDocumentActions(options: HomeDocumentActionsOptions): 
           draft => draft.id === previousRecoveryId,
         )
         if (recoveryDraft) {
-          options.persistLocalDrafts([
+          recoverySaved = await saveDrafts([
             { ...recoveryDraft, id: getAndroidRecoveryDraftId(nextUri) },
             ...removeLocalDraft(options.localDrafts.value, previousRecoveryId),
           ])
@@ -271,9 +273,9 @@ export function createHomeDocumentActions(options: HomeDocumentActionsOptions): 
 
     // The rename itself succeeded, but a session-scoped URI must not survive in
     // durable Recents. Tell the user how to restore the entry explicitly.
-    options.homeNotice.value = result.accessRetained
-      ? null
-      : options.renameTemporaryAccessMessage
+    if (recoverySaved) {
+      options.homeNotice.value = result.accessRetained ? null : options.renameTemporaryAccessMessage
+    }
     options.selection.clear()
   }
 

@@ -83,7 +83,7 @@ export interface CurrentDocumentPersistenceOptions {
   getAndroidEditorStatus: () => string
   getDraftLogStats: () => { characters: number, words: number, lines: number }
   // Store persistence and recents bookkeeping owned by App.
-  persistLocalDrafts: (drafts: LocalDraftRecord[]) => void
+  persistLocalDrafts: (drafts: LocalDraftRecord[]) => void | Promise<void>
   persistAndroidRecentDocuments: (records: RecentDocumentRecord[]) => void
   rememberAndroidDocument: (document: OpenedAndroidDocument) => void
   // Autosave scheduler handles.
@@ -120,14 +120,15 @@ export interface CurrentDocumentPersistenceOptions {
 
 export interface CurrentDocumentPersistence {
   /** Returns whether the recovery draft was durably written to storage. */
-  persistAndroidRecoveryDraft(sourceUri: string, markdown: string): boolean
-  removeAndroidRecoveryDraft(sourceUri: string): void
+  persistAndroidRecoveryDraft(sourceUri: string, markdown: string): Promise<boolean>
+  removeStoredDraft(id: string): Promise<boolean>
+  removeAndroidRecoveryDraft(sourceUri: string): Promise<boolean>
   /**
    * Returns whether the current local-draft content is durably safe: true when
    * it was persisted or there was nothing to persist, false when there was
    * content that could not be kept (drafts disabled, or a storage failure).
    */
-  saveDraft(): boolean
+  saveDraft(): Promise<boolean>
   saveAndroidDocument(options?: SaveAndroidDocumentOptions): Promise<boolean>
   saveLocalDraftToAndroidDocument(options?: { returnHomeAfterSave?: boolean }): Promise<boolean>
   saveAndroidDocumentCopy(options?: { returnHomeAfterSave?: boolean }): Promise<boolean>
@@ -156,7 +157,7 @@ export function createCurrentDocumentPersistence(
   let activeAndroidSave: Promise<boolean> | null = null
   let androidSaveRequestedAfterCurrent = false
 
-  function persistAndroidRecoveryDraft(sourceUri: string, markdown: string): boolean {
+  async function persistAndroidRecoveryDraft(sourceUri: string, markdown: string) {
     if (!options.canPersistAndroidRecoveryDrafts()) {
       options.documentLogger.warn('skip Android recovery draft because recovery drafts are disabled', {
         sourceUri,
@@ -171,7 +172,7 @@ export function createCurrentDocumentPersistence(
     }
 
     try {
-      options.persistLocalDrafts(upsertLocalDraft(options.localDrafts.value, recoveryDraft))
+      await options.persistLocalDrafts(upsertLocalDraft(options.localDrafts.value, recoveryDraft))
     } catch (error) {
       options.draftLogger.error('failed to persist Android recovery draft', { sourceUri, error })
       return false
@@ -184,14 +185,25 @@ export function createCurrentDocumentPersistence(
     return true
   }
 
-  function removeAndroidRecoveryDraft(sourceUri: string) {
-    const recoveryDraftId = getAndroidRecoveryDraftId(sourceUri)
-    if (options.localDrafts.value.some(draft => draft.id === recoveryDraftId)) {
-      options.persistLocalDrafts(removeLocalDraft(options.localDrafts.value, recoveryDraftId))
+  async function removeStoredDraft(id: string) {
+    if (!options.localDrafts.value.some(draft => draft.id === id)) return true
+    try {
+      await options.persistLocalDrafts(removeLocalDraft(options.localDrafts.value, id))
+      return true
+    } catch (error) {
+      // The device write may already have succeeded. Keep the local copy.
+      options.draftLogger.error('failed to remove local draft', error)
+      options.homeNotice.value = 'Could not remove the local draft.'
+      options.status.value = options.homeNotice.value
+      return false
     }
   }
 
-  function markAndroidRecentDocumentSaved(savedAt: string) {
+  function removeAndroidRecoveryDraft(sourceUri: string) {
+    return removeStoredDraft(getAndroidRecoveryDraftId(sourceUri))
+  }
+
+  async function markAndroidRecentDocumentSaved(savedAt: string) {
     const sourceUri = options.documentState.value.sourceUri
     if (!sourceUri) {
       return
@@ -213,10 +225,10 @@ export function createCurrentDocumentPersistence(
     }
 
     options.persistAndroidRecentDocuments(nextDocuments)
-    removeAndroidRecoveryDraft(sourceUri)
+    await removeAndroidRecoveryDraft(sourceUri)
   }
 
-  function saveDraft(): boolean {
+  async function saveDraft() {
     options.clearDraftSaveTimer()
 
     if (!options.hasEditor()) {
@@ -235,7 +247,6 @@ export function createCurrentDocumentPersistence(
     const value = options.getEditorMarkdownSnapshot(true)
 
     if (!options.canPersistLocalDrafts()) {
-      options.clearDraftSaveTimer()
       options.draftLogger.debug('skip local draft save because local drafts are disabled', {
         id: options.documentState.value.id,
       })
@@ -250,14 +261,18 @@ export function createCurrentDocumentPersistence(
     )
     options.documentState.value = localDraftAutosave.savingDocument
 
+    // Another keystroke or a document switch can land during IndexedDB I/O.
+    const saving = options.documentState.value
     try {
-      options.persistLocalDrafts(localDraftAutosave.nextDrafts)
+      await options.persistLocalDrafts(localDraftAutosave.nextDrafts)
+      if (options.documentState.value !== saving) return false
       options.documentState.value = localDraftAutosave.savedDocument
       options.status.value = localDraftAutosave.hasContent ? 'Autosaved locally' : 'Ready'
       options.draftLogger.debug('local draft saved', options.getDraftLogStats())
       return true
     } catch (error) {
-      options.documentState.value = markDocumentSaveFailed(options.documentState.value, error)
+      if (options.documentState.value !== saving) return false
+      options.documentState.value = markDocumentSaveFailed(saving, error)
       options.status.value = 'Autosave failed'
       options.draftLogger.error('local draft save failed', error)
       return false
@@ -325,7 +340,7 @@ export function createCurrentDocumentPersistence(
 
       if (result.kind === 'saved') {
         options.documentState.value = result.savedDocument
-        markAndroidRecentDocumentSaved(result.savedAt)
+        await markAndroidRecentDocumentSaved(result.savedAt)
         options.status.value = result.status
         return true
       }
@@ -339,7 +354,7 @@ export function createCurrentDocumentPersistence(
       const recoveryKept =
         saveOptions.persistRecoveryDraftOnFailure !== false
         && options.canPersistAndroidRecoveryDrafts()
-        && persistAndroidRecoveryDraft(result.recoveryDraft.sourceUri, result.recoveryDraft.markdown)
+        && await persistAndroidRecoveryDraft(result.recoveryDraft.sourceUri, result.recoveryDraft.markdown)
       options.status.value = recoveryKept
         ? result.status
         : options.getAndroidDocumentUserMessage(result.error)
@@ -379,13 +394,13 @@ export function createCurrentDocumentPersistence(
       return false
     }
 
-    saveDraft()
+    options.savingLocalDraftToAndroid.value = true
+    await saveDraft()
     const draftDocument = options.syncDocumentFromEditor(false, true)
 
     const reopenPromptOnCancel
       = options.draftExitPromptOpen.value && saveOptions.returnHomeAfterSave === true
     options.draftExitPromptOpen.value = false
-    options.savingLocalDraftToAndroid.value = true
     options.status.value = 'Choose a location'
 
     const result = await saveLocalDraftToAndroidDocumentWorkflow({
@@ -424,9 +439,7 @@ export function createCurrentDocumentPersistence(
       }
 
       if (result.kind === 'saved') {
-        options.persistLocalDrafts(
-          removeLocalDraft(options.localDrafts.value, result.removeLocalDraftId),
-        )
+        await removeStoredDraft(result.removeLocalDraftId)
         options.rememberAndroidDocument(result.createdDocument)
         options.currentAndroidDocumentCanWrite.value = result.canWrite
         options.promptLocalDraftSaveOnExit.value = false
@@ -491,7 +504,7 @@ export function createCurrentDocumentPersistence(
 
       if (result.kind === 'transient') {
         if (result.recoveryDraft && options.canPersistAndroidRecoveryDrafts()) {
-          persistAndroidRecoveryDraft(result.recoveryDraft.sourceUri, result.recoveryDraft.markdown)
+          await persistAndroidRecoveryDraft(result.recoveryDraft.sourceUri, result.recoveryDraft.markdown)
         }
         options.status.value = result.status
         return false
@@ -499,7 +512,7 @@ export function createCurrentDocumentPersistence(
 
       if (result.kind === 'saved') {
         if (result.removeRecoveryDraftSourceUri) {
-          removeAndroidRecoveryDraft(result.removeRecoveryDraftSourceUri)
+          await removeAndroidRecoveryDraft(result.removeRecoveryDraftSourceUri)
         }
         options.rememberAndroidDocument(result.createdDocument)
         options.currentAndroidDocumentCanWrite.value = result.canWrite
@@ -514,7 +527,7 @@ export function createCurrentDocumentPersistence(
       }
 
       if (result.recoveryDraft && options.canPersistAndroidRecoveryDrafts()) {
-        persistAndroidRecoveryDraft(result.recoveryDraft.sourceUri, result.recoveryDraft.markdown)
+        await persistAndroidRecoveryDraft(result.recoveryDraft.sourceUri, result.recoveryDraft.markdown)
       }
       options.documentState.value = result.failedDocument
       options.status.value = result.status
@@ -540,7 +553,7 @@ export function createCurrentDocumentPersistence(
       true,
     )
     if (currentDocument.autosaveTarget === 'local-draft') {
-      saveDraft()
+      await saveDraft()
     }
 
     options.sharingCurrentDocument.value = true
@@ -579,7 +592,7 @@ export function createCurrentDocumentPersistence(
       true,
     )
     if (currentDocument.autosaveTarget === 'local-draft') {
-      saveDraft()
+      await saveDraft()
     }
 
     options.exportingPdfDocument.value = true
@@ -617,12 +630,13 @@ export function createCurrentDocumentPersistence(
     if (options.documentState.value.autosaveTarget === 'android-document') {
       await saveAndroidDocument({ waitForPendingSave: true })
     } else {
-      saveDraft()
+      await saveDraft()
     }
   }
 
   return {
     persistAndroidRecoveryDraft,
+    removeStoredDraft,
     removeAndroidRecoveryDraft,
     saveDraft,
     saveAndroidDocument,
