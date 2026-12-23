@@ -160,7 +160,7 @@ class CodeBlockContent extends Content {
             (this.outContainer?.attachments?.head as HTMLPreview).update(text);
     }
 
-    override update(_cursor?: IRenderCursor, highlights = []) {
+    override update(_cursor?: IRenderCursor, highlights = this.searchHighlights) {
         const { _lang: lang, text } = this;
         const fullLengthLang = getLoadedGrammar(lang);
         const domNode = this.domNode!;

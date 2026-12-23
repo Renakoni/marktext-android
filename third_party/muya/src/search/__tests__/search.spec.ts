@@ -58,6 +58,76 @@ function selectionCount(muya: Muya): number {
     return muya.domNode.querySelectorAll('span.mu-selection').length;
 }
 
+describe('Find across renders and hidden Markdown syntax', () => {
+    it('refreshes the active match and case sensitivity on the new tree only', () => {
+        const muya = bootMuya('Word\n\nword one\n\nword two\n');
+        const search = muya.search('word', { isCaseSensitive: true });
+        search.find('next');
+        const previous = search.matches[1].block;
+        const refreshed = vi.fn();
+        muya.on('search-refreshed', refreshed);
+        muya.setListIndentation(4);
+        expect(search.matches).toHaveLength(2);
+        expect(search.index).toBe(1);
+        expect(search.matches[1].block).not.toBe(previous);
+        expect(search.matches[1].block.domNode?.isConnected).toBe(true);
+        expect(highlightCount(muya)).toBe(1);
+        expect(selectionCount(muya)).toBe(1);
+        expect(refreshed).toHaveBeenCalledOnce();
+        muya.search('');
+        muya.setListIndentation(2);
+        expect(refreshed).toHaveBeenCalledOnce();
+        expect(highlightCount(muya)).toBe(0);
+    });
+
+    it('keeps a pending edit and adjusts the match index if the result set shrinks', () => {
+        const muya = bootMuya('match\n\nmatch\n\nmatch\n');
+        const search = muya.search('match', { highlightIndex: 2 });
+        search.matches[0].block.text = 'edited';
+        muya.setListIndentation(4);
+        expect(muya.getMarkdown()).toContain('edited');
+        expect(search.matches).toHaveLength(2);
+        expect(search.index).toBe(1);
+    });
+
+    it('keeps highlight ranges for caret renders and drops them once the text changes', () => {
+        const muya = bootMuya('R&amp;D and R&amp;D\n');
+        const search = muya.search('amp');
+        const block = search.matches[0].block;
+        block.update();
+        expect(muya.domNode.querySelectorAll('.mu-html-escape.mu-gray')).toHaveLength(2);
+        expect(highlightCount(muya) + selectionCount(muya)).toBe(2);
+        block.text = 'changed';
+        block.update();
+        expect(highlightCount(muya) + selectionCount(muya)).toBe(0);
+    });
+
+    it('reveals only matching syntax and hides it again after clearing', () => {
+        const muya = bootMuya('Hello **word** and **other**\n\n[link](https://needle.test)\n');
+        muya.search('word');
+        expect(muya.domNode.querySelectorAll('.mu-remove.mu-gray')).toHaveLength(2);
+        muya.search('needle');
+        expect(muya.domNode.querySelector('.mu-link-in-bracket .mu-highlight')?.textContent).toBe('needle');
+        muya.search('');
+        expect(muya.domNode.querySelector('.mu-link-in-bracket')).toBeNull();
+        expect(highlightCount(muya)).toBe(0);
+    });
+
+    it('leaves editable text around a selected match in image syntax until the caret departs', () => {
+        const muya = bootMuya('before ![needle](pic.png) after\n');
+        const block = muya.search('needle').matches[0].block;
+        expect(muya.domNode.querySelector('.mu-image-source .mu-highlight')?.textContent).toBe('needle');
+        muya.search('', { selectHighlight: true });
+        expect(muya.editor.selection.getSelection()).toMatchObject({
+            anchor: { offset: 9 }, focus: { offset: 15 },
+        });
+        expect(muya.domNode.querySelector('.mu-image-source')).not.toBeNull();
+        block.setCursor(0, 0, true);
+        expect(muya.domNode.querySelector('.mu-image-source')).toBeNull();
+        expect(muya.domNode.querySelector('.mu-inline-image')).not.toBeNull();
+    });
+});
+
 describe('search.search()', () => {
     it('keeps the editing cursor when clearing and navigating highlights', () => {
         const muya = bootMuya('apple \n\napple\n');

@@ -18,6 +18,7 @@ export default function header(
         outerClass,
         block,
         {
+            highlights: token.highlights,
             range: {
                 start,
                 end: end - content.length,

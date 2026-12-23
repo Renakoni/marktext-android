@@ -23,7 +23,7 @@ class ThematicBreakContent extends Format {
         return this.parent;
     }
 
-    override update(cursor?: IRenderCursor, highlights = []) {
+    override update(cursor?: IRenderCursor, highlights = this.searchHighlights) {
         return this.inlineRenderer.patch(this, cursor, highlights);
     }
 

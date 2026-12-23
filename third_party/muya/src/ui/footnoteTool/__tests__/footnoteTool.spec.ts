@@ -82,6 +82,7 @@ function makeFakeMuya(): { muya: Muya; eventCenter: EventCenter; appendSpy: Retu
         },
         editor: {
             scrollPage,
+            searchModule: { renderedHighlights: () => [] },
             // ParagraphContent.update reads inlineRenderer.patch + getLabelInfo
             // during createDomNode. Stub minimally — the tool exercises the
             // create flow, not the inline render output.

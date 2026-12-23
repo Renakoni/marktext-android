@@ -78,8 +78,19 @@ function isImageSelected(
 // I don't want operate dom directly, is there any better way? need help!
 export default function image(
     this: Renderer,
-    { h, block, token }: ISyntaxRenderOptions & { token: ImageToken },
+    { h, block, token, cursor }: ISyntaxRenderOptions & { token: ImageToken },
 ) {
+    const { start, end } = token.range;
+    const sourceClass = CLASS_NAMES.MU_IMAGE_SOURCE;
+    const inside = [cursor.anchor ?? cursor.start, cursor.focus ?? cursor.end]
+        .some(point => point && start < point.offset && point.offset < end);
+    // Only Find opens an atomic image. Keep its text available while the
+    // restored selection is inside, then return to the normal preview.
+    if (token.highlights?.length || (inside && block.domNode?.querySelector(`.${sourceClass}[data-start="${start}"]`))) {
+        const data = { dataset: { start: String(start) } };
+        return [h(`span.${CLASS_NAMES.MU_GRAY}.${sourceClass}`, data, this.highlight(h, block, start, end, token))];
+    }
+
     const imageSrc = getImageSrc(token.attrs.src);
     const selectedImage = this.muya.editor.selection.image;
     const { i18n } = this.muya;

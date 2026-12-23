@@ -30,6 +30,27 @@ test('finds matches, shows the counter, and highlights the active match', async 
   await expect(page.locator('span.mu-selection')).toHaveCount(2)
 })
 
+test('reveals the current match in hidden link, entity and image syntax', async ({ page }) => {
+  await openLocalDraft(page, {
+    id: 'search-markdown-syntax',
+    markdown: '# Find syntax\n\n[link](https://example.org/target) and &amp;\n\n![picture](pic.png)\n',
+    title: /Find syntax/,
+  })
+  await page.getByTestId('search-open-button').click()
+  const input = page.getByTestId('search-input')
+  for (const query of ['target', 'amp', 'picture']) {
+    await input.fill(query)
+    const match = page.locator('.mu-editor .mu-highlight')
+    await expect(match).toHaveText(query)
+    await expect(match).toBeVisible()
+    await expect(input).toBeFocused()
+  }
+  await page.getByTestId('search-close-button').click()
+  await expect(page.locator('.mu-image-source')).toContainText('![picture](pic.png)')
+  await page.keyboard.insertText('updated')
+  await expect.poll(() => getStoredDraftMarkdown(page)).toContain('![updated](pic.png)')
+})
+
 test('navigates, replaces and clears matches in a 1500-line paragraph', async ({ page }) => {
   const line = '**needle** and `code`\n'
   await openLocalDraft(page, {

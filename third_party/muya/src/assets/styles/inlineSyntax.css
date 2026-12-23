@@ -157,7 +157,7 @@ code.mu-inline-rule {
 /* Render the glyph (`data-character`) inline at its natural width, so every
    entity is exactly as wide as the character it stands for: `&nbsp;` is one
    space, `&amp;` one ampersand, `&mdash;` one em dash — not a fixed 1em slot. */
-.mu-html-escape::before {
+.mu-hide.mu-html-escape::before {
     color: var(--editor-color);
 
     content: attr(data-character);

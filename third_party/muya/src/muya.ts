@@ -201,8 +201,10 @@ export class Muya {
 
     locale(object: ILocale) {
         this.i18n.locale(object);
-        if (this.editor.scrollPage)
+        if (this.editor.scrollPage) {
+            this.flush();
             this._forceRender();
+        }
     }
 
     /**
@@ -350,6 +352,8 @@ export class Muya {
     }
 
     setOptions(options: Partial<IMuyaOptions>, forceRender = false) {
+        if (forceRender)
+            this.flush();
         Object.assign(this.options, options);
 
         if ('spellcheckEnabled' in options)
@@ -398,12 +402,11 @@ export class Muya {
         this.editor.scrollPage?.updateState(this.getState());
 
         if (selection && selection.isSelectionInSameBlock) {
-            const begin = Math.min(selection.anchor.offset, selection.focus.offset);
-            const end = Math.max(selection.anchor.offset, selection.focus.offset);
-            const cursorBlock = this.editor.scrollPage?.queryBlock(selection.anchor.path);
+            const cursorBlock = this.editor.scrollPage?.queryBlock([...selection.anchor.path]);
             if (cursorBlock && cursorBlock.isContent())
-                cursorBlock.setCursor(begin, end, true);
+                cursorBlock.setCursor(selection.anchor.offset, selection.focus.offset, true);
         }
+        this.editor.searchModule.refresh();
     }
 
     /** Update list indentation and re-render so it takes effect. */

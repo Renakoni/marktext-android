@@ -41,7 +41,7 @@ function createFakeEditor({ matchCounts = {} }: FakeEditorOptions = {}) {
     jsonState: { flush: vi.fn() },
   }
 
-  return { search, find, replace, focus, editor: inner } as unknown as MuyaEditor & {
+  return { search, find, replace, focus, editor: inner, on: vi.fn(), off: vi.fn() } as unknown as MuyaEditor & {
     search: typeof search
     find: typeof find
     replace: typeof replace
@@ -63,6 +63,20 @@ function createSearchHarness(options: FakeEditorOptions & { editorMissing?: bool
 }
 
 describe('createDocumentSearch', () => {
+  it('updates the result counter after a renderer rebuild without repeating the query', () => {
+    const { editor, documentSearch } = createSearchHarness({ matchCounts: { apple: 3 } })
+    documentSearch.openSearch()
+    documentSearch.setQuery('apple')
+    const [event, refresh] = vi.mocked(editor.on).mock.calls[0]
+    expect(event).toBe('search-refreshed')
+    refresh({ matches: [{}, {}], index: 1 })
+    expect(documentSearch.matchCount.value).toBe(2)
+    expect(documentSearch.activeMatchIndex.value).toBe(1)
+    expect(editor.search).toHaveBeenCalledTimes(1)
+    documentSearch.resetForNewDocument()
+    expect(editor.off).toHaveBeenCalledWith(event, refresh)
+  })
+
   it('opens the find bar without touching the editor', () => {
     const { editor, documentSearch } = createSearchHarness()
 

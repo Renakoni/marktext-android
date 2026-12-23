@@ -29,6 +29,7 @@ function makeFakeMuya(): Muya {
             autoPairQuote: false,
         },
         editor: {
+            searchModule: { renderedHighlights: () => [] },
             inlineRenderer: {
                 patch: () => {},
                 getLabelInfo: () => ({ label: '' }),
