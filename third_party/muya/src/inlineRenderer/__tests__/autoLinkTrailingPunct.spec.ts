@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 
 import type { Token } from '../types';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { tokenizer } from '../lexer';
+import { inlineRules } from '../rules';
 
 // #2096: an extended (bare) autolink swallowed trailing punctuation because the
 // path component matched `\S+`. Per GFM §6.9, trailing punctuation
@@ -14,6 +15,17 @@ function autoLinkExt(src: string) {
         | undefined;
     return token;
 }
+
+it('scans for a bare address only at a possible link start', () => {
+    const scan = vi.spyOn(inlineRules.auto_link_extension, 'exec');
+    try {
+        expect(autoLinkExt('a'.repeat(500) + ' https://example.org')?.url).toBe('https://example.org');
+        expect(scan).toHaveBeenCalledTimes(2);
+    }
+    finally {
+        scan.mockRestore();
+    }
+});
 
 describe('extended autolink — trailing punctuation (#2096)', () => {
     it('excludes a trailing colon from the link', () => {

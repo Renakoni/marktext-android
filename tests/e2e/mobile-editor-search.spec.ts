@@ -46,6 +46,40 @@ test('Replace All treats braces in a plain-text query literally', async ({ page 
   await expect.poll(() => getStoredDraftMarkdown(page)).toContain('aa done aa')
 })
 
+test('Replace All leaves a joined emoji intact when matching a person', async ({ page }) => {
+  await openLocalDraft(page, {
+    id: 'search-emoji',
+    markdown: '# Emoji\n\n🧑‍🧑‍🧒‍🧒 🧑\n',
+    title: /Emoji/,
+  })
+  await page.getByTestId('search-open-button').click()
+  await page.getByTestId('search-input').fill('🧑')
+  await expect(page.getByTestId('search-count')).toHaveText('1/1')
+  await page.getByTestId('search-replace-toggle').click()
+  await page.getByTestId('search-replace-input').fill('one')
+  await page.getByTestId('search-replace-all-button').click()
+  await expect.poll(() => getStoredDraftMarkdown(page)).toContain('🧑‍🧑‍🧒‍🧒 one')
+})
+
+test('keeps the space after a newly typed search match', async ({ page }) => {
+  await openLocalDraft(page, {
+    id: 'search-trailing-space',
+    markdown: '# Typing with search\n\nStart here\n',
+    title: /Typing with search/,
+  })
+  await page.getByTestId('search-open-button').click()
+  await page.getByTestId('search-input').fill('apple')
+  await expect(page.getByTestId('search-count')).toHaveText('No matches')
+  await page.getByTestId('editor-host').getByText('Start here').click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' apple')
+  await expect(page.getByTestId('search-count')).toHaveText('1/1')
+  await page.keyboard.press('Space')
+  await expect.poll(() => getStoredDraftMarkdown(page)).toContain('Start here apple ')
+  await page.keyboard.type('pie')
+  await expect.poll(() => getStoredDraftMarkdown(page)).toContain('Start here apple pie')
+})
+
 test('navigates next and previous with wrap-around', async ({ page }) => {
   await openSearchDraft(page)
 
