@@ -344,15 +344,17 @@ export class MarkdownToHtml {
 
     // render pure html by marked
     async renderHtml() {
-        const footnote = this._muya?.options?.footnote ?? false;
         const softBreakSentinel = pickSoftBreakSentinel();
         let html = getHighlightHtml(this.markdown, {
             superSubScript: this._muya?.options?.superSubScript ?? true,
-            footnote,
+            footnote: this._muya?.options?.footnote ?? false,
             isGitlabCompatibilityEnabled:
         this._muya?.options?.isGitlabCompatibilityEnabled ?? true,
             math: this._muya?.options?.math ?? true,
         }, { softBreakSentinel });
+
+        // getHighlightHtml assembles footnotes first so their content passes
+        // through the same sanitizer as the rest of the document.
 
         html = sanitize(html, EXPORT_DOMPURIFY_CONFIG, false) as string;
 
