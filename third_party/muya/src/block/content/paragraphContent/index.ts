@@ -143,7 +143,7 @@ function endHitImageLink(token: Token, offset: number): Nullable<IEndFormatHit> 
     const { backlash } = token as ImageToken;
     const srcAndTitle = (token as ImageToken).srcAndTitle;
     const hrefAndTitle = (token as LinkToken).hrefAndTitle;
-    const linkTitleLen = (srcAndTitle || hrefAndTitle).length;
+    const linkTitleLen = (srcAndTitle ?? hrefAndTitle).length;
     const secondLashLen
         = backlash && backlash.second ? backlash.second.length : 0;
     if (offset === end - 3 - (linkTitleLen + secondLashLen))

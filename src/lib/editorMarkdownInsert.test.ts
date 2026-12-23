@@ -22,6 +22,15 @@ describe('editorMarkdownInsert', () => {
     )
   })
 
+  it('keeps URL text readable and protects both parentheses and spaces in destinations', () => {
+    expect(buildMarkdownLink('', 'https://example.com/文档 (v2)')).toBe(
+      '[https://example.com/文档 (v2)](https://example.com/文档%20\\(v2\\))',
+    )
+    expect(buildMarkdownImage('a[b]\\c', '图 片(v2).png')).toBe(
+      '![a\\[b\\]\\\\c](图%20片\\(v2\\).png)',
+    )
+  })
+
   it('builds image Markdown with a single-line escaped alt label', () => {
     expect(buildMarkdownImage('Picked\nicon]', 'marktext-image://local/icon.png')).toBe(
       '![Picked icon\\]](marktext-image://local/icon.png)',
