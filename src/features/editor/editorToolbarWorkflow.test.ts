@@ -3,8 +3,6 @@ import type { ImportedAndroidImage } from '../../lib/androidImages'
 import { MOBILE_COMMANDS, type MobileEditorCommandTarget } from '../../lib/mobileCommands'
 import {
   TABLE_SHEET_DEFAULT_SIZE,
-  TABLE_SHEET_LIMITS,
-  clampTableSheetDimension,
   createAndroidImageInsertStart,
   createLinkInsertSheetWorkflow,
   createTableInsertSheetWorkflow,
@@ -159,15 +157,6 @@ describe('editorToolbarWorkflow', () => {
     })
   })
 
-  it('clamps table sheet dimensions to the mobile limits', () => {
-    expect(clampTableSheetDimension('rows', 1)).toBe(TABLE_SHEET_LIMITS.rows.min)
-    expect(clampTableSheetDimension('rows', 99)).toBe(TABLE_SHEET_LIMITS.rows.max)
-    expect(clampTableSheetDimension('rows', 4.9)).toBe(4)
-    expect(clampTableSheetDimension('rows', Number.NaN)).toBe(TABLE_SHEET_DEFAULT_SIZE.rows)
-    expect(clampTableSheetDimension('columns', 0)).toBe(TABLE_SHEET_LIMITS.columns.min)
-    expect(clampTableSheetDimension('columns', 99)).toBe(TABLE_SHEET_LIMITS.columns.max)
-  })
-
   it('restores the captured insertion point and creates the table from the sheet', () => {
     const order: string[] = []
     const restoreInsertionPoint = vi.fn(() => {
@@ -195,7 +184,7 @@ describe('editorToolbarWorkflow', () => {
     expect(order).toEqual(['restore', 'create'])
   })
 
-  it('keeps the table insert honest: clamped sizes, cached-selection fallback, failure reporting', () => {
+  it('preserves large table sizes and handles cached selections and failures', () => {
     const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
 
     expect(insertTableFromSheetWorkflow({
@@ -212,20 +201,20 @@ describe('editorToolbarWorkflow', () => {
     const createTable = vi.fn()
     expect(insertTableFromSheetWorkflow({
       hasEditor: true,
-      rows: 999,
-      columns: 0,
+      rows: 21,
+      columns: 9,
       beforeMarkdown: 'before',
       restoreInsertionPoint: vi.fn(() => false),
       createTable,
       logger,
     })).toMatchObject({
       kind: 'inserted',
-      rows: TABLE_SHEET_LIMITS.rows.max,
-      columns: TABLE_SHEET_LIMITS.columns.min,
+      rows: 21,
+      columns: 9,
     })
     expect(createTable).toHaveBeenCalledWith({
-      rows: TABLE_SHEET_LIMITS.rows.max,
-      columns: TABLE_SHEET_LIMITS.columns.min,
+      rows: 21,
+      columns: 9,
     })
     expect(logger.warn).toHaveBeenCalled()
 

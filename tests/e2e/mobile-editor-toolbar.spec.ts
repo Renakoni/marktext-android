@@ -686,7 +686,7 @@ test('inserts a table from the insert panel through the size sheet', async ({ pa
   )
 })
 
-test('the table sheet steppers choose a custom size within the mobile limits', async ({
+test('the table sheet keeps at least one column', async ({
   page,
 }) => {
   await newBlankDocument(page)
@@ -710,6 +710,25 @@ test('the table sheet steppers choose a custom size within the mobile limits', a
   await expect(table).toHaveCount(1)
   await expect(table.locator('tr')).toHaveCount(4)
   await expect(table.locator('tr').first().locator('th, td')).toHaveCount(1)
+})
+
+test('the table sheet inserts more than 20 rows and 8 columns', async ({ page }) => {
+  await newBlankDocument(page)
+  await page.getByTestId('editor-host').click()
+  await selectToolbarPanel(page, 'insert')
+  await page.getByTestId('toolbar-command-paragraph.table').click()
+
+  for (let row = 3; row < 21; row++) {
+    await page.getByTestId('table-rows-increment').click()
+  }
+  for (let column = 3; column < 9; column++) {
+    await page.getByTestId('table-columns-increment').click()
+  }
+  await page.getByTestId('table-insert-button').click()
+  const rows = page.getByTestId('editor-host').locator('figure.mu-table tr')
+  await expect(rows).toHaveCount(21)
+  await expect(rows.last().locator('td')).toHaveCount(9)
+  await expect.poll(async () => (await getStoredDraftMarkdown(page)).trim().split('\n')).toHaveLength(22)
 })
 
 test('the table lands at the toolbar-cached selection, not a later moved caret', async ({

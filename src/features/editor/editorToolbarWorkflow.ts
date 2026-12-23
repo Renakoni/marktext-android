@@ -188,26 +188,7 @@ export function insertLinkFromSheetWorkflow({
   }
 }
 
-// Structure is immutable after insertion on Android (the desktop table
-// row/column editing plugins are hover UIs and are not registered), so the
-// size chosen in the sheet is final. Defaults match the Google Docs mobile
-// insert dialog; the row minimum is the GFM header plus one body row, and
-// the column maximum keeps cells usable on a phone-width measure.
 export const TABLE_SHEET_DEFAULT_SIZE = { rows: 3, columns: 3 } as const
-
-export const TABLE_SHEET_LIMITS = {
-  rows: { min: 2, max: 20 },
-  columns: { min: 1, max: 8 },
-} as const
-
-export function clampTableSheetDimension(kind: 'rows' | 'columns', value: number) {
-  const { min, max } = TABLE_SHEET_LIMITS[kind]
-  if (!Number.isFinite(value)) {
-    return TABLE_SHEET_DEFAULT_SIZE[kind]
-  }
-
-  return Math.min(max, Math.max(min, Math.floor(value)))
-}
 
 export type TableInsertSheetWorkflowResult =
   | {
@@ -273,9 +254,6 @@ export function insertTableFromSheetWorkflow({
     return { kind: 'not-ready' }
   }
 
-  const safeRows = clampTableSheetDimension('rows', rows)
-  const safeColumns = clampTableSheetDimension('columns', columns)
-
   try {
     // Best-effort: when the captured range cannot be restored (edited away,
     // detached document), Muya's cached selection still anchors the insert.
@@ -283,16 +261,16 @@ export function insertTableFromSheetWorkflow({
       logger?.warn('mobile table insert falls back to the cached editor selection')
     }
 
-    createTable({ rows: safeRows, columns: safeColumns })
+    createTable({ rows, columns })
   } catch (error) {
-    logger?.error('mobile table insert failed', { rows: safeRows, columns: safeColumns, error })
+    logger?.error('mobile table insert failed', { rows, columns, error })
     return { kind: 'insert-failed', error }
   }
 
   return {
     kind: 'inserted',
-    rows: safeRows,
-    columns: safeColumns,
+    rows,
+    columns,
     beforeMarkdown,
   }
 }

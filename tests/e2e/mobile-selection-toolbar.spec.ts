@@ -601,6 +601,14 @@ test('custom pages never drop a command and the back arrow returns to the clipbo
     'format.strike',
     'format.highlight',
     'format.clear-format',
+    'format.superscript',
+    'format.subscript',
+    'format.inline-code',
+    'format.inline-math',
+    'paragraph.heading-1',
+    'paragraph.heading-2',
+    'paragraph.heading-3',
+    'paragraph.heading-4',
   ]
   await openDraftWithSelectionToolbar(page, { commands: commandIds.join(',') })
 
@@ -613,7 +621,7 @@ test('custom pages never drop a command and the back arrow returns to the clipbo
   // hidden is the deterministic "page flipped" signal.
   const seen = new Set<string>()
   await toolbar.getByTestId('selection-page-next').click()
-  for (let guard = 0; guard < 6; guard += 1) {
+  for (let guard = 0; guard <= commandIds.length; guard += 1) {
     await expect(
       toolbar.locator('button[data-testid^="selection-custom-"]').first(),
     ).toBeVisible()
@@ -633,7 +641,7 @@ test('custom pages never drop a command and the back arrow returns to the clipbo
   expect([...seen].sort()).toEqual([...commandIds].sort())
 
   // Walk back to the clipboard segment.
-  for (let guard = 0; guard < 6; guard += 1) {
+  for (let guard = 0; guard <= commandIds.length; guard += 1) {
     const prev = toolbar.getByTestId('selection-page-prev')
     if ((await prev.count()) === 0) {
       break

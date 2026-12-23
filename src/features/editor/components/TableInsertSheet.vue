@@ -1,15 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import { useI18n } from '../../../lib/i18n'
 import { useModalFocus } from '../../../lib/modalFocus'
-import {
-  TABLE_SHEET_LIMITS,
-  clampTableSheetDimension,
-} from '../editorToolbarWorkflow'
 
-// Size is chosen at insert time because table structure is immutable after
-// insertion on Android (no row/column editing plugins). Steppers instead of
-// number inputs: no IME over the sheet, hard bounds by construction.
+// Steppers keep the keyboard closed. Muya requires a header, a body row
+// and at least one column.
 const props = defineProps<{
   rows: number
   columns: number
@@ -26,18 +21,9 @@ const insertButton = ref<HTMLButtonElement | null>(null)
 const modalRoot = ref<HTMLElement | null>(null)
 const { t } = useI18n()
 
-const canDecrease = computed(() => ({
-  rows: props.rows > TABLE_SHEET_LIMITS.rows.min,
-  columns: props.columns > TABLE_SHEET_LIMITS.columns.min,
-}))
-const canIncrease = computed(() => ({
-  rows: props.rows < TABLE_SHEET_LIMITS.rows.max,
-  columns: props.columns < TABLE_SHEET_LIMITS.columns.max,
-}))
-
 function step(kind: 'rows' | 'columns', delta: 1 | -1) {
   const current = kind === 'rows' ? props.rows : props.columns
-  const next = clampTableSheetDimension(kind, current + delta)
+  const next = current + delta
   if (kind === 'rows') {
     emit('update:rows', next)
   } else {
@@ -76,7 +62,7 @@ const { onModalKeydown } = useModalFocus({
             type="button"
             class="table-step-button"
             :aria-label="t('editor.table.decreaseRows')"
-            :disabled="!canDecrease.rows"
+            :disabled="rows <= 2"
             data-testid="table-rows-decrement"
             @click="step('rows', -1)"
           >
@@ -93,7 +79,6 @@ const { onModalKeydown } = useModalFocus({
             type="button"
             class="table-step-button"
             :aria-label="t('editor.table.increaseRows')"
-            :disabled="!canIncrease.rows"
             data-testid="table-rows-increment"
             @click="step('rows', 1)"
           >
@@ -108,7 +93,7 @@ const { onModalKeydown } = useModalFocus({
             type="button"
             class="table-step-button"
             :aria-label="t('editor.table.decreaseColumns')"
-            :disabled="!canDecrease.columns"
+            :disabled="columns <= 1"
             data-testid="table-columns-decrement"
             @click="step('columns', -1)"
           >
@@ -125,7 +110,6 @@ const { onModalKeydown } = useModalFocus({
             type="button"
             class="table-step-button"
             :aria-label="t('editor.table.increaseColumns')"
-            :disabled="!canIncrease.columns"
             data-testid="table-columns-increment"
             @click="step('columns', 1)"
           >

@@ -52,9 +52,11 @@ const TOOLBAR_QUICK_BAR_MODES = new Set<ToolbarQuickBarMode>(['default', 'custom
 const TOOLBAR_PANEL_IDS = new Set<MobileEditorToolbarPanel>(
   MOBILE_TOOLBAR_PANELS.map(panel => panel.id),
 )
-const TOOLBAR_CUSTOM_COMMAND_IDS = new Set<MobileCommandId>(
+const TOOLBAR_CUSTOM_COMMAND_IDS = new Set<string>(
   MOBILE_TOOLBAR_PANELS.flatMap(panel => panel.commands.map(command => command.commandId)),
 )
+
+export const TOOLBAR_CUSTOM_COMMAND_COUNT = TOOLBAR_CUSTOM_COMMAND_IDS.size
 
 export const DEFAULT_EDITOR_TOOLBAR_SETTINGS = {
   displayMode: 'docked',
@@ -96,42 +98,16 @@ export function normalizeToolbarQuickBarMode(value: unknown): ToolbarQuickBarMod
   )
 }
 
-export function serializeToolbarCustomQuickCommands(commandIds: readonly MobileCommandId[]) {
-  const seen = new Set<MobileCommandId>()
-
-  return commandIds
-    .filter(commandId => {
-      if (
-        commandId === TOOLBAR_FIXED_QUICK_COMMAND_ID ||
-        !TOOLBAR_CUSTOM_COMMAND_IDS.has(commandId) ||
-        seen.has(commandId)
-      ) {
-        return false
-      }
-
-      seen.add(commandId)
-      return true
-    })
-    .join(',')
+function customToolbarCommands(ids: readonly string[]) {
+  return [...new Set(ids)].filter((id): id is MobileCommandId => TOOLBAR_CUSTOM_COMMAND_IDS.has(id))
 }
 
-export function normalizeToolbarCustomQuickCommands(value: unknown) {
-  const rawSlots = typeof value === 'string' ? value.split(',') : []
-  const seen = new Set<MobileCommandId>()
+export function serializeToolbarCustomCommands(commandIds: readonly MobileCommandId[]) {
+  return customToolbarCommands(commandIds).join(',')
+}
 
-  return rawSlots.reduce<MobileCommandId[]>((commandIds, commandId) => {
-    if (
-      commandId === TOOLBAR_FIXED_QUICK_COMMAND_ID ||
-      !TOOLBAR_CUSTOM_COMMAND_IDS.has(commandId as MobileCommandId) ||
-      seen.has(commandId as MobileCommandId)
-    ) {
-      return commandIds
-    }
-
-    seen.add(commandId as MobileCommandId)
-    commandIds.push(commandId as MobileCommandId)
-    return commandIds
-  }, [])
+export function normalizeToolbarCustomCommands(value: unknown) {
+  return typeof value === 'string' ? customToolbarCommands(value.split(',')) : []
 }
 
 export function getQuickToolbarCommands(
@@ -149,7 +125,7 @@ export function getQuickToolbarCommands(
 }
 
 export function getEditorToolbarSettings(getValue: ToolbarSettingsReader): EditorToolbarSettings {
-  const customQuickCommandIds = normalizeToolbarCustomQuickCommands(
+  const customQuickCommandIds = normalizeToolbarCustomCommands(
     getValue(TOOLBAR_CUSTOM_COMMANDS_STORAGE_KEY, ''),
   )
   const quickBarMode = normalizeToolbarQuickBarMode(
