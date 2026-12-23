@@ -2,7 +2,7 @@ package io.github.renakoni.marktextandroid;
 
 import android.content.pm.PackageInfo;
 import android.os.Build;
-import android.webkit.WebView;
+import androidx.webkit.WebViewCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -58,11 +58,9 @@ public class AndroidAppInfoPlugin extends Plugin {
 
     private String buildWebViewInfo() {
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                PackageInfo packageInfo = WebView.getCurrentWebViewPackage();
-                if (packageInfo != null) {
-                    return packageInfo.packageName + " " + packageInfo.versionName;
-                }
+            PackageInfo packageInfo = WebViewCompat.getCurrentWebViewPackage(getContext());
+            if (packageInfo != null) {
+                return packageInfo.packageName + " " + packageInfo.versionName;
             }
         } catch (RuntimeException ex) {
             return "Android WebView";

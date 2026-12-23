@@ -2,8 +2,8 @@ package io.github.renakoni.marktextandroid;
 
 import android.content.Intent;
 import android.net.Uri;
-import android.os.Build;
 import android.util.Log;
+import androidx.core.content.IntentCompat;
 import java.util.Locale;
 import java.util.Set;
 
@@ -263,7 +263,6 @@ final class IncomingIntentParser {
 
     // ------------------------------------------------------------ internals
 
-    @SuppressWarnings("deprecation")
     private static CharSequence getSharedText(Intent intent) throws DocumentReadException {
         try {
             return intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
@@ -286,10 +285,14 @@ final class IncomingIntentParser {
 
     private static Uri getSharedStreamUri(Intent intent) throws DocumentReadException {
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                return intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class);
+            Uri stream = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri.class);
+            if (stream == null && intent.hasExtra(Intent.EXTRA_STREAM)) {
+                throw new DocumentReadException(
+                    "INVALID_SHARE_INTENT",
+                    "This Android share request is not supported"
+                );
             }
-            return intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            return stream;
         } catch (RuntimeException ex) {
             throw new DocumentReadException(
                 "INVALID_SHARE_INTENT",
