@@ -82,8 +82,6 @@ const BLOCKISH_TAG
     = /^(?:ADDRESS|ARTICLE|ASIDE|BLOCKQUOTE|CAPTION|COL|COLGROUP|DETAILS|DIV|DL|DD|DT|FIELDSET|FIGCAPTION|FIGURE|FOOTER|FORM|H[1-6]|HEADER|HR|LI|MAIN|NAV|OL|P|PRE|SECTION|TABLE|TBODY|TD|TFOOT|TH|THEAD|TR|UL)$/;
 
 export class MarkdownToHtml {
-    private _exportContainer: HTMLDivElement | null = null;
-
     constructor(public markdown: string, private _muya?: Muya) {}
 
     /**
@@ -196,8 +194,8 @@ export class MarkdownToHtml {
             text.data = parts.join('\n');
     }
 
-    private async _renderMermaid() {
-        const codes = this._exportContainer!.querySelectorAll(
+    private async _renderMermaid(container: HTMLElement) {
+        const codes = container.querySelectorAll(
             'code.language-mermaid',
         );
         for (const code of codes) {
@@ -213,7 +211,7 @@ export class MarkdownToHtml {
             mermaidContainer.classList.add('mermaid');
             preEle.replaceWith(mermaidContainer);
         }
-        const nodes = [...this._exportContainer!.querySelectorAll('div.mermaid')];
+        const nodes = [...container.querySelectorAll('div.mermaid')];
         if (nodes.length === 0)
             return;
 
@@ -244,10 +242,10 @@ export class MarkdownToHtml {
         }
     }
 
-    private async _renderDiagram() {
+    private async _renderDiagram(container: HTMLElement) {
         const selector
             = 'code.language-vega-lite, code.language-plantuml, code.language-flowchart, code.language-sequence';
-        const codes = this._exportContainer!.querySelectorAll(selector);
+        const codes = container.querySelectorAll(selector);
 
         for (const code of codes) {
             const rawCode = unescapeHTML(code.innerHTML);
@@ -364,32 +362,38 @@ export class MarkdownToHtml {
 
         html = sanitize(html, EXPORT_DOMPURIFY_CONFIG, false) as string;
 
-        const exportContainer = (this._exportContainer
-            = document.createElement('div'));
+        const exportContainer = document.createElement('div');
         exportContainer.classList.add('mu-render-container');
+        // SVG renderers need a connected, measurable host outside the editor layout.
+        exportContainer.style.cssText = 'position: fixed; inset: 0; overflow: hidden; visibility: hidden';
         exportContainer.innerHTML = html;
         document.body.appendChild(exportContainer);
 
-        // Authored soft breaks -> <br> (#3676), on the parsed DOM where
-        // the browser has already resolved everything the token stream
-        // cannot express. Runs FIRST so no later pass (mermaid, heading
-        // slugs) ever observes a sentinel, and resolves every sentinel
-        // in place — nothing textual changes after this point except
-        // subtree replacement by the diagram renderers.
-        this._renderSoftBreaks(exportContainer, softBreakSentinel);
+        let result: string;
+        try {
+            // Authored soft breaks -> <br> (#3676), on the parsed DOM where
+            // the browser has already resolved everything the token stream
+            // cannot express. Runs FIRST so no later pass (mermaid, heading
+            // slugs) ever observes a sentinel, and resolves every sentinel
+            // in place — nothing textual changes after this point except
+            // subtree replacement by the diagram renderers.
+            this._renderSoftBreaks(exportContainer, softBreakSentinel);
 
-        // render only render the light theme of mermaid and diagram...
-        await this._renderMermaid();
-        await this._renderDiagram();
+            // render only render the light theme of mermaid and diagram...
+            await this._renderMermaid(exportContainer);
+            await this._renderDiagram(exportContainer);
 
-        // Inject github-compatible slug ids onto exported headings so the
-        // exported document's [TOC] / `getHtmlToc` `href="#slug"` anchors
-        // resolve. Scoped to this export DOM path — the conformance
-        // renderer (`renderToStaticHTML`) is deliberately left untouched.
-        this._injectHeadingIds(exportContainer);
+            // Inject github-compatible slug ids onto exported headings so the
+            // exported document's [TOC] / `getHtmlToc` `href="#slug"` anchors
+            // resolve. Scoped to this export DOM path — the conformance
+            // renderer (`renderToStaticHTML`) is deliberately left untouched.
+            this._injectHeadingIds(exportContainer);
 
-        let result = exportContainer.innerHTML;
-        exportContainer.remove();
+            result = exportContainer.innerHTML;
+        }
+        finally {
+            exportContainer.remove();
+        }
 
         // hack to add arrow marker to output html
         // TODO: JOCS, are these codes still needed?
@@ -402,8 +406,6 @@ export class MarkdownToHtml {
 
             return `${def}${str}`;
         });
-
-        this._exportContainer = null;
 
         return `<article class="markdown-body">${result}</article>`;
     }
