@@ -130,10 +130,12 @@ class History {
                 op,
                 source,
                 prevDoc,
+                beforeEdit,
             }: {
                 op: Nullable<JSONOpList>;
                 source: string;
                 prevDoc: TState[];
+                beforeEdit?: Nullable<IHistorySelection>;
             }) => {
                 if (this._ignoreChange)
                     return;
@@ -142,7 +144,7 @@ class History {
                     return;
 
                 if (!this._options.userOnly || source === 'user')
-                    this._record(op, prevDoc);
+                    this._record(op, prevDoc, beforeEdit);
                 else
                     this._transform(op);
             },
@@ -324,14 +326,14 @@ class History {
         return this._selectionStack[0] ?? null;
     }
 
-    private _record(op: JSONOpList, doc: TState[]) {
+    private _record(op: JSONOpList, doc: TState[], beforeEdit?: Nullable<IHistorySelection>) {
         if (op.length === 0)
             return;
 
         // The stack bookkeeping must advance regardless, so later records
         // keep their previous-selection semantics.
         const stackSelection = this._getLastSelection();
-        let selection = this._primedSelection ?? stackSelection;
+        let selection = this._primedSelection ?? beforeEdit ?? stackSelection;
         this._primedSelection = null;
         this._stack.redo = [];
         let undoOperation = json1.type.invertWithDoc(op, asDoc(doc));
