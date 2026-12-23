@@ -3,6 +3,7 @@ import type { Muya } from '../../../muya';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import TableChessboard from '..';
 import EventCenter from '../../../event';
+import { TableChessboard as ExportedTableChessboard } from '../../../index';
 
 // The `TableChessboard` (table grid dimension picker) is a real, working
 // muyajs feature whose trigger was dropped in the @muyajs/core TS rewrite and
@@ -66,10 +67,8 @@ async function nextTick() {
 }
 
 describe('tableChessboard — plugin shape (restored, revert #4435)', () => {
-    it('is exported from the package entrypoint', async () => {
-        const pkg = await import('../../../index');
-        expect('TableChessboard' in pkg).toBe(true);
-        expect(pkg.TableChessboard).toBe(TableChessboard);
+    it('is exported from the package entrypoint', () => {
+        expect(ExportedTableChessboard).toBe(TableChessboard);
     });
 
     it('exposes a stable static pluginName so Muya.use registers it', () => {

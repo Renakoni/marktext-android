@@ -343,7 +343,7 @@ class History {
         ) {
             const { operation: lastOperation, selection: lastSelection }
                 = this._stack.undo.pop()!;
-            selection = lastSelection;
+            selection = lastSelection ?? null;
             undoOperation = json1.type.compose(undoOperation, lastOperation);
         }
         else {
