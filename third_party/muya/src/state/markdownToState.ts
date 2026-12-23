@@ -1,4 +1,4 @@
-import type { TBlockToken } from '../utils/marked/types';
+import type { ListItemToken, TBlockToken } from '../utils/marked/types';
 import type {
     IAtxHeadingState,
     IBulletListState,
@@ -15,13 +15,6 @@ import logger from '../utils/logger';
 import { lexBlock } from '../utils/marked';
 
 const debug = logger('import markdown: ');
-
-function getOrderedListItemMarker(token: TBlockToken) {
-    if (token.type !== 'list_item')
-        return undefined;
-
-    return /^ {0,3}(\d+[.)])/.exec(token.raw)?.[1];
-}
 
 interface IMarkdownToStateOptions {
     footnote: boolean;
@@ -136,12 +129,14 @@ export class MarkdownToState {
 
                 let listState: IOrderListState | IBulletListState | ITaskListState;
                 if (listType === 'order') {
+                    const sourceMarkers = token.items.map((item: ListItemToken) => item.orderMarker);
                     listState = {
                         name: 'order-list',
                         meta: {
                             loose,
                             start: /^\d+$/.test(String(start)) ? Number(start) : 1,
                             delimiter: bulletMarkerOrDelimiter || '.',
+                            ...(sourceMarkers.every((marker): marker is string => !!marker) ? { sourceMarkers } : {}),
                         },
                         children: [],
                     };
@@ -176,8 +171,7 @@ export class MarkdownToState {
             }
 
             case 'list_item': {
-                const { listItemType, checked } = token;
-                const orderMarker = listItemType === 'order' ? getOrderedListItemMarker(token) : undefined;
+                const { listItemType, checked, orderMarker } = token;
                 let itemState: IListItemState | ITaskListItemState;
                 if (listItemType === 'task') {
                     itemState = {
@@ -287,9 +281,8 @@ export class MarkdownToState {
 
             case 'code': {
                 const { codeBlockStyle, text, lang: infoString = '', raw = '' } = token;
-                // marked >=17 appends a trailing newline to indented code text
-                // (fenced text has none); strip it so indented blocks round-trip.
-                const codeText = codeBlockStyle === 'indented' ? text.replace(/\n$/, '') : text;
+                // The serializer supplies the final newline for both kinds of code block.
+                const codeText = text.replace(/\n$/, '');
                 const fenceLength = /^ {0,3}([`~]{3,})/.exec(raw)?.[1].length;
                 parentList[0].push(
                     this._buildCodeState(codeText, infoString, codeBlockStyle, trimUnnecessaryCodeBlockEmptyLines, fenceLength),
@@ -422,8 +415,7 @@ export class MarkdownToState {
     ): TState {
         // Keep the whole info string; the language for highlighting / diagram
         // detection is its first word (CommonMark §4.5).
-        const info = (infoString || '').trim();
-        const lang = firstWordOfInfo(info);
+        const lang = firstWordOfInfo(infoString);
 
         let value = text;
         // Fix: #1265.
@@ -460,7 +452,7 @@ export class MarkdownToState {
                 type: isFenced ? 'fenced' : 'indented',
                 // The full info string verbatim (empty for indented blocks); the
                 // language is its first word — see `firstWordOfInfo`.
-                lang: info,
+                lang: infoString,
                 ...(isFenced && fenceLength && fenceLength > 3 ? { fenceLength } : {}),
             },
             text: value,

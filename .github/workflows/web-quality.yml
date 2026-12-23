@@ -46,11 +46,9 @@ jobs:
       - name: Install Muya dependencies
         run: pnpm --dir third_party/muya install
 
-      # test:app-gate runs the full Muya suite except three pre-existing
-      # upstream failures (listSerialization, tableChessboard,
-      # cutSelectionToClipboardData) and ignores the known async Prism
-      # language-loader rejections that the happy-dom environment produces —
-      # test assertions themselves still fail the gate normally.
+      - name: Typecheck Muya
+        run: pnpm --dir third_party/muya lint:types
+
       - name: Run Muya unit tests
         run: pnpm test:muya
 

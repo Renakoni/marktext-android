@@ -468,7 +468,7 @@ export class Editor {
         // LONGEST RESOLVABLE PREFIX of the path and land on its nearest
         // content with a collapsed caret: local to the edit, instead of the
         // old `focus()` fallback teleporting the caret to the document head.
-        const toContent = (block: ReturnType<NonNullable<typeof this.scrollPage>['queryBlock']>) =>
+        const toContent = (block: typeof cursorBlock) =>
             block == null ? null : block.isContent() ? block : block.firstContentInDescendant();
 
         let cursorContent = toContent(cursorBlock);

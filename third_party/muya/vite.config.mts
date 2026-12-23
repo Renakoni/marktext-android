@@ -3,7 +3,7 @@ import libAssetsPlugin from '@laynezh/vite-plugin-lib-assets';
 import dts from 'vite-plugin-dts';
 import { defineConfig } from 'vitest/config';
 
-import pkg from './package.json';
+import pkg from './package.json' with { type: 'json' };
 
 // eslint-disable-next-line node/prefer-global/process
 const dirname = process.cwd();
