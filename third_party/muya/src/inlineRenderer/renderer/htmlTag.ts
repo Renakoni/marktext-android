@@ -109,7 +109,8 @@ export default function htmlTag(
 ) {
     const { tag, openTag, closeTag, children } = token;
 
-    const className = children?.length
+    const isBreak = tag.toLowerCase() === 'br';
+    const className = children?.length || isBreak
         ? this.getClassName(outerClass, block, token, cursor)
         : CLASS_NAMES.MU_GRAY;
     const tagClassName
@@ -128,6 +129,16 @@ export default function htmlTag(
 
     const anchor = renderHtmlTagChildren(this, h, cursor, block, token);
 
+    if (isBreak) {
+        // The line break stays visible when the editable marker is hidden.
+        const marker = h(
+            `span.${tagClassName}.${CLASS_NAMES.MU_OUTPUT_REMOVE}`,
+            { attrs: { spellcheck: 'false' } },
+            openContent,
+        );
+        return [h(`span.${CLASS_NAMES.MU_HTML_TAG}`, [marker, h('br')])];
+    }
+
     switch (tag) {
     // Handle html img.
         case 'img': {
@@ -140,10 +151,6 @@ export default function htmlTag(
             // express the structural pun in one place.
             // eslint-disable-next-line no-restricted-syntax
             return this.image({ h, cursor, block, token: token as unknown as ImageToken, outerClass });
-        }
-
-        case 'br': {
-            return [h(`span.${CLASS_NAMES.MU_HTML_TAG}`, [...openContent, h(tag)])];
         }
 
         default:
