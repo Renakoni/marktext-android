@@ -7,6 +7,7 @@ import type {
 } from './types';
 import escapeCharactersMap from '../config/escapeCharacter';
 import { isLengthEven } from '../utils';
+import { codeSpanContent, CodeSpanScanner } from './codeSpan';
 import { beginRules, execInlineDisplayMath, inlineRules, linkValidateRules, validateRules } from './rules';
 import { applySearchHighlights } from './searchHighlights';
 import {
@@ -27,6 +28,7 @@ const disallowedHtmlTag
 // accumulate plain text between matched tokens; `tokens` collects the output.
 interface ILexState {
     originSrc: string;
+    codeSpans?: CodeSpanScanner;
     src: string;
     pos: number;
     pending: string;
@@ -153,6 +155,7 @@ function tryStrongEm(state: ILexState): boolean {
                 to[1],
                 state.pending,
                 validateRules,
+                state.codeSpans,
             );
             if (isValid) {
                 pushPending(state);
@@ -191,9 +194,39 @@ function tryStrongEm(state: ILexState): boolean {
     return false;
 }
 
-// emoji | inline_code | del | inline_math
+function tryCodeSpan(state: ILexState): boolean {
+    if (state.src[0] !== '`')
+        return false;
+    const { length, markerLength, closed } = state.codeSpans!.read(state.src)!;
+    const raw = state.src.slice(0, length);
+    if (!closed) {
+        // An unmatched run is literal. Never retry with a shorter opener.
+        if (!state.pending)
+            state.pendingStartPos = state.pos;
+        state.pending += raw;
+    }
+    else {
+        pushPending(state);
+        const { content, leading, trailing } = codeSpanContent(raw.slice(markerLength, -markerLength));
+        state.tokens.push({
+            type: 'inline_code',
+            raw,
+            marker: raw.slice(0, markerLength),
+            content,
+            contentRange: { start: state.pos + markerLength + leading, end: state.pos + length - markerLength - trailing },
+            backlash: '',
+            parent: state.tokens,
+            range: { start: state.pos, end: state.pos + length },
+        });
+    }
+    state.pos += length;
+    state.src = state.src.substring(length);
+    return true;
+}
+
+// emoji | del | inline_math
 function tryChunks(state: ILexState): boolean {
-    const chunks = ['inline_code', 'del', 'emoji', 'inline_math'] as const;
+    const chunks = ['del', 'emoji', 'inline_math'] as const;
 
     for (const rule of chunks) {
         let to: RegExpExecArray | null;
@@ -213,7 +246,7 @@ function tryChunks(state: ILexState): boolean {
                 const prevChar = state.originSrc[state.pos - 1];
                 if (
                     (prevChar && /\w/.test(prevChar))
-                    || !lowerPriority(state.src, to[0].length, validateRules)
+                    || !lowerPriority(state.src, to[0].length, validateRules, state.codeSpans)
                 ) {
                     return false;
                 }
@@ -224,11 +257,7 @@ function tryChunks(state: ILexState): boolean {
                 end: state.pos + to[0].length,
             };
             const marker = to[1];
-            if (
-                rule === 'inline_code'
-                || rule === 'emoji'
-                || rule === 'inline_math'
-            ) {
+            if (rule === 'emoji' || rule === 'inline_math') {
                 state.tokens.push({
                     type: rule,
                     raw: to[0],
@@ -324,7 +353,8 @@ function tryFootnote(state: ILexState): boolean {
 function tryImage(state: ILexState): boolean {
     const imageTo = state.inlineRules.image.exec(state.src);
     correctUrl(imageTo);
-    if (!(imageTo && isLengthEven(imageTo[3]) && isLengthEven(imageTo[5])))
+    if (!(imageTo && isLengthEven(imageTo[3]) && isLengthEven(imageTo[5])
+        && lowerPriority(state.src, imageTo[1].length + imageTo[2].length + imageTo[3].length, linkValidateRules, state.codeSpans)))
         return false;
 
     const { src: imageSrc, title } = parseSrcAndTitle(imageTo[4]);
@@ -369,9 +399,9 @@ function tryLink(state: ILexState): boolean {
             && isLengthEven(linkTo[5])
             // CommonMark §6.6: code spans, HTML tags, etc. group more tightly
             // than links. If a higher-priority inline rule matches a span
-            // that extends past the tentative link's range, defer to it.
+            // that extends past the closing bracket, defer to it.
             // Covers CM 0.29 examples 520 (HTML tag) and 521 (code span).
-            && lowerPriority(state.src, linkTo[0].length, linkValidateRules)
+            && lowerPriority(state.src, linkTo[1].length + linkTo[2].length + linkTo[3].length, linkValidateRules, state.codeSpans)
         )
     ) {
         return false;
@@ -424,7 +454,7 @@ function tryReferenceLink(state: ILexState): boolean {
             && state.labels.has((rLinkTo[3] || rLinkTo[1]).toLowerCase())
             && isLengthEven(rLinkTo[2])
             && isLengthEven(rLinkTo[4])
-            && lowerPriority(state.src, rLinkTo[0].length, linkValidateRules)
+            && lowerPriority(state.src, 1 + rLinkTo[1].length + rLinkTo[2].length, linkValidateRules, state.codeSpans)
         )
     ) {
         return false;
@@ -471,6 +501,7 @@ function tryReferenceImage(state: ILexState): boolean {
             && state.labels.has((rImageTo[3] || rImageTo[1]).toLowerCase())
             && isLengthEven(rImageTo[2])
             && isLengthEven(rImageTo[4])
+            && lowerPriority(state.src, 2 + rImageTo[1].length + rImageTo[2].length, linkValidateRules, state.codeSpans)
         )
     ) {
         return false;
@@ -798,6 +829,7 @@ function tryTailHeader(state: ILexState): boolean {
 // The fixed, priority-ordered inline-rule handler list the tokenizer loop
 // iterates. This array order IS the rule-precedence contract.
 const INLINE_HANDLERS: ReadonlyArray<(state: ILexState) => boolean> = [
+    tryCodeSpan,
     tryBacklash,
     tryStrongEm,
     tryChunks,
@@ -820,6 +852,7 @@ function tokenizerFac(src: string, beginRules: BeginRules | null, inlineRules: I
     const { superSubScript, footnote } = options;
     const state: ILexState = {
         originSrc: src,
+        codeSpans: src.includes('`') ? new CodeSpanScanner(src) : undefined,
         src,
         pos,
         pending: '',

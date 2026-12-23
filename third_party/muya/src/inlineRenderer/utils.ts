@@ -1,6 +1,7 @@
 import type { Rules } from './types';
 import { codePointBefore, codePointCharAt, delimiterFlanking, isCjkLabelCloser } from '../utils/delimiters';
 import { findClosingBracket } from '../utils/marked/utils';
+import { CodeSpanScanner } from './codeSpan';
 
 // selected from https://developer.mozilla.org/en-US/docs/Web/HTML/Attributes
 export const WHITELIST_ATTRIBUTES = [
@@ -41,32 +42,34 @@ function validWidthAndHeight(value: string) {
     return num >= 0 ? num.toString() : '';
 }
 
-export function lowerPriority(src: string, offset: number, rules: Rules) {
-    let i;
-    const ignoreIndex: number[] = [];
-
-    for (i = 0; i < offset; i++) {
-        if (ignoreIndex.includes(i))
+export function lowerPriority(src: string, offset: number, rules: Rules, codeSpans?: CodeSpanScanner) {
+    const patterns = Object.values(rules);
+    for (let i = 0; i < offset; i++) {
+        // Skip escaped openers in pairs, keeping a backslash hard break
+        // available to the newline rule.
+        if (src[i] === '\\' && src[i + 1] !== '\n') {
+            i++;
             continue;
+        }
 
-        // A character preceded by an odd number of backslashes is escaped
-        // (e.g. `\$`), so it cannot open a higher-priority construct such as
-        // inline math/code and must not lower the surrounding emphasis.
-        let backslashes = 0;
-        for (let j = i - 1; j >= 0 && src[j] === '\\'; j--)
-            backslashes++;
-        if (backslashes % 2 === 1)
+        if (src[i] === '`') {
+            codeSpans ??= new CodeSpanScanner(src);
+            const code = codeSpans.read(src, i)!;
+            if (code.closed && code.length > offset - i)
+                return false;
+            i += code.length - 1;
             continue;
+        }
 
         const text = src.substring(i);
-
-        for (const [, regexp] of Object.entries(rules)) {
+        for (const regexp of patterns) {
             const to = regexp.exec(text);
-            if (to && to[0].length <= offset - i)
-                ignoreIndex.push(i + to[0].length - 1);
-
             if (to && to[0].length > offset - i)
                 return false;
+            if (to) {
+                i += to[0].length - 1;
+                break;
+            }
         }
     }
 
@@ -124,7 +127,7 @@ export function parseSrcAndTitle(text = '') {
     return { src, title };
 }
 
-export function validateEmphasize(src: string, offset: number, marker: string, pending: string, rules: Rules) {
+export function validateEmphasize(src: string, offset: number, marker: string, pending: string, rules: Rules, codeSpans?: CodeSpanScanner) {
     const char = marker[0];
     // Never reopen in the middle of a rejected run (CommonMark example 387).
     if (pending.endsWith(char))
@@ -162,7 +165,7 @@ export function validateEmphasize(src: string, offset: number, marker: string, p
      * and one that does not, the former always wins. Thus, for example, *[foo*](bar) is parsed
      * as *<a href="bar">foo*</a> rather than as <em>[foo</em>](bar).
      */
-    return lowerPriority(src, offset, rules);
+    return lowerPriority(src, offset, rules, codeSpans);
 }
 
 export function correctUrl(token: string[] | null) {

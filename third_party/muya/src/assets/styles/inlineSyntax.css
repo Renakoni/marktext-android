@@ -72,10 +72,15 @@ em.mu-inline-rule {
     font-style: italic;
 }
 
+code.mu-inline-rule .mu-soft-newline-as-space {
+    white-space: normal;
+}
+
 /* inline code */
 code.mu-inline-rule {
     margin: 0;
     padding: 0.2em 0.4em;
+    white-space: pre-wrap;
 
     color: var(--editor-color);
     font-size: 0.8em;
