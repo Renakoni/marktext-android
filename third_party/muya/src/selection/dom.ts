@@ -31,52 +31,34 @@ export function compareParagraphsOrder(paragraph1: HTMLElement, paragraph2: HTML
     );
 }
 
-export function getTextContent(node: Node, blackList: string[] = []) {
+export function getTextContent(node: Node, blackList: string[] = []): string {
     if (node.nodeType === Node.TEXT_NODE || blackList.length === 0)
         return node.textContent!;
 
-    let text = '';
     if (
         isElement(node)
         && blackList.some(
             className => node.classList && node.classList.contains(className),
         )
     ) {
-        return text;
+        return '';
     }
 
-    if (node.nodeType === Node.TEXT_NODE) {
-        text += node.textContent;
-    }
-    else if (
-        isElement(node)
-        && node.classList.contains(`${CLASS_NAMES.MU_INLINE_IMAGE}`)
-    ) {
-    // handle inline image
-        const raw = node.getAttribute('data-raw');
-        const imageContainer = node.querySelector(
-            `.${CLASS_NAMES.MU_IMAGE_CONTAINER}`,
-        );
-        const hasImg = imageContainer!.querySelector('img');
-        const childNodes = imageContainer!.childNodes;
-        if (childNodes.length && hasImg) {
-            for (const child of childNodes) {
-                if (child.nodeType === Node.ELEMENT_NODE && child.nodeName === 'IMG')
-                    text += raw;
-                else if (child.nodeType === Node.TEXT_NODE)
-                    text += child.textContent;
-            }
-        }
-        else {
-            text += raw;
-        }
-    }
-    else {
-        const childNodes = node.childNodes;
+    // A browser can anchor the caret inside the image container, immediately
+    // after the img. It occupies the full source range even without text nodes.
+    if (node.nodeName === 'IMG' && node.parentElement?.classList.contains(CLASS_NAMES.MU_IMAGE_CONTAINER))
+        return node.parentElement.parentElement?.getAttribute('data-raw') ?? '';
 
-        for (const n of childNodes)
-            text += getTextContent(n, blackList);
+    if (isElement(node) && node.classList.contains(CLASS_NAMES.MU_INLINE_IMAGE)) {
+        const container = node.querySelector(`.${CLASS_NAMES.MU_IMAGE_CONTAINER}`);
+        if (!container?.querySelector('img'))
+            return node.getAttribute('data-raw') ?? '';
+        return getTextContent(container, blackList);
     }
+
+    let text = '';
+    for (const child of node.childNodes)
+        text += getTextContent(child, blackList);
 
     return text;
 }
