@@ -265,7 +265,7 @@ function tryChunks(state: ILexState): boolean {
                     marker,
                     parent: state.tokens,
                     content: to[2],
-                    backlash: to[3],
+                    backlash: to[3] ?? '',
                 });
             }
             else {
