@@ -4,8 +4,8 @@ import { MOBILE_TOOLBAR_QUICK_COMMANDS } from '../../lib/mobileToolbarConfig'
 import {
   TOOLBAR_CUSTOM_COMMANDS_STORAGE_KEY,
   getEditorToolbarSettings,
-  normalizeToolbarCustomQuickCommands,
-  serializeToolbarCustomQuickCommands,
+  normalizeToolbarCustomCommands,
+  serializeToolbarCustomCommands,
 } from './editorToolbarSettings'
 
 describe('editorToolbarSettings', () => {
@@ -24,7 +24,7 @@ describe('editorToolbarSettings', () => {
   })
 
   it('builds custom quick commands from valid stored slot values', () => {
-    const storedCustomCommands = serializeToolbarCustomQuickCommands([
+    const storedCustomCommands = serializeToolbarCustomCommands([
       MOBILE_COMMANDS.FORMAT_STRONG,
       MOBILE_COMMANDS.PARAGRAPH_HEADING_1,
       MOBILE_COMMANDS.PARAGRAPH_TASK_LIST,
@@ -53,7 +53,7 @@ describe('editorToolbarSettings', () => {
 
   it('drops empty, unknown, duplicate, and fixed commands from custom slots', () => {
     expect(
-      normalizeToolbarCustomQuickCommands(
+      normalizeToolbarCustomCommands(
         [
           MOBILE_COMMANDS.EDIT_UNDO,
           MOBILE_COMMANDS.FORMAT_STRONG,
@@ -67,7 +67,7 @@ describe('editorToolbarSettings', () => {
 
   it('drops empty custom command entries from stored command lists', () => {
     expect(
-      normalizeToolbarCustomQuickCommands(
+      normalizeToolbarCustomCommands(
         [
           MOBILE_COMMANDS.FORMAT_STRONG,
           '',

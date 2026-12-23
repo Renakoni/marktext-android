@@ -11,8 +11,8 @@ import {
   DEFAULT_TOOLBAR_CUSTOM_COMMAND_IDS,
   TOOLBAR_CUSTOM_COMMANDS_STORAGE_KEY,
   TOOLBAR_FIXED_QUICK_COMMAND_ID,
-  normalizeToolbarCustomQuickCommands,
-  serializeToolbarCustomQuickCommands,
+  normalizeToolbarCustomCommands,
+  serializeToolbarCustomCommands,
 } from '../../editor/editorToolbarSettings'
 import { useSettingsState } from '../settingsState'
 import { useQuickBarReorder } from './useQuickBarReorder'
@@ -28,7 +28,7 @@ const quickBarScroller = ref<HTMLElement | null>(null)
 const fixedCommand = getMobileToolbarCommandButton(TOOLBAR_FIXED_QUICK_COMMAND_ID)
 
 const customCommandIds = computed(() =>
-  normalizeToolbarCustomQuickCommands(getValue(TOOLBAR_CUSTOM_COMMANDS_STORAGE_KEY, '')),
+  normalizeToolbarCustomCommands(getValue(TOOLBAR_CUSTOM_COMMANDS_STORAGE_KEY, '')),
 )
 const selectedCommandIds = computed(() => new Set(customCommandIds.value))
 const commandGroups = computed(() =>
@@ -48,7 +48,7 @@ function commandTestId(commandId: MobileCommandId) {
 }
 
 function setCustomCommandIds(commandIds: readonly MobileCommandId[]) {
-  setValue(TOOLBAR_CUSTOM_COMMANDS_STORAGE_KEY, serializeToolbarCustomQuickCommands(commandIds))
+  setValue(TOOLBAR_CUSTOM_COMMANDS_STORAGE_KEY, serializeToolbarCustomCommands(commandIds))
 }
 
 if (!hasValue(TOOLBAR_CUSTOM_COMMANDS_STORAGE_KEY)) {

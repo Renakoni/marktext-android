@@ -3,13 +3,11 @@ import { MOBILE_COMMANDS, type MobileCommandId } from '../../lib/mobileCommands'
 import {
   DEFAULT_SELECTION_TOOLBAR_ROWS,
   SELECTION_TOOLBAR_CUSTOM_COMMANDS_STORAGE_KEY,
-  SELECTION_TOOLBAR_MAX_CUSTOM_COMMANDS,
   SELECTION_TOOLBAR_ROWS_STORAGE_KEY,
   getSelectionToolbarSettings,
-  normalizeSelectionToolbarCustomCommands,
   normalizeSelectionToolbarRows,
-  serializeSelectionToolbarCustomCommands,
 } from './selectionToolbarSettings'
+import { normalizeToolbarCustomCommands, serializeToolbarCustomCommands } from './editorToolbarSettings'
 
 describe('selectionToolbarSettings', () => {
   it('normalizes the row layout to single row unless two rows is stored', () => {
@@ -20,7 +18,7 @@ describe('selectionToolbarSettings', () => {
     expect(normalizeSelectionToolbarRows(undefined)).toBe(DEFAULT_SELECTION_TOOLBAR_ROWS)
   })
 
-  it('keeps only known panel commands, deduplicated and capped', () => {
+  it('keeps only known panel commands in order without duplicates', () => {
     const stored = [
       MOBILE_COMMANDS.FORMAT_STRONG,
       'not-a-command',
@@ -29,15 +27,15 @@ describe('selectionToolbarSettings', () => {
       MOBILE_COMMANDS.FORMAT_EMPHASIS,
     ].join(',')
 
-    expect(normalizeSelectionToolbarCustomCommands(stored)).toEqual([
+    expect(normalizeToolbarCustomCommands(stored)).toEqual([
       MOBILE_COMMANDS.FORMAT_STRONG,
       MOBILE_COMMANDS.FORMAT_EMPHASIS,
     ])
-    expect(normalizeSelectionToolbarCustomCommands(42)).toEqual([])
+    expect(normalizeToolbarCustomCommands(42)).toEqual([])
   })
 
-  it('caps the list at the sanity limit in both directions', () => {
-    const tooMany = [
+  it('keeps every custom command when saving and reloading more than twelve', () => {
+    const commands = [
       MOBILE_COMMANDS.FORMAT_STRONG,
       MOBILE_COMMANDS.FORMAT_EMPHASIS,
       MOBILE_COMMANDS.FORMAT_UNDERLINE,
@@ -54,12 +52,12 @@ describe('selectionToolbarSettings', () => {
       MOBILE_COMMANDS.PARAGRAPH_HEADING_4,
     ]
 
-    expect(serializeSelectionToolbarCustomCommands(tooMany).split(',')).toHaveLength(
-      SELECTION_TOOLBAR_MAX_CUSTOM_COMMANDS,
+    const stored = serializeToolbarCustomCommands(commands)
+    expect(stored.split(',')).toEqual(commands)
+    const settings = getSelectionToolbarSettings(<T,>(key: string, fallback: T) =>
+      key === SELECTION_TOOLBAR_CUSTOM_COMMANDS_STORAGE_KEY ? stored as T : fallback,
     )
-    expect(
-      normalizeSelectionToolbarCustomCommands(tooMany.join(',')),
-    ).toHaveLength(SELECTION_TOOLBAR_MAX_CUSTOM_COMMANDS)
+    expect(settings.customCommands.map(command => command.commandId)).toEqual(commands)
   })
 
   it('round-trips serialize and normalize', () => {
@@ -69,7 +67,7 @@ describe('selectionToolbarSettings', () => {
     ]
 
     expect(
-      normalizeSelectionToolbarCustomCommands(serializeSelectionToolbarCustomCommands(ids)),
+      normalizeToolbarCustomCommands(serializeToolbarCustomCommands(ids)),
     ).toEqual(ids)
   })
 

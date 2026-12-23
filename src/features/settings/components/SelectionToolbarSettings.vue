@@ -7,12 +7,12 @@ import {
   getMobileToolbarCommandButton,
   type MobileToolbarCommandButton,
 } from '../../../lib/mobileToolbarConfig'
+import { SELECTION_TOOLBAR_CUSTOM_COMMANDS_STORAGE_KEY } from '../../editor/selectionToolbarSettings'
 import {
-  SELECTION_TOOLBAR_CUSTOM_COMMANDS_STORAGE_KEY,
-  SELECTION_TOOLBAR_MAX_CUSTOM_COMMANDS,
-  normalizeSelectionToolbarCustomCommands,
-  serializeSelectionToolbarCustomCommands,
-} from '../../editor/selectionToolbarSettings'
+  TOOLBAR_CUSTOM_COMMAND_COUNT,
+  normalizeToolbarCustomCommands,
+  serializeToolbarCustomCommands,
+} from '../../editor/editorToolbarSettings'
 import { useSettingsState } from '../settingsState'
 import { useQuickBarReorder } from './useQuickBarReorder'
 import ToolbarCommandGlyph from '../../../components/ToolbarCommandGlyph.vue'
@@ -31,14 +31,11 @@ const { t } = useI18n()
 const barScroller = ref<HTMLElement | null>(null)
 
 const customCommandIds = computed(() =>
-  normalizeSelectionToolbarCustomCommands(
+  normalizeToolbarCustomCommands(
     getValue(SELECTION_TOOLBAR_CUSTOM_COMMANDS_STORAGE_KEY, ''),
   ),
 )
 const selectedCommandIds = computed(() => new Set(customCommandIds.value))
-const atCapacity = computed(
-  () => customCommandIds.value.length >= SELECTION_TOOLBAR_MAX_CUSTOM_COMMANDS,
-)
 const commandGroups = computed(() =>
   MOBILE_TOOLBAR_PANELS.map(panel => ({
     id: panel.id,
@@ -58,7 +55,7 @@ function commandTestId(commandId: MobileCommandId) {
 function setCustomCommandIds(commandIds: readonly MobileCommandId[]) {
   setValue(
     SELECTION_TOOLBAR_CUSTOM_COMMANDS_STORAGE_KEY,
-    serializeSelectionToolbarCustomCommands(commandIds),
+    serializeToolbarCustomCommands(commandIds),
   )
 }
 
@@ -99,20 +96,12 @@ function toggleCommand(commandId: MobileCommandId) {
     return
   }
 
-  if (!atCapacity.value) {
-    setCustomCommandIds([...customCommandIds.value, commandId])
-  }
+  setCustomCommandIds([...customCommandIds.value, commandId])
 }
 
 function clearAllCommands() {
   setCustomCommandIds([])
   exitEditMode()
-}
-
-// At the cap only UNSELECTED commands lock; selected ones stay active so
-// they can always be toggled off.
-function isCommandDisabled(command: MobileToolbarCommandButton) {
-  return !selectedCommandIds.value.has(command.commandId) && atCapacity.value
 }
 
 function commandToggleLabel(command: MobileToolbarCommandButton) {
@@ -160,7 +149,7 @@ function commandToggleLabel(command: MobileToolbarCommandButton) {
           ? t('settings.selectionToolbar.custom.empty')
           : `${t('settings.selectionToolbar.custom.count', {
             count: customCommands.length,
-            max: SELECTION_TOOLBAR_MAX_CUSTOM_COMMANDS,
+            max: TOOLBAR_CUSTOM_COMMAND_COUNT,
           })} ${t('settings.selectionToolbar.custom.reorderHint')}`
       }}
     </p>
@@ -225,7 +214,6 @@ function commandToggleLabel(command: MobileToolbarCommandButton) {
             class="quickbar-command-button"
             :class="{ 'is-selected': selectedCommandIds.has(command.commandId) }"
             type="button"
-            :disabled="isCommandDisabled(command)"
             :aria-pressed="selectedCommandIds.has(command.commandId)"
             :aria-label="commandToggleLabel(command)"
             :data-testid="`settings-selectionbar-command-${commandTestId(command.commandId)}`"
