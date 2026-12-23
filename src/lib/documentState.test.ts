@@ -22,6 +22,27 @@ describe('documentState', () => {
     expect(getDocumentTitle('intro\n\n## Mobile Notes\nbody', 'draft.md')).toBe('Mobile Notes')
   })
 
+  it('uses the heading body for titles and suggested file names', () => {
+    const markdown = 'intro\r\n  ##\t**计划** C#  ### \t\r\nbody'
+    expect(getDocumentTitle(markdown, 'old.md')).toBe('计划 C#')
+    expect(getSuggestedMarkdownFileName(markdown)).toBe('计划 C#.md')
+    expect(getSuggestedPdfFileName(markdown)).toBe('计划 C#.pdf')
+    expect(getDocumentTitle('# issue # #')).toBe('issue #')
+    expect(getDocumentTitle('# word#')).toBe('word#')
+    expect(getDocumentTitle('### ###\nNext line')).toBe('Next line')
+    expect(hasDerivedTitle('#\n##\t###  ')).toBe(false)
+  })
+
+  it('skips YAML comments and fenced examples when choosing a heading', () => {
+    const intro = '---\n# metadata\n---\n~~~~md\n# example\n~~~\n# still code\n~~~~'
+    expect(getDocumentTitle(intro, 'old.md')).toBe('old')
+    expect(getDocumentTitle(intro + '\n\n# Real ###')).toBe('Real')
+    expect(getDocumentTitle('```\n# code\n```\n## Title')).toBe('Title')
+    expect(getDocumentTitle('    # indented\n## Title')).toBe('Title')
+    expect(getDocumentTitle('###\n#### **Later**')).toBe('Later')
+    expect(getDocumentTitle('x'.repeat(47) + '🙂later')).toBe('x'.repeat(47))
+  })
+
   it('falls back to the display name without markdown extension', () => {
     expect(getDocumentTitle('plain text', 'notes.md')).toBe('notes')
   })
@@ -146,6 +167,12 @@ describe('documentState', () => {
     expect(getSuggestedPdfFileName('# Meeting: A/B?')).toBe('Meeting A B.pdf')
     expect(getSuggestedPdfFileName('plain text', 'notes.md')).toBe('notes.pdf')
     expect(getSuggestedPdfFileName('')).toBe('Untitled-1.pdf')
+  })
+
+  it('finds the next available copy name past a hundred collisions without losing numeric precision', () => {
+    const reserved = Array.from({ length: 104 }, (_, i) => i ? `Plan copy ${i + 1}.md` : 'Plan copy.md')
+    expect(getSuggestedMarkdownCopyFileName('# Plan ###', undefined, reserved)).toBe('Plan copy 105.md')
+    expect(getSuggestedMarkdownCopyFileName('# Plan copy 9007199254740992')).toBe('Plan copy 9007199254740993.md')
   })
 
   it('suggests a copy file name without changing the source Markdown title', () => {
