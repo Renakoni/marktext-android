@@ -95,6 +95,7 @@ export function createDocumentSearch({
   const caseSensitive = ref(false)
   const replaceAllCount = ref<number | null>(null)
   let queryTimer: ReturnType<typeof setTimeout> | null = null
+  let observedEditor: MuyaEditor | null = null
   // The engine dispatch inside a replace fires the app's synchronous
   // json-change -> refreshAfterEdit chain; that re-search would reset the
   // active-match index the engine just advanced, so it is muted while the
@@ -106,7 +107,15 @@ export function createDocumentSearch({
     activeMatchIndex.value = state.index
   }
 
+  function onSearchRefreshed(state: unknown) {
+    if (queryTimer === null) {
+      applySearchState(state as ReturnType<MuyaEditor['search']>)
+    }
+  }
+
   function clearSearchState() {
+    observedEditor?.off('search-refreshed', onSearchRefreshed)
+    observedEditor = null
     searchQuery.value = ''
     matchCount.value = 0
     activeMatchIndex.value = -1
@@ -129,6 +138,11 @@ export function createDocumentSearch({
       return
     }
 
+    if (editor !== observedEditor) {
+      observedEditor?.off('search-refreshed', onSearchRefreshed)
+      observedEditor = editor
+      editor.on('search-refreshed', onSearchRefreshed)
+    }
     applySearchState(editor.search(value, { isCaseSensitive: caseSensitive.value }))
 
     if (value && matchCount.value > 0) {

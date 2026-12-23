@@ -346,6 +346,10 @@ class Content extends TreeNode {
 
     static override blockName = 'content';
 
+    protected get searchHighlights(): IHighlight[] {
+        return this.muya.editor.searchModule.renderedHighlights(this);
+    }
+
     protected get hasSelection() {
         return !!this.getCursor();
     }

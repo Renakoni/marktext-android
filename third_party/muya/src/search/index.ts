@@ -14,6 +14,8 @@ export const MAX_FULL_SEARCH_HIGHLIGHTS = 100;
 
 export class Search {
     private _value: string = '';
+    private _options: ISearchOption = {};
+    private _rendered = new WeakMap<Content, { text: string; highlights: IHighlight[] }>();
     private _matchesByBlock = new Map<Content, IMatch[]>();
     public matches: IMatch[] = [];
     public index: number = -1;
@@ -32,9 +34,23 @@ export class Search {
     // stale matches don't reference the previous document's blocks (#1932).
     reset() {
         this._value = '';
+        this._options = {};
+        this._rendered = new WeakMap();
         this._matchesByBlock.clear();
         this.matches = [];
         this.index = -1;
+    }
+
+    renderedHighlights(block: Content): IHighlight[] {
+        const rendered = this._rendered.get(block);
+        return rendered?.text === block.text ? rendered.highlights : [];
+    }
+
+    refresh() {
+        if (!this._value)
+            return;
+        this._search(this._value, { ...this._options, selectHighlight: false }, 'refresh');
+        this._muya.eventCenter.emit('search-refreshed', this);
     }
 
     private _highlightBlocks(): Iterable<Content> {
@@ -45,7 +61,7 @@ export class Search {
         return active ? [active.block] : [];
     }
 
-    private _updateMatches(blocks: Iterable<Content> = this._highlightBlocks()) {
+    private _updateMatches(blocks: Iterable<Content>, restore?: IMatch) {
         const active = this.matches[this.index];
         const activeOnly = this.matches.length > MAX_FULL_SEARCH_HIGHLIGHTS;
 
@@ -61,6 +77,19 @@ export class Search {
             else {
                 for (const match of this._matchesByBlock.get(block) ?? [])
                     highlights.push({ start: match.start, end: match.end, active: match === active });
+            }
+
+            // A blur or caret render may immediately draw this same block again.
+            if (highlights.length)
+                this._rendered.set(block, { text: block.text, highlights });
+            else
+                this._rendered.delete(block);
+
+            // Restore in one render so a matching image stays editable while
+            // the caret is being placed inside its Markdown source.
+            if (block === restore?.block) {
+                block.setCursor(restore.start, restore.end, true);
+                continue;
             }
 
             // Search also refreshes while typing. Preserve the active syntax
@@ -179,7 +208,8 @@ export class Search {
         return this._search(value, opts);
     }
 
-    private _search(value: string, opts: ISearchOption, replacement?: { target: IMatch; end: number }) {
+    private _search(value: string, opts: ISearchOption, change?: { target: IMatch; end: number } | 'refresh') {
+        const replacement = change === 'refresh' ? undefined : change;
         const matches: IMatch[] = [];
         const options = Object.assign({}, DEFAULT_SEARCH_OPTIONS, opts);
         const { highlightIndex, selectHighlight } = options;
@@ -229,6 +259,11 @@ export class Search {
             if (index >= matches.length)
                 index = overlapsInsertion ? -1 : matches.length - 1;
         }
+        else if (change === 'refresh' && this.matches.length) {
+            // Keep the current match, including the no-active-match state
+            // after replacing the last original occurrence.
+            index = Math.min(this.index, matches.length - 1);
+        }
         else if (highlightIndex >= 0 && highlightIndex < matches.length) {
             // If set a valid highlight index, highlight that match.
             index = highlightIndex;
@@ -249,6 +284,7 @@ export class Search {
 
         Object.assign(this, {
             _value: value,
+            _options: options,
             _matchesByBlock: matchesByBlock,
             matches,
             index,
@@ -256,19 +292,7 @@ export class Search {
 
         for (const block of this._highlightBlocks())
             changedBlocks.add(block);
-        this._updateMatches(changedBlocks);
-
-        // Restore the editor cursor onto the active match. Mirrors muyajs's
-        // `render(selectHighlight)` -> `setCursor()` path: closing the search
-        // bar empties the search with `selectHighlight`, which must place the
-        // cursor where the highlight was so the user can keep typing there.
-        if (selectHighlight) {
-            const activeMatch = matches[index] ?? prevActiveMatch;
-            if (activeMatch?.block.outMostBlock) {
-                const { block, start, end } = activeMatch;
-                block.setCursor(start, end, true);
-            }
-        }
+        this._updateMatches(changedBlocks, selectHighlight ? matches[index] ?? prevActiveMatch : undefined);
 
         return this;
     }

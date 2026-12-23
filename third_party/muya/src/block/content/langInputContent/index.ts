@@ -28,7 +28,7 @@ class LangInputContent extends Content {
         return this.parent;
     }
 
-    override update(_cursor?: IRenderCursor, highlights = []) {
+    override update(_cursor?: IRenderCursor, highlights = this.searchHighlights) {
         const html = getHighlightHtml(this.text, highlights);
         if (this.domNode!.innerHTML !== html)
             this.domNode!.innerHTML = html;
