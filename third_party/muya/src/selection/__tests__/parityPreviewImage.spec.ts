@@ -74,6 +74,21 @@ function selectImage(img: HTMLImageElement): void {
 }
 
 describe('parity PG10: Space previews a selected image', () => {
+    it.each([' ', 'Backspace', 'Delete'])('ignores %j after the selected image block is removed', (key) => {
+        const { muya, img } = bootImage('https://example.com/pic.png');
+        selectImage(img);
+        const { selection } = muya.editor;
+        expect(selection.image).toBeTruthy();
+        selection.image!.block.parent!.remove();
+        const preview = vi.fn();
+        muya.on('preview-image', preview);
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+        document.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(false);
+        expect(preview).not.toHaveBeenCalled();
+        expect(selection.image).toBeNull();
+    });
+
     it(
         'PG10: pressing Space with an image selected emits preview-image',
         () => {

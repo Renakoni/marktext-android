@@ -73,4 +73,19 @@ describe('#2505 — aligned/edited images emit a self-closing <img/> (JSX-safe)'
         expect(block.text).toMatch(/<img\b[^>]*\/>/);
         expect(block.text).not.toMatch(/<img\b[^>]*[^/]>/);
     });
+
+    it('escapes image attributes once when editing and then aligning', () => {
+        const src = 'https://example.com/pic.png?a=1&b=2';
+        const muya = bootMuya('<img src="https://example.com/a.png" alt="a" />\n');
+        const block = firstBlock(muya);
+        const info = () => getImageInfo(muya.domNode.querySelector<HTMLElement>('[data-raw]')!);
+        block.replaceImage(info(), { src, alt: 'A & "B"', title: 'a < b' });
+        const edited = block.text;
+        block.updateImage(info(), 'data-align', 'center');
+        for (const text of [edited, block.text]) {
+            expect(text).toContain('alt="A &amp; &quot;B&quot;"');
+            expect(text).toContain('title="a &lt; b"');
+            expect(text).toContain('src="https://example.com/pic.png?a=1&amp;b=2"');
+        }
+    });
 });

@@ -105,6 +105,7 @@ class Renderer {
     > = new Map();
 
     public urlMap: Map<string, string> = new Map();
+    public pendingImageLoads = new Map<string, string>();
 
     constructor(public muya: Muya, public parent: InlineRenderer) {}
 

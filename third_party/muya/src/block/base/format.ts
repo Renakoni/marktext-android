@@ -29,7 +29,7 @@ import { generator, tokenizer } from '../../inlineRenderer/lexer';
 import Selection, { getCursorReference } from '../../selection';
 import { getTextContent } from '../../selection/dom';
 import { isListItemState } from '../../state/types';
-import { conflict, firstGraphemeLength, isHTMLElement, isMouseEvent, lastGraphemeLength } from '../../utils';
+import { conflict, escapeHTML, firstGraphemeLength, isHTMLElement, isMouseEvent, lastGraphemeLength } from '../../utils';
 import { correctImageSrc, encodeImageSrc, getImageInfo } from '../../utils/image';
 import logger from '../../utils/logger';
 
@@ -82,6 +82,14 @@ function linkOffset(dis: number, anchorLen: number) {
     if (dis <= 1 + anchorLen)
         return -1;
     return anchorLen - dis;
+}
+
+function serializeImageTag(attrs: Record<string, string>) {
+    const attributes = Object.entries(attrs).map(([key, value]) => {
+        const text = key === 'src' ? correctImageSrc(value) : value;
+        return `${key}="${escapeHTML(String(text))}"`;
+    });
+    return `<img ${attributes.join(' ')} />`;
 }
 
 function imageOffset(dis: number, altLen: number) {
@@ -388,19 +396,7 @@ class Format extends Content {
             imageText += ')';
         }
         else if (type === 'html_tag') {
-            const { attrs } = token;
-            Object.assign(attrs, { alt, src, title });
-            imageText = '<img ';
-
-            for (const attr of Object.keys(attrs)) {
-                let value = attrs[attr];
-                if (value && attr === 'src')
-                    value = correctImageSrc(value);
-
-                imageText += `${attr}="${value}" `;
-            }
-            imageText = imageText.trim();
-            imageText += ' />';
+            imageText = serializeImageTag({ ...token.attrs, alt, src, title });
         }
 
         this.text
@@ -417,21 +413,7 @@ class Format extends Content {
     // inline/left/center/right
         const { start, end } = token.range;
         const oldText = this.text;
-        let imageText = '';
-        const attrs = Object.assign({}, token.attrs);
-        attrs[attrName] = attrValue;
-
-        imageText = '<img ';
-
-        for (const attr of Object.keys(attrs)) {
-            let value = attrs[attr];
-            if (value && attr === 'src')
-                value = correctImageSrc(value);
-
-            imageText += `${attr}="${value}" `;
-        }
-        imageText = imageText.trim();
-        imageText += ' />';
+        const imageText = serializeImageTag({ ...token.attrs, [attrName]: attrValue });
         this.text
             = oldText.substring(0, start) + imageText + oldText.substring(end);
 

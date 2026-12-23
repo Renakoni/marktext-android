@@ -208,6 +208,28 @@ Footnote marker.[^note]
   await expect.poll(() => getStoredDraftMarkdown(page)).toBe(markdown)
 })
 
+test('renders viewBox-only SVGs and respects inline image dimensions', async ({ page }) => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><rect width="200" height="100"/></svg>'
+  const src = 'data:image/svg+xml;base64,' + btoa(svg)
+  await openLocalDraft(page, {
+    id: 'svg-size',
+    markdown: '# SVG sizing\n\n![diagram](' + src + ')\n\nInline <img src="' + src
+      + '" width="80" height="40" alt="small" />\n',
+    title: /SVG sizing/,
+  })
+  const editor = page.getByTestId('editor-host')
+  const diagram = editor.locator('img[alt="diagram"]')
+  await expect(diagram).toBeVisible()
+  await expect.poll(() => diagram.evaluate(img => img.getBoundingClientRect().width)).toBeGreaterThan(0)
+  const small = editor.locator('img[alt="small"]')
+  await expect(small).toHaveCSS('width', '80px')
+  await expect(small).toHaveCSS('height', '40px')
+  await diagram.click()
+  await editor.locator('h1').first().click()
+  await expect(diagram).toBeVisible()
+  await expect(small).toHaveCSS('width', '80px')
+})
+
 test('renders loaded front matter, footnotes, HTML blocks, and inline images', async ({ page }) => {
   await page.goto('/')
   const appIconUrl = await page.evaluate(() => new URL('/favicon.svg', location.href).href)

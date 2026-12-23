@@ -2,7 +2,7 @@ import type Renderer from './index';
 import { CLASS_NAMES } from '../../config';
 import { getUniqueId } from '../../utils';
 import { insertAfter, operateClassName } from '../../utils/dom';
-import { loadImage } from '../../utils/image';
+import { loadImage, usesDefaultObjectSize } from '../../utils/image';
 
 export default function loadImageAsync(
     this: Renderer,
@@ -26,6 +26,16 @@ export default function loadImageAsync(
     // permanently poison the cache (marktext#3001 / #3010, commit bca2ed62).
     if (!cached || !cached.isSuccess) {
         id = getUniqueId();
+        // Each occurrence may finish painting its own wrapper, but only the
+        // latest request can update the shared cache after an image reload.
+        this.pendingImageLoads.set(src, id);
+        const finish = () => {
+            if (this.pendingImageLoads.get(src) !== id)
+                return false;
+            this.pendingImageLoads.delete(src);
+            this.urlMap.delete(src);
+            return true;
+        };
         // Cache-bust local files so a fresh load reads the file off disk
         // instead of Chromium's in-memory image cache. Without this, replacing
         // an image on disk and running `invalidateImageCache()` (View → Reload
@@ -41,15 +51,29 @@ export default function loadImageAsync(
                 const imageText: HTMLElement | null = document.querySelector(`#${id}`);
                 const img = document.createElement('img');
                 img.src = url;
+
                 if (attrs.alt)
                     img.alt = attrs.alt.replace(/[`*{}[\]()#+\-.!_>~:|<$]/g, '');
+
                 if (attrs.title)
                     img.setAttribute('title', attrs.title);
-                if (attrs.width && typeof attrs.width === 'number')
+
+                if (attrs.width)
                     img.setAttribute('width', attrs.width);
 
-                if (attrs.height && typeof attrs.height === 'number')
+                if (attrs.height)
                     img.setAttribute('height', attrs.height);
+
+                // An image with no intrinsic size — an SVG carrying only a
+                // `viewBox` — resolves its used width against the containing
+                // block, and `.mu-image-container` is shrink-to-fit: the width
+                // depends on the image, the image on the width, and Chromium
+                // settles on 0, rendering nothing (#4991). Pinning the width
+                // the browser fell back to gives the container something to
+                // shrink to; the height stays automatic, so `max-width: 100%`
+                // still scales the image by its ratio.
+                if (!attrs.width && !attrs.height && usesDefaultObjectSize(width, height))
+                    img.style.width = `${width}px`;
 
                 if (imageClass)
                     img.classList.add(imageClass);
@@ -81,9 +105,8 @@ export default function loadImageAsync(
                     }
                 }
 
-                if (this.urlMap.has(src))
-                    this.urlMap.delete(src);
-
+                if (!finish())
+                    return;
                 this.loadImageMap.set(src, {
                     id,
                     isSuccess: true,
@@ -109,13 +132,8 @@ export default function loadImageAsync(
                         image.remove();
                 }
 
-                if (this.urlMap.has(src))
-                    this.urlMap.delete(src);
-
-                this.loadImageMap.set(src, {
-                    id,
-                    isSuccess: false,
-                });
+                if (finish())
+                    this.loadImageMap.set(src, { id, isSuccess: false });
             });
     }
     else {

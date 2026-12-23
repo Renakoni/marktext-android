@@ -48,6 +48,7 @@ class InlineRenderer {
      */
     invalidateImageCache() {
         this.renderer.loadImageMap.clear();
+        this.renderer.pendingImageLoads.clear();
         this.renderer.urlMap.clear();
 
         const { scrollPage } = this.muya.editor;
