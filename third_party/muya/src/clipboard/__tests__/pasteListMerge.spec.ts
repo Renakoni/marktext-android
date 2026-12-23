@@ -147,10 +147,8 @@ describe('paste — same-type list merges into the enclosing list (A5, muyajs pa
     it('keeps order for an ordered list pasted into the middle', async () => {
         const muya = bootMuya('1. A\n2. \n3. B\n');
         const empty = contentBlocks(muya).find(b => b.text === '')!;
-        // Android preserves source ordered-list markers on serialization, so
-        // this locks item order rather than forcing renumbering policy.
         expect(await paste(muya, empty, 0, 0, '1. one\n2. two')).toBe(
-            '1. A\n2. one\n2. two\n3. B\n',
+            '1. A\n2. one\n3. two\n4. B\n',
         );
     });
 });

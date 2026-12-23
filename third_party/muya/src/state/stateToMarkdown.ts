@@ -36,7 +36,6 @@ import stringWidth from '../utils/stringWidth';
 import { isAnyListState } from './types';
 
 const debug = logger('export markdown: ');
-const SETEXT_SAFE_BULLET_MARKER = '*';
 
 function escapeText(str: string) {
     return str.replace(/(?<!\\)\|/g, '\\|');
@@ -110,19 +109,15 @@ export default class ExportMarkdown {
             }
 
             if (isAnyListState(state)) {
-                const markerOverride = !this._isLooseParentList
-                    && previousState?.name === 'paragraph'
-                    && previousState.text.trim() !== ''
-                    && this._startsWithEmptyDashBulletItem(state)
-                    ? SETEXT_SAFE_BULLET_MARKER
-                    : undefined;
+                const followsParagraph = previousState?.name === 'paragraph'
+                    && previousState.text.trim() !== '';
                 lastListBullet = this._serializeListBlock(
                     state,
                     result,
                     indent,
                     listIndent,
                     lastListBullet,
-                    markerOverride,
+                    followsParagraph,
                 );
             }
             else if (state.name === 'list-item' || state.name === 'task-list-item') {
@@ -212,13 +207,28 @@ export default class ExportMarkdown {
         indent: string,
         listIndent: string,
         lastListBullet: string,
-        markerOverride?: string,
+        followsParagraph: boolean,
     ): string {
         let insertNewLine = this._isLooseParentList;
         this._isLooseParentList = true;
         const meta = deepClone(state.meta);
-        if (markerOverride && 'marker' in meta)
-            meta.marker = markerOverride;
+        // Insertions, removals and moves invalidate the original numbering.
+        if (state.name === 'order-list' && 'sourceMarkers' in meta && meta.sourceMarkers) {
+            const markers = meta.sourceMarkers;
+            if (markers.length !== state.children.length
+                || !state.children.every((child, index) => child.meta?.orderMarker === markers[index]))
+                delete meta.sourceMarkers;
+        }
+        if (followsParagraph) {
+            // Empty items and non-1 ordered lists cannot interrupt a paragraph.
+            const first = state.children[0]?.children[0];
+            const empty = !first || (first.name === 'paragraph' && first.text.trim() === '');
+            const ordered = 'start' in meta && (meta.sourceMarkers
+                ? !/^1[.)]$/.test(meta.sourceMarkers[0])
+                : meta.start !== 1);
+            if (ordered || (state.name !== 'task-list' && empty))
+                insertNewLine = true;
+        }
 
         // Start a new list without separation due changing the bullet or ordered list delimiter starts a new list.
         const bulletMarkerOrDelimiter
@@ -235,22 +245,6 @@ export default class ExportMarkdown {
         this._listType.pop();
 
         return bulletMarkerOrDelimiter;
-    }
-
-    private _startsWithEmptyDashBulletItem(
-        state: IOrderListState | IBulletListState | ITaskListState,
-    ) {
-        if (state.name !== 'bullet-list' || state.meta.marker !== '-')
-            return false;
-
-        const firstItem = state.children[0];
-        if (!firstItem)
-            return false;
-        if (firstItem.children.length === 0)
-            return true;
-
-        const firstChild = firstItem.children[0];
-        return firstChild.name === 'paragraph' && firstChild.text.trim() === '';
     }
 
     private _serializeListItemBlock(
@@ -464,7 +458,7 @@ export default class ExportMarkdown {
 
         for (const rowState of state.children) {
             tableData.push(
-                rowState.children.map(cell => escapeText(cell.text.trim())),
+                rowState.children.map(cell => escapeText(cell.text.replace(/^[ \t]+|(?<![ \t])[ \t]+$/g, ''))),
             );
         }
 
@@ -567,7 +561,7 @@ export default class ExportMarkdown {
             itemMarker = marker ? `${marker} ` : '- ';
         }
         else if ('start' in listInfo) {
-            const sourceMarker = state.name === 'list-item' ? state.meta?.orderMarker : undefined;
+            const sourceMarker = listInfo.sourceMarkers && state.name === 'list-item' ? state.meta?.orderMarker : undefined;
             // NOTE: GitHub and Bitbucket limit the list count to 99 but this is nowhere defined.
             //  We limit the number to 99 for Daring Fireball Markdown to prevent indentation issues.
             let n = listInfo.start;
@@ -600,7 +594,7 @@ export default class ExportMarkdown {
         let listIndent = '';
         const { _listIndentation: listIndentation } = this;
         if (listIndentation === 'dfm')
-            listIndent = ' '.repeat(4 - itemMarker.length);
+            listIndent = ' '.repeat(Math.max(0, 4 - itemMarker.length));
         else if (listIndentation === 'number')
             listIndent = ' '.repeat(this._listIndentationCount - 1);
 

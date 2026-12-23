@@ -30,6 +30,15 @@ function topTypes(src: string): string[] {
     return tokenizer(src).map(t => t.type);
 }
 
+describe('ATX heading separators', () => {
+    it('only treats spaces and tabs as padding next to the hashes', () => {
+        expect(topTypes('##\u00A0title')).not.toContain('header');
+        expect(topTypes('##\ttitle')).toContain('header');
+        expect(topTypes('## title\u2003##')).not.toContain('tail_header');
+        expect(topTypes('## title\t##')).toContain('tail_header');
+    });
+});
+
 describe('inline lexer — CommonMark 0.29 spec examples (marktext 57cd04c5)', () => {
     // §6.4 example 475 — `**<a href="**">`
     // Stars are inside an HTML attribute value, so neither pair may open or

@@ -10,7 +10,7 @@ describe('cloneStateTree', () => {
         const source: TState[] = [
             {
                 name: 'order-list',
-                meta: { start: 1, loose: false, delimiter: '.' },
+                meta: { start: 1, loose: false, delimiter: '.', sourceMarkers: ['1.'] },
                 children: [
                     {
                         name: 'list-item',
@@ -42,6 +42,7 @@ describe('cloneStateTree', () => {
         const clonedTask = cloned[1] as Extract<TState, { name: 'task-list' }>;
         const sourceTask = source[1] as Extract<TState, { name: 'task-list' }>;
         expect(clonedOrder.meta).not.toBe(sourceOrder.meta);
+        expect(clonedOrder.meta.sourceMarkers).not.toBe(sourceOrder.meta.sourceMarkers);
         expect(clonedOrder.children).not.toBe(sourceOrder.children);
         expect(clonedOrder.children[0].meta).not.toBe(sourceOrder.children[0].meta);
         expect(clonedTask.children[0].meta).not.toBe(sourceTask.children[0].meta);

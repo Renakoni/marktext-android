@@ -77,6 +77,7 @@ export interface IOrderListState {
         start: number;
         loose: boolean;
         delimiter: string; // "." | ")";
+        sourceMarkers?: string[];
     };
     children: IListItemState[];
 }
