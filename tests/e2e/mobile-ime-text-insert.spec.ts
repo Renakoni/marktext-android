@@ -62,6 +62,25 @@ test('cancelling composition leaves a clean soft break and an editable caret', a
   await cdp.detach()
 })
 
+test('replaces a selection with a soft break and keeps the suffix after the next input', async ({ page }) => {
+  await newBlankDocument(page)
+  const paragraphs = page.locator('.mu-editor p')
+  await paragraphs.first().click()
+  await page.keyboard.insertText('前删除后')
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('Shift+ArrowLeft')
+  await page.keyboard.press('Shift+ArrowLeft')
+  await expect.poll(() => page.evaluate(() => document.getSelection()?.toString())).toBe('删除')
+  await page.keyboard.press('Shift+Enter')
+  await page.keyboard.insertText('新')
+  await expect.poll(() => getDraftMarkdown(page)).toContain('前\n新后')
+
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('Shift+Enter')
+  await expect(paragraphs).toHaveText(['前', '新后'])
+  await expect.poll(() => getDraftMarkdown(page)).toContain('前\n\n新后')
+})
+
 test('multi-line IME text insert reaches the Muya model', async ({ page }) => {
   await newBlankDocument(page)
 

@@ -584,8 +584,8 @@ class ParagraphContent extends Format {
         if (!isKeyboardEvent(event))
             return;
 
-        if (event.shiftKey)
-            return this.shiftEnterHandler(event);
+        if (event.shiftKey && this.shiftEnterHandler(event))
+            return;
 
         // Any paragraph that would convert to a block (code fence, math block,
         // table, HTML block) converts in place, even inside a block-quote or
