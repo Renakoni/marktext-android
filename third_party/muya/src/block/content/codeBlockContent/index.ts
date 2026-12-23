@@ -164,6 +164,11 @@ class CodeBlockContent extends Content {
         const { _lang: lang, text } = this;
         const fullLengthLang = getLoadedGrammar(lang);
         const domNode = this.domNode!;
+        // While the IME owns the DOM, text still holds the pre-composition
+        // value. compositionend commits the live text and repaints it.
+        if (this.isComposed)
+            return;
+
         let code = getHighlightHtml(text, highlights);
 
         if (fullLengthLang && /\S/.test(code)) {
@@ -180,8 +185,16 @@ class CodeBlockContent extends Content {
             code += `<span class="${CLASS_NAMES.MU_TRAILING_BREAK}"><br></span>`;
 
         // Replacing identical nodes discards the native selection and IME.
-        if (domNode.innerHTML !== code)
+        if (domNode.innerHTML !== code) {
+            // A delayed grammar can replace text nodes between keystrokes.
+            // Explicit cursor updates already restore their own selection.
+            const live = !_cursor && domNode.isConnected && this.muya.hasFocus()
+                ? this.selection.getSelection()
+                : null;
             domNode.innerHTML = code;
+            if (live && (live.anchor.block === this || live.focus.block === this))
+                this.selection.setSelection(live.anchor, live.focus);
+        }
 
         this._updateLineNumbers(text);
         // Re-render the math/diagram/html preview too; undo/redo reaches this

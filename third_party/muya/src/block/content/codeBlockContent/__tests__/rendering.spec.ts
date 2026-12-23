@@ -196,6 +196,38 @@ async function settle(): Promise<void> {
 const JS_FENCE = '```js\nconst x = 1\n```\n';
 
 describe('code block re-render on language change (#5515)', () => {
+    it.each([[5, 5], [7, 2]])('preserves the live selection (%i, %i) when highlighting arrives', async (anchor, focus) => {
+        const muya = bootMuya('```\nconst x = 1\n```\n');
+        const content = codeContent(muya);
+        content.domNode!.focus();
+        content.setCursor(anchor, focus);
+        codeBlockOf(muya).lang = 'js';
+        await settle();
+
+        expect(tokenCount(muya)).toBeGreaterThan(0);
+        const selection = content.getCursor();
+        expect(selection?.anchor.offset).toBe(anchor);
+        expect(selection?.focus.offset).toBe(focus);
+    });
+
+    it('lets the IME commit its text before repainting the code', async () => {
+        const muya = bootMuya('```\nconst x = 1\n```\n');
+        const content = codeContent(muya);
+        content.setCursor(6, 6);
+        content.composeHandler(new CompositionEvent('compositionstart'));
+        const pending = 'const 中文x = 1';
+        content.domNode!.textContent = pending;
+        document.getSelection()!.collapse(content.domNode!.firstChild, 8);
+        codeBlockOf(muya).lang = 'js';
+        await settle();
+
+        expect(content.domNode!.textContent).toBe(pending);
+        content.composeHandler(new CompositionEvent('compositionend'));
+        expect(content.text).toBe(pending);
+        expect(tokenCount(muya)).toBeGreaterThan(0);
+        expect(content.getCursor()?.anchor.offset).toBe(8);
+    });
+
     it('preserves a language cleared before the first frame', async () => {
         const muya = bootMuya(JS_FENCE);
         const block = codeBlockOf(muya);
