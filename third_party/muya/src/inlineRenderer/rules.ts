@@ -22,13 +22,13 @@ export const commonMarkRules = {
     // Consume multiline tags before considering hard breaks in their attributes (§6.7).
     html_tag:
     // eslint-disable-next-line regexp/no-super-linear-backtracking, regexp/optimal-quantifier-concatenation
-    /^(<!--[\s\S]*?-->|(<([a-z][a-z\d-]*)[^<>]*>)(?:([\s\S]*?)(<\/\3 *>))?)/i,
-    html_escape: new RegExp(`^(${escapeCharacters.join('|')})`, 'i'),
+    /^(<!--[\s\S]*?-->|(<([a-z][a-z\d-]*)(?=[\s/>])[^<>]*>)(?:([\s\S]*?)(<\/\3 *>))?)/i,
+    html_escape: new RegExp(`^(${escapeCharacters.join('|')}|&#(?:\\d{1,7}|x[\\da-f]{1,6});)`, 'i'),
     soft_line_break: /^(\n)(?!\n)/,
     hard_line_break: /^( {2,}|\\)(\n)(?!\n)( *)/,
 
     // patched math marker `$`
-    backlash: /^(\\)([\\`*{}[\]()#+\-.!_>~:|<$])/,
+    backlash: /^(\\)([\\`*{}[\]()#+\-.!_>~:|<$&])/,
 };
 
 export type CommonMarkRules = typeof commonMarkRules;

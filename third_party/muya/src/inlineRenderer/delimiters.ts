@@ -4,7 +4,7 @@ import { codePointBefore, codePointCharAt, delimiterFlanking, isCjkLabelCloser, 
 
 // Only plain text participates. Links and HTML already parsed their own
 // children, and code, math, images and URLs are atomic in this scope.
-function collectRuns(src: string, offset: number, tokens: Token[], superSubScript: boolean) {
+function collectRuns(src: string, offset: number, tokens: Token[], superSubScript: boolean, edges: [string, string] | null) {
     const runs: IDelimiterRun[] = [];
     const markers = /\*+|_+|~+/g;
     for (let i = 0; i < tokens.length; i++) {
@@ -22,8 +22,8 @@ function collectRuns(src: string, offset: number, tokens: Token[], superSubScrip
 
             const left = token.range.start - offset + match.index;
             const right = left + length;
-            const before = codePointBefore(src, left) || '\n';
-            const after = codePointCharAt(src, right) ?? '\n';
+            const before = codePointBefore(src, left) || edges?.[0] || '\n';
+            const after = codePointCharAt(src, right) ?? edges?.[1] ?? '\n';
             const { canOpen, canClose } = delimiterFlanking(char, before, after);
             runs.push({
                 char,
@@ -45,11 +45,11 @@ function pushText(parent: Token[], src: string, offset: number, start: number, e
     parent.push({ type: 'text', parent, raw, content: raw, range: { start, end } });
 }
 
-export function applyDelimiters(src: string, offset: number, tokens: Token[], superSubScript: boolean) {
+export function applyDelimiters(src: string, offset: number, tokens: Token[], superSubScript: boolean, edges: [string, string] | null) {
     if (!/[*_~]/.test(src))
         return tokens;
 
-    const spans = pairDelimiters(collectRuns(src, offset, tokens, superSubScript), offset);
+    const spans = pairDelimiters(collectRuns(src, offset, tokens, superSubScript, edges), offset);
     if (!spans.size)
         return tokens;
 

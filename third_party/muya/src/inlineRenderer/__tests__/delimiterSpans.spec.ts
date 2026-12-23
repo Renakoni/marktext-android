@@ -6,17 +6,20 @@ import type { Labels, StrongEmToken, Token } from '../types';
 import cms from 'commonmark-spec';
 
 import { describe, expect, it } from 'vitest';
+import { MarkdownToState } from '../../state/markdownToState';
 import { escapeHTML } from '../../utils';
 import emphasisFixtures from '../../utils/marked/__tests__/fixtures/emphasis-context-regressions.json';
 import gfmFixtures from '../../utils/marked/__tests__/fixtures/gfm-delimiter-regressions.json';
-import { generator, tokenizer } from '../lexer';
+import InlineRenderer from '../index';
+import { generator, tokenizer, tokensToPlainText } from '../lexer';
+import { referenceLabelKey } from '../linkDestination';
 
 const OPTIONS = {
     superSubScript: false,
     footnote: false,
 };
 
-function renderTokens(tokens: Token[]): string {
+function renderTokens(tokens: Token[], labels: Labels): string {
     let html = '';
 
     for (const token of tokens) {
@@ -28,18 +31,34 @@ function renderTokens(tokens: Token[]): string {
             case 'em':
             case 'strong':
             case 'del':
-                html += `<${token.type}>${renderTokens(token.children)}</${token.type}>`;
+                html += `<${token.type}>${renderTokens(token.children, labels)}</${token.type}>`;
                 break;
 
             case 'inline_code':
                 html += `<code>${escapeHTML(token.content)}</code>`;
                 break;
 
-            case 'link': {
-                const title = token.title ? ` title="${escapeHTML(token.title)}"` : '';
-                html += `<a href="${escapeHTML(token.href)}"${title}>${renderTokens(token.children)}</a>`;
+            case 'link':
+            case 'reference_link': {
+                const link = token.type === 'link' ? token : labels.get(referenceLabelKey(token.label))!;
+                const title = link.title ? ` title="${escapeHTML(link.title)}"` : '';
+                html += `<a href="${escapeHTML(link.href)}"${title}>${renderTokens(token.children, labels)}</a>`;
                 break;
             }
+
+            case 'html_tag':
+                html += token.children && token.closeTag
+                    ? token.openTag + renderTokens(token.children, labels) + token.closeTag
+                    : token.raw;
+                break;
+
+            case 'image':
+                html += `<img src="${escapeHTML(token.src)}" alt="${escapeHTML(token.attrs.alt)}" />`;
+                break;
+
+            case 'html_escape':
+                html += escapeHTML(tokensToPlainText([token]));
+                break;
 
             case 'auto_link':
                 html += `<a href="${escapeHTML(token.href)}">${escapeHTML(token.raw.replace(/^<|>$/g, ''))}</a>`;
@@ -75,7 +94,30 @@ function renderInline(markdown: string, labels: Labels = new Map()) {
             labels,
             options: OPTIONS,
         }),
+        labels,
     );
+}
+
+// The shared export fixtures include a list item and reference definitions.
+// Feed the actual paragraph scope and labels into the inline lexer.
+function renderFixture(markdown: string) {
+    const [first, ...definitions] = new MarkdownToState().generate(markdown);
+    const labels: Labels = new Map();
+    for (const state of definitions) {
+        if (state.name !== 'paragraph')
+            throw new Error('Expected a reference definition');
+        const { label, info } = InlineRenderer.prototype.getLabelInfo(state);
+        if (label && info)
+            labels.set(label, info);
+    }
+    if (first.name === 'paragraph')
+        return `<p>${renderInline(first.text, labels)}</p>\n`;
+    if (first.name === 'bullet-list') {
+        const [item] = first.children[0].children;
+        if (item.name === 'paragraph')
+            return `<ul>\n<li>${renderInline(item.text, labels)}</li>\n</ul>\n`;
+    }
+    throw new Error('Expected a paragraph or list item');
 }
 
 interface ISpecExample {
@@ -195,7 +237,14 @@ describe('delimiter context shared with HTML export', () => {
     });
 
     it.each([...emphasisFixtures, ...gfmFixtures])('$markdown', ({ markdown, html }) => {
-        expect(`<p>${renderInline(markdown)}</p>\n`).toBe(html);
+        expect(renderFixture(markdown)).toBe(html);
+    });
+
+    it('keeps escaped numeric references literal and decodes real references once', () => {
+        const source = '\\&#42; &#x1F680; &amp;#42;';
+        const tokens = tokenizer(source);
+        expect(tokensToPlainText(tokens)).toBe('&#42; 🚀 &#42;');
+        expect(generator(tokens, true)).toBe(source);
     });
 
     it.each([
