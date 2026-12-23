@@ -1,4 +1,4 @@
-import type { MarkedExtension, MarkedOptions } from 'marked';
+import type { MarkedOptions } from 'marked';
 import { Lexer } from 'marked';
 
 // Marked 18.4.1 repeats an alternation per character in Setext headings
@@ -29,17 +29,11 @@ const blockSkip = byRun(inline.gfm.blockSkip, /[^\\\(\)]/);
 
 export function createLexer(options: MarkedOptions = {}) {
     const lexer = new Lexer(options);
+    if (lexer.options.gfm === false || lexer.options.pedantic)
+        return lexer;
     const { rules } = lexer.options.tokenizer!;
     // Marked shares the grammar between lexers. Only change our local copy.
     rules.block = { ...rules.block, lheading, lheadingAfterDef };
     rules.inline = { ...rules.inline, link, blockSkip };
     return lexer;
 }
-
-export const longLines: MarkedExtension = {
-    hooks: {
-        provideLexer() {
-            return (src, options) => createLexer(options).lex(src);
-        },
-    },
-};
