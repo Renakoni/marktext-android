@@ -105,6 +105,19 @@ graph TD
     .toBeGreaterThan(0)
 })
 
+test('gives simultaneously loaded Mermaid diagrams distinct SVG ids', async ({ page }) => {
+  const graph = '```mermaid\ngraph TD\n  A[Start] --> B[Done]\n```'
+  await openLocalDraft(page, {
+    id: 'mermaid-pair',
+    title: /Diagram pair/,
+    markdown: ['# Diagram pair', graph, graph].join('\n\n'),
+  })
+  const diagrams = page.locator('.mu-diagram-preview svg[id]')
+  await expect(diagrams).toHaveCount(2, { timeout: 30000 })
+  const ids = await diagrams.evaluateAll(nodes => nodes.map(node => node.id))
+  expect(new Set(ids).size).toBe(2)
+})
+
 test('renders all supported diagram previews without rewriting the Markdown source', async ({ page }) => {
   await page.route('https://www.plantuml.com/plantuml/svg/**', route =>
     route.fulfill({
