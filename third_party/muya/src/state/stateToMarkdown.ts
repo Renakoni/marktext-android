@@ -317,11 +317,11 @@ export default class ExportMarkdown {
     private _serializeSetextHeading(state: ISetextHeadingState, indent: string) {
         const { text, meta } = state;
         const { underline } = meta;
-        const lines = text.trim().split('\n');
+        const lines = text.split('\n');
 
         return (
             `${lines.map(line => `${indent}${line}`).join('\n')
-            }\n${indent}${underline.trim()}\n`
+            }\n${indent}${underline}\n`
         );
     }
 
@@ -521,7 +521,6 @@ export default class ExportMarkdown {
         indent: string,
         tightListItem: boolean,
     ) {
-        const result = [];
         const listInfo = this._listType[this._listType.length - 1];
         // `listInfo` is one of three list-meta shapes (bullet / order / task).
         // bullet & task carry `marker`; order carries `delimiter` + `start`.
@@ -584,13 +583,12 @@ export default class ExportMarkdown {
         if (!children.length)
             return `${indent}${itemMarker}\n`;
 
-        result.push(`${indent}${itemMarker}`);
-        result.push(
-            this._convertStatesToMarkdown(children, newIndent, listIndent, tightListItem).substring(
-                newIndent.length,
-            ),
-        );
+        const content = this._convertStatesToMarkdown(children, newIndent, listIndent, tightListItem);
+        // Joining an indented heading to the marker moves the continuation column.
+        const first = children[0];
+        if (first.name === 'setext-heading' && /^[ \t]/.test(first.text))
+            return `${indent}${itemMarker.trimEnd()}\n${content}`;
 
-        return result.join('');
+        return `${indent}${itemMarker}${content.substring(newIndent.length)}`;
     }
 }

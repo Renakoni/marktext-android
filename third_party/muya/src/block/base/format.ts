@@ -53,7 +53,7 @@ const INLINE_UPDATE_FRAGMENTS = [
     '^(\\[[x ]\\] {1,4})', // Task list **match from beginning**
     '(?:^|\n) {0,3}(\\d{1,9}(?:\\.|\\)) {1,4})', // Order list
     '(?:^|\n) {0,3}(#{1,6})(?=[ \\t\\n]|$)', // ATX headings
-    '^[\\s\\S]+?\\n {0,3}(={3,}|-{3,})(?= +|$)', // Setext headings **match from beginning**
+    '^[\\s\\S]+?\\n( {0,3}(?:={3,}|-{3,})[ \\t]*)(?=\\n|$)', // Setext underline, including its padding
     '(?:^|\n) {0,3}(>).+', // Block quote
     '^( {4,})', // Indent code **match from beginning**
     // '^(\\[\\^[^\\^\\[\\]\\s]+?(?<!\\\\)\\]: )', // Footnote **match from beginning**
@@ -1159,26 +1159,12 @@ class Format extends Content {
         const { hasSelection } = this;
         const { text, muya } = this;
         const lines = text.split('\n');
-        const setextLines = [];
-        const postParagraphLines = [];
-        let setextLineHasPushed = false;
-
-        for (const l of lines) {
-            if (/^ {0,3}(?:={3,}|-{3,})(?= +|$)/.test(l) && !setextLineHasPushed)
-                setextLineHasPushed = true;
-            else if (!setextLineHasPushed)
-                setextLines.push(l);
-            else
-                postParagraphLines.push(l);
-        }
-
+        const markerIndex = lines.indexOf(setextHeading, 1);
+        const postParagraphLines = lines.slice(markerIndex + 1);
         const newNodeState = {
             name: 'setext-heading',
-            meta: {
-                level,
-                underline: setextHeading,
-            },
-            text: setextLines.join('\n'),
+            meta: { level, underline: setextHeading },
+            text: lines.slice(0, markerIndex).join('\n'),
         };
 
         const setextHeadingBlock = ScrollPage.loadBlock(newNodeState.name).create(

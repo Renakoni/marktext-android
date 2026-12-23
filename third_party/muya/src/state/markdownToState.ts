@@ -279,24 +279,23 @@ export class MarkdownToState {
             }
 
             case 'heading': {
-                const { headingStyle, depth, text, marker } = token;
-                value = headingStyle === 'atx'
-                    ? `${'#'.repeat(+depth)} ${text}`
-                    : text;
+                const { headingStyle, depth, text } = token;
 
                 if (headingStyle === 'atx') {
                     const atxState: IAtxHeadingState = {
                         name: 'atx-heading',
                         meta: { level: depth },
-                        text: value,
+                        text: `${'#'.repeat(+depth)} ${text}`,
                     };
                     state = atxState;
                 }
                 else {
+                    const raw = token.raw.replace(/\n+$/, '');
+                    const underlineStart = raw.lastIndexOf('\n');
                     const setextState: ISetextHeadingState = {
                         name: 'setext-heading',
-                        meta: { level: depth, underline: marker },
-                        text: value,
+                        meta: { level: depth, underline: raw.slice(underlineStart + 1) },
+                        text: raw.slice(0, underlineStart),
                     };
                     state = setextState;
                 }
