@@ -3,8 +3,8 @@ import type { IRenderCursor } from '../../../selection/types';
 import type { ICodeBlockState } from '../../../state/types';
 import type CodeBlock from '../../commonMark/codeBlock';
 import { CLASS_NAMES } from '../../../config';
+import { getHighlightHtml } from '../../../utils/highlightHTML';
 import Content from '../../base/content';
-import { escapeLangInputInnerHtml } from './escape';
 
 class LangInputContent extends Content {
     public override parent: CodeBlock | null = null;
@@ -29,7 +29,9 @@ class LangInputContent extends Content {
     }
 
     override update(_cursor?: IRenderCursor, highlights = []) {
-        this.domNode!.innerHTML = escapeLangInputInnerHtml(this.text, highlights);
+        const html = getHighlightHtml(this.text, highlights);
+        if (this.domNode!.innerHTML !== html)
+            this.domNode!.innerHTML = html;
     }
 
     /**

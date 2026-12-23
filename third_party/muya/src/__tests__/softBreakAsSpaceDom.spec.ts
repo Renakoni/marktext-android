@@ -10,14 +10,12 @@ import hardLineBreak from '../inlineRenderer/renderer/hardLineBreak';
 import lineBreakHighlights from '../inlineRenderer/renderer/lineBreakHighlights';
 import softLineBreak from '../inlineRenderer/renderer/softLineBreak';
 import { Muya } from '../muya';
-import { getHighlightHtml } from '../utils/highlightHTML';
 
 // The #142 preference is implemented entirely as CSS scoped under the root
 // `.mu-soft-break-as-space` class, so the regression surface is the CSS/DOM
 // contract: the rules must hit soft-break spans (mid-paragraph and trailing)
-// and must NOT hit the other emitters of `.mu-line-end` — trailing hard
-// breaks (the hardLineBreak renderer) and trailing code-block newlines
-// (getHighlightHtml). An earlier draft's broad
+// and must NOT hit trailing hard breaks or code-block newlines.
+// An earlier draft's broad
 // `.mu-soft-break-as-space .mu-line-end` rule matched all three.
 
 const SPACE_RULE
@@ -142,16 +140,11 @@ describe('soft-break-as-space CSS/DOM contract (#142)', () => {
     });
 
     it('does not restyle the trailing code-block newline span', () => {
-        const host = document.createElement('div');
-        host.classList.add(CLASS_NAMES.MU_SOFT_BREAK_AS_SPACE);
-        document.body.appendChild(host);
-        bootedHosts.push(host);
-
-        const container = document.createElement('span');
-        container.innerHTML = getHighlightHtml('const a = 1\n', [], false, true);
-        host.appendChild(container);
-
-        const codeLineEnd = container.querySelector<HTMLElement>(`.${CLASS_NAMES.MU_LINE_END}`);
+        const muya = bootMuya('```\nconst a = 1\n\n```\n', {
+            renderSoftBreakAsSpace: true,
+            trimUnnecessaryCodeBlockEmptyLines: false,
+        });
+        const codeLineEnd = muya.domNode.querySelector<HTMLElement>(`.${CLASS_NAMES.MU_TRAILING_BREAK}`);
         expect(codeLineEnd).not.toBeNull();
         expect(ruleHits(codeLineEnd!, SPACE_RULE)).toBe(false);
         expect(ruleHits(codeLineEnd!, LINE_END_RULE)).toBe(false);

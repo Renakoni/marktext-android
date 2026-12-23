@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { escapeLangInputInnerHtml } from '../escape';
+import { getHighlightHtml } from '../../../../utils/highlightHTML';
 
 // Regression for marktext commit 0dd09cc6 (#2548 / #2601 — "fix XSS on
 // language input and hyperlinks"). The previous implementation of
@@ -7,11 +7,11 @@ import { escapeLangInputInnerHtml } from '../escape';
 // directly to `domNode.innerHTML`, allowing a code-block language
 // identifier such as `<img/src=x/onerror=alert(1)>` (no whitespace, so
 // `inputHandler`'s `split(/\s+/)[0]` keeps it intact) to inject HTML.
-describe('escapeLangInputInnerHtml — code-block language identifier XSS', () => {
+describe('getHighlightHtml — code-block language identifier XSS', () => {
     it('escapes raw HTML so `<img/src=x/onerror=alert(1)>` cannot be injected', () => {
         const malicious = '<img/src=x/onerror=alert(1)>';
 
-        const out = escapeLangInputInnerHtml(malicious, []);
+        const out = getHighlightHtml(malicious, []);
 
         // Angle brackets must be entities — without a real `<img` token,
         // setting innerHTML to `out` cannot construct an IMG element and
@@ -22,14 +22,14 @@ describe('escapeLangInputInnerHtml — code-block language identifier XSS', () =
     });
 
     it('escapes ambient ampersands as well (post-dc54c7b6 escape semantics)', () => {
-        const out = escapeLangInputInnerHtml('a & b', []);
+        const out = getHighlightHtml('a & b', []);
         expect(out).toContain('&amp;');
         expect(out).not.toMatch(/[^&]&[^a]/); // a stray `&` not part of an entity is a regression
     });
 
     it('keeps highlight spans intact when highlights are present', () => {
         // highlights uses character offsets relative to the lang text
-        const out = escapeLangInputInnerHtml('<bad>', [
+        const out = getHighlightHtml('<bad>', [
             { start: 0, end: 5, active: false },
         ]);
 

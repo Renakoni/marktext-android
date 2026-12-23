@@ -8,11 +8,12 @@ import type {
 } from '../../../state/types';
 import type Code from '../../commonMark/codeBlock/code';
 import type HTMLPreview from '../../commonMark/html/htmlPreview';
-import { HTML_TAGS, VOID_HTML_TAGS } from '../../../config';
-import { adjustOffset, escapeHTML, firstGraphemeLength, firstWordOfInfo, lastGraphemeLength } from '../../../utils';
+import { CLASS_NAMES, HTML_TAGS, VOID_HTML_TAGS } from '../../../config';
+import { adjustOffset, firstGraphemeLength, firstWordOfInfo, lastGraphemeLength } from '../../../utils';
 import { computeLineCount, repositionLineNumberSpans, syncLineNumbersSpans } from '../../../utils/codeBlockLineNumbers';
-import { getHighlightHtml, MARKER_HASH } from '../../../utils/highlightHTML';
-import prism, { loadedLanguages, transformAliasToOrigin, walkTokens } from '../../../utils/prism/index';
+import { getHighlightHtml } from '../../../utils/highlightHTML';
+import { getLoadedGrammar } from '../../../utils/prism/grammar';
+import prism, { walkTokens } from '../../../utils/prism/index';
 import Content from '../../base/content';
 import { ScrollPage } from '../../scrollPage';
 
@@ -161,29 +162,38 @@ class CodeBlockContent extends Content {
 
     override update(_cursor?: IRenderCursor, highlights = []) {
         const { _lang: lang, text } = this;
-        // transform alias to original language
-        const fullLengthLang = transformAliasToOrigin([lang])[0];
+        const fullLengthLang = getLoadedGrammar(lang);
         const domNode = this.domNode!;
-        const code = escapeHTML(getHighlightHtml(text, highlights, true, true))
-            .replace(new RegExp(MARKER_HASH['<'], 'g'), '<')
-            .replace(new RegExp(MARKER_HASH['>'], 'g'), '>')
-            .replace(new RegExp(MARKER_HASH['"'], 'g'), '"')
-            .replace(new RegExp(MARKER_HASH['\''], 'g'), '\'');
+        // While the IME owns the DOM, text still holds the pre-composition
+        // value. compositionend commits the live text and repaints it.
+        if (this.isComposed)
+            return;
 
-        if (
-            fullLengthLang
-            && /\S/.test(code)
-            && loadedLanguages.has(fullLengthLang)
-        ) {
+        let code = getHighlightHtml(text, highlights);
+
+        if (fullLengthLang && /\S/.test(code)) {
             const wrapper = document.createElement('div');
             wrapper.classList.add(`language-${fullLengthLang}`);
             wrapper.innerHTML = code;
-            prism.highlightElement(wrapper, false, function (this: HTMLElement) {
-                domNode.innerHTML = this.innerHTML;
-            });
+            prism.highlightElement(wrapper, false);
+            code = wrapper.innerHTML;
         }
-        else {
+
+        // Give the final empty line a caret position. Prism drops empty
+        // elements, so append the break after highlighting.
+        if (text.endsWith('\n'))
+            code += `<span class="${CLASS_NAMES.MU_TRAILING_BREAK}"><br></span>`;
+
+        // Replacing identical nodes discards the native selection and IME.
+        if (domNode.innerHTML !== code) {
+            // A delayed grammar can replace text nodes between keystrokes.
+            // Explicit cursor updates already restore their own selection.
+            const live = !_cursor && domNode.isConnected && this.muya.hasFocus()
+                ? this.selection.getSelection()
+                : null;
             domNode.innerHTML = code;
+            if (live && (live.anchor.block === this || live.focus.block === this))
+                this.selection.setSelection(live.anchor, live.focus);
         }
 
         this._updateLineNumbers(text);
@@ -202,21 +212,18 @@ class CodeBlockContent extends Content {
         if (wrapper == null)
             return;
         const count = computeLineCount(text);
-        if (count !== this._lastLineCount) {
-            syncLineNumbersSpans(wrapper, count);
-            this._lastLineCount = count;
-        }
-        this._observeLineNumberResize(wrapper);
-    }
-
-    // Re-measure the gutter after any code-block reflow (initial render, font /
-    // wrap change, content edit, viewport resize). Fires post-layout, so it
-    // can't read stale positions; owns all repositioning.
-    private _observeLineNumberResize(wrapper: HTMLElement) {
-        if (this._lineNumberResizeObserver != null || typeof ResizeObserver === 'undefined')
+        if (count === this._lastLineCount)
             return;
+        syncLineNumbersSpans(wrapper, count);
+        this._lastLineCount = count;
+
+        if (typeof ResizeObserver === 'undefined')
+            return;
+        // Splitting a wrapped row can change the logical line count without
+        // resizing the block. Restart observation to measure the new gutter.
         const codeEl = this.domNode!;
-        this._lineNumberResizeObserver = new ResizeObserver(() => {
+        this._lineNumberResizeObserver?.disconnect();
+        this._lineNumberResizeObserver ??= new ResizeObserver(() => {
             if (codeEl.isConnected && wrapper.isConnected)
                 repositionLineNumberSpans(wrapper, codeEl);
             else
@@ -231,7 +238,7 @@ class CodeBlockContent extends Content {
 
         const textContent = this.domNode!.textContent!;
         const { start, end } = this.getCursor()!;
-        const { needRender, text } = this.autoPair(
+        const { text } = this.autoPair(
             event,
             textContent,
             start,
@@ -244,13 +251,7 @@ class CodeBlockContent extends Content {
 
         this._updatePreviewIfHave(text);
 
-        if (needRender) {
-            this.setCursor(start!.offset, end!.offset, true);
-        }
-        else {
-            // TODO: throttle render
-            this.setCursor(start!.offset, end!.offset, true);
-        }
+        this.setCursor(start.offset, end.offset, true);
     }
 
     override enterHandler(event: KeyboardEvent): void {
@@ -414,9 +415,8 @@ class CodeBlockContent extends Content {
         // simulate the backspace key in order to set the cursor position correctly.
         if (start.offset === end.offset) {
             const { _lang: lang, text } = this;
-            // transform alias to original language
-            const fullLengthLang = transformAliasToOrigin([lang])[0];
-            if (fullLengthLang && /\S/.test(text) && loadedLanguages.has(fullLengthLang)) {
+            const fullLengthLang = getLoadedGrammar(lang);
+            if (fullLengthLang && /\S/.test(text)) {
                 const tokens = prism.tokenize(text, prism.languages[fullLengthLang]);
                 let offset = start.offset;
                 let code = '';

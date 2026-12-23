@@ -17,7 +17,7 @@ import {
     findContentDOM,
     getLegalOffset,
     getNodeAndOffset,
-    getOffsetOfParagraph,
+    getSelectionOffset,
 } from './dom';
 import { SelectionCaretType, SelectionDirection, SelectionType } from './types';
 
@@ -204,8 +204,8 @@ class TextSelection {
         const anchorPath = anchorBlock.path;
         const focusPath = focusBlock.path;
 
-        const aOffset = getOffsetOfParagraph(anchorNode, anchorDomNode) + anchorOffset;
-        const fOffset = getOffsetOfParagraph(focusNode, focusDomNode) + focusOffset;
+        const aOffset = getSelectionOffset(anchorNode, anchorOffset, anchorDomNode);
+        const fOffset = getSelectionOffset(focusNode, focusOffset, focusDomNode);
         const anchor = { offset: aOffset };
         const focus = { offset: fOffset };
 

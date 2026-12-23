@@ -1,53 +1,24 @@
 import type { IHighlight } from '../inlineRenderer/types';
 import { CLASS_NAMES } from '../config';
-import { getLongUniqueId } from '../utils';
 
-// TODO: @jocs any better solutions?
-export const MARKER_HASH = {
-    '<': `%${getLongUniqueId()}%`,
-    '>': `%${getLongUniqueId()}%`,
-    '"': `%${getLongUniqueId()}%`,
-    '\'': `%${getLongUniqueId()}%`,
-};
+// Match how innerHTML serializes text nodes. Quotes stay literal in text.
+// Only the highlight wrappers below contribute markup.
+function escapeText(text: string) {
+    return text.replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/\u00A0/g, '&nbsp;');
+}
 
-export function getHighlightHtml(text: string, highlights: IHighlight[], escape = false, handleLineEnding = false) {
+export function getHighlightHtml(text: string, highlights: IHighlight[]) {
     let code = '';
     let pos = 0;
-
-    const getEscapeHTML = (className: string, content: string) => {
-        return `${MARKER_HASH['<']}span class=${MARKER_HASH['"']}${className}${MARKER_HASH['"']}${MARKER_HASH['>']}${content}${MARKER_HASH['<']}/span${MARKER_HASH['>']}`;
-    };
-
-    for (const highlight of highlights) {
-        const { start, end, active } = highlight;
-        code += text.substring(pos, start);
+    for (const { start, end, active } of highlights) {
+        code += escapeText(text.substring(pos, start));
         const className = active ? CLASS_NAMES.MU_HIGHLIGHT : CLASS_NAMES.MU_SELECTION;
-        let highlightContent = text.substring(start, end);
-        if (handleLineEnding && text.endsWith('\n') && end === text.length) {
-            highlightContent
-                = highlightContent.substring(start, end - 1)
-                    + (escape
-                        ? getEscapeHTML(CLASS_NAMES.MU_LINE_END, '\n')
-                        : `<span class="${CLASS_NAMES.MU_LINE_END}">\n</span>`);
-        }
-        code += escape
-            ? getEscapeHTML(className, highlightContent)
-            : `<span class="${className}">${highlightContent}</span>`;
+        code += `<span class="${className}">${escapeText(text.substring(start, end))}</span>`;
         pos = end;
     }
 
-    if (pos !== text.length) {
-        if (handleLineEnding && text.endsWith('\n')) {
-            code
-                += text.substring(pos, text.length - 1)
-                    + (escape
-                        ? getEscapeHTML(CLASS_NAMES.MU_LINE_END, '\n')
-                        : `<span class="${CLASS_NAMES.MU_LINE_END}">\n</span>`);
-        }
-        else {
-            code += text.substring(pos);
-        }
-    }
-
-    return code;
+    return code + escapeText(text.substring(pos));
 }

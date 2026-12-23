@@ -9,6 +9,7 @@ import TreeNode from '../../block/base/treeNode';
 import { ScrollPage } from '../../block/scrollPage';
 import { BACK_HASH, BRACKET_HASH, CLASS_NAMES, EVENT_KEYS } from '../../config';
 import Selection from '../../selection';
+import { trailingBlankLine } from '../../selection/dom';
 import {
     adjustOffset,
     diffToTextOp,
@@ -477,22 +478,32 @@ class Content extends TreeNode {
         if (!isKeyboardEvent(event))
             return;
 
-        const previousContentBlock = this.previousContentInContext();
-        const nextContentBlock = this.nextContentInContext();
-        const { start, end } = this.getCursor()!;
-        const { topOffset, bottomOffset } = Selection.getCursorYOffset(
-            this.domNode!,
-        );
-
-        // Just do nothing if the cursor is not collapsed or `shiftKey` pressed
-        if (start.offset !== end.offset || event.shiftKey)
+        const cursor = this.getCursor();
+        if (!cursor?.isCollapsed || event.shiftKey)
             return;
+        const { start } = cursor;
 
-        if (
-            (event.key === EVENT_KEYS.ArrowUp && topOffset > 0)
-            || (event.key === EVENT_KEYS.ArrowDown && bottomOffset > 0)
-        ) {
-            return;
+        if (event.key === EVENT_KEYS.ArrowUp || event.key === EVENT_KEYS.ArrowDown) {
+            const down = event.key === EVENT_KEYS.ArrowDown;
+            const rows = Selection.getCursorYOffset(this.domNode!);
+            // Chromium stops above an inline trailing break. Move onto it
+            // only from the preceding visual row, never across wrapped rows.
+            if (down && (rows?.bottomOffset ?? 0) <= 1 && trailingBlankLine(this.domNode!)
+                && this.text.indexOf('\n', start.offset) === this.text.length - 1) {
+                event.preventDefault();
+                event.stopPropagation();
+                this.setCursor(this.text.length, this.text.length, true);
+
+                return;
+            }
+
+            if (rows) {
+                if ((down ? rows.bottomOffset : rows.topOffset) > 0)
+                    return;
+            }
+            else if (down ? this.text.includes('\n', start.offset) : this.text.slice(0, start.offset).includes('\n')) {
+                return;
+            }
         }
 
         const { muya } = this;
@@ -511,6 +522,7 @@ class Content extends TreeNode {
             event.preventDefault();
             event.stopPropagation();
 
+            const previousContentBlock = this.previousContentInContext();
             if (!previousContentBlock) {
                 // First block, no previous: ArrowUp moves the caret to the
                 // start of the line (offset 0) instead of staying put (#3193).
@@ -533,7 +545,7 @@ class Content extends TreeNode {
             event.preventDefault();
             event.stopPropagation();
             const targetContentBlock
-                = nextContentBlock ?? this.resolveNextContentInContext();
+                = this.nextContentInContext() ?? this.resolveNextContentInContext();
             if (targetContentBlock) {
                 cursorBlock = targetContentBlock;
             }
@@ -668,7 +680,8 @@ class Content extends TreeNode {
             return;
 
         const anchor = document.createTextNode(COMPOSITION_ANCHOR);
-        domNode.appendChild(anchor);
+        // Keep the IME on the last code line, before its layout-only break.
+        domNode.insertBefore(anchor, domNode.querySelector(`:scope > .${CLASS_NAMES.MU_TRAILING_BREAK}`));
         this._compositionAnchor = anchor;
 
         // The new text node makes the last line visible on its own.

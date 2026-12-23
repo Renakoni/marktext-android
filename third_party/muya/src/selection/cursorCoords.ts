@@ -30,13 +30,11 @@ export function getSelectionStart(): Node | null {
     return node && node.nodeType === Node.TEXT_NODE ? node.parentNode : node;
 }
 
-export function getCursorYOffset(paragraph: HTMLElement): { topOffset: number; bottomOffset: number } {
+export function getCursorYOffset(paragraph: HTMLElement) {
     const coords = getCursorCoords();
-    // The collapsed caret can yield no client rects (e.g. an HTML/code block
-    // boundary position), so `getCursorCoords()` returns null. Treat that as
-    // "position unknown" and let arrow navigation leave the block.
+    // A blank line can have no caret rectangle at all.
     if (coords == null)
-        return { topOffset: 0, bottomOffset: 0 };
+        return null;
 
     const { y } = coords;
     const { height, top } = paragraph.getBoundingClientRect();
