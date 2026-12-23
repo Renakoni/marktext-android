@@ -134,6 +134,40 @@ public class OneDriveGraphClientTest {
     }
 
     @Test
+    public void listReadsTheLastPageOfLargeFolders() throws Exception {
+        FakeTransport transport = new FakeTransport();
+        for (int page = 1; page <= 20; page++) {
+            transport.enqueue(200, "{\"value\":[],\"@odata.nextLink\":\"https://graph.microsoft.com/v1.0/next-"
+                + page + "\"}");
+        }
+        transport.enqueue(200, "{\"value\":[{\"id\":\"last\",\"name\":\"last.md\",\"file\":{}}]}");
+
+        List<OneDriveGraphClient.Entry> entries = new OneDriveGraphClient(transport).listFolder("AT", null);
+
+        assertEquals(1, entries.size());
+        assertEquals("last", entries.get(0).id);
+        assertEquals(21, transport.requests.size());
+    }
+
+    @Test
+    public void listStopsOnRepeatedOrForeignPageLinks() throws Exception {
+        for (String next : new String[] {OneDriveGraphClient.GRAPH + "/next", "https://other.example/next"}) {
+            FakeTransport transport = new FakeTransport();
+            String page = "{\"value\":[],\"@odata.nextLink\":\"" + next + "\"}";
+            transport.enqueue(200, page);
+            transport.enqueue(200, page);
+
+            try {
+                new OneDriveGraphClient(transport).listFolder("AT", null);
+                fail("Expected a pagination error");
+            } catch (CloudProviderException ex) {
+                assertEquals("CLOUD_REQUEST_FAILED", ex.code);
+            }
+            assertEquals(next.startsWith(OneDriveGraphClient.GRAPH) ? 2 : 1, transport.requests.size());
+        }
+    }
+
+    @Test
     public void readFollowsThePreauthorizedRedirectWithoutTheBearerHeader() throws Exception {
         FakeTransport transport = new FakeTransport();
         transport.enqueue(200, "{\"id\":\"d1\",\"name\":\"readme.md\",\"eTag\":\"etag-1\",\"size\":5}");

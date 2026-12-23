@@ -202,13 +202,7 @@ export function createHomeDocumentActions(options: HomeDocumentActionsOptions): 
       return
     }
 
-    // Renaming can change the SAF URI, and the record ID embeds it —
-    // migrate the pin BEFORE the recents write: the recents storage cap
-    // uses the pin set for eviction protection, so persisting the renamed
-    // record while the pin still carries the OLD id would treat a
-    // cap-exempt pinned record as unpinned, evict it on that first write,
-    // and leave the subsequently migrated pin pointing at a record that
-    // startup pruning then deletes.
+    // Renaming can change the SAF URI embedded in the pinned record ID.
     if (
       result.updatedRecord.id !== result.previousId
       && result.accessRetained

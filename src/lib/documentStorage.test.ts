@@ -102,7 +102,6 @@ describe('documentStorage', () => {
 
     const storedRecords = writeStoredAndroidRecentDocuments(
       [localRecentDocument, androidDocument],
-      undefined,
       storage,
     )
 
@@ -116,20 +115,15 @@ describe('documentStorage', () => {
 
     writeStoredAndroidRecentDocuments(
       [createRecentDocumentFromLocalDraft(localDraft)],
-      undefined,
       storage,
     )
 
     expect(storage.getItem(ANDROID_RECENT_DOCUMENTS_STORAGE_KEY)).toBeNull()
   })
 
-  it('keeps pinned Android records across the write cap and reloads', () => {
-    // The recents store is an Android document's only durable home, so a
-    // pin-blind write cap would silently delete the pinned document and
-    // its pin would be orphan-pruned on the next startup.
+  it('keeps every Android record across writes and reloads', () => {
     const storage = new MemoryStorage()
     const base = Date.parse('2026-07-01T00:00:00.000Z')
-    // 102 records = 101 unpinned + 1 pinned: one over the 100-unpinned cap.
     const records = Array.from({ length: 102 }, (_, index) => ({
       ...androidDocument,
       id: `android-document:content://provider/doc-${index}.md`,
@@ -137,18 +131,10 @@ describe('documentStorage', () => {
       updatedAt: new Date(base + index * 60_000).toISOString(),
       lastOpenedAt: new Date(base + index * 60_000).toISOString(),
     }))
-    const pinnedOldest = records[0]
 
-    writeStoredAndroidRecentDocuments(records, new Set([pinnedOldest.id]), storage)
+    writeStoredAndroidRecentDocuments(records, storage)
 
-    const reloaded = readStoredAndroidRecentDocuments(storage)
-    // The total cap holds: the pinned oldest claims a slot with priority
-    // and the 99 newest unpinned fill the rest; the oldest UNPINNED
-    // records are the ones evicted.
-    expect(reloaded).toHaveLength(100)
-    expect(reloaded.some(record => record.id === pinnedOldest.id)).toBe(true)
-    expect(reloaded.some(record => record.id === records[1].id)).toBe(false)
-    expect(reloaded.some(record => record.id === records[2].id)).toBe(false)
+    expect(readStoredAndroidRecentDocuments(storage)).toEqual(records.reverse())
   })
 
   it('round-trips pinned documents through their own storage key', () => {

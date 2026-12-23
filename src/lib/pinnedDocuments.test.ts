@@ -15,6 +15,13 @@ const pins = [
 ]
 
 describe('pinnedDocuments', () => {
+  it('retains every existing pin when a large selection is pinned and reloaded', () => {
+    const ids = Array.from({ length: 105 }, (_, index) => `notes-${index}`)
+    const next = togglePinnedDocuments(pins, ids, '2026-12-23T00:00:00.000Z')
+    expect(getPinnedDocumentIds(parsePinnedDocuments(serializePinnedDocuments(next))))
+      .toEqual(new Set([...ids, ...pins.map(pin => pin.id)]))
+  })
+
   it('parses stored pins and drops malformed entries', () => {
     const stored = JSON.stringify([...pins, { id: 42 }, { pinnedAt: 'x' }, 'junk', null])
 

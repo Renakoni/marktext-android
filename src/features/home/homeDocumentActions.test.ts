@@ -259,19 +259,7 @@ describe('homeDocumentActions', () => {
     expect(options.homeNotice.value).toBeNull()
   })
 
-  it('migrates the pin before the recents write so a cap-exempt pinned record survives a rename', async () => {
-    // 100 newer unpinned records + the pinned OLDEST record being renamed:
-    // it only survives the recents storage cap through pin protection.
-    // The rename changes the URI (and therefore the record id), and the
-    // renamed record keeps its old timestamps — persisting it while the
-    // pin still carried the OLD id would evict it as an ordinary oldest
-    // unpinned record on that very write.
-    //
-    // The rename target's timestamps are set EXPLICITLY below the whole
-    // fleet (the shared fixture's 2026-07-09 would silently make it the
-    // NEWEST record and rob this test of its discriminating power — the
-    // first cut of this test had exactly that inversion and stayed green
-    // on the pre-fix ordering).
+  it('keeps the renamed document and its pin beyond the first page', async () => {
     const pinnedOldest = {
       ...androidRecord,
       updatedAt: '2026-07-01T00:00:00.000Z',
@@ -294,14 +282,11 @@ describe('homeDocumentActions', () => {
       options.androidRecentDocuments.value,
       Number.POSITIVE_INFINITY,
     )
-    // Mirror the App wiring: the persist callback applies the pin-aware
-    // storage cap with the pin set AS IT IS at call time.
     options.persistAndroidRecentDocuments.mockImplementation(
       (records: RecentDocumentRecord[]) => {
         options.androidRecentDocuments.value = parseRecentDocuments(
           serializeRecentDocuments(
             records.filter(record => record.kind === 'android-document'),
-            new Set(options.pinnedDocuments.value.map(pin => pin.id)),
           ),
         )
       },
@@ -311,12 +296,11 @@ describe('homeDocumentActions', () => {
 
     const renamedId = 'android-document:content://test/renamed.md'
     const storedIds = options.androidRecentDocuments.value.map(record => record.id)
+    expect(storedIds).toHaveLength(101)
     expect(storedIds).toContain(renamedId)
     expect(storedIds).not.toContain(pinnedOldest.id)
     expect(options.pinnedDocuments.value.map(pin => pin.id)).toEqual([renamedId])
 
-    // The restart chain: startup pruning keeps the migrated pin only
-    // because the renamed record survived the capped, serialized write.
     const prunedPins = prunePinnedDocuments(options.pinnedDocuments.value, storedIds)
     expect(prunedPins.map(pin => pin.id)).toEqual([renamedId])
   })
