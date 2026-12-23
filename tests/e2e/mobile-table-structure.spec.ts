@@ -33,6 +33,28 @@ async function tapCell(page: Page, text: string) {
   await page.getByTestId('editor-host').locator('figure.mu-table').getByText(text).click()
 }
 
+test('keeps cell text above the selection tint during a rectangular drag', async ({ page }) => {
+  await openTableDraft(page)
+  const rows = tableRows(page)
+  await rows.first().getByText('Alpha').dragTo(rows.last().getByText('two'))
+
+  const selected = rows.locator('td.mu-table-cell-selected')
+  await expect(selected).toHaveCount(4)
+  const visible = await selected.evaluateAll(cells => cells.every(cell => {
+    const content = cell.querySelector('.mu-table-cell-content')!
+    const style = getComputedStyle(content)
+    const tint = getComputedStyle(cell, '::before')
+    return style.position !== 'static' && Number(style.zIndex) > Number(tint.zIndex)
+  }))
+  expect(visible).toBe(true)
+
+  await tapCell(page, 'one')
+  await expect(selected).toHaveCount(0)
+  await page.keyboard.press('End')
+  await page.keyboard.type('!')
+  await expect.poll(() => getStoredDraftMarkdown(page)).toContain('one!')
+})
+
 test('Delete in the last cell keeps later paragraphs editable outside the table', async ({ page }) => {
   const errors: Error[] = []
   page.on('pageerror', error => errors.push(error))
