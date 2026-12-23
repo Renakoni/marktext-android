@@ -27,6 +27,9 @@
     padding: 0 var(--editor-gutter, 50px) 100px;
 
     color: var(--editor-color);
+
+    /* The active math preview needs the column width after mobile gutters. */
+    container-type: inline-size;
 }
 
 .mu-container p,
@@ -745,6 +748,18 @@ figure.mu-math-block .mu-math-preview .katex-display::-webkit-scrollbar {
     display: block;
     width: 3px;
     height: 6px;
+}
+
+/* Keep equation numbers in the same scrollable row as the formula. */
+.mu-container .katex-display > .katex > .katex-html:has(> .katex-tag) {
+    width: max-content;
+    min-width: 100%;
+}
+
+.mu-container .katex-display > .katex > .katex-html > .katex-tag {
+    position: static;
+    float: right;
+    margin-left: 1em;
 }
 
 /* to prevent plantuml img overflow */
