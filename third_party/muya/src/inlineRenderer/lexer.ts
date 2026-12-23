@@ -6,8 +6,9 @@ import type {
     Token,
 } from './types';
 import escapeCharactersMap from '../config/escapeCharacter';
-import { isLengthEven, union } from '../utils';
+import { isLengthEven } from '../utils';
 import { beginRules, execInlineDisplayMath, inlineRules, linkValidateRules, validateRules } from './rules';
+import { applySearchHighlights } from './searchHighlights';
 import {
     correctUrl,
     getAttributes,
@@ -578,16 +579,14 @@ function trimAutoLinkExtent(raw: string): string {
 }
 
 function tryAutoLinkExtension(state: ILexState): boolean {
-    const autoLinkExtTo = state.inlineRules.auto_link_extension.exec(state.src);
-    if (
-        !(
-            autoLinkExtTo
-            && state.top
-            && (state.pos === 0 || /[* _~(]/.test(state.originSrc[state.pos - 1]))
-        )
-    ) {
+    // Trying the email pattern at every character would rescan the rest of
+    // a long word each time, even though only its start can form a link.
+    if (!state.top || (state.pos !== 0 && !/[* _~(]/.test(state.originSrc[state.pos - 1])))
         return false;
-    }
+
+    const autoLinkExtTo = state.inlineRules.auto_link_extension.exec(state.src);
+    if (!autoLinkExtTo)
+        return false;
 
     let raw = autoLinkExtTo[0];
     let www = autoLinkExtTo[1];
@@ -878,25 +877,7 @@ export function tokenizer(src: string, {
         options,
     );
 
-    const postTokenizer = (tokens: Token[]) => {
-        for (const token of tokens) {
-            for (const light of highlights) {
-                const highlight = union(token.range, light);
-                if (highlight) {
-                    if (token.highlights && Array.isArray(token.highlights))
-                        token.highlights.push(highlight);
-                    else
-                        token.highlights = [highlight];
-                }
-            }
-
-            if ('children' in token && token.children && Array.isArray(token.children))
-                postTokenizer(token.children);
-        }
-    };
-
-    if (highlights.length)
-        postTokenizer(tokens);
+    applySearchHighlights(tokens, highlights);
 
     return tokens;
 }

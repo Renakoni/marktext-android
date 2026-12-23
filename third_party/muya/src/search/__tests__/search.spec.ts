@@ -59,6 +59,21 @@ function selectionCount(muya: Muya): number {
 }
 
 describe('search.search()', () => {
+    it('keeps the editing cursor when clearing and navigating highlights', () => {
+        const muya = bootMuya('apple \n\napple\n');
+        const block = placeCursorOnFirstBlock(muya);
+        block.setCursor(5, 5, true);
+        const update = vi.spyOn(block, 'update');
+        const search = muya.editor.searchModule;
+        search.search('apple');
+        const keepsCursor = () => update.mock.calls[update.mock.calls.length - 1]?.[0]?.block === block;
+        expect(keepsCursor()).toBe(true);
+        search.find('next');
+        expect(keepsCursor()).toBe(true);
+        search.search('');
+        expect(keepsCursor()).toBe(true);
+    });
+
     it('collects every match and highlights the first (one mu-highlight, rest mu-selection)', () => {
         const muya = bootMuya('apple banana apple cherry\n');
         placeCursorOnFirstBlock(muya);
@@ -93,6 +108,15 @@ describe('search.search()', () => {
         expect(selectionCount(muya)).toBe(0);
     });
 
+    it('can navigate the last match of a single long paragraph', () => {
+        const text = 'a'.repeat(150_000);
+        const muya = bootMuya(text + '\n');
+        const search = muya.editor.searchModule;
+        search.search('a').find('previous');
+        expect(search.matches).toHaveLength(text.length);
+        expect(search.matches[search.index].end).toBe(text.length);
+    });
+
     it('keeps an exact large result set but renders only its active match', () => {
         const markdown = Array.from(
             { length: MAX_FULL_SEARCH_HIGHLIGHTS + 1 },
@@ -116,6 +140,16 @@ describe('search.search()', () => {
 });
 
 describe('search.search() — selectHighlight restores the editor cursor', () => {
+    it('skips a detached active match when closing search (#5163)', () => {
+        const muya = bootMuya('# foo\n\nbar\n');
+        const search = muya.editor.searchModule;
+        search.search('foo');
+        expect(search.matches).toHaveLength(1);
+        search.matches[0].block.parent!.remove();
+        expect(() => search.search('', { selectHighlight: true })).not.toThrow();
+        expect(search.matches).toEqual([]);
+    });
+
     it('places the cursor on the last active match when closing the search bar (empty value + selectHighlight)', () => {
         const muya = bootMuya('apple banana apple cherry\n');
         const block = placeCursorOnFirstBlock(muya);
@@ -345,5 +379,112 @@ describe('search.replace() — undo boundaries under the cutoff/flush sequence',
 
         muya.undo();
         expect(muya.getMarkdown()).toContain('foo one foo two');
+    });
+});
+
+describe('search.replace() — regexp matches keep emoji whole', () => {
+    it('replaces a whole emoji matched by a negated class', async () => {
+        const muya = bootMuya('abc\u{1F642}\n');
+        placeCursorOnFirstBlock(muya);
+
+        const search = muya.editor.searchModule;
+        search.search('[^a-z]', { isRegexp: true });
+        expect(search.matches.map(m => m.match)).toEqual(['\u{1F642}']);
+
+        search.replace('x', { isSingle: true, isRegexp: true });
+
+        await vi.waitFor(() => {
+            expect(muya.getMarkdown()).toBe('abcx\n');
+        });
+    });
+
+    it('replaces a ZWJ sequence as one character', async () => {
+        const family = '\u{1F9D1}\u200D\u{1F9D1}\u200D\u{1F9D2}\u200D\u{1F9D2}';
+        const muya = bootMuya(`${family}z\n`);
+        placeCursorOnFirstBlock(muya);
+
+        const search = muya.editor.searchModule;
+        search.search('.', { isRegexp: true });
+        expect(search.matches.map(m => m.match)).toEqual([family, 'z']);
+
+        search.replace('x', { isSingle: false, isRegexp: true });
+
+        await vi.waitFor(() => {
+            expect(muya.getMarkdown()).toBe('xx\n');
+        });
+    });
+
+    it('does not find a code point inside a ZWJ sequence with a literal search', () => {
+        const muya = bootMuya('\u{1F9D1}\u200D\u{1F9D1}\u200D\u{1F9D2}\u200D\u{1F9D2}\n');
+        placeCursorOnFirstBlock(muya);
+
+        const search = muya.editor.searchModule;
+        search.search('\u{1F9D1}');
+        expect(search.matches).toHaveLength(0);
+    });
+});
+
+describe('search.replace() — a capture holding a dollar sign', () => {
+    it('writes back a `$$` capture unchanged', async () => {
+        const muya = bootMuya('The shell variable $$ holds the pid.\n');
+        placeCursorOnFirstBlock(muya);
+
+        const search = muya.editor.searchModule;
+        search.search('(\\$\\$)', { isRegexp: true });
+        expect(search.matches.map(m => m.match)).toEqual(['$$']);
+
+        search.replace('`$1`', { isSingle: true, isRegexp: true });
+
+        await vi.waitFor(() => {
+            expect(muya.getMarkdown()).toBe('The shell variable `$$` holds the pid.\n');
+        });
+    });
+});
+
+describe('search.replace() — regexp capture groups', () => {
+    it('expands every match with its own groups when replacing all', async () => {
+        const muya = bootMuya('a1 b2\n\nc3\n');
+        placeCursorOnFirstBlock(muya);
+
+        const search = muya.editor.searchModule;
+        search.search('([a-z])(\\d)', { isRegexp: true });
+        search.find('next');
+
+        search.replace('$2$1', { isSingle: false, isRegexp: true });
+
+        await vi.waitFor(() => {
+            expect(muya.getMarkdown()).toBe('1a 2b\n\n3c\n');
+        });
+    });
+
+    it('expands only the active match when replacing one', async () => {
+        const muya = bootMuya('a1 b2 c3\n');
+        placeCursorOnFirstBlock(muya);
+
+        const search = muya.editor.searchModule;
+        search.search('([a-z])(\\d)', { isRegexp: true });
+        search.find('next');
+
+        search.replace('$2$1', { isSingle: true, isRegexp: true });
+        expect(search.matches.map(m => m.match)).toEqual(['a1', 'c3']);
+        expect(search.matches[search.index].match).toBe('c3');
+
+        await vi.waitFor(() => {
+            expect(muya.getMarkdown()).toBe('a1 2b c3\n');
+        });
+    });
+
+    it('writes nothing for a group that did not take part in the match', async () => {
+        const muya = bootMuya('color colour\n');
+        placeCursorOnFirstBlock(muya);
+
+        const search = muya.editor.searchModule;
+        search.search('colo(u)?r', { isRegexp: true });
+
+        search.replace('colo$1$1r', { isSingle: false, isRegexp: true });
+
+        await vi.waitFor(() => {
+            expect(muya.getMarkdown()).toBe('color colouur\n');
+        });
     });
 });

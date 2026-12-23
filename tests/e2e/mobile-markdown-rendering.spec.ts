@@ -48,6 +48,22 @@ test('renders loaded CommonMark and GFM blocks as Muya editor structures', async
   await expect(editor.locator('figure.mu-table')).toContainText('Ready')
 })
 
+test('keeps a C++ reference link usable when Find refreshes its definition', async ({ page }) => {
+  await openLocalDraft(page, {
+    id: 'reference-label-draft',
+    markdown: '# Reference labels\n\nSee [the guide][C++].\n\n[c++]: https://example.org/guide\n',
+    title: /Reference labels/,
+  })
+
+  const link = page.getByTestId('editor-host').locator('a').filter({ hasText: 'the guide' })
+  await expect(link).toHaveAttribute('href', 'https://example.org/guide')
+  await page.getByTestId('search-open-button').click()
+  await page.getByTestId('search-input').fill('example.org/guide')
+  await expect(page.getByTestId('search-count')).toHaveText('1/1')
+  await page.getByTestId('search-close-button').click()
+  await expect(link).toHaveAttribute('href', 'https://example.org/guide')
+})
+
 test('renders loaded math, fenced code, and Mermaid previews', async ({ page }) => {
   await openLocalDraft(
     page,

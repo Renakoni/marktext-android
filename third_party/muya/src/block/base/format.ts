@@ -28,7 +28,7 @@ import { generator, tokenizer } from '../../inlineRenderer/lexer';
 import Selection, { getCursorReference } from '../../selection';
 import { getTextContent } from '../../selection/dom';
 import { isListItemState } from '../../state/types';
-import { conflict, isHTMLElement, isMouseEvent } from '../../utils';
+import { conflict, firstGraphemeLength, isHTMLElement, isMouseEvent, lastGraphemeLength } from '../../utils';
 import { correctImageSrc, encodeImageSrc, getImageInfo } from '../../utils/image';
 import logger from '../../utils/logger';
 
@@ -41,23 +41,6 @@ interface IOffsetWithDelta extends IOffset {
 }
 
 const debug = logger('block.format:');
-
-function firstCodePointLength(text: string) {
-    const codePoint = text.codePointAt(0);
-    return codePoint !== undefined && codePoint > 0xFFFF ? 2 : 1;
-}
-
-function lastCodePointLength(text: string) {
-    const last = text.length - 1;
-    const lastUnit = text.charCodeAt(last);
-    const previousUnit = text.charCodeAt(last - 1);
-    return lastUnit >= 0xDC00
-        && lastUnit <= 0xDFFF
-        && previousUnit >= 0xD800
-        && previousUnit <= 0xDBFF
-        ? 2
-        : 1;
-}
 
 function isEmojiToken(token: Token): token is CodeEmojiMathToken {
     return token.type === 'emoji';
@@ -1438,16 +1421,19 @@ class Format extends Content {
             // Fix: https://github.com/marktext/muya/issues/113
             // for example: foo **strong**|
             if (token.range.end === offset) {
-                const removedLength = lastCodePointLength(token.raw);
+                const removedLength = lastGraphemeLength(token.raw);
                 token.raw = token.raw.substring(0, token.raw.length - removedLength);
                 return { needRender: true, imageToken: null, referenceImageToken: null, offsetDelta: removedLength };
             }
 
-            // When the caret is just after a token's first code point, remove
-            // that code point and place the cursor manually (Firefox parity).
+            if (offset <= token.range.start || offset > token.range.end)
+                continue;
+
+            // When the caret is just after a token's first grapheme, remove
+            // that grapheme and place the cursor manually (Firefox parity).
             // Fix: https://github.com/marktext/muya/issues/113
             // for example: foo **strong**w|
-            const removedLength = firstCodePointLength(token.raw);
+            const removedLength = firstGraphemeLength(token.raw);
             if (token.range.start + removedLength === offset) {
                 // An EMPTY inline marker pair in plain text — the whole token
                 // is the two paired chars (`*|*`, `~|~`, e.g. right after
