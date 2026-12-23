@@ -59,8 +59,6 @@ function cellDom(table: TableBlock, row: number, column: number): HTMLElement {
 
 function fireMouse(node: HTMLElement, type: string): void {
     const event = new MouseEvent(type, { bubbles: true, button: 0 });
-    if (!('x' in event))
-        Object.defineProperty(event, 'x', { value: 0, configurable: true });
     node.dispatchEvent(event);
 }
 

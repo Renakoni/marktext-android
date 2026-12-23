@@ -48,9 +48,6 @@ describe('cross-paragraph drag selection', () => {
         const last = page.lastContentInDescendant()!;
         const mouse = (type: string) => {
             const event = new MouseEvent(type, { bubbles: true });
-            // happy-dom omits the MouseEvent.x alias checked by isMouseEvent.
-            if (!('x' in event))
-                Object.defineProperty(event, 'x', { value: 0 });
             muya.domNode.dispatchEvent(event);
         };
         mouse('mousedown');

@@ -358,18 +358,11 @@ describe('scrollPage chunked mount', () => {
         const muya = bootMuya();
         expect(mountedParagraphs(muya)).toBe(512);
 
-        // muya's isMouseEvent guard checks the `x` alias, which happy-dom's
-        // MouseEvent does not implement.
-        const makeClick = () => {
-            const click = new MouseEvent('click', {
-                clientY: 10_000,
-                bubbles: true,
-                cancelable: true,
-            });
-            if (!('x' in click))
-                Object.defineProperty(click, 'x', { value: 0 });
-            return click;
-        };
+        const makeClick = () => new MouseEvent('click', {
+            clientY: 10_000,
+            bubbles: true,
+            cancelable: true,
+        });
 
         // While the tail is pending, the area below the frontier is NOT
         // blank — the document continues there. No insert (the paragraph
@@ -539,8 +532,6 @@ describe('scrollPage chunked mount', () => {
         // clientY does not clear the mounted tail's bottom: not an
         // end-of-document gesture — nothing mounts, nothing is inserted.
         const click = new MouseEvent('click', { clientY: 0, bubbles: true, cancelable: true });
-        if (!('x' in click))
-            Object.defineProperty(click, 'x', { value: 0 });
         muya.editor.scrollPage!.domNode!.dispatchEvent(click);
         muya.editor.jsonState.flush();
 

@@ -63,13 +63,6 @@ function cellDom(table: Table, row: number, column: number): HTMLElement {
 
 function fireMouse(node: HTMLElement, type: string): void {
     const event = new MouseEvent(type, { bubbles: true, button: 0 });
-    // happy-dom's MouseEvent omits the `x`/`y` accessors that `isMouseEvent`
-    // (`'x' in event`) keys off; define them so the controller treats the
-    // synthetic event like a real pointer event (real browsers and the e2e
-    // expose `x` natively).
-    if (!('x' in event))
-        Object.defineProperty(event, 'x', { value: 0, configurable: true });
-
     node.dispatchEvent(event);
 }
 
