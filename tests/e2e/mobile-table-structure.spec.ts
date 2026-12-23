@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { newBlankDocument, openLocalDraft } from './helpers/drafts'
+import { getStoredDraftMarkdown, newBlankDocument, openLocalDraft } from './helpers/drafts'
 
 test.describe.configure({ timeout: 60000 })
 
@@ -32,6 +32,27 @@ function tableRows(page: Page) {
 async function tapCell(page: Page, text: string) {
   await page.getByTestId('editor-host').locator('figure.mu-table').getByText(text).click()
 }
+
+test('Delete in the last cell keeps later paragraphs editable outside the table', async ({ page }) => {
+  const errors: Error[] = []
+  page.on('pageerror', error => errors.push(error))
+  await openLocalDraft(page, {
+    id: 'delete-after-table',
+    markdown: TABLE_MARKDOWN + '\ntail\n',
+    title: /Table probe/,
+  })
+  await tapCell(page, 'two')
+  await page.keyboard.press('End')
+  await page.keyboard.press('Delete')
+
+  await expect(tableRows(page).last().locator('td')).toHaveCount(2)
+  await expect(tableRows(page).last().locator('td').last()).toContainText('twoafter')
+  await page.getByTestId('editor-host').getByText('tail').click()
+  await page.keyboard.press('End')
+  await page.keyboard.insertText('!')
+  await expect.poll(() => getStoredDraftMarkdown(page)).toMatch(/twoafter *\|\n\ntail!\n$/)
+  expect(errors).toEqual([])
+})
 
 test('the collapsed quick strip swaps to table commands with the caret', async ({ page }) => {
   await openTableDraft(page)
