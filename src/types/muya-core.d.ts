@@ -31,7 +31,7 @@ declare module '@muyajs/core' {
   export interface IMuyaClipboard {
     getClipboardData(): { html: string; text: string }
     cutSelectionToClipboardData(payload?: { html: string; text: string }): { html: string; text: string }
-    pasteAsPlainText(): Promise<void>
+    pasteFromClipboard(): Promise<void>
     copyAsMarkdown(): void
     copyAsHtml(): void
     cutHandler(): void

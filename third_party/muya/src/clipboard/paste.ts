@@ -15,7 +15,8 @@ import { MarkdownToState } from '../state/markdownToState';
 import { isAnyListState, isParagraphState } from '../state/types';
 import { getClipboardImageFile, getCopyTextType, isStandaloneTableHtml, normalizePastedHTML } from '../utils/paste';
 import { mergePasteIntoHeading } from './mergePasteIntoHeading';
-import { tryPasteImage, tryReplaceSelectedImage } from './pasteImage';
+import { insertImageSrc, resolveImageSrc, tryReplaceSelectedImage } from './pasteImage';
+import { tryPasteUrl } from './pasteUrl';
 import { PasteType } from './types';
 
 // Everything the per-anchor paste handlers need from the synchronous snapshot
@@ -585,15 +586,14 @@ interface IPasteData {
     pasteType: PasteType;
 }
 
-// The paste pipeline, decoupled from the DOM `paste` event so it can be driven
-// either by a trusted paste event (`pasteSelection`) or by an explicit
-// clipboard read (`pastePlainText`). The latter exists because Chromium removed
-// programmatic clipboard reads via `document.execCommand('paste')`, so the
-// "set a flag → execCommand('paste') → handle the synthetic event" approach no
-// longer fires any paste event at all.
+// Shared by trusted paste events, IME commits and explicit clipboard reads.
 async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void> {
     const { muya } = clipboard;
     const { bulletListMarker } = muya.options;
+
+    // A file-only clipboard can carry no representation that Muya can insert.
+    if (!data.text && !data.html && !data.imageFile && !muya.options.clipboardFilePath)
+        return;
 
     // A selected inline image collapses the text selection, so handle the
     // "paste an image over a selected image" replace before reading the
@@ -601,16 +601,15 @@ async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void>
     if (clipboard.selection.image && await tryReplaceSelectedImage(clipboard, data.imageFile))
         return;
 
-    const selection = clipboard.selection.getSelection();
-    if (!selection)
+    let selection = clipboard.selection.getSelection();
+    if (selection?.isSelectionInSameBlock === false) {
+        clipboard.cutHandler();
+        selection = clipboard.selection.getSelection();
+    }
+    if (!selection?.isSelectionInSameBlock)
         return;
 
-    const { isSelectionInSameBlock, anchor } = selection;
-    const anchorBlock = anchor.block;
-
-    if (!anchorBlock)
-        return;
-
+    const anchorBlock = selection.anchor.block;
     const { imageFile, pasteType } = data;
     let { html } = data;
     // Preserve source provenance before synthetic URL/table HTML promotion.
@@ -619,20 +618,31 @@ async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void>
     // and offset calculation sees one newline convention (muyajs strips \r).
     const text = data.text.replace(/\r\n?/g, '\n');
 
-    if (!isSelectionInSameBlock) {
-        clipboard.cutHandler();
-
-        return applyPaste(clipboard, data);
-    }
-
-    // When the clipboard holds an image — either a file resolved to a path
-    // or an in-memory bitmap — insert it as an inline image
-    // routed through `imageAction`, short-circuiting the text/HTML paste.
-    if (await tryPasteImage(clipboard, anchorBlock, imageFile))
+    if (!imageFile && !clipboard.selection.image && tryPasteUrl(clipboard, anchorBlock, text, pasteType))
         return;
 
+    const cursor = anchorBlock.getCursor();
+    if (!cursor)
+        return;
+    const { start, end } = cursor;
+    const { text: content } = anchorBlock;
+    const stillSelected = () => {
+        const current = anchorBlock.getCursor();
+        return current?.start.offset === start.offset
+            && current.end.offset === end.offset
+            && anchorBlock.text === content;
+    };
+
+    if (imageFile || muya.options.clipboardFilePath) {
+        const src = await resolveImageSrc(clipboard, imageFile);
+        if (!stillSelected())
+            return;
+        if (src)
+            return insertImageSrc(clipboard, anchorBlock, src);
+    }
+
     // Support pasted URLs from Firefox.
-    if (URL_REG.test(text) && !/\s/.test(text) && !html)
+    if (pasteType === PasteType.NORMAL && !html && isSinglePlainUrl(text))
         html = `<a href="${text}">${text}</a>`;
 
     // Apple Numbers and a handful of other sources only put a raw
@@ -642,23 +652,15 @@ async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void>
     if (!html && isStandaloneTableHtml(text))
         html = text;
 
-    const cursorBeforeNormalize = anchorBlock.getCursor();
-
-    // Remove crap from HTML such as meta data and styles.
-    html = await normalizePastedHTML(html, {
-        preserveBareUrlLinks: hasClipboardHtml
-            && cursorBeforeNormalize != null
-            && shouldPreserveBareUrlLinkForPaste(
-                text,
-                anchorBlock.text,
-                cursorBeforeNormalize.start,
-                cursorBeforeNormalize.end,
-            ),
-    });
+    if (html && pasteType === PasteType.NORMAL) {
+        html = await normalizePastedHTML(html, {
+            preserveBareUrlLinks: hasClipboardHtml && shouldPreserveBareUrlLinkForPaste(text, content, start, end),
+        });
+        if (!stillSelected())
+            return;
+    }
     const copyType = getCopyTextType(html, text, pasteType);
 
-    const { start, end } = anchorBlock.getCursor()!;
-    const { text: content } = anchorBlock;
     const wrapperBlock = anchorBlock.getAnchor();
     const ctx: IPasteContext = {
         anchorBlock,
@@ -707,9 +709,7 @@ export function pasteSelection(
     // `event.clipboardData` is only valid synchronously while the paste event
     // is being dispatched. Once the pipeline yields at its first `await`, the
     // browser may detach the DataTransfer and subsequent `getData()` calls
-    // return ''. We snapshot text/html/image synchronously below; the snapshot
-    // is then threaded through the `!isSelectionInSameBlock` recursion inside
-    // `applyPaste` rather than re-reading the (now possibly detached) clipboard.
+    // return ''. Snapshot text, HTML and image synchronously below.
     rawText?: string,
     rawHtml?: string,
 ): Promise<void> {
@@ -733,25 +733,6 @@ export function pasteSelection(
 // keyboard clipboard chips, which insert through InputConnection.commitText
 // and never dispatch a DOM paste event). Same normal-paste semantics as
 // `pasteSelection`, but fed from a text snapshot instead of a ClipboardEvent.
-export function pasteRawText(clipboard: Clipboard, text: string): Promise<void> {
-    return applyPaste(clipboard, {
-        text,
-        html: '',
-        imageFile: null,
-        pasteType: clipboard.pasteType,
-    });
-}
-
-// Entry for "Paste as Plain Text". The caller has already read the clipboard's
-// plain text (Chromium no longer fires a paste event for
-// `document.execCommand('paste')`), so feed it straight into the pipeline with
-// the plain-text flag and no HTML — the text is treated as markdown source
-// rather than being synthesized from rich HTML.
-export function pastePlainText(clipboard: Clipboard, text: string): Promise<void> {
-    return applyPaste(clipboard, {
-        text,
-        html: '',
-        imageFile: null,
-        pasteType: PasteType.PASTE_AS_PLAIN_TEXT,
-    });
+export function pasteRawText(clipboard: Clipboard, text: string, pasteType = clipboard.pasteType): Promise<void> {
+    return applyPaste(clipboard, { text, html: '', imageFile: null, pasteType });
 }

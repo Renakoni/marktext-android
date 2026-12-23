@@ -6,7 +6,7 @@ import { classifyInputKind } from '../history';
 import { isClipboardEvent, isKeyboardEvent } from '../utils';
 import { getClipboardData, writeClipboardData } from './copyData';
 import { cutSelection, deleteTableSelection, insertTextAtCursor } from './cut';
-import { pastePlainText, pasteRawText, pasteSelection } from './paste';
+import { pasteRawText, pasteSelection } from './paste';
 import { pasteImageSrc } from './pasteImage';
 import { CopyType, PasteType } from './types';
 
@@ -146,7 +146,7 @@ class Clipboard {
 
             if (isPasteLike && text) {
                 event.preventDefault();
-                void pasteRawText(this, text.replace(/\r\n?/g, '\n'));
+                void pasteRawText(this, text);
                 return;
             }
 
@@ -229,10 +229,26 @@ class Clipboard {
     // `document.execCommand('paste')` — it returns false and fires no paste
     // event, so the old flag + execCommand approach pasted nothing. Read the
     // clipboard text ourselves and feed it through the paste pipeline.
-    async pasteAsPlainText(): Promise<void> {
+    pasteAsPlainText(): Promise<void> {
+        return this.pasteFromClipboard(PasteType.PASTE_AS_PLAIN_TEXT);
+    }
+
+    async pasteFromClipboard(pasteType = PasteType.NORMAL): Promise<void> {
+        const before = this.selection.getSelection();
+        if (!before)
+            return;
+        const { anchor, focus } = before;
+        const anchorText = anchor.block.text;
+        const focusText = focus.block.text;
         const text = await this._readClipboardText();
-        if (text)
-            await pastePlainText(this, text);
+        const current = this.selection.getSelection();
+        // A delayed native clipboard read must not overwrite a newer selection.
+        if (!text || !current
+            || current.anchor.block !== anchor.block || current.anchor.offset !== anchor.offset
+            || current.focus.block !== focus.block || current.focus.offset !== focus.offset
+            || anchor.block.text !== anchorText || focus.block.text !== focusText)
+            return;
+        await pasteRawText(this, text, pasteType);
     }
 
     // Insert an image at the cursor from an explicit `src` (a saved file path or
