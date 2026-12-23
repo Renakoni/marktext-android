@@ -1,4 +1,6 @@
 import katex from 'katex';
+import { execInlineDisplayMath, inlineExtensionRules } from '../../../inlineRenderer/rules';
+import { escapeHTML } from '../../index';
 import 'katex/dist/contrib/mhchem.mjs';
 
 export interface IMathToken {
@@ -14,9 +16,10 @@ interface IOptions {
     useKatexRender?: boolean;
 }
 
-const inlineStartRule = /(\s|^)\${1,2}(?!\$)/;
-const inlineRule
-    = /^(\${1,2})(?!\$)((?:\\.|[^\\\n])*?(?:\\.|[^\\\n$]))\1(?=[\s?!.,:]|$)/;
+function matchInlineMath(src: string) {
+    return execInlineDisplayMath(src) ?? inlineExtensionRules.inline_math.exec(src);
+}
+
 const blockRule = /^(\${1,2})\n((?:\\[\s\S]|[^\\])+?)\n\1[ \t]*(?:\n|$)/;
 
 const DEFAULT_OPTIONS = {
@@ -49,8 +52,8 @@ function createRenderer(options: IOptions, newlineAfter: boolean) {
         }
         else {
             return type === 'inlineMath'
-                ? `$${text}$`
-                : `<pre class="multiple-math" data-math-style="${mathStyle}">${text}</pre>\n`;
+                ? escapeHTML(token.raw)
+                : `<pre class="multiple-math" data-math-style="${mathStyle}">${escapeHTML(text)}</pre>\n`;
         }
     };
 }
@@ -60,18 +63,14 @@ function inlineKatex(renderer: (token: IMathToken) => string) {
         name: 'inlineMath',
         level: 'inline' as const,
         start(src: string) {
-            const match = src.match(inlineStartRule);
-            if (!match)
-                return;
-
-            const index = (match.index || 0) + match[1].length;
-            const possibleKatex = src.substring(index);
-
-            if (inlineRule.test(possibleKatex))
-                return index;
+            // A price earlier on the line must not hide a later formula.
+            for (let i = src.indexOf('$'); i !== -1; i = src.indexOf('$', i + 1)) {
+                if (matchInlineMath(src.slice(i)))
+                    return i;
+            }
         },
         tokenizer(src: string) {
-            const match = src.match(inlineRule);
+            const match = matchInlineMath(src);
             if (match) {
                 return {
                     type: 'inlineMath',
