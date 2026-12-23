@@ -269,6 +269,30 @@ Inline image: ![App icon](${appIconUrl})
   await expect.poll(() => editor.locator('.mu-inline-image.mu-image-success').count()).toBeGreaterThan(0)
 })
 
+test('adjacent footnotes survive removing and undoing one definition', async ({ page }) => {
+  await openLocalDraft(page, {
+    id: 'footnote-edit',
+    title: /Footnote editing/,
+    markdown: '# Footnote editing\n\n[^a.b:1] start and note[^2].\n\n[^a.b:1]: First note\n[^2]: Second note\n',
+    settings: { footnote: true },
+  })
+  const editor = page.getByTestId('editor-host')
+  const notes = editor.locator('figure.mu-footnote')
+  await expect(notes).toHaveCount(2)
+  await expect(editor.locator('sup').first()).toHaveAttribute('id', 'noteref-a.b:1')
+
+  await notes.first().getByText('First note').click()
+  await page.keyboard.press('Home')
+  await page.keyboard.press('Backspace')
+  await expect(notes).toHaveCount(1)
+  await expect(notes).toContainText('Second note')
+  await expect.poll(() => getStoredDraftMarkdown(page)).toContain('\n\nFirst note\n')
+
+  await page.getByTestId('toolbar-command-edit.undo').click()
+  await expect(notes).toHaveCount(2)
+  await expect.poll(() => getStoredDraftMarkdown(page)).toMatch(/\[\^a\.b:1\]: First note\n+\[\^2\]: Second note/)
+})
+
 test('hard breaks keep their source offsets and do not wrap a full line twice', async ({ page }) => {
   const words = 'AAAA BBBB CCCC DDDD EEEE FFFF GGGG HHHH'
   const markdown = `# Break layout\n\n${words}  \nsecond\n\n${words}\nsecond\n\n正文\\\n   下一行\n`

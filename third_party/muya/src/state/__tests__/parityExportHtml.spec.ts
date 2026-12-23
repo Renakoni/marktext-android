@@ -54,6 +54,17 @@ describe('parity PG7: export inlines base stylesheets (offline-safe)', () => {
     );
 });
 
+it('sanitizes images inside assembled footnotes and keeps the back link', async () => {
+    const markdown = 'Body[^image]\n\n[^image]: <img src="https://example.org/photo.png" onload="void 0">';
+    const editor = { options: { footnote: true } } as ConstructorParameters<typeof MarkdownToHtml>[1];
+    const html = await new MarkdownToHtml(markdown, editor).renderHtml();
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const image = doc.querySelector('.footnotes #fn-1 img');
+    expect(image?.getAttribute('src')).toBe('https://example.org/photo.png');
+    expect(image?.hasAttribute('onload')).toBe(false);
+    expect(doc.querySelector('.footnotes a.footnote-backref')?.getAttribute('href')).toBe('#fnref-1');
+});
+
 describe('export ships the table-of-contents stylesheet', () => {
     // The desktop wrapper injects the `[TOC]` list with `toc-container` /
     // `toc-hN` / `dots` markup but no styles of its own — the styling rides
