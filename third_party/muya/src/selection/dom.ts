@@ -81,6 +81,26 @@ export function getTextContent(node: Node, blackList: string[] = []) {
     return text;
 }
 
+export function trailingBlankLine(paragraph: HTMLElement) {
+    const last = paragraph.lastElementChild;
+    if (!last?.classList.contains(CLASS_NAMES.MU_LINE_END) || last.textContent !== '\n')
+        return null;
+    if (last.classList.contains(CLASS_NAMES.MU_SOFT_LINE_BREAK)
+        && paragraph.closest(`.${CLASS_NAMES.MU_SOFT_BREAK_AS_SPACE}`))
+        return null;
+    return last;
+}
+
+export function getSelectionOffset(node: Node, offset: number, paragraph: HTMLElement): number {
+    // Chromium can place the caret on either side of the newline in the
+    // final blank row. During composition the span may hold real text.
+    const last = trailingBlankLine(paragraph);
+    if (last?.contains(node))
+        return getOffsetOfParagraph(last, paragraph) + 1;
+
+    return getOffsetOfParagraph(node, paragraph) + offset;
+}
+
 export function getOffsetOfParagraph(node: Node, paragraph: HTMLElement): number {
     let offset = 0;
     let preSibling: Node | null = node;

@@ -5,7 +5,7 @@ import diff from 'fast-diff';
 import { diffToTextOp, firstWordOfInfo } from '../../../utils';
 import { operateClassName } from '../../../utils/dom';
 import logger from '../../../utils/logger';
-import { loadLanguage } from '../../../utils/prism';
+import { getLoadedGrammar, loadLanguage } from '../../../utils/prism';
 import Parent from '../../base/parent';
 import { ScrollPage } from '../../scrollPage';
 
@@ -14,6 +14,11 @@ const debug = logger('codeblock:');
 class CodeBlock extends Parent {
     public meta: ICodeBlockState['meta'];
     static override blockName = 'code-block';
+
+    // The grammar the content was last rendered with, so a language change that
+    // does not change the rendering skips the rebuild. Undefined until the
+    // first render, which therefore always happens.
+    private _renderedGrammar: string | undefined;
 
     static create(muya: Muya, state: ICodeBlockState) {
         const codeBlock = new CodeBlock(muya, state);
@@ -43,11 +48,8 @@ class CodeBlock extends Parent {
             });
         }
 
-        if (lang) {
-            requestAnimationFrame(() => {
-                codeBlock.lang = lang;
-            });
-        }
+        if (lang)
+            void codeBlock._updateGrammar();
 
         return codeBlock;
     }
@@ -72,25 +74,31 @@ class CodeBlock extends Parent {
             operateClassName(this.domNode!, 'add', 'mu-fenced-code');
         }
 
-        // `value` is the full info string; load Prism for its first word only.
-        const language = firstWordOfInfo(value);
-        !!language
-        && loadLanguage(language)
-            .then((infoList) => {
-                if (!Array.isArray(infoList))
-                    return;
-                // There are three status `loaded`, `noexist` and `cached`.
-                // if the status is `loaded`, indicated that it's a new loaded language
-                const needRender = infoList.some(
-                    ({ status }) => status === 'loaded' || status === 'cached',
-                );
-                if (needRender)
-                    this.lastContentInDescendant()?.update();
-            })
-            .catch((err) => {
-                // if no parameter provided, will cause error.
-                debug.warn(err);
-            });
+        void this._updateGrammar();
+    }
+
+    private async _updateGrammar() {
+        const language = firstWordOfInfo(this.lang);
+        if (language) {
+            try {
+                await loadLanguage(language);
+            }
+            catch (err) {
+                debug.warn(String(err));
+            }
+
+            // The user can change the info string while Prism is loading.
+            if (language !== firstWordOfInfo(this.lang))
+                return;
+        }
+
+        // Moving to plain text must clear the old markup. Subsequent unknown
+        // prefixes and aliases of the current language need no further render.
+        const grammar = getLoadedGrammar(language);
+        if (grammar !== this._renderedGrammar) {
+            this._renderedGrammar = grammar;
+            this.lastContentInDescendant()?.update();
+        }
     }
 
     override get path(): TBlockPath {

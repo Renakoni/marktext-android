@@ -25,6 +25,34 @@ async function startCompositionAfterSoftBreak(page: Page) {
   return { cdp, paragraph }
 }
 
+test('arrow keys reach the empty row after a soft break without making a new paragraph', async ({ page }) => {
+  await newBlankDocument(page)
+  const paragraphs = page.locator('.mu-editor p')
+  await paragraphs.first().click()
+  await page.keyboard.insertText('start')
+  await page.keyboard.press('Shift+Enter')
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Home')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.insertText('next')
+  await expect(paragraphs).toHaveCount(1)
+  expect(await paragraphs.first().textContent()).toBe('start\nnext')
+  await expect.poll(() => getDraftMarkdown(page)).toBe('start\nnext\n')
+})
+
+test('ArrowDown on a wrapped paragraph visits the next visual row before its final break', async ({ page }) => {
+  await newBlankDocument(page)
+  const paragraph = page.locator('.mu-editor p').first()
+  await paragraph.click()
+  await page.keyboard.insertText('word '.repeat(24).trim())
+  await page.keyboard.press('Shift+Enter')
+  await paragraph.click({ position: { x: 8, y: 8 } })
+  await page.keyboard.press('Home')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.insertText('X')
+  expect(await paragraph.textContent()).toMatch(/^word .+X.+word\n$/)
+})
+
 test('a Chinese IME can compose after a soft break without losing the newline', async ({ page }) => {
   const { cdp, paragraph } = await startCompositionAfterSoftBreak(page)
   expect(await paragraph.textContent()).toContain('第一行\ndierhang')

@@ -12,10 +12,8 @@ import { Muya } from '../../../muya';
 // blocks, and tableCell/arrowHandler.spec only covers table cells. Neither
 // pins the leaf paragraph offsets nor the trailing-empty-paragraph creation.
 //
-// In happy-dom the collapsed caret yields no client rects, so
-// `Selection.getCursorYOffset` returns { topOffset: 0, bottomOffset: 0 } and the
-// multi-line-protection early-return (content.ts L451-456) does NOT fire —
-// cross-block navigation runs deterministically.
+// In happy-dom a collapsed caret has no client rects, so navigation
+// relies on the actual line breaks in the model.
 
 const bootedHosts: HTMLElement[] = [];
 let originalVersion: string | undefined;
@@ -102,6 +100,66 @@ function arrowAt(
 function flush(): Promise<void> {
     return new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
 }
+
+describe('content arrowHandler — trailing soft line break (#3203)', () => {
+    function paragraphWithTrailingSoftBreak(): TState[] {
+        return [
+            { name: 'paragraph', text: 'alpha' },
+            { name: 'paragraph', text: 'test\n' },
+        ];
+    }
+
+    it('leaves arrowUp on the blank line to the browser instead of crossing the block', async () => {
+        const muya = bootMuyaState(paragraphWithTrailingSoftBreak());
+        const beta = contentByText(muya, 'test\n');
+
+        const event = arrowAt(muya, beta, 'ArrowUp', 'test\n'.length);
+        await flush();
+
+        expect(contentByText(muya, 'alpha').getCursor()).toBeNull();
+        expect(event.preventDefault).not.toHaveBeenCalled();
+        expect(event.stopPropagation).not.toHaveBeenCalled();
+    });
+
+    it('moves arrowDown onto the blank line instead of leaving it to the browser', async () => {
+        const muya = bootMuyaState(paragraphWithTrailingSoftBreak());
+        const beta = contentByText(muya, 'test\n');
+
+        const event = arrowAt(muya, beta, 'ArrowDown', 0);
+        await flush();
+
+        expect(beta.getCursor()!.start.offset).toBe('test\n'.length);
+        expect(event.preventDefault).toHaveBeenCalled();
+        expect(event.stopPropagation).toHaveBeenCalled();
+    });
+
+    it('arrowUp on the text line still crosses to the previous block', async () => {
+        const muya = bootMuyaState(paragraphWithTrailingSoftBreak());
+        const beta = contentByText(muya, 'test\n');
+
+        const event = arrowAt(muya, beta, 'ArrowUp', 0);
+        await flush();
+
+        const alpha = contentByText(muya, 'alpha');
+        expect(alpha.getCursor()).not.toBeNull();
+        expect(alpha.getCursor()!.start.offset).toBe('alpha'.length);
+        expect(event.preventDefault).toHaveBeenCalled();
+    });
+});
+
+it('treats a browser caret inside a final line-break span as the paragraph end', () => {
+    const muya = bootMuyaState([{ name: 'paragraph', text: 'test\n' }]);
+    const block = contentByText(muya, 'test\n');
+    const lineBreak = block.domNode!.querySelector('.mu-line-end')!.firstChild!;
+    for (const offset of [0, 1]) {
+        document.getSelection()!.collapse(lineBreak, offset);
+        expect(block.getCursor()?.start.offset).toBe(5);
+    }
+
+    muya.setOptions({ renderSoftBreakAsSpace: true });
+    document.getSelection()!.collapse(lineBreak, 0);
+    expect(block.getCursor()?.start.offset).toBe(4);
+});
 
 describe('content arrowHandler — cross-block navigation up', () => {
     it('arrowUp at offset 0 moves the caret to the END of the previous paragraph', async () => {
