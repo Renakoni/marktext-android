@@ -26,6 +26,12 @@ export interface ILinkTail {
     length: number;
 }
 
+// Match Marked's reference keys, including case folds such as Straße / STRASSE.
+// Token text stays verbatim so source positions and Markdown round trips agree.
+export function referenceLabelKey(label: string) {
+    return label.trim().replace(/[ \t\r\n]+/g, ' ').toLowerCase().toUpperCase().toLowerCase();
+}
+
 export function isPunctuationEscape(text: string, index: number) {
     return text[index] === '\\' && ASCII_PUNCTUATION_REG.test(text[index + 1] ?? '');
 }

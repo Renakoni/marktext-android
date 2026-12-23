@@ -6,6 +6,7 @@ import type { IParagraphState, TContainerState, TState } from '../state/types';
 import type { IHighlight, Labels } from './types';
 import logger from '../utils/logger';
 import { tokenizer } from './lexer';
+import { decodeLinkAttribute, referenceLabelKey } from './linkDestination';
 import Renderer from './renderer';
 import { beginRules } from './rules';
 
@@ -111,10 +112,10 @@ class InlineRenderer {
         let label = null;
         let info = null;
         if (tokens) {
-            label = (tokens[2] + tokens[3]).toLowerCase();
+            label = referenceLabelKey(tokens[2] + tokens[3]);
             info = {
-                href: tokens[6],
-                title: tokens[10] || '',
+                href: decodeLinkAttribute(tokens[6]),
+                title: decodeLinkAttribute(tokens[10] || ''),
             };
         }
 

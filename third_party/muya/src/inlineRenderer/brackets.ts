@@ -1,7 +1,7 @@
 import type { CodeSpanScanner } from './codeSpan';
 import type { ILinkTail } from './linkDestination';
 import type { ITokenizerFacOptions, Labels } from './types';
-import { isPunctuationEscape, parseSrcAndTitle } from './linkDestination';
+import { isPunctuationEscape, parseSrcAndTitle, referenceLabelKey } from './linkDestination';
 import { execInlineDisplayMath, inlineRules, linkValidateRules } from './rules';
 
 type BracketMatch = { raw: string; description: string } & (
@@ -36,7 +36,7 @@ function readTail(source: string, opener: IOpener, end: number, labels: Labels):
     const reference = /^\[((?:\\.|[^\[\]\\])*)\]/.exec(source.slice(end + 1));
     const description = source.slice(opener.start, end);
     const label = reference?.[1] || description;
-    if (!labels.has(label.toLowerCase()))
+    if (!labels.has(referenceLabelKey(label)))
         return null;
 
     return {

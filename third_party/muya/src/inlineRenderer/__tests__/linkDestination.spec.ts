@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
+import type { Muya } from '../../muya';
 import type { ImageToken, LinkToken, Token } from '../types';
 import { describe, expect, it } from 'vitest';
+import InlineRenderer from '..';
 import { generator, tokenizer } from '../lexer';
 
 function firstToken<TType extends Token['type']>(
@@ -11,6 +13,24 @@ function firstToken<TType extends Token['type']>(
         | Extract<Token, { type: TType }>
         | undefined;
 }
+
+describe('reference targets', () => {
+    it('uses the same label key as Marked while keeping the original link and image text', () => {
+        const renderer = new InlineRenderer({} as Muya);
+        const { label, info } = renderer.getLabelInfo({
+            name: 'paragraph',
+            text: '[  Straße\t B  ]: /a&amp;b "A &amp; B"',
+        });
+        expect(label).toBe('strasse b');
+        expect(info).toEqual({ href: '/a&b', title: 'A & B' });
+
+        const src = '[first][STRASSE  B] ![second][Straße\tb] [Straße B][]';
+        const tokens = tokenizer(src, { labels: new Map([[label!, info!]]) });
+        expect(tokens.filter(token => token.type !== 'text').map(token => token.type))
+            .toEqual(['reference_link', 'reference_image', 'reference_link']);
+        expect(generator(tokens)).toBe(src);
+    });
+});
 
 describe('link destinations (#2377)', () => {
     // The two lines from the issue report.

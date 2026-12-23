@@ -2,6 +2,7 @@ import type { ISyntaxRenderOptions, ReferenceImageToken } from '../types';
 import type Renderer from './index';
 import { CLASS_NAMES } from '../../config';
 import { getImageSrc } from '../../utils/image';
+import { referenceLabelKey } from '../linkDestination';
 
 // reference_image
 export default function referenceImage(
@@ -19,11 +20,8 @@ export default function referenceImage(
     const { start, end } = token.range;
     const tag = this.highlight(h, block, start, end, token);
     const { label, backlash, alt } = token;
-    const rawSrc = label + backlash.second;
-    let href = '';
-    let title = '';
-    if (this.parent.labels.has(rawSrc.toLowerCase()))
-        ({ href, title } = this.parent.labels.get(rawSrc.toLowerCase())!);
+    const key = referenceLabelKey(label + backlash.second);
+    const { href = '', title = '' } = this.parent.labels.get(key) ?? {};
 
     const imageSrc = getImageSrc(href);
     const { src } = imageSrc;
