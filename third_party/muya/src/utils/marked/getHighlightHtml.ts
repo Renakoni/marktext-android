@@ -65,12 +65,14 @@ export interface IHighlightHtmlOptions {
      * output stays spec-canonical.
      */
     softBreakSentinel?: string;
+    /** Identify one Markdown heading across sanitization, excluding raw HTML headings. */
+    targetHeading?: { index: number; marker: string };
 }
 
 export function getHighlightHtml(
     src: string,
     options: ILexOption = {},
-    { softBreakSentinel }: IHighlightHtmlOptions = {},
+    { softBreakSentinel, targetHeading }: IHighlightHtmlOptions = {},
 ) {
     options = Object.assign({}, DEFAULT_OPTIONS, options);
     const { footnote, frontMatter, math, isGitlabCompatibilityEnabled, superSubScript }
@@ -80,7 +82,20 @@ export function getHighlightHtml(
     // chains rather than replaces, so reusing a module-level singleton would
     // cause walkTokens to fire N times after N invocations and corrupt token
     // state (e.g. wiping `lang` on subsequent runs).
-    const marked = new Marked(inlineDelimitersExtension(), markedHighlight({ highlight }));
+    const marked = new Marked(inlineDelimitersExtension());
+    if (targetHeading) {
+        const { index, marker } = targetHeading;
+        let current = 0;
+        marked.use({
+            walkTokens(token) {
+                if (token.type === 'heading' && current++ === index)
+                    token.tokens?.unshift({ type: 'text', raw: marker, text: marker });
+            },
+        });
+    }
+    else {
+        marked.use(markedHighlight({ highlight }));
+    }
 
     marked.use({
         walkTokens: walkTokens({ math, isGitlabCompatibilityEnabled }),

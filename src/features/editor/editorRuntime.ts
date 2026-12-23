@@ -145,24 +145,9 @@ export async function applyMuyaEditorLocale(
   logger?.debug('Muya locale applied', { appLocale })
 }
 
-function copyHeadingAnchor(editor: MuyaEditor, key: string) {
-  // The event key identifies a live heading. Only its exported anchor is stable
-  // across reloads, including the numeric suffix for duplicate headings.
-  const used = new Map<string, number>()
-  for (const item of editor.getTOC()) {
-    const base = item.githubSlug || 'heading'
-    let suffix = used.get(base) ?? 0
-    let anchor = base
-    while (used.has(anchor)) {
-      anchor = base + '-' + ++suffix
-    }
-    if (item.slug === key) {
-      return copyTextToClipboard('#' + anchor)
-    }
-    used.set(anchor, 0)
-    used.set(base, suffix)
-  }
-  return Promise.resolve(false)
+async function copyHeadingAnchor(core: MuyaCoreModule, editor: MuyaEditor, headingIndex: number) {
+  const id = new core.MarkdownToHtml(editor.getMarkdown(), editor).getHeadingId(headingIndex)
+  return id ? copyTextToClipboard(`#${id}`) : false
 }
 
 export async function createMuyaEditor({
@@ -210,8 +195,8 @@ export async function createMuyaEditor({
     editor.on('json-change', onJsonChange)
     const current = editor
     editor.on('heading-copy-link', event => {
-      const { key, onCopied } = event as { key: string; onCopied: (ok: boolean) => void }
-      void copyHeadingAnchor(current, key).then(onCopied, () => onCopied(false))
+      const { headingIndex, onCopied } = event as { headingIndex: number; onCopied: (ok: boolean) => void }
+      void copyHeadingAnchor(core, current, headingIndex).then(onCopied, () => onCopied(false))
     })
     if (onSelectionChange) {
       editor.on('selection-change', onSelectionChange)

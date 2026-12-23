@@ -1,13 +1,45 @@
 import type { Muya } from '../../../muya';
+import type { TState } from '../../../state/types';
 import formatLinkIcon from '../../../assets/icons/format_link/2.png';
 import { CLASS_NAMES } from '../../../config';
 import { stableSlug } from '../../../state/getTOC';
+import { isAtxHeadingState, isSetextHeadingState } from '../../../state/types';
 import { isKeyboardEvent } from '../../../utils';
 import { beginCopyFeedback } from '../../../utils/copyFeedback';
 import logger from '../../../utils/logger';
 import TreeNode from '../../base/treeNode';
 
 const debug = logger('headingCopyLink:');
+
+// The outline only lists top-level headings. Markdown export also visits
+// headings nested in lists and quotes, in document order.
+function headingPosition(states: readonly TState[], path: readonly (string | number)[]) {
+    let siblings = states;
+    let target: TState | undefined;
+    for (const part of path) {
+        if (typeof part !== 'number')
+            continue;
+        target = siblings[part];
+        if (!target)
+            return;
+        siblings = 'children' in target ? target.children : [];
+    }
+
+    const pending = states.slice().reverse();
+    let headingIndex = 0;
+    while (pending.length) {
+        const node = pending.pop()!;
+        if (isAtxHeadingState(node) || isSetextHeadingState(node)) {
+            if (node === target)
+                return { key: stableSlug(node), headingIndex };
+            headingIndex++;
+        }
+        else if ('children' in node) {
+            for (let i = node.children.length - 1; i >= 0; i--)
+                pending.push(node.children[i]);
+        }
+    }
+}
 
 // marktext rendered an `i.icon.ag-copy-header-link` hover affordance on every
 // heading; clicking it dispatched `heading-copy-link` { key } and the desktop
@@ -94,11 +126,6 @@ class HeadingCopyLink extends TreeNode {
         );
     }
 
-    // Emit `heading-copy-link` with the heading's stable slug. At activation
-    // time the attachment's parent is the heading block. Slugs are keyed on
-    // the heading's STATE node (see state/getTOC.ts), so resolve the block to
-    // its top-level state entry — headings are always top-level, and the
-    // block's path starts with its top-level index.
     private _activate() {
         const heading = this.parent;
         if (!heading)
@@ -109,16 +136,13 @@ class HeadingCopyLink extends TreeNode {
         // so the index resolves against the same document revision.
         this.muya.editor.jsonState.flush();
 
-        const index = heading.path[0];
-        const node = typeof index === 'number'
-            ? this.muya.editor.jsonState.rawState[index]
-            : undefined;
-        if (!node)
+        const position = headingPosition(this.muya.editor.jsonState.rawState, heading.path);
+        if (!position)
             return;
 
         const { i18n } = this.muya;
         this.muya.eventCenter.emit('heading-copy-link', {
-            key: stableSlug(node),
+            ...position,
             onCopied: beginCopyFeedback(this.domNode!, i18n.t('Copy anchor link to this heading'), i18n),
         });
     }
