@@ -488,7 +488,7 @@ describe('scrollPage chunked mount', () => {
             .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
 
         expect(handler).toHaveBeenCalledTimes(1);
-        expect(handler.mock.calls[0][0]).toEqual({ key: slug, onCopied: expect.any(Function) });
+        expect(handler.mock.calls[0][0]).toEqual({ key: slug, headingIndex: 0, onCopied: expect.any(Function) });
         muya.destroy();
     });
 

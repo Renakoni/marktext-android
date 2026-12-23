@@ -10,7 +10,10 @@ test('copies raw code and distinct heading anchors on a phone', async ({ page })
   await openLocalDraft(page, {
     id: 'copy-buttons',
     title: /Copy buttons/,
-    markdown: ['# Copy buttons', '## Repeat', '##   Repeat  ###', '```js\n' + code + '\n```'].join('\n\n'),
+    markdown: [
+      '# Copy buttons', '> ## Repeat', '## Repeat', '##   Repeat  ###',
+      '```js\n' + code + '\n```', '<a id="repeat">taken</a>',
+    ].join('\n\n'),
   })
   const editor = page.getByTestId('editor-host')
   const clipboard = () => page.evaluate(() => navigator.clipboard.readText())
@@ -20,10 +23,13 @@ test('copies raw code and distinct heading anchors on a phone', async ({ page })
   await expect.poll(clipboard).toBe(code)
   await expect(button).toHaveClass(/mu-copy-success/)
 
+  await editor.locator('h2 .mu-copy-header-link').first().tap()
+  await expect.poll(clipboard).toBe('#repeat-1')
+
   const link = editor.locator('h2 .mu-copy-header-link').last()
   await expect(link).toBeInViewport()
   await link.tap()
-  await expect.poll(clipboard).toBe('#repeat-1')
+  await expect.poll(clipboard).toBe('#repeat-3')
   await expect(link).toHaveClass(/mu-copy-success/)
 
   await button.press('Enter')

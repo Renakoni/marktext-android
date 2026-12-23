@@ -1,4 +1,5 @@
 import type { Muya } from '../muya';
+import type { IHighlightHtmlOptions } from '../utils/marked/getHighlightHtml';
 import DOMPurify from 'dompurify';
 import githubMarkdownCss from 'github-markdown-css/github-markdown-light.css?inline';
 import katexCss from 'katex/dist/katex.css?inline';
@@ -328,7 +329,7 @@ export class MarkdownToHtml {
     // is unused — so a later heading whose text already looks like an earlier
     // `-N` slug (e.g. `heading`, `heading`, `heading-1`) still resolves to a
     // unique anchor, matching github.
-    private _injectHeadingIds(container: HTMLElement) {
+    private _injectHeadingIds(container: ParentNode) {
         const headings = container.querySelectorAll('h1, h2, h3, h4, h5, h6');
         const seen = new Set<string>();
 
@@ -351,22 +352,42 @@ export class MarkdownToHtml {
         }
     }
 
-    // render pure html by marked
-    async renderHtml(resolveImageSource?: ImageSourceResolver) {
-        const footnote = this._muya?.options?.footnote ?? false;
-        const softBreakSentinel = pickSoftBreakSentinel();
-        let html = getHighlightHtml(this.markdown, {
+    private _renderSource(options: IHighlightHtmlOptions, resolveImageSource?: ImageSourceResolver) {
+        const html = getHighlightHtml(this.markdown, {
             superSubScript: this._muya?.options?.superSubScript ?? true,
-            footnote,
-            isGitlabCompatibilityEnabled:
-        this._muya?.options?.isGitlabCompatibilityEnabled ?? true,
+            footnote: this._muya?.options?.footnote ?? false,
+            isGitlabCompatibilityEnabled: this._muya?.options?.isGitlabCompatibilityEnabled ?? true,
             math: this._muya?.options?.math ?? true,
-        }, { softBreakSentinel });
+        }, options);
 
         // getHighlightHtml assembles footnotes first so their content passes
         // through the same sanitizer as the rest of the document.
 
-        html = sanitizeExport(html, resolveImageSource);
+        return sanitizeExport(html, resolveImageSource);
+    }
+
+    getHeadingId(index: number): string | null {
+        // Keep the clipboard action synchronous and the export fragment inert.
+        // Remove the per-render marker before computing any slugs.
+        const marker = pickSoftBreakSentinel();
+        const template = document.createElement('template');
+        template.innerHTML = this._renderSource({ targetHeading: { index, marker } });
+        const root = template.content;
+        for (const heading of root.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
+            const first = heading.firstChild;
+            if (first?.nodeValue?.startsWith(marker)) {
+                first.nodeValue = first.nodeValue.slice(marker.length);
+                this._injectHeadingIds(root);
+                return heading.id || null;
+            }
+        }
+        return null;
+    }
+
+    // render pure html by marked
+    async renderHtml(resolveImageSource?: ImageSourceResolver) {
+        const softBreakSentinel = pickSoftBreakSentinel();
+        const html = this._renderSource({ softBreakSentinel }, resolveImageSource);
 
         const exportContainer = document.createElement('div');
         exportContainer.classList.add('mu-render-container');

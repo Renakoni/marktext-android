@@ -82,6 +82,24 @@ describe('export ships the table-of-contents stylesheet', () => {
 });
 
 describe('parity PG8: exported headings carry slug ids (live TOC anchors)', () => {
+    it('maps Markdown headings in document order to the IDs actually used in the export', async () => {
+        const renderer = new MarkdownToHtml([
+            '<a id="repeat">taken</a>',
+            '<h3>Repeat</h3>',
+            '> ## Repeat',
+            '## **Repeat**',
+            'Repeat\n---',
+        ].join('\n\n'));
+        const root = document.createElement('div');
+        root.innerHTML = await renderer.renderHtml();
+        const ids = Array.from(root.querySelectorAll('h2'), heading => heading.id);
+        expect(ids).toEqual(['repeat-2', 'repeat-3', 'repeat-4']);
+        expect(renderer.getHeadingId(0)).toBe(ids[0]);
+        expect(renderer.getHeadingId(1)).toBe(ids[1]);
+        expect(renderer.getHeadingId(2)).toBe(ids[2]);
+        expect(renderer.getHeadingId(3)).toBeNull();
+    });
+
     it('keeps Unicode links and repeated headings aligned in the exported document', async () => {
         const out = await generateExport(
             '[目录](#中文标题) [再读](#中文标题-1) [Café](#café)\n\n# 中文标题\n\n## 中文标题\n\n## Café\n',

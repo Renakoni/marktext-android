@@ -181,6 +181,7 @@ declare module '@muyajs/core' {
   export class MarkdownToHtml {
     markdown: string
     constructor(markdown: string, muya?: unknown)
+    getHeadingId(index: number): string | null
     renderHtml(): Promise<string>
     generate(options?: {
       title?: string
