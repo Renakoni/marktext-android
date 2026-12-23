@@ -75,6 +75,25 @@ test('toggles a task list checkbox and persists the checked markdown state', asy
   await expect.poll(() => getDraftStorage(page)).toContain('- [x] Tap this task')
 })
 
+test('tapping a distant task leaves that row in view without focusing its text', async ({ page }) => {
+  const tasks = Array.from({ length: 80 }, (_, i) => `- [ ] Item ${i}`).join('\n')
+  await openLocalDraft(page, {
+    id: 'task-scroll',
+    markdown: `# Long list\n\nIntro\n\n${tasks}\n`,
+    title: /Long list/,
+  })
+  await page.locator('.mu-editor p').first().click()
+  const checkbox = page.locator('.mu-task-list-checkbox').nth(60)
+  await checkbox.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  await expect(checkbox).toBeInViewport()
+  const top = await checkbox.evaluate(el => el.getBoundingClientRect().top)
+  await checkbox.tap()
+  await expect.poll(() => getStoredDraftMarkdown(page)).toContain('- [x] Item 60')
+  await expect(checkbox).toBeInViewport()
+  expect(Math.abs(await checkbox.evaluate(el => el.getBoundingClientRect().top) - top)).toBeLessThan(2)
+  expect(await page.evaluate(() => (document.activeElement as HTMLElement)?.isContentEditable)).toBe(false)
+})
+
 test('toggling a numbered task preserves other list markers, spacing and nested items', async ({ page }) => {
   const markdown = '# Numbered tasks\n\n3) [ ] First\n4) [x] Second\n\n- parent\n\n  20. child\n\n      141. grandchild\n'
   await openLocalDraft(page, { id: 'numbered', markdown, title: /Numbered tasks/ })

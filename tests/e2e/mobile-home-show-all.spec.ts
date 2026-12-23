@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { DRAFTS_STORAGE_KEY } from './helpers/drafts'
+import { expectEditorReady } from './helpers/editor'
 
 const SETTINGS_STORAGE_KEY = 'marktext-for-android:settings-ui'
 
@@ -67,6 +68,7 @@ test('every draft beyond the cap is reachable through show-more', async ({ page 
 
   // The OLDEST draft — unreachable before this change — opens normally.
   await page.getByRole('button', { name: /Probe 1(?!\d)/ }).click()
+  await expectEditorReady(page)
   await expect(page.getByTestId('editor-host')).toContainText('payload-1')
 })
 

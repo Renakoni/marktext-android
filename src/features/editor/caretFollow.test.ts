@@ -91,6 +91,24 @@ function buildEditorDom() {
 }
 
 describe('createCaretFollow', () => {
+  it('ignores a stale offscreen caret until focus returns from a task checkbox', () => {
+    const { container, editorRoot, focusable } = buildEditorDom()
+    const checkbox = document.createElement('input')
+    checkbox.type = 'checkbox'
+    editorRoot.appendChild(checkbox)
+    const follow = createCaretFollow({ getEditor: () => ({ domNode: editorRoot }) })
+    const selection = { isCollapsed: true, cursorCoords: { top: -400, bottom: -380 } }
+    container.scrollTop = 800
+    checkbox.focus()
+    follow.onEditorSelectionChange(selection)
+    expect(container.scrollTop).toBe(800)
+    expect(document.activeElement).toBe(checkbox)
+    focusable.focus()
+    follow.onEditorSelectionChange(selection)
+    expect(container.scrollTop).toBeLessThan(800)
+    container.remove()
+  })
+
   it('scrolls the editor parent when a collapsed caret leaves the visible band', () => {
     const { container, editorRoot, focusable } = buildEditorDom()
     focusable.focus()
