@@ -7,11 +7,12 @@ import type Parent from './parent';
 import diff from 'fast-diff';
 import TreeNode from '../../block/base/treeNode';
 import { ScrollPage } from '../../block/scrollPage';
-import { BACK_HASH, BRACKET_HASH, EVENT_KEYS, isFirefox } from '../../config';
+import { BACK_HASH, BRACKET_HASH, CLASS_NAMES, EVENT_KEYS } from '../../config';
 import Selection from '../../selection';
 import {
     adjustOffset,
     diffToTextOp,
+    isCompositionEndEvent,
     isInputEvent,
     isKeyboardEvent,
     isMouseEvent,
@@ -92,6 +93,8 @@ function extractWord(
         word: text.slice(left, right),
     };
 }
+
+const COMPOSITION_ANCHOR = '\u200B';
 
 function shouldRemoveClosingChar(
     inputChar: string,
@@ -295,31 +298,36 @@ function collapsedInputAutoPair(
 }
 
 function lineBreakAutoPair(
-    event: InputEvent,
+    event: InputEvent | CompositionEvent,
     text: string,
     start: INodeOffset,
     end: INodeOffset,
     oldStart: INodeOffset,
     blockText: string,
 ) {
+    const inputType = isInputEvent(event) ? event.inputType : '';
+
     // Just work for `Shift + Enter` to create a soft and hard line break.
     if (
         blockText.endsWith('\n')
         && start.offset === text.length
-        && (event.inputType === 'insertText' || event.type === 'compositionend')
+        && typeof event.data === 'string'
+        && (inputType === 'insertText' || event.type === 'compositionend')
     ) {
         text = blockText + event.data;
-        // I don't know why firefox don't need to offset++
+        // Re-anchor to the rebuilt text instead of nudging the DOM offset: how
+        // far the DOM drifted depends on whether the browser kept the trailing
+        // newline (Firefox does, Chromium overwrites it) and on whether the
+        // caret sat in a composition anchor. The end of the rebuilt text is the
+        // one answer that holds in every case.
         // For more info: https://github.com/marktext/muya/issues/130
-        if (!isFirefox) {
-            start.offset++;
-            end.offset++;
-        }
+        start.offset = text.length;
+        end.offset = text.length;
     }
     else if (
         blockText.length === oldStart.offset
         && blockText[oldStart.offset - 2] === '\n'
-        && event.inputType === 'deleteContentBackward'
+        && inputType === 'deleteContentBackward'
     ) {
         text = blockText.substring(0, oldStart.offset - 1);
         start.offset = text.length;
@@ -332,6 +340,8 @@ function lineBreakAutoPair(
 class Content extends TreeNode {
     private _text: string;
     protected isComposed: boolean;
+    private _compositionAnchor: Nullable<Text> = null;
+    private _compositionLineEnd: Nullable<Element> = null;
 
     static override blockName = 'content';
 
@@ -636,11 +646,56 @@ class Content extends TreeNode {
     composeHandler(event: Event) {
         if (event.type === 'compositionstart') {
             this.isComposed = true;
+            this._seedCompositionAnchor();
         }
         else if (event.type === 'compositionend') {
             this.isComposed = false;
+            this._consumeCompositionAnchor();
             // Because the compose event will not cause `input` event, So need call `inputHandler` by ourself
             this.inputHandler(event);
+        }
+    }
+
+    // Chromium overwrites a trailing soft break when composition starts on it.
+    // An empty node is ignored, so give the IME a temporary text position.
+    private _seedCompositionAnchor() {
+        const { domNode } = this;
+        if (domNode == null || !this.text.endsWith('\n'))
+            return;
+
+        const cursor = this.getCursor();
+        if (!cursor || cursor.start.offset !== cursor.end.offset || cursor.start.offset !== this.text.length)
+            return;
+
+        const anchor = document.createTextNode(COMPOSITION_ANCHOR);
+        domNode.appendChild(anchor);
+        this._compositionAnchor = anchor;
+
+        // The new text node makes the last line visible on its own.
+        this._compositionLineEnd = domNode.querySelector('.' + CLASS_NAMES.MU_LINE_END);
+        this._compositionLineEnd?.classList.remove(CLASS_NAMES.MU_LINE_END);
+        document.getSelection()?.collapse(anchor, 0);
+    }
+
+    private _consumeCompositionAnchor() {
+        const anchor = this._compositionAnchor;
+        if (!anchor)
+            return;
+
+        this._compositionAnchor = null;
+        this._compositionLineEnd?.classList.add(CLASS_NAMES.MU_LINE_END);
+        this._compositionLineEnd = null;
+
+        // The IME inserts before the marker. Removing just that character
+        // keeps the browser's live range and any user-entered spaces intact.
+        if (anchor.data.endsWith(COMPOSITION_ANCHOR))
+            anchor.deleteData(anchor.length - 1, 1);
+
+        if (anchor.length === 0) {
+            const restoreCaret = document.getSelection()?.anchorNode === anchor;
+            anchor.remove();
+            if (restoreCaret)
+                this.setCursor(this.text.length, this.text.length);
         }
     }
 
@@ -662,12 +717,12 @@ class Content extends TreeNode {
         const oldStart = anchor!.offset <= focus!.offset ? anchor : focus;
         let needRender = false;
 
-        // The event will not be input event, when click task list item input element.
-        if (!isInputEvent(event) || !oldStart)
+        // A composition commit has data but no inputType. Task-list clicks have neither.
+        if ((!isInputEvent(event) && !isCompositionEndEvent(event)) || !oldStart)
             return { text, needRender };
 
         if (this.text !== text) {
-            if (start.offset === end.offset && event.type === 'input') {
+            if (isInputEvent(event) && start.offset === end.offset && event.type === 'input') {
                 const collapsed = collapsedInputAutoPair(event, text, start, end, {
                     blockText: this.text,
                     options: this.muya.options,
@@ -777,6 +832,10 @@ class Content extends TreeNode {
             return;
 
         if (this._wrapSelectionWithAutoPair(event))
+            return;
+
+        // The IME owns both the uncommitted text and the deletion caret.
+        if (this.isComposed && (event.key === EVENT_KEYS.Backspace || event.key === EVENT_KEYS.Delete))
             return;
 
         this._snapDeletionCursorToCodePointBoundary(event);
