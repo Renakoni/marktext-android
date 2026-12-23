@@ -392,7 +392,7 @@ test('keeps selected text active while chaining quick inline formatting', async 
   await expect.poll(() => page.evaluate(() => document.getSelection()?.toString() ?? '')).toBe('abc')
 })
 
-test('applies inline format commands from their panels to selected editor text', async ({ page }) => {
+test.describe('applies inline format commands from their panels to selected editor text', () => {
   const cases = [
     {
       commandId: 'format.inline-code',
@@ -441,7 +441,7 @@ test('applies inline format commands from their panels to selected editor text',
     const { commandId, text, expected } = testCase
     const panelId = 'panelId' in testCase ? testCase.panelId : null
 
-    await test.step(commandId, async () => {
+    test(commandId, async ({ page }) => {
       await newBlankDocument(page)
 
       await page.getByTestId('editor-host').click()

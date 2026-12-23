@@ -115,6 +115,8 @@ interface MockAndroidAppOptions {
 }
 
 export async function longPress(page: Page, target: Locator) {
+  // A preceding deletion can still be moving the next row.
+  await target.tap({ trial: true })
   const box = await target.boundingBox()
   if (!box) {
     throw new Error('Long-press target is not visible')
@@ -130,11 +132,14 @@ export async function longPress(page: Page, target: Locator) {
       type: 'touchStart',
       touchPoints: [touchPoint],
     })
-    await page.waitForTimeout(700)
-    await client.send('Input.dispatchTouchEvent', {
-      type: 'touchEnd',
-      touchPoints: [],
-    })
+    try {
+      await page.getByTestId('home-selection-bar').waitFor({ state: 'visible' })
+    } finally {
+      await client.send('Input.dispatchTouchEvent', {
+        type: 'touchEnd',
+        touchPoints: [],
+      })
+    }
   } finally {
     await client.detach()
   }
