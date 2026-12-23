@@ -122,6 +122,10 @@ export function createCaretFollow(options: CreateCaretFollowOptions) {
     if (!(active instanceof HTMLElement) || !editor.domNode.contains(active)) {
       return
     }
+    // A task toggle can leave the last text selection far outside the viewport.
+    if (active instanceof HTMLInputElement && active.type === 'checkbox') {
+      return
+    }
 
     const payload = args[0] as SelectionChangePayload | undefined
     if (payload?.isCollapsed !== true) {
