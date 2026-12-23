@@ -344,10 +344,11 @@ export class MarkdownToHtml {
 
     // render pure html by marked
     async renderHtml() {
+        const footnote = this._muya?.options?.footnote ?? false;
         const softBreakSentinel = pickSoftBreakSentinel();
         let html = getHighlightHtml(this.markdown, {
             superSubScript: this._muya?.options?.superSubScript ?? true,
-            footnote: this._muya?.options?.footnote ?? false,
+            footnote,
             isGitlabCompatibilityEnabled:
         this._muya?.options?.isGitlabCompatibilityEnabled ?? true,
             math: this._muya?.options?.math ?? true,
