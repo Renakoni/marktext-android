@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- BridgeActivity inflates our layout from the Capacitor library.
+     Cordova's ConfigXmlParser looks up the generated config by name. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@layout/capacitor_bridge_layout_main,@xml/config" />
