@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openLocalDraft } from './helpers/drafts'
+import { getStoredDraftMarkdown, openLocalDraft } from './helpers/drafts'
 
 test.describe.configure({ timeout: 60000 })
 
@@ -28,6 +28,80 @@ test('finds matches, shows the counter, and highlights the active match', async 
   await expect(page.getByTestId('search-count')).toHaveText('1/3')
   await expect(page.locator('span.mu-highlight')).toHaveCount(1)
   await expect(page.locator('span.mu-selection')).toHaveCount(2)
+})
+
+test('navigates, replaces and clears matches in a 1500-line paragraph', async ({ page }) => {
+  const line = '**needle** and `code`\n'
+  await openLocalDraft(page, {
+    id: 'long-search-paragraph',
+    markdown: '# Long search\n\n' + line.repeat(1500),
+    title: /Long search/,
+  })
+  await page.getByTestId('search-open-button').click()
+  await page.getByTestId('search-input').fill('needle')
+  const count = page.getByTestId('search-count')
+  await expect(count).toHaveText('1/1500')
+  await expect(page.locator('span.mu-highlight')).toHaveCount(1)
+  await expect(page.locator('span.mu-selection')).toHaveCount(0)
+  await page.getByTestId('search-next-button').click()
+  await expect(count).toHaveText('2/1500')
+  await page.getByTestId('search-replace-toggle').click()
+  await page.getByTestId('search-replace-input').fill('thread')
+  await page.getByTestId('search-replace-one-button').click()
+  await expect(count).toHaveText('2/1499')
+  await expect.poll(() => getStoredDraftMarkdown(page)).toContain(line + '**thread** and `code`\n' + line)
+  await page.getByTestId('search-close-button').click()
+  await expect(page.locator('span.mu-highlight, span.mu-selection')).toHaveCount(0)
+})
+
+test('Replace All treats braces in a plain-text query literally', async ({ page }) => {
+  await openLocalDraft(page, {
+    id: 'literal-braces-draft',
+    markdown: '# Literal braces\n\naa a{2} aa\n',
+    title: /Literal braces/,
+  })
+  await page.getByTestId('search-open-button').click()
+  await page.getByTestId('search-input').fill('a{2}')
+  await expect(page.getByTestId('search-count')).toHaveText('1/1')
+  await page.getByTestId('search-replace-toggle').click()
+  await page.getByTestId('search-replace-input').fill('done')
+  await page.getByTestId('search-replace-all-button').click()
+
+  await expect.poll(() => getStoredDraftMarkdown(page)).toContain('aa done aa')
+})
+
+test('Replace All leaves a joined emoji intact when matching a person', async ({ page }) => {
+  await openLocalDraft(page, {
+    id: 'search-emoji',
+    markdown: '# Emoji\n\n🧑‍🧑‍🧒‍🧒 🧑\n',
+    title: /Emoji/,
+  })
+  await page.getByTestId('search-open-button').click()
+  await page.getByTestId('search-input').fill('🧑')
+  await expect(page.getByTestId('search-count')).toHaveText('1/1')
+  await page.getByTestId('search-replace-toggle').click()
+  await page.getByTestId('search-replace-input').fill('one')
+  await page.getByTestId('search-replace-all-button').click()
+  await expect.poll(() => getStoredDraftMarkdown(page)).toContain('🧑‍🧑‍🧒‍🧒 one')
+})
+
+test('keeps the space after a newly typed search match', async ({ page }) => {
+  await openLocalDraft(page, {
+    id: 'search-trailing-space',
+    markdown: '# Typing with search\n\nStart here\n',
+    title: /Typing with search/,
+  })
+  await page.getByTestId('search-open-button').click()
+  await page.getByTestId('search-input').fill('apple')
+  await expect(page.getByTestId('search-count')).toHaveText('No matches')
+  await page.getByTestId('editor-host').getByText('Start here').click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' apple')
+  await expect(page.getByTestId('search-count')).toHaveText('1/1')
+  await page.keyboard.press('Space')
+  await expect.poll(() => getStoredDraftMarkdown(page)).toContain('Start here apple ')
+  await page.keyboard.type('pie')
+  await expect.poll(() => getStoredDraftMarkdown(page)).toContain('Start here apple pie')
 })
 
 test('navigates next and previous with wrap-around', async ({ page }) => {

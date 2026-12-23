@@ -233,7 +233,7 @@ function codePointLength(text: string) {
 
 // DOM offsets are UTF-16. Older WebViews without Segmenter can still delete
 // one complete code point without leaving half a surrogate pair behind.
-const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter() : null;
+export const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter() : null;
 
 export function firstGraphemeLength(text: string) {
     if (!text.length)

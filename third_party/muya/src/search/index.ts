@@ -37,73 +37,48 @@ export class Search {
         this.index = -1;
     }
 
-    private _updateMatches(isClear = false) {
-        const { matches, index } = this;
-        let i;
-        const len = matches.length;
-        const activeOnly = len > MAX_FULL_SEARCH_HIGHLIGHTS;
-        const matchesMap = new Map<Content, IHighlight[]>();
+    private _highlightBlocks(): Iterable<Content> {
+        if (this.matches.length <= MAX_FULL_SEARCH_HIGHLIGHTS)
+            return this._matchesByBlock.keys();
 
-        for (i = 0; i < len; i++) {
-            const { block, start, end } = matches[i];
-            const active = i === index;
-            if (activeOnly && !active)
-                continue;
-            const highlight: IHighlight = { start, end, active };
-            const highlights = matchesMap.get(block);
-
-            if (matchesMap.has(block) && Array.isArray(highlights)) {
-                highlights.push(highlight);
-                matchesMap.set(block, highlights);
-            }
-            else {
-                matchesMap.set(block, [highlight]);
-            }
-        }
-
-        for (const [block, highlights] of matchesMap.entries()) {
-            const isActive = highlights.some(h => h.active);
-
-            block.update(undefined, isClear ? [] : highlights);
-
-            if (block.parent?.active && !isActive)
-                block.blurHandler();
-
-            if (isActive && !isClear)
-                block.focusHandler();
-        }
+        const active = this.matches[this.index];
+        return active ? [active.block] : [];
     }
 
-    private _updateMatchBlocks(blocks: ReadonlySet<Content>) {
-        const { matches, index } = this;
-        const activeOnly = matches.length > MAX_FULL_SEARCH_HIGHLIGHTS;
-        const activeMatch = matches[index];
+    private _updateMatches(blocks: Iterable<Content> = this._highlightBlocks()) {
+        const active = this.matches[this.index];
+        const activeOnly = this.matches.length > MAX_FULL_SEARCH_HIGHLIGHTS;
 
         for (const block of blocks) {
+            if (!block.outMostBlock)
+                continue;
+
             const highlights: IHighlight[] = [];
-            for (const match of this._matchesByBlock.get(block) ?? []) {
-                const active = match === activeMatch;
-                if (!activeOnly || active) {
-                    highlights.push({
-                        start: match.start,
-                        end: match.end,
-                        active,
-                    });
-                }
+            if (activeOnly) {
+                if (active?.block === block)
+                    highlights.push({ start: active.start, end: active.end, active: true });
+            }
+            else {
+                for (const match of this._matchesByBlock.get(block) ?? [])
+                    highlights.push({ start: match.start, end: match.end, active: match === active });
             }
 
-            const isActive = highlights.some(highlight => highlight.active);
-            block.update(undefined, highlights);
+            // Search also refreshes while typing. Preserve the active syntax
+            // and trailing spaces at the editing caret (#6026).
+            const cursor = block.getCursor();
+            block.update(cursor ? { ...cursor, block } : undefined, highlights);
+            if (cursor)
+                block.setCursor(cursor.anchor.offset, cursor.focus.offset);
 
-            if (block.parent?.active && !isActive)
+            if (block.parent?.active && block !== active?.block && !cursor)
                 block.blurHandler();
 
-            if (isActive)
+            if (block === active?.block)
                 block.focusHandler();
         }
     }
 
-    private _innerReplace(matches: IMatch[], value: string) {
+    private _innerReplace(matches: IMatch[], replacementOf: (match: IMatch) => string) {
         if (!matches.length)
             return;
 
@@ -123,7 +98,7 @@ export class Search {
             }
 
             tempText += block.text.substring(lastEnd, start);
-            tempText += value;
+            tempText += replacementOf(match);
             lastEnd = end;
         }
 
@@ -134,7 +109,7 @@ export class Search {
         replaceValue: string,
         opt: ISearchOption & { isSingle?: boolean } = { isSingle: true, isRegexp: false },
     ) {
-        const { isSingle = true, isRegexp, ...rest } = opt;
+        const { isSingle = true, ...rest } = opt;
         const options = Object.assign({}, DEFAULT_SEARCH_OPTIONS, rest);
         const { matches, index } = this;
         const value = this._value;
@@ -145,46 +120,24 @@ export class Search {
         if (isSingle && index < 0)
             return this;
 
-        if (matches.length) {
-            if (isRegexp)
-                replaceValue = buildRegexValue(matches[index], replaceValue);
+        const selected = isSingle ? [matches[index]] : matches;
+        if (!selected.length)
+            return this;
 
-            if (isSingle) {
-                // replace one
-                this._innerReplace([matches[index]], replaceValue);
+        // A native edit or undo may arrive before the find bar refreshes.
+        if (selected.some(({ block, start, end, match }) => !block.outMostBlock || block.text.slice(start, end) !== match))
+            return this.search(value, options);
 
-                // After the re-search the match array is [before (index
-                // entries), inserted (matches the replacement itself
-                // contains), after]. The active match must never land inside
-                // an insertion — a replacement that still contains the query
-                // (cat -> wildcat) would otherwise compound the same spot on
-                // every tap. Prefer the first match after the insertion. When
-                // none remains: an inert replacement steps back to the last
-                // match before it (the classic behavior — nothing it could
-                // select is ever an insertion), while a query-containing one
-                // deselects (-1), because earlier "before" matches may be
-                // this session's own previous insertions. The surviving
-                // highlights stay reachable through deliberate arrow
-                // navigation, and find() recovers from -1.
-                const inside = matchString(replaceValue, value, options).length;
-                this.search(value, { ...options, highlightIndex: -1 });
-                const total = this.matches.length;
-                let desired = index + inside;
-                if (desired > total - 1)
-                    desired = inside === 0 ? index - 1 : -1;
-                if (desired !== this.index) {
-                    this.index = desired;
-                    this._updateMatches();
-                }
-            }
-            else {
-                // replace all
-                this._innerReplace(matches, replaceValue);
-                this.search(value, { ...options, highlightIndex: -1 });
-            }
+        const replacementOf = (match: IMatch) => options.isRegexp ? buildRegexValue(match, replaceValue) : replaceValue;
+        if (!isSingle) {
+            this._innerReplace(selected, replacementOf);
+            return this.search(value, options);
         }
 
-        return this;
+        const target = selected[0];
+        const inserted = replacementOf(target);
+        this._innerReplace(selected, () => inserted);
+        return this._search(value, options, { target, end: target.start + inserted.length });
     }
 
     /**
@@ -212,7 +165,7 @@ export class Search {
         const changedBlocks = new Set<Content>([matches[index].block]);
         if (previousBlock)
             changedBlocks.add(previousBlock);
-        this._updateMatchBlocks(changedBlocks);
+        this._updateMatches(changedBlocks);
 
         return this;
     }
@@ -222,19 +175,25 @@ export class Search {
      * @param {string} value
      * @param {object} opts
      */
-    search(value: string, opts = {}) {
+    search(value: string, opts: ISearchOption = {}) {
+        return this._search(value, opts);
+    }
+
+    private _search(value: string, opts: ISearchOption, replacement?: { target: IMatch; end: number }) {
         const matches: IMatch[] = [];
         const options = Object.assign({}, DEFAULT_SEARCH_OPTIONS, opts);
         const { highlightIndex, selectHighlight } = options;
         let index = -1;
+        let overlapsInsertion = false;
 
         // The currently active match, captured before it is cleared below, so a
         // `selectHighlight` request can drop the cursor back onto it when the
         // new search has no match of its own (e.g. closing the search bar).
         const prevActiveMatch = this.matches[this.index];
 
-        // Empty last search.
-        this._updateMatches(true);
+        // Refresh both sets once. Clearing first would detach the live caret
+        // before the newly matching text was rendered.
+        const changedBlocks = new Set(this._highlightBlocks());
 
         // Highlight current search.
         if (value) {
@@ -246,25 +205,31 @@ export class Search {
             this._scrollPage?.depthFirstTraverse((block: TreeNode) => {
                 if (block.isContent()) {
                     const { text } = block;
+                    // Select the first match past a single replacement before
+                    // painting. A new match can span either insertion boundary.
+                    const atTarget = replacement?.target.block === block;
+                    if (atTarget)
+                        index = matches.length;
                     if (text && typeof text === 'string') {
-                        const strMatches = matchString(text, value, options);
-                        matches.push(
-                            ...strMatches.map(({ index, match, subMatches }) => {
-                                return {
-                                    block,
-                                    start: index,
-                                    end: index + match.length,
-                                    match,
-                                    subMatches,
-                                };
-                            }),
-                        );
+                        for (const { index: start, match, subMatches } of matchString(text, value, options)) {
+                            const end = start + match.length;
+                            matches.push({ block, start, end, match, subMatches });
+                            if (atTarget && (start < replacement.end || (!replacement.target.match && start === replacement.end))) {
+                                index = matches.length;
+                                overlapsInsertion = end > replacement.target.start || !replacement.target.match;
+                            }
+                        }
                     }
                 }
             });
         }
 
-        if (highlightIndex >= 0 && highlightIndex < matches.length) {
+        if (replacement) {
+            // Only step back when doing so cannot compound the insertion.
+            if (index >= matches.length)
+                index = overlapsInsertion ? -1 : matches.length - 1;
+        }
+        else if (highlightIndex >= 0 && highlightIndex < matches.length) {
             // If set a valid highlight index, highlight that match.
             index = highlightIndex;
         }
@@ -289,7 +254,9 @@ export class Search {
             index,
         });
 
-        this._updateMatches();
+        for (const block of this._highlightBlocks())
+            changedBlocks.add(block);
+        this._updateMatches(changedBlocks);
 
         // Restore the editor cursor onto the active match. Mirrors muyajs's
         // `render(selectHighlight)` -> `setCursor()` path: closing the search
@@ -297,7 +264,7 @@ export class Search {
         // cursor where the highlight was so the user can keep typing there.
         if (selectHighlight) {
             const activeMatch = matches[index] ?? prevActiveMatch;
-            if (activeMatch) {
+            if (activeMatch?.block.outMostBlock) {
                 const { block, start, end } = activeMatch;
                 block.setCursor(start, end, true);
             }

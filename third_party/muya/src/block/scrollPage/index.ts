@@ -6,6 +6,7 @@ import type Content from '../base/content';
 import type TreeNode from '../base/treeNode';
 import type { IConstructor, TBlockPath } from '../types';
 import { BLOCK_DOM_PROPERTY } from '../../config';
+import { beginRules } from '../../inlineRenderer/rules';
 import { cloneStateTree } from '../../state/cloneState';
 import { isHTMLElement, isMouseEvent } from '../../utils';
 import logger from '../../utils/logger';
@@ -415,10 +416,22 @@ export class ScrollPage extends Parent {
     }
 
     updateRefLinkAndImage(label: string) {
-        const REG = new RegExp(`\\[${label}\\](?!:)`);
+        // Labels match case-insensitively with whitespace runs collapsed
+        // (CommonMark), and may contain regex metacharacters such as `c++`.
+        const trimmed = label.trim();
+        if (!trimmed)
+            return;
+
+        const pattern = trimmed
+            .split(/\s+/)
+            .map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+            .join('\\s+');
+        const REG = new RegExp(`\\[\\s*${pattern}\\s*\\](?!:)`, 'i');
 
         this.breadthFirstTraverse((node) => {
-            if (node.isContent() && REG.test(node.text))
+            // A title can contain its own [label]. Updating the definition
+            // would call updateRefLinkAndImage again for the same paragraph.
+            if (node.isContent() && REG.test(node.text) && !beginRules.reference_definition.test(node.text))
                 node.update();
         });
     }
