@@ -158,6 +158,8 @@ export interface IFrontmatterState {
 export interface IDiagramMeta {
     lang: string; // 'yaml' | 'json';
     type: 'mermaid' | 'plantuml' | 'vega-lite' | 'flowchart' | 'sequence';
+    infoSuffix?: string;
+    fenceLength?: number;
 }
 
 export interface IDiagramState {

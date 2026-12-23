@@ -10,7 +10,7 @@ import type {
     ITaskListState,
     TState,
 } from './types';
-import { firstWordOfInfo } from '../utils';
+import { diagramFromFence } from '../utils/diagram/fence';
 import logger from '../utils/logger';
 import { lexBlock } from '../utils/marked';
 import { isAnyListState } from './types';
@@ -439,10 +439,6 @@ export class MarkdownToState {
         trimUnnecessaryCodeBlockEmptyLines: boolean,
         fenceLength?: number,
     ): TState {
-        // Keep the whole info string; the language for highlighting / diagram
-        // detection is its first word (CommonMark §4.5).
-        const lang = firstWordOfInfo(infoString);
-
         let value = text;
         // Fix: #1265.
         if (
@@ -452,18 +448,9 @@ export class MarkdownToState {
             value = value.replace(/\n+$/, '').replace(/^\n+/, '');
         }
 
-        const diagramMatch = /^(mermaid|vega-lite|plantuml|flowchart|sequence)$/.exec(lang);
-        if (diagramMatch) {
-            const diagramType = diagramMatch[1] as 'mermaid' | 'vega-lite' | 'plantuml' | 'flowchart' | 'sequence';
-            return {
-                name: 'diagram' as const,
-                text: value,
-                meta: {
-                    type: diagramType,
-                    lang: diagramType === 'vega-lite' ? 'json' : 'yaml',
-                },
-            };
-        }
+        const diagram = diagramFromFence(infoString, value, fenceLength);
+        if (diagram)
+            return diagram;
 
         // walkTokens (utils/marked/walkTokens.ts) writes
         // codeBlockStyle = 'fenced' for fenced blocks and
