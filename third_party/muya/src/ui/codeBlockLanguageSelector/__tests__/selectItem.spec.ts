@@ -30,6 +30,9 @@ describe('codeBlockLanguageSelector.selectItem', () => {
         const meta = { type: 'mermaid', infoSuffix: ' title=x', fenceLength: 4 };
         expect(blockFromOpeningFence('````mer title=x', 'mermaid')).toMatchObject({ name: 'diagram', meta });
         expect(blockFromOpeningFence('````mermaid title=x', 'other')).toMatchObject({ name: 'diagram', meta });
+        expect(blockFromOpeningFence('~~~~mer title=x', 'mermaid')).toMatchObject({
+            name: 'diagram', meta: { ...meta, fenceChar: '~' },
+        });
         expect(blockFromOpeningFence('```py\nkeep this text', 'python')).toBeNull();
     });
 

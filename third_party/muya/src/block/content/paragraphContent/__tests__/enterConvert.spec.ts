@@ -128,6 +128,8 @@ describe('enter on `$$` — converts to a math-block', () => {
 
 describe('enter on ```` ```js ```` — converts to a fenced code-block', () => {
     it.each([
+        ['~~~~ js title="a`b"', 'code-block', { lang: 'js title="a`b"', fenceChar: '~', fenceLength: 4 }],
+        ['~~~mermaid', 'diagram', { type: 'mermaid', fenceChar: '~' }],
         ['````js title="demo b"', 'code-block', { lang: 'js title="demo b"', fenceLength: 4 }],
         ['```` mermaid  title=x', 'diagram', { type: 'mermaid', infoSuffix: '  title=x', fenceLength: 4 }],
     ] as const)('preserves the full opening fence %s', async (line, name, meta) => {

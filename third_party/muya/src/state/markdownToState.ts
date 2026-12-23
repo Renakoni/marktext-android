@@ -10,7 +10,7 @@ import type {
     ITaskListState,
     TState,
 } from './types';
-import { diagramFromFence } from '../utils/diagram/fence';
+import { diagramFromFence, fenceMeta } from '../utils/diagram/fence';
 import logger from '../utils/logger';
 import { lexBlock } from '../utils/marked';
 import { isAnyListState } from './types';
@@ -308,9 +308,9 @@ export class MarkdownToState {
                 const { codeBlockStyle, text, lang: infoString = '', raw = '' } = token;
                 // The serializer supplies the final newline for both kinds of code block.
                 const codeText = text.replace(/\n$/, '');
-                const fenceLength = /^ {0,3}([`~]{3,})/.exec(raw)?.[1].length;
+                const marker = /^ {0,3}(`{3,}|~{3,})/.exec(raw)?.[1];
                 parentList[0].push(
-                    this._buildCodeState(codeText, infoString, codeBlockStyle, trimUnnecessaryCodeBlockEmptyLines, fenceLength),
+                    this._buildCodeState(codeText, infoString, codeBlockStyle, trimUnnecessaryCodeBlockEmptyLines, marker),
                 );
                 break;
             }
@@ -436,7 +436,7 @@ export class MarkdownToState {
         infoString: string,
         codeBlockStyle: 'indented' | undefined,
         trimUnnecessaryCodeBlockEmptyLines: boolean,
-        fenceLength?: number,
+        marker?: string,
     ): TState {
         let value = text;
         // Fix: #1265.
@@ -447,7 +447,8 @@ export class MarkdownToState {
             value = value.replace(/\n+$/, '').replace(/^\n+/, '');
         }
 
-        const diagram = diagramFromFence(infoString, value, fenceLength);
+        const fence = fenceMeta(marker?.length, marker?.[0]);
+        const diagram = diagramFromFence(infoString, value, fence);
         if (diagram)
             return diagram;
 
@@ -465,7 +466,7 @@ export class MarkdownToState {
                 // The full info string verbatim (empty for indented blocks); the
                 // language is its first word — see `firstWordOfInfo`.
                 lang: infoString,
-                ...(isFenced && fenceLength && fenceLength > 3 ? { fenceLength } : {}),
+                ...(isFenced ? fence : {}),
             },
             text: value,
         };

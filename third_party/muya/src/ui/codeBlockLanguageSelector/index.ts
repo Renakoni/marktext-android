@@ -3,6 +3,8 @@ import type LangInputContent from '../../block/content/langInputContent';
 import type ParagraphContent from '../../block/content/paragraphContent';
 import type { Muya } from '../../index';
 import { ScrollPage } from '../../block/scrollPage';
+import { matchOpeningFence } from '../../inlineRenderer/rules';
+import { firstWordOfInfo } from '../../utils';
 import { blockFromOpeningFence } from '../../utils/diagram/fence';
 import { search } from '../../utils/prism';
 
@@ -53,9 +55,9 @@ export class CodeBlockLanguageSelector extends BaseScrollFloat {
             const { text, domNode } = block;
             let lang = '';
             if (block.blockName === 'paragraph.content') {
-                const token = text.match(/(^ {0,3}`{3,})([^` ]+)/);
-                if (token && token[2])
-                    lang = token[2];
+                const token = matchOpeningFence(text);
+                if (token)
+                    lang = firstWordOfInfo(token[2].trimStart());
             }
             else if (block.blockName === 'language-input') {
                 lang = text;
