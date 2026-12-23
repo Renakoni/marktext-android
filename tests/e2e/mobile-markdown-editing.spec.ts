@@ -19,6 +19,24 @@ test('the empty-paragraph hint does not promise the unregistered "/" menu', asyn
   ).toHaveAttribute('empty-hint', 'Start writing...')
 })
 
+test('a soft break adds one line without a phantom quick-insert hint', async ({ page }) => {
+  await newBlankDocument(page)
+  const paragraph = page.locator('.mu-editor p').first()
+  await paragraph.click()
+  await page.keyboard.insertText('First line')
+  const height = await paragraph.evaluate(node => node.getBoundingClientRect().height)
+  await page.keyboard.press('Shift+Enter')
+  const content = paragraph.locator('.mu-paragraph-content')
+  await expect(content.locator('.mu-soft-line-break')).toHaveCount(1)
+  const after = await content.evaluate(node => ({
+    hint: getComputedStyle(node, '::after').content,
+    line: Number.parseFloat(getComputedStyle(node).lineHeight),
+  }))
+  expect(after.hint).toBe('none')
+  const grown = await paragraph.evaluate(node => node.getBoundingClientRect().height)
+  expect(Math.abs(grown - height - after.line)).toBeLessThan(2)
+})
+
 test('toggles a task list checkbox and persists the checked markdown state', async ({ page }) => {
   await openLocalDraft(
     page,
