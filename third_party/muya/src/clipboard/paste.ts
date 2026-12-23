@@ -588,6 +588,41 @@ interface IPasteData {
     pasteType: PasteType;
 }
 
+// A paste can wait for a system clipboard read, image data or HTML cleanup.
+// Across blocks the middle of the selection can change without moving either end.
+export function capturePasteTarget(clipboard: Clipboard) {
+    const selection = clipboard.selection.getSelection();
+    if (!selection)
+        return null;
+
+    const { anchor, focus } = selection;
+    if (selection.isSelectionInSameBlock) {
+        const block = anchor.block;
+        const cursor = block.getCursor();
+        if (!cursor)
+            return null;
+        const text = block.text;
+        const isCurrent = () => {
+            const current = block.getCursor();
+            return current?.start.offset === cursor.start.offset
+                && current.end.offset === cursor.end.offset && block.text === text;
+        };
+        return { selection, cursor, isCurrent };
+    }
+
+    const { jsonState } = clipboard.muya.editor;
+    jsonState.flush();
+    const revision = jsonState.revision;
+    const isCurrent = () => {
+        jsonState.flush();
+        const current = clipboard.selection.getSelection();
+        return revision === jsonState.revision
+            && current?.anchor.block === anchor.block && current.anchor.offset === anchor.offset
+            && current.focus.block === focus.block && current.focus.offset === focus.offset;
+    };
+    return { selection, cursor: null, isCurrent };
+}
+
 // Shared by trusted paste events, IME commits and explicit clipboard reads.
 async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void> {
     const { muya } = clipboard;
@@ -603,66 +638,75 @@ async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void>
     if (clipboard.selection.image && await tryReplaceSelectedImage(clipboard, data.imageFile))
         return;
 
-    let selection = clipboard.selection.getSelection();
-    if (selection?.isSelectionInSameBlock === false) {
-        clipboard.cutHandler();
-        selection = clipboard.selection.getSelection();
-    }
-    if (!selection?.isSelectionInSameBlock)
+    const target = capturePasteTarget(clipboard);
+    if (!target)
         return;
-
-    const anchorBlock = selection.anchor.block;
+    const { selection } = target;
     const { imageFile, pasteType } = data;
-    let { html } = data;
-    // Preserve source provenance before synthetic URL/table HTML promotion.
-    const hasClipboardHtml = html !== '';
-    // Normalize Windows CRLF / lone CR to LF so every downstream `split('\n')`
-    // and offset calculation sees one newline convention (muyajs strips \r).
     const text = data.text.replace(/\r\n?/g, '\n');
+    let { html } = data;
 
-    if (!imageFile && !clipboard.selection.image && tryPasteUrl(clipboard, anchorBlock, text, pasteType))
+    if (target.cursor && !imageFile && !clipboard.selection.image
+        && tryPasteUrl(clipboard, selection.anchor.block, text, pasteType))
         return;
 
-    const cursor = anchorBlock.getCursor();
+    let src: Nullable<string> = null;
+    if (imageFile || muya.options.clipboardFilePath) {
+        src = await resolveImageSrc(clipboard, imageFile);
+        if (!target.isCurrent())
+            return;
+    }
+
+    if (!src && pasteType === PasteType.NORMAL) {
+        const hasClipboardHtml = !!html;
+        // Firefox URLs and spreadsheet tables can arrive as text only.
+        if (!html && isSinglePlainUrl(text))
+            html = `<a href="${text}">${text}</a>`;
+        else if (!html && isStandaloneTableHtml(text))
+            html = text;
+
+        if (html) {
+            const cursor = target.cursor;
+            html = await normalizePastedHTML(html, {
+                preserveBareUrlLinks: hasClipboardHtml && (cursor
+                    ? shouldPreserveBareUrlLinkForPaste(text, selection.anchor.block.text, cursor.start, cursor.end)
+                    : isSinglePlainUrl(text)),
+            });
+            if (!target.isCurrent())
+                return;
+        }
+    }
+
+    const copyType = getCopyTextType(html, text, pasteType);
+    const converted = !src && copyType === 'html'
+        && (!text || !target.cursor || selection.anchor.block.blockName !== 'codeblock.content')
+        ? new HtmlToMarkdown({ bulletListMarker }).generate(html)
+        : '';
+    if (!src && !converted && !text)
+        return;
+    const isPlainInlineSpaces = /^ +$/.test(text);
+
+    // Do not delete anything until all asynchronous work has succeeded.
+    let anchorBlock = selection.anchor.block;
+    let cursor = target.cursor;
+    if (!selection.isSelectionInSameBlock) {
+        // Parsed paste ignores whitespace-only Markdown, except literal spaces.
+        if (!src && !isPlainInlineSpaces && !(converted || text).trim())
+            return;
+        clipboard.cutHandler();
+        const current = clipboard.selection.getSelection();
+        if (!current?.isSelectionInSameBlock)
+            return;
+        anchorBlock = current.anchor.block;
+        cursor = anchorBlock.getCursor();
+    }
     if (!cursor)
         return;
+    if (src)
+        return insertImageSrc(clipboard, anchorBlock, src);
+
     const { start, end } = cursor;
     const { text: content } = anchorBlock;
-    const stillSelected = () => {
-        const current = anchorBlock.getCursor();
-        return current?.start.offset === start.offset
-            && current.end.offset === end.offset
-            && anchorBlock.text === content;
-    };
-
-    if (imageFile || muya.options.clipboardFilePath) {
-        const src = await resolveImageSrc(clipboard, imageFile);
-        if (!stillSelected())
-            return;
-        if (src)
-            return insertImageSrc(clipboard, anchorBlock, src);
-    }
-
-    // Support pasted URLs from Firefox.
-    if (pasteType === PasteType.NORMAL && !html && isSinglePlainUrl(text))
-        html = `<a href="${text}">${text}</a>`;
-
-    // Apple Numbers and a handful of other sources only put a raw
-    // `<table>...</table>` blob in text/plain. Promote it to the HTML
-    // slot so it goes through the HTML→Markdown converter rather than
-    // being inserted verbatim.
-    if (!html && isStandaloneTableHtml(text))
-        html = text;
-
-    if (html && pasteType === PasteType.NORMAL) {
-        html = await normalizePastedHTML(html, {
-            preserveBareUrlLinks: hasClipboardHtml && shouldPreserveBareUrlLinkForPaste(text, content, start, end),
-        });
-        if (!stillSelected())
-            return;
-    }
-    const copyType = getCopyTextType(html, text, pasteType);
-
     const wrapperBlock = anchorBlock.getAnchor();
     const ctx: IPasteContext = {
         anchorBlock,
@@ -674,10 +718,7 @@ async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void>
     };
 
     if (/html|text/.test(copyType)) {
-        const markdown
-            = copyType === 'html' && anchorBlock.blockName !== 'codeblock.content'
-                ? new HtmlToMarkdown({ bulletListMarker }).generate(html)
-                : text;
+        const markdown = anchorBlock.blockName === 'codeblock.content' && text ? text : converted || text;
 
         // Every non-literal anchor always parses through `MarkdownToState`,
         // regardless of line count, so a single line of `# heading` / `- list`
@@ -686,8 +727,6 @@ async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void>
             = anchorBlock.blockName === 'language-input'
                 || anchorBlock.blockName === 'table.cell.content'
                 || anchorBlock.blockName === 'codeblock.content';
-
-        const isPlainInlineSpaces = /^ +$/.test(text);
 
         if (isLiteralAnchor || isPlainInlineSpaces)
             applyLiteralPaste(clipboard, ctx, isPlainInlineSpaces ? text : markdown);

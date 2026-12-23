@@ -6,7 +6,7 @@ import { classifyInputKind } from '../history';
 import { isClipboardEvent, isKeyboardEvent } from '../utils';
 import { getClipboardData, writeClipboardData } from './copyData';
 import { cutSelection, deleteTableSelection, insertTextAtCursor } from './cut';
-import { pasteRawText, pasteSelection } from './paste';
+import { capturePasteTarget, pasteRawText, pasteSelection } from './paste';
 import { pasteImageSrc } from './pasteImage';
 import { CopyType, PasteType } from './types';
 
@@ -234,19 +234,11 @@ class Clipboard {
     }
 
     async pasteFromClipboard(pasteType = PasteType.NORMAL): Promise<void> {
-        const before = this.selection.getSelection();
-        if (!before)
+        const target = capturePasteTarget(this);
+        if (!target)
             return;
-        const { anchor, focus } = before;
-        const anchorText = anchor.block.text;
-        const focusText = focus.block.text;
         const text = await this._readClipboardText();
-        const current = this.selection.getSelection();
-        // A delayed native clipboard read must not overwrite a newer selection.
-        if (!text || !current
-            || current.anchor.block !== anchor.block || current.anchor.offset !== anchor.offset
-            || current.focus.block !== focus.block || current.focus.offset !== focus.offset
-            || anchor.block.text !== anchorText || focus.block.text !== focusText)
+        if (!text || !target.isCurrent())
             return;
         await pasteRawText(this, text, pasteType);
     }

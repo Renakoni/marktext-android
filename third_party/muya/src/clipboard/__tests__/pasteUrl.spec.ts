@@ -73,6 +73,14 @@ function stubSelection(muya: Muya, block: Content, start: number, end: number) {
     });
 }
 
+function selectAcross(muya: Muya) {
+    const [first, last] = contentBlocks(muya);
+    muya.editor.selection.setSelection(
+        { block: first, path: first.path, offset: 1 },
+        { block: last, path: last.path, offset: 1 },
+    );
+}
+
 function pasteEvent(text: string) {
     return {
         preventDefault() {},
@@ -194,6 +202,71 @@ describe('paste URL over selected text (#2029)', () => {
         expect(await paste(muya, contentBlocks(muya)[0], 4, 7, '')).toBe('foo bar foo\n');
     });
 
+    it('keeps both sides of a range if an image path is unavailable', async () => {
+        const muya = bootMuya('foo\n\nbar\n');
+        selectAcross(muya);
+        muya.options.clipboardFilePath = async () => '';
+        await muya.editor.clipboard.pasteHandler(pasteEvent(''));
+        muya.editor.jsonState.flush();
+        expect(muya.getMarkdown()).toBe('foo\n\nbar\n');
+        expect(muya.editor.selection.getSelection()?.isSelectionInSameBlock).toBe(false);
+    });
+
+    it.each(['image', 'html'])('does not cut either block while resolving %s', async (kind) => {
+        const muya = bootMuya('foo\n\nbar\n');
+        selectAcross(muya);
+        if (kind === 'image')
+            muya.options.clipboardFilePath = async () => 'image.png';
+        const cut = vi.spyOn(muya.editor.clipboard, 'cutHandler');
+        const pending = muya.editor.clipboard.pasteHandler(pasteEvent('replace'), 'replace', kind === 'html' ? '<b>replace</b>' : '');
+        expect(cut).not.toHaveBeenCalled();
+        contentBlocks(muya)[0].setCursor(2, 2, true);
+        await pending;
+        muya.editor.jsonState.flush();
+        expect(muya.getMarkdown()).toBe('foo\n\nbar\n');
+    });
+
+    it('preserves an intervening edit even when the selection endpoints have not moved', async () => {
+        const muya = bootMuya('foo\n\nmiddle\n\nbar\n');
+        const [first, middle, last] = contentBlocks(muya);
+        muya.editor.selection.setSelection(
+            { block: first, path: first.path, offset: 1 },
+            { block: last, path: last.path, offset: 1 },
+        );
+        muya.options.clipboardText = async () => {
+            middle.text = 'edited';
+            return 'X';
+        };
+        await muya.editor.clipboard.pasteFromClipboard();
+        muya.editor.jsonState.flush();
+        expect(muya.getMarkdown()).toBe('foo\n\nedited\n\nbar\n');
+    });
+
+    it('keeps a pending replacement atomic when a plain-text fallback is available', async () => {
+        const muya = bootMuya('foo\n\nbar\n');
+        selectAcross(muya);
+        muya.options.clipboardFilePath = async () => '';
+        await muya.editor.clipboard.pasteHandler(pasteEvent('X'));
+        muya.editor.jsonState.flush();
+        expect(muya.getMarkdown()).toBe('fXar\n');
+    });
+
+    it('accepts an HTML-only clipboard over a range', async () => {
+        const muya = bootMuya('foo\n\nbar\n');
+        selectAcross(muya);
+        await muya.editor.clipboard.pasteHandler(pasteEvent(''), '', '<p>X</p>');
+        muya.editor.jsonState.flush();
+        expect(muya.getMarkdown()).toBe('fXar\n');
+    });
+
+    it.each([['', 'X'], ['plain', 'plain']])('pastes HTML in code only when plain text is missing (%s)', async (text, expected) => {
+        const muya = bootMuya('```\nbar\n```\n');
+        const block = contentBlocks(muya).find(block => block.text === 'bar')!;
+        stubSelection(muya, block, 0, 3);
+        await muya.editor.clipboard.pasteHandler(pasteEvent(text), text, '<p>X</p>');
+        expect(block.text).toBe(expected);
+    });
+
     it('stops after one cut if the cross-block selection remains', async () => {
         const muya = bootMuya('foo\n\nbar\n');
         const [first, last] = contentBlocks(muya);
@@ -209,6 +282,7 @@ describe('paste URL over selected text (#2029)', () => {
         });
 
         await muya.editor.clipboard.pasteHandler(pasteEvent(''));
+        await muya.editor.clipboard.pasteHandler(pasteEvent('\n'));
         expect(cut).not.toHaveBeenCalled();
         await muya.editor.clipboard.pasteHandler(pasteEvent('text'));
         expect(cut).toHaveBeenCalledTimes(1);
