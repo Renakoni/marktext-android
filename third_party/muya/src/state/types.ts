@@ -78,6 +78,7 @@ export interface IOrderListState {
         loose: boolean;
         delimiter: string; // "." | ")";
         sourceMarkers?: string[];
+        blankLineBefore?: boolean;
     };
     children: IListItemState[];
 }
@@ -85,6 +86,7 @@ export interface IOrderListState {
 export interface IBulletListState {
     name: 'bullet-list';
     meta: {
+        blankLineBefore?: boolean;
         marker: string; // "-" | "+" | "*";
         loose: boolean;
     };
@@ -113,6 +115,7 @@ export interface ITableState {
 
 export interface ITaskListItemMeta {
     checked: boolean;
+    orderMarker?: string;
 }
 
 export interface ITaskListItemState {
@@ -121,10 +124,9 @@ export interface ITaskListItemState {
     children: TState[];
 }
 
-export interface ITaskListMeta {
-    marker: string; // "-" | "+" | "*";
-    loose: boolean;
-}
+export type ITaskListMeta =
+    | (IBulletListState['meta'] & { ordered?: false })
+    | (IOrderListState['meta'] & { ordered: true });
 
 export interface ITaskListState {
     name: 'task-list';

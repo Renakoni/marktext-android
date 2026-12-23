@@ -13,6 +13,7 @@ import type {
 import { firstWordOfInfo } from '../utils';
 import logger from '../utils/logger';
 import { lexBlock } from '../utils/marked';
+import { isAnyListState } from './types';
 
 const debug = logger('import markdown: ');
 
@@ -72,13 +73,15 @@ export class MarkdownToState {
         const states: TState[] = [];
         let token: TBlockToken | undefined;
         const parentList: TState[][] = [states];
+        let afterBlankLine = false;
 
         // eslint-disable-next-line no-cond-assign
         while ((token = tokens.shift())) {
             if (CONTAINER_TOKEN_TYPES.has(token.type))
-                this._handleContainerToken(token, parentList, tokens);
+                this._handleContainerToken(token, parentList, tokens, afterBlankLine);
             else
                 this._handleLeafToken(token, parentList, tokens, trimUnnecessaryCodeBlockEmptyLines);
+            afterBlankLine = token.type === 'space';
         }
 
         return states.length ? states : [{ name: 'paragraph', text: '' }];
@@ -88,6 +91,7 @@ export class MarkdownToState {
         token: TBlockToken,
         parentList: TState[][],
         tokens: TBlockToken[],
+        afterBlankLine: boolean,
     ) {
         let state: TState;
         switch (token.type) {
@@ -123,45 +127,10 @@ export class MarkdownToState {
             }
 
             case 'list': {
-                const { listType, loose, start } = token;
-                const bulletMarkerOrDelimiter
-                    = token.items[0].bulletMarkerOrDelimiter;
-
-                let listState: IOrderListState | IBulletListState | ITaskListState;
-                if (listType === 'order') {
-                    const sourceMarkers = token.items.map((item: ListItemToken) => item.orderMarker);
-                    listState = {
-                        name: 'order-list',
-                        meta: {
-                            loose,
-                            start: /^\d+$/.test(String(start)) ? Number(start) : 1,
-                            delimiter: bulletMarkerOrDelimiter || '.',
-                            ...(sourceMarkers.every((marker): marker is string => !!marker) ? { sourceMarkers } : {}),
-                        },
-                        children: [],
-                    };
-                }
-                else if (listType === 'task') {
-                    listState = {
-                        name: 'task-list',
-                        meta: {
-                            loose,
-                            marker: bulletMarkerOrDelimiter || '-',
-                        },
-                        children: [],
-                    };
-                }
-                else {
-                    listState = {
-                        name: 'bullet-list',
-                        meta: {
-                            loose,
-                            marker: bulletMarkerOrDelimiter || '-',
-                        },
-                        children: [],
-                    };
-                }
-
+                const listState = this._buildListState(token);
+                const previous = parentList[0][parentList[0].length - 1];
+                if (afterBlankLine && previous && isAnyListState(previous))
+                    listState.meta.blankLineBefore = true;
                 state = listState;
                 parentList[0].push(state);
                 parentList.unshift(state.children);
@@ -176,7 +145,10 @@ export class MarkdownToState {
                 if (listItemType === 'task') {
                     itemState = {
                         name: 'task-list-item',
-                        meta: { checked: Boolean(checked) },
+                        meta: {
+                            checked: Boolean(checked),
+                            ...(orderMarker ? { orderMarker } : {}),
+                        },
                         children: [],
                     };
                 }
@@ -214,6 +186,60 @@ export class MarkdownToState {
                 break;
             }
         }
+    }
+
+    private _buildListState(
+        token: Extract<TBlockToken, { type: 'list' }>,
+    ): IOrderListState | IBulletListState | ITaskListState {
+        const { listType, loose, start } = token;
+        const bulletMarkerOrDelimiter = token.items[0].bulletMarkerOrDelimiter;
+        const ordered = token.ordered === true;
+        // Resolved by `compatibleTaskList` (list's first marker + run offset).
+        const orderStart
+            = typeof start === 'number' && Number.isFinite(start) ? start : 1;
+        const sourceMarkers = token.items.map((item: ListItemToken) => item.orderMarker);
+        const markers = sourceMarkers.every((marker): marker is string => !!marker)
+            ? { sourceMarkers }
+            : {};
+
+        if (listType === 'order') {
+            return {
+                name: 'order-list',
+                meta: {
+                    loose,
+                    start: orderStart,
+                    delimiter: bulletMarkerOrDelimiter || '.',
+                    ...markers,
+                },
+                children: [],
+            };
+        }
+
+        if (listType === 'task') {
+            return ordered
+                ? {
+                        name: 'task-list',
+                        meta: {
+                            ordered: true,
+                            loose,
+                            start: orderStart,
+                            delimiter: bulletMarkerOrDelimiter || '.',
+                            ...markers,
+                        },
+                        children: [],
+                    }
+                : {
+                        name: 'task-list',
+                        meta: { loose, marker: bulletMarkerOrDelimiter || '-' },
+                        children: [],
+                    };
+        }
+
+        return {
+            name: 'bullet-list',
+            meta: { loose, marker: bulletMarkerOrDelimiter || '-' },
+            children: [],
+        };
     }
 
     private _handleLeafToken(
