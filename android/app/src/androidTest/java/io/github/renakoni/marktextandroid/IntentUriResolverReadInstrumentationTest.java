@@ -82,4 +82,29 @@ public final class IntentUriResolverReadInstrumentationTest {
         assertEquals(uri, result.uri);
         assertEquals("# Shared stream\n\nFrom ACTION_SEND.", readThrough(result.uri));
     }
+
+    @Test
+    public void shareWithoutStreamStillAcceptsMarkdownText() {
+        Intent intent = new Intent(Intent.ACTION_SEND)
+            .setType("text/markdown")
+            .putExtra(Intent.EXTRA_TEXT, "# Shared text");
+
+        IncomingIntentParser.Result result = IncomingIntentParser.parse(intent);
+
+        assertEquals(IncomingIntentParser.Kind.SHARE_TEXT, result.kind);
+        assertEquals("# Shared text", result.text);
+    }
+
+    @Test
+    public void malformedStreamCannotSilentlyBecomeASharedCaption() {
+        Intent intent = new Intent(Intent.ACTION_SEND)
+            .setType("text/markdown")
+            .putExtra(Intent.EXTRA_STREAM, new Intent())
+            .putExtra(Intent.EXTRA_TEXT, "Caption");
+
+        IncomingIntentParser.Result result = IncomingIntentParser.parse(intent);
+
+        assertEquals(IncomingIntentParser.Kind.REJECTED_SHARE, result.kind);
+        assertEquals("INVALID_SHARE_INTENT", result.code);
+    }
 }

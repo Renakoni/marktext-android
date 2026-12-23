@@ -1,5 +1,6 @@
 package io.github.renakoni.marktextandroid;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.util.AttributeSet;
@@ -89,6 +90,10 @@ public class MarkTextWebView extends CapacitorWebView {
         return super.performLongClick();
     }
 
+    // WebView dispatches clicks and accessibility actions to its DOM nodes.
+    // The observer below only tracks selection taps. Calling performClick()
+    // on the entire view would add a second, untargeted click on ACTION_UP.
+    @SuppressLint("ClickableViewAccessibility")
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         int action = event == null ? MotionEvent.ACTION_CANCEL : event.getActionMasked();
