@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
+import { blockFromOpeningFence } from '../../../utils/diagram/fence';
 import { CodeBlockLanguageSelector } from '../index';
 
 // `selectItem` only touches a small, structurally-typed slice of the selector
@@ -25,26 +26,37 @@ function selectLanguage(fakeThis: unknown, name: string) {
 }
 
 describe('codeBlockLanguageSelector.selectItem', () => {
-    it('applies the language to the parent code block when attached', () => {
+    it('keeps attributes on a suggested language without overriding an exact diagram match', () => {
+        const meta = { type: 'mermaid', infoSuffix: ' title=x', fenceLength: 4 };
+        expect(blockFromOpeningFence('````mer title=x', 'mermaid')).toMatchObject({ name: 'diagram', meta });
+        expect(blockFromOpeningFence('````mermaid title=x', 'other')).toMatchObject({ name: 'diagram', meta });
+        expect(blockFromOpeningFence('```py\nkeep this text', 'python')).toBeNull();
+    });
+
+    it.each([
+        ['', 'python', 'python'],
+        ['mer  title="a b"', 'mermaid', 'mermaid  title="a b"'],
+        ['js\t{#demo}', 'javascript', 'javascript\t{#demo}'],
+    ])('replaces only the language in an attached input "%s"', (info, name, expected) => {
         const lastContent = { setCursor: vi.fn() };
         const parent = {
-            lang: '',
+            lang: info,
             lastContentInDescendant: vi.fn(() => lastContent),
         };
         const block = {
             blockName: 'language-input',
-            text: '',
+            text: info,
             parent,
             outMostBlock: parent, // truthy => attached to the document
             update: vi.fn(),
         };
         const fakeThis = { _block: block, muya: {}, hide: vi.fn() };
 
-        selectLanguage(fakeThis, 'python');
+        selectLanguage(fakeThis, name);
 
-        expect(block.text).toBe('python');
+        expect(block.text).toBe(expected);
         expect(block.update).toHaveBeenCalledTimes(1);
-        expect(parent.lang).toBe('python');
+        expect(parent.lang).toBe(expected);
         expect(lastContent.setCursor).toHaveBeenCalledWith(0, 0);
     });
 

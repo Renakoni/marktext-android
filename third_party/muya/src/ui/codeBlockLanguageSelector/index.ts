@@ -3,7 +3,7 @@ import type LangInputContent from '../../block/content/langInputContent';
 import type ParagraphContent from '../../block/content/paragraphContent';
 import type { Muya } from '../../index';
 import { ScrollPage } from '../../block/scrollPage';
-import { diagramFromFence, diagramFromOpeningFence } from '../../utils/diagram/fence';
+import { blockFromOpeningFence } from '../../utils/diagram/fence';
 import { search } from '../../utils/prism';
 
 import { h, patch } from '../../utils/snabbdom';
@@ -26,9 +26,7 @@ function newBlockStateForLang(line: string, matchedLang: string, isGitlabMath: b
     if (isGitlabMath)
         return { name: 'math-block', meta: { mathStyle: 'gitlab' }, text: '' };
 
-    // Honor the full typed fence before the selector's fuzzy match.
-    return diagramFromOpeningFence(line) ?? diagramFromFence(matchedLang)
-        ?? { name: 'code-block', meta: { lang: matchedLang, type: 'fenced' }, text: '' };
+    return blockFromOpeningFence(line, matchedLang);
 }
 
 export class CodeBlockLanguageSelector extends BaseScrollFloat {
@@ -173,6 +171,8 @@ export class CodeBlockLanguageSelector extends BaseScrollFloat {
             const isGitlabMath
                 = muya.options.isGitlabCompatibilityEnabled && name === 'math';
             const state = newBlockStateForLang(block.text, name, isGitlabMath);
+            if (!state)
+                return;
 
             const newBlock = ScrollPage.loadBlock(state.name).create(
                 this.muya,
@@ -184,9 +184,9 @@ export class CodeBlockLanguageSelector extends BaseScrollFloat {
         }
         else {
             const codeBlock = block.parent!;
-            block.text = name;
+            block.text = block.text.replace(/^\S*/, name);
             block.update();
-            codeBlock.lang = name;
+            codeBlock.lang = block.text;
             codeBlock.lastContentInDescendant()?.setCursor(0, 0);
         }
 

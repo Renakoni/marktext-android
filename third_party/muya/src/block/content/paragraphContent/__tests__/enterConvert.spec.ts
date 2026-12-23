@@ -127,6 +127,16 @@ describe('enter on `$$` — converts to a math-block', () => {
 });
 
 describe('enter on ```` ```js ```` — converts to a fenced code-block', () => {
+    it.each([
+        ['````js title="demo b"', 'code-block', { lang: 'js title="demo b"', fenceLength: 4 }],
+        ['```` mermaid  title=x', 'diagram', { type: 'mermaid', infoSuffix: '  title=x', fenceLength: 4 }],
+    ] as const)('preserves the full opening fence %s', async (line, name, meta) => {
+        const muya = bootMuya('seed\n');
+        enterWithText(muya, contentByText(muya, 'seed'), line);
+        await flush();
+        expect(muya.getState()[0]).toMatchObject({ name, meta });
+    });
+
     it('replaces the paragraph with a single code-block', async () => {
         const muya = bootMuya('seed\n');
         const content = contentByText(muya, 'seed');
