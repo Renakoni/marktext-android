@@ -85,7 +85,7 @@ class Clipboard {
         };
 
         const keydownHandler = (event: Event) => {
-            if (!ownsEvent() || !isKeyboardEvent(event))
+            if (!ownsEvent() || !isKeyboardEvent(event) || event.defaultPrevented || event.isComposing)
                 return;
             const { key, metaKey } = event;
 
@@ -134,7 +134,7 @@ class Clipboard {
         // Intercept paste-like beforeinput and run it through Muya's own
         // paste pipeline instead.
         const beforeInputHandler = (event: Event) => {
-            if (!ownsEvent() || !(event instanceof InputEvent) || !event.cancelable)
+            if (!ownsEvent() || !(event instanceof InputEvent) || !event.cancelable || event.defaultPrevented || event.isComposing)
                 return;
 
             const { inputType } = event;
@@ -150,7 +150,7 @@ class Clipboard {
                 return;
             }
 
-            if (event.defaultPrevented || event.isComposing || document.getSelection()?.isCollapsed !== false)
+            if (document.getSelection()?.isCollapsed !== false)
                 return;
 
             const replacement = crossBlockReplacement(inputType, text);
@@ -176,9 +176,8 @@ class Clipboard {
         return getClipboardData(this);
     }
 
-    cutSelectionToClipboardData(): IClipboardPayload {
+    cutSelectionToClipboardData(payload = this.getClipboardData()): IClipboardPayload {
         const selectionBeforeCut = this.selection.getSelection();
-        const payload = this.getClipboardData();
         if (payload.text) {
             this.cutHandler();
             this.muya.editor.jsonState.flush();

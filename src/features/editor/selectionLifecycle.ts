@@ -407,7 +407,7 @@ export function createEditorSelectionLifecycle(
             return
           }
           if (commandId === 'cut') {
-            activeEditor.editor.clipboard.cutSelectionToClipboardData()
+            activeEditor.editor.clipboard.cutSelectionToClipboardData(payload)
           }
         } else {
           // Web path: execCommand routes through Muya's document-level copy/cut

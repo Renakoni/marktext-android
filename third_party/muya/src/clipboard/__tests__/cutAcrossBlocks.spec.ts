@@ -281,12 +281,27 @@ describe('cross-block cut starting inside a list or quote (#5385)', () => {
         expectDocument(muya, '- a\n');
     });
 
-    it('removes the rest of the list when the cut ends in another list', () => {
-        const muya = bootMuya('- a\n- b\n\n1. x\n2. y\n');
+    it.each(['\n', '\n\n'])('keeps the two surviving lists across a %j boundary', (separator) => {
+        const muya = bootMuya('- a\n- b' + separator + '1. x\n2. y\n');
 
         cut(muya, findContent(muya, 'paragraph.content', 'a'), 1, findContent(muya, 'paragraph.content', 'x'), 1);
 
-        expectDocument(muya, '- a\n1. y\n');
+        expect(outline(muya)).toEqual(['paragraph.content:a', 'paragraph.content:y']);
+        expectDocument(muya, bootMuya('- a' + separator + '1. y\n').getMarkdown());
+    });
+
+    it.each(['composing', 'prevented'])('leaves %s keydowns to the input owner', (kind) => {
+        const muya = bootMuya('one\n\ntwo\n');
+        const first = findText(muya, 'one');
+        first.domNode!.focus();
+        stubSelection(muya, first, 1, findText(muya, 'two'), 2);
+        const event = new KeyboardEvent('keydown', {
+            key: 'Backspace', bubbles: true, cancelable: true, isComposing: kind === 'composing',
+        });
+        if (kind === 'prevented')
+            event.preventDefault();
+        document.dispatchEvent(event);
+        expectDocument(muya, 'one\n\ntwo\n');
     });
 
     it('removes the rest of the list after a cut from a nested language line (#918)', () => {
