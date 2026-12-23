@@ -28,5 +28,6 @@ test('copies raw code and distinct heading anchors on a phone', async ({ page })
 
   await button.press('Enter')
   await expect.poll(clipboard).toBe(code)
-  await expect(editor.locator('.mu-code-block .mu-content')).toHaveText(code, { useInnerText: false })
+  await expect(editor.locator('.mu-code-block .mu-language-input')).toHaveText('js')
+  expect(await editor.locator('.mu-code-block .mu-codeblock-content').textContent()).toBe(code)
 })
