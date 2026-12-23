@@ -101,6 +101,7 @@ async function flushOutsideTapDismissal() {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  document.getSelection()?.removeAllRanges()
   vi.mocked(isAndroidSelectionControlAvailable).mockReturnValue(false)
   vi.mocked(finishAndroidEditorSelectionActionMode).mockResolvedValue(true)
   document.execCommand = vi.fn(() => true)
@@ -149,8 +150,43 @@ describe('selectionLifecycle', () => {
     await lifecycle.runSelectionToolbarCommand('cut', range)
 
     expect(fakeEditor.editor.clipboard.cutSelectionToClipboardData).toHaveBeenCalled()
-    expect(writeAndroidClipboardText).toHaveBeenCalledWith('cut text')
+    expect(writeAndroidClipboardText).toHaveBeenCalledWith('copied text')
+    expect(writeAndroidClipboardText).toHaveBeenCalledBefore(
+      vi.mocked(fakeEditor.editor.clipboard.cutSelectionToClipboardData),
+    )
     expect(document.execCommand).not.toHaveBeenCalled()
+  })
+
+  it('leaves the selection intact if the Android clipboard rejects a cut', async () => {
+    vi.mocked(isAndroidSelectionControlAvailable).mockReturnValue(true)
+    vi.mocked(writeAndroidClipboardText).mockResolvedValueOnce(false)
+    const { lifecycle, root, fakeEditor } = createHarness()
+    await lifecycle.runSelectionToolbarCommand('cut', selectAllOf(root))
+    expect(fakeEditor.editor.clipboard.cutSelectionToClipboardData).not.toHaveBeenCalled()
+    expect(document.getSelection()?.toString()).toBe('selected words here')
+  })
+
+  it('does not cut a different selection while the Android clipboard write is pending', async () => {
+    vi.mocked(isAndroidSelectionControlAvailable).mockReturnValue(true)
+    const { lifecycle, root, fakeEditor } = createHarness()
+    const pending = lifecycle.runSelectionToolbarCommand('cut', selectAllOf(root))
+    const next = document.createRange()
+    next.setStart(root.firstChild!, 9)
+    next.setEnd(root.firstChild!, 14)
+    document.getSelection()!.removeAllRanges()
+    document.getSelection()!.addRange(next)
+    await pending
+    expect(fakeEditor.editor.clipboard.cutSelectionToClipboardData).not.toHaveBeenCalled()
+    expect(document.getSelection()?.toString()).toBe('words')
+  })
+
+  it('does not delete text changed while the native clipboard write is pending', async () => {
+    vi.mocked(isAndroidSelectionControlAvailable).mockReturnValue(true)
+    const { lifecycle, root, fakeEditor } = createHarness()
+    const pending = lifecycle.runSelectionToolbarCommand('cut', selectAllOf(root))
+    root.firstChild!.textContent = 'a newer selection'
+    await pending
+    expect(fakeEditor.editor.clipboard.cutSelectionToClipboardData).not.toHaveBeenCalled()
   })
 
   it('skips the clipboard write when the payload and fallback are both empty', async () => {

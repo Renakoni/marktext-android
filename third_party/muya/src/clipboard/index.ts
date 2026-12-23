@@ -1,26 +1,48 @@
 import type { Muya } from '../muya';
+import type { Nullable } from '../types';
 import type { IClipboardPayload } from './copyData';
 import Format from '../block/base/format';
+import { classifyInputKind } from '../history';
 import { isClipboardEvent, isKeyboardEvent } from '../utils';
 import { getClipboardData, writeClipboardData } from './copyData';
-import { cutSelection, deleteTableSelection } from './cut';
+import { cutSelection, deleteTableSelection, insertTextAtCursor } from './cut';
 import { pastePlainText, pasteRawText, pasteSelection } from './paste';
 import { pasteImageSrc } from './pasteImage';
 import { CopyType, PasteType } from './types';
 
-// After the table/same-block guards, decide whether a keydown over a
-// cross-block selection should cut (replace) the selected text. Non-editing
-// keys and any modifier combo must NOT cut — in particular Ctrl+<key> (e.g.
-// Ctrl+C copy on Windows/Linux), which was previously not excluded and
-// silently deleted the selection (#3491). Mirrors the macOS metaKey guard.
+// Only editing keys may replace a selection. Android can send Process or
+// Unidentified before the actual edit arrives through beforeinput.
 export function shouldCrossBlockCut(key: string, metaKey: boolean, ctrlKey: boolean): boolean {
-    if (/Alt|Option|Meta|Shift|CapsLock|ArrowUp|ArrowDown|ArrowLeft|ArrowRight/.test(key))
-        return false;
-
     if (metaKey || ctrlKey)
         return false;
 
-    return true;
+    return key === 'Backspace' || key === 'Delete' || key === 'Enter' || Array.from(key).length === 1;
+}
+
+const FOREIGN_INPUT_TYPES = new Set([
+    'deleteByCut',
+    'deleteByDrag',
+    'deleteCompositionText',
+    'insertCompositionText',
+    'insertFromDrop',
+    'insertFromPaste',
+    'insertFromPasteAsQuotation',
+    'insertLineBreak',
+    'insertParagraph',
+]);
+
+export function crossBlockReplacement(inputType: string, data: Nullable<string>): string | null {
+    if (FOREIGN_INPUT_TYPES.has(inputType))
+        return null;
+
+    switch (classifyInputKind(inputType)) {
+        case 'delete':
+            return '';
+        case 'insert':
+            return data ?? '';
+        default:
+            return null;
+    }
 }
 
 class Clipboard {
@@ -122,11 +144,23 @@ class Clipboard {
                     || inputType === 'insertReplacementText'
                     || (inputType === 'insertText' && /[\r\n]/.test(text));
 
-            if (!isPasteLike || !text)
+            if (isPasteLike && text) {
+                event.preventDefault();
+                void pasteRawText(this, text.replace(/\r\n?/g, '\n'));
+                return;
+            }
+
+            if (event.defaultPrevented || event.isComposing || document.getSelection()?.isCollapsed !== false)
+                return;
+
+            const replacement = crossBlockReplacement(inputType, text);
+            if (replacement == null || this.selection.getSelection()?.isSelectionInSameBlock !== false)
                 return;
 
             event.preventDefault();
-            void pasteRawText(this, text.replace(/\r\n?/g, '\n'));
+            this.cutHandler();
+            if (replacement)
+                insertTextAtCursor(this, replacement);
         };
 
         const { eventCenter } = this.muya;
