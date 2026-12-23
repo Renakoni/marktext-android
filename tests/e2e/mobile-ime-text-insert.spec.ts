@@ -11,6 +11,57 @@ function getDraftMarkdown(page: Page) {
   return getStoredDraftMarkdown(page)
 }
 
+async function startCompositionAfterSoftBreak(page: Page) {
+  await newBlankDocument(page)
+  const paragraph = page.locator('.mu-editor p').first()
+  await paragraph.click()
+  await page.keyboard.insertText('第一行')
+  await page.keyboard.press('Shift+Enter')
+  await expect(paragraph.locator('.mu-soft-line-break')).toHaveCount(1)
+
+  // Drive Chromium's composition machinery so the browser owns the DOM mutation.
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Input.imeSetComposition', { text: 'dierhang', selectionStart: 8, selectionEnd: 8 })
+  return { cdp, paragraph }
+}
+
+test('a Chinese IME can compose after a soft break without losing the newline', async ({ page }) => {
+  const { cdp, paragraph } = await startCompositionAfterSoftBreak(page)
+  expect(await paragraph.textContent()).toContain('第一行\ndierhang')
+  await cdp.send('Input.imeSetComposition', { text: '第二行', selectionStart: 3, selectionEnd: 3 })
+  await cdp.send('Input.insertText', { text: '第二行' })
+  await page.keyboard.insertText('。')
+
+  await expect.poll(() => getDraftMarkdown(page)).toContain('第一行\n第二行。')
+  expect(await paragraph.textContent()).toBe('第一行\n第二行。')
+  await cdp.detach()
+})
+
+test('a composition preserves an intentional zero-width space in the committed text', async ({ page }) => {
+  const { cdp, paragraph } = await startCompositionAfterSoftBreak(page)
+  const text = '第\u200B二行'
+  await cdp.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length })
+  await cdp.send('Input.insertText', { text })
+  await page.keyboard.insertText('。')
+
+  const expected = '第一行\n' + text + '。'
+  expect(await paragraph.textContent()).toBe(expected)
+  await expect.poll(() => getDraftMarkdown(page)).toContain(expected)
+  await cdp.detach()
+})
+
+test('cancelling composition leaves a clean soft break and an editable caret', async ({ page }) => {
+  const { cdp, paragraph } = await startCompositionAfterSoftBreak(page)
+  await cdp.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 })
+  expect(await paragraph.textContent()).toBe('第一行\n')
+  await expect(paragraph.locator('.mu-soft-line-break.mu-line-end')).toHaveCount(1)
+  await page.keyboard.insertText('重来')
+
+  await expect.poll(() => getDraftMarkdown(page)).toContain('第一行\n重来')
+  expect(await paragraph.textContent()).toBe('第一行\n重来')
+  await cdp.detach()
+})
+
 test('multi-line IME text insert reaches the Muya model', async ({ page }) => {
   await newBlankDocument(page)
 

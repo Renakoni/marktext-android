@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import type Format from '../format';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Muya } from '../../../muya';
 
 // Coverage for `Format.backspaceHandler` — the Firefox-compatibility fix for
@@ -78,6 +78,24 @@ function pressBackspaceThroughKeydown(content: Format): KeyboardEvent {
     content.keydownHandler(event);
     return event;
 }
+
+describe('deletion during IME composition', () => {
+    it.each([
+        ['Backspace', 'backspaceHandler'],
+        ['Delete', 'deleteHandler'],
+    ] as const)('leaves %s and the composition caret to the IME', (key, handler) => {
+        const content = caretInFirstBlock(bootMuya('hello\n'), 5);
+        content.composeHandler(new Event('compositionstart'));
+        const deletion = vi.spyOn(content, handler);
+        const event = new KeyboardEvent('keydown', { key, cancelable: true });
+        content.keydownHandler(event);
+
+        expect(deletion).not.toHaveBeenCalled();
+        expect(event.defaultPrevented).toBe(false);
+        expect(content.text).toBe('hello');
+        expect(content.getCursor()!.start.offset).toBe(5);
+    });
+});
 
 describe('format.backspaceHandler — closing-marker boundary (muya#113)', () => {
     it('just-outside the closing `**`: removes one marker char, no doubled markers', () => {
