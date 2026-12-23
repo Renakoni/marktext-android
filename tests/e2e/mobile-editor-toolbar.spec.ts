@@ -1311,13 +1311,35 @@ test('inserts an Android-picked image from selected text through the insert sect
   ).toBe(true)
 })
 
-test('a pending Android image pick cannot insert into a replacement draft', async ({ page }) => {
+async function startPendingImagePick(page: Page) {
   await installAndroidImagePickerMock(page, true)
   await openLocalDraft(page, { id: 'old-image-target', markdown: '# First draft\n', title: /First draft/ })
   await page.getByTestId('editor-host').click()
   await selectToolbarPanel(page, 'insert')
   await page.getByTestId('toolbar-command-format.image').click()
   await page.waitForFunction(() => Boolean((window as unknown as ImagePickerMockCapacitorWindow).__finishImagePick))
+}
+
+test('an edit in the same frame as the picker response invalidates the old image range', async ({ page }) => {
+  await startPendingImagePick(page)
+  const editor = page.getByTestId('editor-host')
+  await editor.locator('h1').click()
+  await page.keyboard.press('End')
+  const inserted = await page.evaluate(async () => {
+    const changed = document.execCommand('insertText', false, ' updated')
+    const win = window as unknown as ImagePickerMockCapacitorWindow
+    win.__finishImagePick!()
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+    return changed
+  })
+  expect(inserted).toBe(true)
+  await expect.poll(() => getDraftStorage(page)).toContain('updated')
+  await expect(editor.locator('.mu-inline-image')).toHaveCount(0)
+  expect(await getDraftStorage(page)).not.toContain('marktext-image://')
+})
+
+test('a pending Android image pick cannot insert into a replacement draft', async ({ page }) => {
+  await startPendingImagePick(page)
   await page.getByTestId('back-button').click()
   await page.getByTestId('new-document-button').click()
   await expectEditorReady(page)

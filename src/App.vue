@@ -1237,7 +1237,9 @@ async function insertImageFromAndroidPicker(restoreRange: Range | null = null) {
     return
   }
 
+  activeEditor.flush()
   const beforeMarkdown = activeEditor.getMarkdown()
+  const revision = activeEditor.editor.jsonState.revision
   const documentId = documentState.value.id
   const ownsTarget = () =>
     currentScreen.value === 'editor' && getEditor() === activeEditor && documentState.value.id === documentId
@@ -1267,7 +1269,9 @@ async function insertImageFromAndroidPicker(restoreRange: Range | null = null) {
         return image
       },
       insertMarkdown: markdown => {
-        if (!ownsTarget() || activeEditor.getMarkdown() !== beforeMarkdown) return false
+        if (!ownsTarget()) return false
+        activeEditor.flush()
+        if (activeEditor.editor.jsonState.revision !== revision) return false
         activeEditor.focus()
         return insertTextAtRestoredSelection(markdown, imageRange)
       },
