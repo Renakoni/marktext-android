@@ -2,7 +2,7 @@ import type Format from '../block/base/format';
 import type ParagraphContent from '../block/content/paragraphContent';
 import type { Muya } from '../muya';
 import type { IRenderCursor } from '../selection/types';
-import type { IParagraphState, TContainerState, TState } from '../state/types';
+import type { IParagraphState } from '../state/types';
 import type { IHighlight, Labels } from './types';
 import logger from '../utils/logger';
 import { tokenizer } from './lexer';
@@ -62,7 +62,7 @@ class InlineRenderer {
     }
 
     patch(block: Format, cursor?: IRenderCursor, highlights: IHighlight[] = []) {
-        this._collectReferenceDefinitions();
+        this.collectReferenceDefinitions();
         const { domNode } = block;
         if (block.isParent())
             debug.error('Patch can only handle content block');
@@ -76,33 +76,30 @@ class InlineRenderer {
         domNode!.innerHTML = html;
     }
 
-    private _collectReferenceDefinitions() {
+    collectReferenceDefinitions(): Labels {
         const { jsonState } = this.muya.editor;
         if (this._labelsRevision === jsonState.revision)
-            return;
+            return this.labels;
 
-        const state = jsonState.getState();
-        const labels = new Map();
-
-        const travel = (sts: TState[]) => {
-            if (Array.isArray(sts) && sts.length) {
-                for (const st of sts) {
-                    if (st.name === 'paragraph') {
-                        const { label, info } = this.getLabelInfo(st);
-                        if (label && info)
-                            labels.set(label, info);
-                    }
-                    else if ((st as TContainerState).children) {
-                        travel((st as TContainerState).children);
-                    }
-                }
+        const labels: Labels = new Map();
+        // First definition wins. Traverse read-only references in source order.
+        const pending = jsonState.rawState.slice().reverse();
+        while (pending.length) {
+            const state = pending.pop()!;
+            if (state.name === 'paragraph') {
+                const { label, info } = this.getLabelInfo(state);
+                if (label && info && !labels.has(label))
+                    labels.set(label, info);
             }
-        };
-
-        travel(state);
+            else if ('children' in state) {
+                for (let i = state.children.length - 1; i >= 0; i--)
+                    pending.push(state.children[i]);
+            }
+        }
 
         this.labels = labels;
         this._labelsRevision = jsonState.revision;
+        return labels;
     }
 
     getLabelInfo(blockOrState: ParagraphContent | IParagraphState) {

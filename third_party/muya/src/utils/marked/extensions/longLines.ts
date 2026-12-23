@@ -11,6 +11,9 @@ function byLine(rule: RegExp) {
 }
 
 const { block, inline } = Lexer.rules;
+// Marked 18.4.1 only permits spaces at definition separators. Adjust
+// its grammar once, leaving the original Markdown and title tabs intact.
+const def = new RegExp(block.normal.def.source.replace(/ (?=[*+])/g, '[ \\t]'), block.normal.def.flags);
 const lheading = byLine(block.gfm.lheading);
 const lheadingAfterDef = byLine(block.gfm.lheadingAfterDef);
 
@@ -29,11 +32,15 @@ const blockSkip = byRun(inline.gfm.blockSkip, /[^\\\(\)]/);
 
 export function createLexer(options: MarkedOptions = {}) {
     const lexer = new Lexer(options);
-    if (lexer.options.gfm === false || lexer.options.pedantic)
+    if (lexer.options.pedantic)
         return lexer;
     const { rules } = lexer.options.tokenizer!;
     // Marked shares the grammar between lexers. Only change our local copy.
-    rules.block = { ...rules.block, lheading, lheadingAfterDef };
+    if (lexer.options.gfm === false) {
+        rules.block = { ...rules.block, def };
+        return lexer;
+    }
+    rules.block = { ...rules.block, def, lheading, lheadingAfterDef };
     rules.inline = { ...rules.inline, link, blockSkip };
     return lexer;
 }

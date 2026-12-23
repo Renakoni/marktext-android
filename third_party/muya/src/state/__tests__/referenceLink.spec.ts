@@ -1,39 +1,12 @@
-import type { TContainerState, TState } from '../types';
+// @vitest-environment happy-dom
+import type { Muya } from '../../muya';
 import { describe, expect, it } from 'vitest';
-import { tokenizer } from '../../inlineRenderer/lexer';
-import { beginRules } from '../../inlineRenderer/rules';
+import InlineRenderer from '../../inlineRenderer';
+import { generator, tokenizer } from '../../inlineRenderer/lexer';
+import { getClipBoardHtml } from '../../utils/marked/getClipboardHtml';
+import { getHighlightHtml } from '../../utils/marked/getHighlightHtml';
 import { MarkdownToState } from '../markdownToState';
 import ExportMarkdown from '../stateToMarkdown';
-
-// Mirrors `InlineRenderer.collectReferenceDefinitions` so the spec can verify
-// the full markdown → state → label-collection → inline tokenize pipeline
-// without spinning up a real Muya instance.
-function collectLabels(states: TState[]) {
-    const labels = new Map<string, { href: string; title: string }>();
-
-    const visit = (sts: TState[]) => {
-        for (const st of sts) {
-            if (st.name === 'paragraph') {
-                const tokens = beginRules.reference_definition.exec(st.text);
-                if (tokens) {
-                    const label = (tokens[2] + tokens[3]).toLowerCase();
-                    if (!labels.has(label)) {
-                        labels.set(label, {
-                            href: tokens[6],
-                            title: tokens[10] || '',
-                        });
-                    }
-                }
-            }
-            else if ((st as TContainerState).children) {
-                visit((st as TContainerState).children);
-            }
-        }
-    };
-
-    visit(states);
-    return labels;
-}
 
 function parse(md: string) {
     const states = new MarkdownToState({
@@ -43,7 +16,9 @@ function parse(md: string) {
         trimUnnecessaryCodeBlockEmptyLines: false,
         frontMatter: false,
     }).generate(md);
-    const labels = collectLabels(states);
+    const jsonState = { revision: 0, rawState: states };
+    const renderer = new InlineRenderer({ editor: { jsonState } } as unknown as Muya);
+    const labels = renderer.collectReferenceDefinitions();
     return { states, labels };
 }
 
@@ -127,6 +102,36 @@ describe('reference link / image — markdown ↔ state round-trip', () => {
         const { labels } = parse(md);
 
         expect(labels.get('dup')?.href).toBe('https://first.example');
+    });
+
+    it.each([' ', '\t', ' \t', '\t  '])('keeps definition separators %j through editing, saving, export and copy', (gap) => {
+        for (const quote of ['"', '\'']) {
+            const definition = '[ref]:' + gap + '/target' + gap + quote + 'a\ttitle' + quote + '\t';
+            const text = '[link][REF] ![image][ref]';
+            const { states, labels } = parse(text + '\n\n' + definition + '\n');
+            expect(states).toContainEqual({ name: 'paragraph', text: definition });
+            expect(labels.get('ref')).toEqual({ href: '/target', title: 'a\ttitle' });
+            expect(generator(tokenizer(definition))).toBe(definition);
+            expect(tokenize(text, labels).map(token => token.type)).toEqual(['reference_link', 'text', 'reference_image']);
+
+            const saved = new ExportMarkdown().generate(states);
+            expect(saved).toContain(definition);
+            expect(parse(saved).labels).toEqual(labels);
+            for (const render of [getClipBoardHtml, getHighlightHtml]) {
+                const host = document.createElement('div');
+                host.innerHTML = render(saved);
+                expect(host.querySelector('a[href="/target"]')?.getAttribute('title')).toBe('a\ttitle');
+                expect(host.querySelector('img[src="/target"]')?.getAttribute('title')).toBe('a\ttitle');
+            }
+        }
+    });
+
+    it('does not claim literal, escaped or malformed definition lines', () => {
+        for (const line of ['    [ref]: /target\t"title"', '\\[ref]: /target\t"title"', '[ref]: /target\t"title" extra', '[ref]: /target\t"unfinished', '[ref]: /target\textra']) {
+            const source = '[link][ref]\n\n' + line + '\n';
+            expect(parse(source).labels.size).toBe(0);
+            expect(getHighlightHtml(source)).toContain('[link][ref]');
+        }
     });
 
     it('case 8 — orphan reference_link with no matching definition stays as plain text', () => {

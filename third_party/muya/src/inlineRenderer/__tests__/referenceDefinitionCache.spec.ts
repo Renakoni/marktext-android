@@ -26,25 +26,33 @@ function makeRenderer(blocks: TState[]) {
     return { jsonState, renderer };
 }
 
-function collect(renderer: InlineRenderer) {
-    // Exercise the cache directly so token rendering does not obscure state reads.
-    // @ts-expect-error -- intentional coverage of the private collection boundary.
-    renderer._collectReferenceDefinitions();
-}
-
 describe('reference definition collection cache', () => {
     it('scans document state once per revision', () => {
         const { jsonState, renderer } = makeRenderer([
             { name: 'paragraph', text: '[ref]: https://first.example' },
             { name: 'paragraph', text: '[label][ref]' },
         ]);
-        const getState = vi.spyOn(jsonState, 'getState');
+        const readState = vi.spyOn(jsonState, 'rawState', 'get');
 
-        collect(renderer);
-        collect(renderer);
+        renderer.collectReferenceDefinitions();
+        renderer.collectReferenceDefinitions();
 
-        expect(getState).toHaveBeenCalledTimes(1);
+        expect(readState).toHaveBeenCalledTimes(1);
         expect(renderer.labels.get('ref')?.href).toBe('https://first.example');
+    });
+
+    it('visits deeply nested definitions in document order without cloning the document', () => {
+        const { jsonState, renderer } = makeRenderer([]);
+        let nested: TState = { name: 'paragraph', text: '[Ref]:\t/first' };
+        for (let i = 0; i < 12000; i++)
+            nested = { name: 'block-quote', children: [nested] };
+        vi.spyOn(jsonState, 'rawState', 'get').mockReturnValue([
+            nested,
+            { name: 'paragraph', text: '[ref]: /second' },
+        ]);
+        const clone = vi.spyOn(jsonState, 'getState');
+        expect(renderer.collectReferenceDefinitions().get('ref')?.href).toBe('/first');
+        expect(clone).not.toHaveBeenCalled();
     });
 
     it('recollects after document replacement and applied edits', () => {
@@ -53,16 +61,16 @@ describe('reference definition collection cache', () => {
         ]);
         const initialRevision = jsonState.revision;
 
-        collect(renderer);
+        renderer.collectReferenceDefinitions();
         jsonState.setContent([
             { name: 'paragraph', text: '[ref]: https://second.example' },
         ]);
         expect(jsonState.revision).toBe(initialRevision + 1);
 
-        const getState = vi.spyOn(jsonState, 'getState');
-        collect(renderer);
-        collect(renderer);
-        expect(getState).toHaveBeenCalledTimes(1);
+        const readState = vi.spyOn(jsonState, 'rawState', 'get');
+        renderer.collectReferenceDefinitions();
+        renderer.collectReferenceDefinitions();
+        expect(readState).toHaveBeenCalledTimes(1);
         expect(renderer.labels.get('ref')?.href).toBe('https://second.example');
 
         jsonState.dispatch(
@@ -74,10 +82,10 @@ describe('reference definition collection cache', () => {
         );
         expect(jsonState.revision).toBe(initialRevision + 2);
 
-        getState.mockClear();
-        collect(renderer);
-        collect(renderer);
-        expect(getState).toHaveBeenCalledTimes(1);
+        readState.mockClear();
+        renderer.collectReferenceDefinitions();
+        renderer.collectReferenceDefinitions();
+        expect(readState).toHaveBeenCalledTimes(1);
         expect(renderer.labels.get('ref')?.href).toBe('https://third.example');
     });
 });
