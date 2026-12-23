@@ -16,8 +16,7 @@ function findByType<TType extends Token['type']>(
 
 // Defensive regression tests for the CommonMark 0.29 spec examples that the
 // legacy marktext inline lexer used to fail before commit 57cd04c5 (Apr 2019,
-// marktext PR #957). The new muya's inline lexer (`validateEmphasize` +
-// `lowerPriority`) implements the CommonMark left/right-flanking rules and
+// marktext PR #957). The inline lexer implements the left/right-flanking rules and
 // the §6.4 rule that "inline code spans, links, images, and HTML tags group
 // more tightly than emphasis", so these inputs are already correct. We lock
 // the behaviour in so future inline-lexer refactors can't regress it.

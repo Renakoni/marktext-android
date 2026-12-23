@@ -9,14 +9,11 @@ import escapeCharactersMap from '../config/escapeCharacter';
 import { isLengthEven } from '../utils';
 import { BracketScanner } from './brackets';
 import { codeSpanContent, CodeSpanScanner } from './codeSpan';
+import { applyDelimiters } from './delimiters';
 import { decodeLinkAttribute } from './linkDestination';
 import { beginRules, execInlineDisplayMath, inlineRules, validateRules } from './rules';
 import { applySearchHighlights } from './searchHighlights';
-import {
-    getAttributes,
-    lowerPriority,
-    validateEmphasize,
-} from './utils';
+import { getAttributes, lowerPriority } from './utils';
 
 // const CAN_NEST_RULES = ['strong', 'em', 'link', 'del', 'a_link', 'reference_link', 'html_tag']
 // disallowed html tags in https://github.github.com/gfm/#raw-html
@@ -144,58 +141,6 @@ function tryBacklash(state: ILexState): boolean {
     return true;
 }
 
-function tryStrongEm(state: ILexState): boolean {
-    const emRules = ['strong', 'em'] as const;
-
-    for (const rule of emRules) {
-        const to = state.inlineRules[rule].exec(state.src);
-        if (to && isLengthEven(to[3])) {
-            const isValid = validateEmphasize(
-                state.src,
-                to[0].length,
-                to[1],
-                state.pending,
-                validateRules,
-                state.codeSpans,
-                state.brackets,
-            );
-            if (isValid) {
-                pushPending(state);
-                const range = {
-                    start: state.pos,
-                    end: state.pos + to[0].length,
-                };
-                const marker = to[1];
-                state.tokens.push({
-                    type: rule,
-                    raw: to[0],
-                    range,
-                    marker,
-                    parent: state.tokens,
-                    children: tokenizerFac(
-                        to[2],
-                        null,
-                        state.inlineRules,
-                        state.pos + to[1].length,
-                        false,
-                        state.labels,
-                        state.options,
-                    ),
-                    backlash: to[3],
-                });
-                state.src = state.src.substring(to[0].length);
-                state.pos = state.pos + to[0].length;
-
-                return true;
-            }
-
-            return false;
-        }
-    }
-
-    return false;
-}
-
 function tryCodeSpan(state: ILexState): boolean {
     if (state.src[0] !== '`')
         return false;
@@ -226,9 +171,9 @@ function tryCodeSpan(state: ILexState): boolean {
     return true;
 }
 
-// emoji | del | inline_math
+// emoji | inline_math
 function tryChunks(state: ILexState): boolean {
-    const chunks = ['del', 'emoji', 'inline_math'] as const;
+    const chunks = ['emoji', 'inline_math'] as const;
 
     for (const rule of chunks) {
         let to: RegExpExecArray | null;
@@ -259,36 +204,15 @@ function tryChunks(state: ILexState): boolean {
                 end: state.pos + to[0].length,
             };
             const marker = to[1];
-            if (rule === 'emoji' || rule === 'inline_math') {
-                state.tokens.push({
-                    type: rule,
-                    raw: to[0],
-                    range,
-                    marker,
-                    parent: state.tokens,
-                    content: to[2],
-                    backlash: to[3] ?? '',
-                });
-            }
-            else {
-                state.tokens.push({
-                    type: rule,
-                    raw: to[0],
-                    range,
-                    marker,
-                    parent: state.tokens,
-                    children: tokenizerFac(
-                        to[2],
-                        null,
-                        state.inlineRules,
-                        state.pos + to[1].length,
-                        false,
-                        state.labels,
-                        state.options,
-                    ),
-                    backlash: to[3],
-                });
-            }
+            state.tokens.push({
+                type: rule,
+                raw: to[0],
+                range,
+                marker,
+                parent: state.tokens,
+                content: to[2],
+                backlash: to[3] ?? '',
+            });
             state.src = state.src.substring(to[0].length);
             state.pos = state.pos + to[0].length;
 
@@ -300,7 +224,7 @@ function tryChunks(state: ILexState): boolean {
 }
 
 function trySuperSubScript(state: ILexState): boolean {
-    if (!state.superSubScript)
+    if (!state.superSubScript || (state.src[0] === '~' && state.pending.endsWith('~')))
         return false;
 
     const superSubTo
@@ -391,7 +315,7 @@ function tryBracket(state: ILexState): boolean {
         });
     }
     else {
-        const children = tokenizerFac(description, null, state.inlineRules, state.pos + 1, false, state.labels, state.options);
+        const children = tokenizerFac(description, null, state.inlineRules, state.pos + 1, ['[', ']'], state.labels, state.options);
         if (match.type === 'link') {
             state.tokens.push({
                 ...common,
@@ -430,7 +354,7 @@ function tryHtmlEscape(state: ILexState): boolean {
     state.tokens.push({
         type: 'html_escape',
         raw: htmlEscapeTo[0],
-        escapeCharacter: htmlEscapeTo[1],
+        escapeCharacter: escapeCharactersMap[htmlEscapeTo[1]] ?? decodeLinkAttribute(htmlEscapeTo[1]),
         parent: state.tokens,
         range: {
             start: state.pos,
@@ -500,7 +424,11 @@ function trimAutoLinkExtent(raw: string): string {
 function tryAutoLinkExtension(state: ILexState): boolean {
     // Trying the email pattern at every character would rescan the rest of
     // a long word each time, even though only its start can form a link.
-    if (!state.top || (state.pos !== 0 && !/[* _~(]/.test(state.originSrc[state.pos - 1])))
+    const prev = state.originSrc[state.pos - 1];
+    if (!state.top || (state.pos !== 0 && !/[* _~(]/.test(prev)))
+        return false;
+    // Avoid rescanning every suffix of a delimiter run as an email address.
+    if (/[*_~]/.test(prev) && /[*_~]/.test(state.src[0]))
         return false;
 
     const autoLinkExtTo = state.inlineRules.auto_link_extension.exec(state.src);
@@ -623,7 +551,7 @@ function tryHtmlTag(state: ILexState): boolean {
                         null,
                         state.inlineRules,
                         state.pos + htmlTo[2].length,
-                        false,
+                        ['>', '<'],
                         state.labels,
                         state.options,
                     )
@@ -725,7 +653,6 @@ function tryTailHeader(state: ILexState): boolean {
 const INLINE_HANDLERS: ReadonlyArray<(state: ILexState) => boolean> = [
     tryCodeSpan,
     tryBacklash,
-    tryStrongEm,
     tryChunks,
     trySuperSubScript,
     tryFootnote,
@@ -739,7 +666,7 @@ const INLINE_HANDLERS: ReadonlyArray<(state: ILexState) => boolean> = [
     tryTailHeader,
 ];
 
-function tokenizerFac(src: string, beginRules: BeginRules | null, inlineRules: InlineRules, pos = 0, top: boolean, labels: Labels, options: ITokenizerFacOptions) {
+function tokenizerFac(src: string, beginRules: BeginRules | null, inlineRules: InlineRules, pos: number, edges: [string, string] | null, labels: Labels, options: ITokenizerFacOptions) {
     const { superSubScript, footnote } = options;
     const codeSpans = src.includes('`') ? new CodeSpanScanner(src) : undefined;
     const state: ILexState = {
@@ -754,7 +681,7 @@ function tokenizerFac(src: string, beginRules: BeginRules | null, inlineRules: I
         inlineRules,
         labels,
         options,
-        top,
+        top: !edges,
         superSubScript,
         footnote,
     };
@@ -782,7 +709,7 @@ function tokenizerFac(src: string, beginRules: BeginRules | null, inlineRules: I
 
     pushPending(state);
 
-    return state.tokens;
+    return applyDelimiters(src, pos, state.tokens, superSubScript, edges);
 }
 
 export function tokenizer(src: string, {
@@ -799,7 +726,7 @@ export function tokenizer(src: string, {
         hasBeginRules ? beginRules : null,
         inlineRules,
         0,
-        true,
+        null,
         labels,
         options,
     );
@@ -885,7 +812,7 @@ export function tokensToPlainText(tokens: Token[]): string {
                 break;
 
             case 'html_escape':
-                result += escapeCharactersMap[token.escapeCharacter] ?? token.raw;
+                result += token.escapeCharacter;
                 break;
 
             case 'auto_link':

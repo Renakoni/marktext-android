@@ -28,26 +28,22 @@ export const endRules = {
 export type BeginRules = typeof beginRules;
 
 export const commonMarkRules = {
-    strong: /^(\*\*|__)(?=\S)([\s\S]*?[^\s\\])(\\*)\1(?!(\*|_))/, // can nest
-    em: /^(\*|_)(?=\S)([\s\S]*?[^\s*\\])(\\*)\1(?!\1)/, // can nest
     // Consume multiline tags before considering hard breaks in their attributes (§6.7).
     html_tag:
     // eslint-disable-next-line regexp/no-super-linear-backtracking, regexp/optimal-quantifier-concatenation
-    /^(<!--[\s\S]*?-->|(<([a-z][a-z\d-]*)[^<>]*>)(?:([\s\S]*?)(<\/\3 *>))?)/i,
-    html_escape: new RegExp(`^(${escapeCharacters.join('|')})`, 'i'),
+    /^(<!--[\s\S]*?-->|(<([a-z][a-z\d-]*)(?=[\s/>])[^<>]*>)(?:([\s\S]*?)(<\/\3 *>))?)/i,
+    html_escape: new RegExp(`^(${escapeCharacters.join('|')}|&#(?:\\d{1,7}|x[\\da-f]{1,6});)`, 'i'),
     soft_line_break: /^(\n)(?!\n)/,
     hard_line_break: /^( {2,}|\\)(\n)(?!\n)( *)/,
 
     // patched math marker `$`
-    backlash: /^(\\)([\\`*{}[\]()#+\-.!_>~:|<$])/,
+    backlash: /^(\\)([\\`*{}[\]()#+\-.!_>~:|<$&])/,
 };
 
 export type CommonMarkRules = typeof commonMarkRules;
 
 export const gfmRules = {
     emoji: /^(:)([a-z_\d+-]+)\1/,
-    // eslint-disable-next-line regexp/no-super-linear-backtracking
-    del: /^(~{2})(?=\S)([\s\S]*?\S)(\\*)\1/, // can nest
     auto_link:
     /^<(?:([a-z][a-z\d+.\-]{1,31}:[^ <>]*)|([\w.!#$%&'*+/=?^`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*))>/i,
     // (extended www autolink|extended url autolink|extended email autolink) the email regexp is the same as auto_link.
@@ -129,8 +125,6 @@ export const inlineRules = {
 export type InlineRules = typeof inlineRules;
 
 const EXCLUDE_KEYS = [
-    'em',
-    'strong',
     'tail_header',
     'backlash',
     'superscript',
