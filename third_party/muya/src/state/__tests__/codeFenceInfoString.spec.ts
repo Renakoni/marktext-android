@@ -20,6 +20,11 @@ describe('#4770: fenced code block info string round-trip', () => {
         expect(roundTrip(markdown)).toContain('```js title="app.js"');
     });
 
+    it('keeps the diagram info and a fence long enough to contain a backtick line', () => {
+        const source = '`````mermaid title="a b"\ngraph TD\n```\nA-->B\n`````\n';
+        expect(roundTrip(source)).toBe(source);
+    });
+
     it('leaves a plain single-word language unchanged', () => {
         const output = roundTrip('```js\nconst a = 1\n```\n');
 

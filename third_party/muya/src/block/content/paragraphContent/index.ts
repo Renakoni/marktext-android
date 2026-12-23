@@ -4,7 +4,8 @@ import type { IRenderCursor } from '../../../selection/types';
 import type {
     IBlockQuoteState,
     IBulletListState,
-    IDiagramMeta,
+    ICodeBlockState,
+    IDiagramState,
     IListItemState,
     IOrderListState,
     IParagraphState,
@@ -20,6 +21,7 @@ import { HTML_TAGS, VOID_HTML_TAGS } from '../../../config';
 import { tokenizer } from '../../../inlineRenderer/lexer';
 import { isListItemState, isTaskListItemState } from '../../../state/types';
 import { isKeyboardEvent, isLengthEven } from '../../../utils';
+import { blockFromOpeningFence } from '../../../utils/diagram/fence';
 import logger from '../../../utils/logger';
 import Format from '../../base/format';
 import OrderList from '../../commonMark/orderList';
@@ -74,14 +76,13 @@ function holdsItemKind(list: Parent, listItem: Parent) {
 const debug = logger('paragraph:content');
 
 const HTML_BLOCK_REG = /^<([a-z\d-]+)(?=\s|>)[^<>]*>$/i;
-const CODE_BLOCK_REG = /(^ {0,3}`{3,})([^` ]*)/;
 const MATH_BLOCK_REG = /^\$\$/;
 // eslint-disable-next-line regexp/no-super-linear-backtracking
 const TABLE_BLOCK_REG = /^\|.*?(\\*)\|.*?(\\*)\|/;
 
 type BlockConversion
     = | { kind: 'math' }
-        | { kind: 'code'; lang: string }
+        | { kind: 'code'; state: ICodeBlockState | IDiagramState }
         | { kind: 'table' }
         | { kind: 'html'; tagName: string };
 
@@ -93,9 +94,9 @@ function matchBlockConversion(text: string): BlockConversion | null {
     if (MATH_BLOCK_REG.test(text))
         return { kind: 'math' };
 
-    const codeBlockToken = text.match(CODE_BLOCK_REG);
-    if (codeBlockToken)
-        return { kind: 'code', lang: codeBlockToken[2] };
+    const state = blockFromOpeningFence(text);
+    if (state)
+        return { kind: 'code', state };
 
     const tableMatch = TABLE_BLOCK_REG.exec(text);
     if (tableMatch && isLengthEven(tableMatch[1]) && isLengthEven(tableMatch[2]))
@@ -313,48 +314,10 @@ class ParagraphContent extends Format {
             }
 
             case 'code': {
-                const { lang } = match;
-                // Diagram fences (```mermaid etc.) become diagram blocks,
-                // mirroring the file-load path in markdownToState; everything
-                // else is a fenced code block.
-                const diagramMatch = /^(?:mermaid|vega-lite|plantuml|flowchart|sequence)$/.exec(lang);
-                if (diagramMatch) {
-                    const type = lang as IDiagramMeta['type'];
-                    const state = {
-                        name: 'diagram',
-                        text: '',
-                        meta: {
-                            type,
-                            lang: type === 'vega-lite' ? 'json' : 'yaml',
-                        },
-                    };
-                    const diagramBlock = ScrollPage.loadBlock(state.name).create(
-                        this.muya,
-                        state,
-                    );
-
-                    this.parent!.replaceWith(diagramBlock);
-
-                    diagramBlock.firstContentInDescendant().setCursor(0, 0, true);
-                }
-                else {
-                    const state = {
-                        name: 'code-block',
-                        meta: {
-                            lang,
-                            type: 'fenced',
-                        },
-                        text: '',
-                    };
-                    const codeBlock = ScrollPage.loadBlock(state.name).create(
-                        this.muya,
-                        state,
-                    );
-
-                    this.parent!.replaceWith(codeBlock);
-
-                    codeBlock.lastContentInDescendant().setCursor(0, 0);
-                }
+                const { state } = match;
+                const block = ScrollPage.loadBlock(state.name).create(this.muya, state);
+                this.parent!.replaceWith(block);
+                block.lastContentInDescendant()?.setCursor(0, 0, state.name === 'diagram');
                 break;
             }
 

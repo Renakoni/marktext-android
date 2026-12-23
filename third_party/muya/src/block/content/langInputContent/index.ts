@@ -3,8 +3,10 @@ import type { IRenderCursor } from '../../../selection/types';
 import type { ICodeBlockState } from '../../../state/types';
 import type CodeBlock from '../../commonMark/codeBlock';
 import { CLASS_NAMES } from '../../../config';
+import { diagramFromFence } from '../../../utils/diagram/fence';
 import { getHighlightHtml } from '../../../utils/highlightHTML';
 import Content from '../../base/content';
+import { ScrollPage } from '../../scrollPage';
 
 class LangInputContent extends Content {
     public override parent: CodeBlock | null = null;
@@ -69,6 +71,27 @@ class LangInputContent extends Content {
 
         const { parent } = this;
         parent!.lastContentInDescendant()?.setCursor(0, 0);
+    }
+
+    override blurHandler() {
+        super.blurHandler();
+        // The active-block setter is still moving the caret during blur.
+        queueMicrotask(() => {
+            const block = this.parent;
+            if (!block?.outMostBlock || this.muya.editor.activeContentBlock === this)
+                return;
+
+            const code = block.lastContentInDescendant()!;
+            const state = diagramFromFence(block.lang, code.text, block.meta.fenceLength);
+            if (!state)
+                return;
+
+            const cursor = this.muya.editor.activeContentBlock === code ? code.getCursor() : null;
+            const diagram = ScrollPage.loadBlock('diagram').create(this.muya, state);
+            block.replaceWith(diagram);
+            if (cursor)
+                diagram.lastContentInDescendant()!.setCursor(cursor.anchor.offset, cursor.focus.offset, true);
+        });
     }
 
     override backspaceHandler(event: Event) {

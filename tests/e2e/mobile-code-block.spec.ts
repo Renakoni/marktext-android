@@ -34,6 +34,23 @@ test('Ctrl+Backspace replaces a whole word at the end of a highlighted code toke
   await expect.poll(() => getStoredDraftMarkdown(page)).toBe('# Delete word\n\n```js\nconst value = false\n```\n')
 })
 
+test('turns an existing fence into a diagram when its language is committed', async ({ page }) => {
+  await openLocalDraft(page, {
+    id: 'diagram-language',
+    title: /Diagram language/,
+    markdown: '# Diagram language\n\n```\ngraph TD; A-->B\n```\n',
+  })
+  await page.locator('.mu-codeblock-content').click()
+  await page.locator('.mu-language-input').click()
+  await page.keyboard.type('mermaid')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Enter')
+
+  await expect(page.locator('.mu-diagram-block')).toHaveCount(1)
+  await expect(page.locator('.mu-diagram-preview svg').first()).toBeVisible({ timeout: 30000 })
+  await expect.poll(() => getStoredDraftMarkdown(page)).toContain('```mermaid\ngraph TD; A-->B\n```')
+})
+
 test('Ctrl+Backspace on a final code line leaves the caret on that line and can be undone', async ({ page }) => {
   const markdown = '# Delete line\n\n```\n中文🙂\nword\n```\n'
   await openLocalDraft(page, { id: 'delete-line', title: /Delete line/, markdown })
