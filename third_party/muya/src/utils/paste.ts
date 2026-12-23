@@ -318,7 +318,7 @@ export function getCopyTextType(html: string, text: string, pasteType: PasteType
     };
 
     if (pasteType === PasteType.NORMAL)
-        return html && text ? 'html' : getTextType(text);
+        return html ? 'html' : getTextType(text);
     else
         return getTextType(text);
 }
