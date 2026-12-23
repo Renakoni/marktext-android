@@ -3,8 +3,6 @@ export interface PinnedDocumentRecord {
   pinnedAt: string
 }
 
-const DEFAULT_PINNED_LIMIT = 50
-
 function isPinnedDocumentRecord(value: unknown): value is PinnedDocumentRecord {
   if (!value || typeof value !== 'object') {
     return false
@@ -18,10 +16,7 @@ function comparePinsByPinTime(left: PinnedDocumentRecord, right: PinnedDocumentR
   return Date.parse(right.pinnedAt) - Date.parse(left.pinnedAt)
 }
 
-export function normalizePinnedDocuments(
-  records: PinnedDocumentRecord[],
-  limit = DEFAULT_PINNED_LIMIT,
-) {
+export function normalizePinnedDocuments(records: PinnedDocumentRecord[]) {
   const seen = new Set<string>()
   const normalized: PinnedDocumentRecord[] = []
 
@@ -34,7 +29,7 @@ export function normalizePinnedDocuments(
     normalized.push(record)
   }
 
-  return normalized.slice(0, limit)
+  return normalized
 }
 
 export function parsePinnedDocuments(value: string | null) {

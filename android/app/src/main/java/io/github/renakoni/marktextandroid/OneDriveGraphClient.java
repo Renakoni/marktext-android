@@ -5,9 +5,11 @@ import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -23,8 +25,6 @@ final class OneDriveGraphClient {
     static final String AUTHORITY = "https://login.microsoftonline.com/common/oauth2/v2.0";
     static final String GRAPH = "https://graph.microsoft.com/v1.0";
     static final String SCOPES = "openid offline_access User.Read Files.ReadWrite";
-    /** Follow at most this many @odata.nextLink pages per folder listing. */
-    static final int MAX_LIST_PAGES = 20;
 
     static final class TokenResult {
 
@@ -206,7 +206,11 @@ final class OneDriveGraphClient {
         String url = base + "?$select=id,name,folder,file,size,lastModifiedDateTime&$top=200";
 
         List<Entry> entries = new ArrayList<>();
-        for (int page = 0; page < MAX_LIST_PAGES && url != null; page++) {
+        Set<String> visited = new HashSet<>();
+        while (url != null) {
+            if (!url.startsWith(GRAPH + "/") || !visited.add(url)) {
+                throw new CloudProviderException("CLOUD_REQUEST_FAILED", "OneDrive returned an invalid next page");
+            }
             JSONObject json = graphJson(accessToken, url);
             JSONArray values = json.optJSONArray("value");
             if (values != null) {

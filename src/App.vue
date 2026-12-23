@@ -222,7 +222,7 @@ import { AUTO_APP_LOCALE, translateKnownText, useI18n } from './lib/i18n'
 import {
   createRecentDocumentFromLocalDraft,
   getRecentDocumentListItems,
-  normalizeRecentDocuments,
+  getRecentDocumentPage,
   toRecentDocumentListItems,
   type RecentDocumentRecord,
 } from './lib/recentDocuments'
@@ -454,7 +454,7 @@ const visibleRecentRecords = computed(() => {
   // beyond the cap — pinning is explicit intent and must keep an item
   // visible without expanding.
   const cappedIds = new Set(
-    normalizeRecentDocuments(recentDocumentRecords.value).map(record => record.id),
+    getRecentDocumentPage(recentDocumentRecords.value).map(record => record.id),
   )
   return sortedRecentRecords.value.filter(
     record => cappedIds.has(record.id) || pinnedDocumentIds.value.has(record.id),
@@ -1378,10 +1378,7 @@ function persistLocalDrafts(nextDrafts: LocalDraftRecord[]) {
 }
 
 function persistAndroidRecentDocuments(nextDocuments: RecentDocumentRecord[]) {
-  const filteredDocuments = writeStoredAndroidRecentDocuments(
-    nextDocuments,
-    pinnedDocumentIds.value,
-  )
+  const filteredDocuments = writeStoredAndroidRecentDocuments(nextDocuments)
   androidRecentDocuments.value = filteredDocuments
   requestAndroidDocumentGrantCleanup()
 }
@@ -1435,7 +1432,6 @@ const {
   homeNotice,
   localDrafts,
   androidRecentDocuments,
-  pinnedDocumentIds,
   currentAndroidDocumentCanWrite,
   promptLocalDraftSaveOnExit,
   draftExitPromptOpen,
@@ -1500,11 +1496,7 @@ function protectAndroidDocumentImportedImages(document: OpenedAndroidDocument) {
 function rememberAndroidDocument(document: OpenedAndroidDocument) {
   protectAndroidDocumentImportedImages(document)
   persistAndroidRecentDocuments(
-    rememberAndroidRecentDocument(
-      androidRecentDocuments.value,
-      document,
-      pinnedDocumentIds.value,
-    ),
+    rememberAndroidRecentDocument(androidRecentDocuments.value, document),
   )
 }
 

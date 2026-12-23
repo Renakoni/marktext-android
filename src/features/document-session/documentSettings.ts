@@ -197,7 +197,7 @@ export function getSortedRecentDocumentRecords(
   records: RecentDocumentRecord[],
   settings: Pick<DocumentSettings, 'fileSortBy' | 'fileSortOrder'>,
 ) {
-  return normalizeRecentDocuments(records, Number.POSITIVE_INFINITY).sort((left, right) =>
+  return normalizeRecentDocuments(records).sort((left, right) =>
     compareRecentDocumentsForSettings(left, right, settings),
   )
 }
