@@ -140,7 +140,45 @@ export function throttle<TArgs extends unknown[], TReturn>(
 }
 
 export function deepClone<T>(value: T): T {
-    return structuredClone(value);
+    try {
+        return structuredClone(value);
+    }
+    catch (error) {
+        if (!(error instanceof RangeError))
+            throw error;
+    }
+
+    // Deep lists can exhaust V8's native clone stack. Walk the arrays and
+    // records of the editor state iteratively, keeping repeated references.
+    const copies = new Map<object, object>();
+    const pending: object[] = [];
+    function copy(source: unknown): unknown {
+        if (typeof source !== 'object' || source === null)
+            return typeof source === 'function' || typeof source === 'symbol' ? structuredClone(source) : source;
+        if (copies.has(source))
+            return copies.get(source);
+
+        const proto = Object.getPrototypeOf(source);
+        const plain = Array.isArray(source) || proto === Object.prototype || proto === null;
+        const target = plain ? (Array.isArray(source) ? new Array(source.length) : {}) : structuredClone(source);
+        copies.set(source, target);
+        if (plain)
+            pending.push(source);
+        return target;
+    }
+
+    const root = copy(value) as T;
+    while (pending.length) {
+        const source = pending.pop() as Record<string, unknown>;
+        const target = copies.get(source)!;
+        for (const key of Object.keys(source)) {
+            // Preserve own data keys, including a literal "__proto__".
+            Object.defineProperty(target, key, {
+                value: copy(source[key]), enumerable: true, configurable: true, writable: true,
+            });
+        }
+    }
+    return root;
 }
 
 export function escapeHTML(str: string) {

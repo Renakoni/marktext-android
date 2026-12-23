@@ -1,33 +1,25 @@
 import type { TState } from './types';
 
-/**
- * Clone Muya's bounded document-state schema without the high fixed cost of
- * structuredClone on Android WebView. Ordered lists also carry the original
- * marker array in their metadata.
- */
+/** Copy document state without structuredClone overhead or recursive calls. */
 export function cloneStateTree(states: readonly TState[]): TState[] {
-    return states.map((state) => {
-        if ('children' in state) {
-            const children = cloneStateTree(state.children);
-            if ('meta' in state && state.meta) {
-                return {
-                    ...state,
-                    meta: {
-                        ...state.meta,
-                        ...('sourceMarkers' in state.meta && state.meta.sourceMarkers
-                            ? { sourceMarkers: [...state.meta.sourceMarkers] }
-                            : {}),
-                    },
-                    children,
-                } as TState;
+    const result: TState[] = [];
+    const pending = [{ states, target: result }];
+    while (pending.length) {
+        const { states: source, target } = pending.pop()!;
+        for (const state of source) {
+            const clone = { ...state };
+            if ('meta' in clone && clone.meta) {
+                clone.meta = { ...clone.meta };
+                if ('sourceMarkers' in clone.meta && clone.meta.sourceMarkers)
+                    clone.meta.sourceMarkers = [...clone.meta.sourceMarkers];
             }
-            return { ...state, children } as TState;
+            if ('children' in clone) {
+                const children = clone.children;
+                clone.children = [];
+                pending.push({ states: children, target: clone.children });
+            }
+            target.push(clone);
         }
-
-        if ('meta' in state) {
-            return { ...state, meta: { ...state.meta } } as TState;
-        }
-
-        return { ...state };
-    });
+    }
+    return result;
 }
