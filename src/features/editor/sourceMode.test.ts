@@ -83,6 +83,41 @@ function createController(fake: ReturnType<typeof createFakeEditor> | null) {
 }
 
 describe('source mode controller', () => {
+  it('keeps the source authoritative if restoring the selection throws', () => {
+    const fake = createFakeEditor()
+    const { controller } = createController(fake)
+    vi.spyOn(fake.editor, 'setCursorByOffset').mockImplementationOnce(() => {
+      throw new Error('render interrupted')
+    })
+    controller.enter()
+    controller.updateText('accepted\n', { start: 4, end: 4 })
+    controller.exit(null)
+    expect(controller.activeText()).toBe('accepted\n')
+    controller.exit(null)
+    expect(controller.active.value).toBe(false)
+    expect(fake.getMarkdown()).toBe('accepted\n')
+  })
+
+  it('keeps the draft in source mode if the visual editor cannot parse it', () => {
+    const fake = createFakeEditor()
+    const { controller, onDocumentEdited } = createController(fake)
+    const replace = vi.spyOn(fake.editor, 'replaceContent').mockImplementationOnce(() => {
+      throw new RangeError('Maximum call stack size exceeded')
+    })
+
+    controller.enter()
+    controller.updateText('my edits\n', { start: 2, end: 2 })
+    controller.exit(null)
+    expect(controller.activeText()).toBe('my edits\n')
+    expect(onDocumentEdited).toHaveBeenCalledTimes(1)
+
+    controller.exit(null)
+    expect(replace).toHaveBeenCalledTimes(2)
+    expect(controller.active.value).toBe(false)
+    expect(fake.getMarkdown()).toBe('my edits\n')
+    expect(onDocumentEdited).toHaveBeenCalledTimes(2)
+  })
+
   it('enters with the snapshot, the entry caret, and the captured selection', () => {
     const fake = createFakeEditor({
       cursorOffset: { line: 1, ch: 2 },

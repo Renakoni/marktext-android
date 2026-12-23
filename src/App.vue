@@ -688,6 +688,9 @@ function enterSourceMode(options: { focus: boolean } = { focus: true }) {
 function exitSourceMode(caret: { start: number, end: number } | null) {
   closeEditorMenu()
   sourceMode.exit(caret)
+  if (sourceModeActive.value) {
+    status.value = 'Editor failed'
+  }
 }
 
 function toggleSourceModeFromScreen(caret: { start: number, end: number } | null) {

@@ -1199,29 +1199,32 @@ export class Muya {
 
         let cursor = null;
         let attempted = false;
-        for (let backstep = 0; backstep <= MAX_CURSOR_BACKSTEPS; backstep++) {
-            const candidate = backstep === 0
-                ? indexCursor
-                : stepIndexCursorBack(source, indexCursor, backstep);
-            if (candidate == null)
-                break;
+        try {
+            for (let backstep = 0; backstep <= MAX_CURSOR_BACKSTEPS; backstep++) {
+                const candidate = backstep === 0
+                    ? indexCursor
+                    : stepIndexCursorBack(source, indexCursor, backstep);
+                if (candidate == null)
+                    break;
 
-            const sentinelMarkdown = injectSentinels(source, candidate);
-            if (sentinelMarkdown == null)
-                break;
+                const sentinelMarkdown = injectSentinels(source, candidate);
+                if (sentinelMarkdown == null)
+                    break;
 
-            attempted = true;
-            this.editor.setContent(sentinelMarkdown);
-            cursor = resolveSentinelCursor(this.editor.scrollPage!);
-            if (cursor)
-                break;
+                attempted = true;
+                this.editor.setContent(sentinelMarkdown);
+                cursor = resolveSentinelCursor(this.editor.scrollPage!);
+                if (cursor)
+                    break;
+            }
         }
-
-        if (!attempted)
-            return false;
-
-        this.editor.setContent(cleanMarkdown);
-        this.setHistory(savedHistory);
+        finally {
+            // A failed render must not leave cursor sentinels in a saved document.
+            if (attempted) {
+                this.editor.setContent(cleanMarkdown);
+                this.setHistory(savedHistory);
+            }
+        }
 
         if (!cursor)
             return false;
