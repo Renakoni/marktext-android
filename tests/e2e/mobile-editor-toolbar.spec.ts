@@ -15,6 +15,7 @@ const SETTINGS_STORAGE_KEY = 'marktext-for-android:settings-ui'
 interface ImagePickerMockCapacitorWindow {
   androidBridge?: unknown
   __lastAndroidImagePickOptions?: Record<string, unknown>
+  __finishImagePick?: () => void
   Capacitor?: {
     PluginHeaders?: Array<{
       name: string
@@ -136,8 +137,8 @@ async function editorFocusOutCount(page: Page) {
   return page.evaluate(() => Number(document.body.dataset.editorFocusOuts ?? '0'))
 }
 
-async function installAndroidImagePickerMock(page: Page) {
-  await page.addInitScript(() => {
+async function installAndroidImagePickerMock(page: Page, defer = false) {
+  await page.addInitScript(deferred => {
     const win = window as unknown as ImagePickerMockCapacitorWindow
 
     win.androidBridge = {}
@@ -197,7 +198,7 @@ async function installAndroidImagePickerMock(page: Page) {
 
         if (pluginName === 'AndroidDocuments' && methodName === 'pickImageDocument') {
           win.__lastAndroidImagePickOptions = options
-          return Promise.resolve({
+          const image = {
             canceled: false,
             sourceUri: 'content://test/picked-image',
             displayName: 'favicon.svg',
@@ -205,6 +206,10 @@ async function installAndroidImagePickerMock(page: Page) {
             markdownSrc: 'marktext-image://local/favicon.svg',
             fileUri: 'file:///mock/images/favicon.svg',
             bytes: 512,
+          }
+          if (!deferred) return Promise.resolve(image)
+          return new Promise(resolve => {
+            win.__finishImagePick = () => resolve(image)
           })
         }
 
@@ -214,7 +219,7 @@ async function installAndroidImagePickerMock(page: Page) {
         })
       },
     }
-  })
+  }, defer)
 }
 
 test('a tap outside the panel menu dismisses it like any popup', async ({ page }) => {
@@ -1304,6 +1309,52 @@ test('inserts an Android-picked image from selected text through the insert sect
       return win.__lastAndroidImagePickOptions?.copyImage
     }),
   ).toBe(true)
+})
+
+async function startPendingImagePick(page: Page) {
+  await installAndroidImagePickerMock(page, true)
+  await openLocalDraft(page, { id: 'old-image-target', markdown: '# First draft\n', title: /First draft/ })
+  await page.getByTestId('editor-host').click()
+  await selectToolbarPanel(page, 'insert')
+  await page.getByTestId('toolbar-command-format.image').click()
+  await page.waitForFunction(() => Boolean((window as unknown as ImagePickerMockCapacitorWindow).__finishImagePick))
+}
+
+test('an edit in the same frame as the picker response invalidates the old image range', async ({ page }) => {
+  await startPendingImagePick(page)
+  const editor = page.getByTestId('editor-host')
+  await editor.locator('h1').click()
+  await page.keyboard.press('End')
+  const inserted = await page.evaluate(async () => {
+    const changed = document.execCommand('insertText', false, ' updated')
+    const win = window as unknown as ImagePickerMockCapacitorWindow
+    win.__finishImagePick!()
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+    return changed
+  })
+  expect(inserted).toBe(true)
+  await expect.poll(() => getDraftStorage(page)).toContain('updated')
+  await expect(editor.locator('.mu-inline-image')).toHaveCount(0)
+  expect(await getDraftStorage(page)).not.toContain('marktext-image://')
+})
+
+test('a pending Android image pick cannot insert into a replacement draft', async ({ page }) => {
+  await startPendingImagePick(page)
+  await page.getByTestId('back-button').click()
+  await page.getByTestId('new-document-button').click()
+  await expectEditorReady(page)
+  const editor = page.getByTestId('editor-host')
+  await editor.click()
+  await page.keyboard.type('Second draft')
+  await page.evaluate(async () => {
+    const win = window as unknown as ImagePickerMockCapacitorWindow
+    win.__finishImagePick!()
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+  })
+  await expect(editor.locator('.mu-inline-image')).toHaveCount(0)
+  await expect(editor).toContainText('Second draft')
+  await expect.poll(() => getDraftStorage(page)).toContain('Second draft')
+  expect(await getDraftStorage(page)).not.toContain('marktext-image://')
 })
 
 test('passes the copy images setting to the Android image picker', async ({ page }) => {

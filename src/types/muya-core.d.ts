@@ -84,7 +84,7 @@ declare module '@muyajs/core' {
        * drains the rAF-deferred op batch synchronously so the history can
        * be boundary-cut deterministically around a replace.
        */
-      jsonState: { readonly rawState: readonly unknown[]; flush(): void }
+      jsonState: { readonly rawState: readonly unknown[]; readonly revision: number; flush(): void }
       /**
        * `cutoff()` breaks the history's time-window undo coalescing so the
        * next recorded operation starts its own undo entry;
