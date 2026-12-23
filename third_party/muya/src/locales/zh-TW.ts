@@ -1,6 +1,8 @@
 export const zhTW = {
     name: 'zh-TW',
     resource: {
+        'Copied': '已複製',
+        'Copy failed': '複製失敗，請重試。',
     // tableTools
         'Insert Row Above': '在上方插入列',
         'Insert Row Below': '在下方插入列',

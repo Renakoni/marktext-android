@@ -1,0 +1,32 @@
+import { expect, test } from '@playwright/test'
+import { installAndroidAppMock } from './helpers/androidAppMock'
+import { openLocalDraft } from './helpers/drafts'
+
+test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
+
+test('copies raw code and distinct heading anchors on a phone', async ({ page }) => {
+  await installAndroidAppMock(page)
+  const code = 'const text = "例子"\n  console.log(text)'
+  await openLocalDraft(page, {
+    id: 'copy-buttons',
+    title: /Copy buttons/,
+    markdown: ['# Copy buttons', '## Repeat', '## Repeat', '```js\n' + code + '\n```'].join('\n\n'),
+  })
+  const editor = page.getByTestId('editor-host')
+  const clipboard = () => page.evaluate(() => navigator.clipboard.readText())
+  const button = editor.locator('button.mu-code-copy')
+  await expect(button).toBeInViewport()
+  await button.tap()
+  await expect.poll(clipboard).toBe(code)
+  await expect(button).toHaveClass(/mu-copy-success/)
+
+  const link = editor.locator('h2 .mu-copy-header-link').last()
+  await expect(link).toBeInViewport()
+  await link.tap()
+  await expect.poll(clipboard).toBe('#repeat-1')
+  await expect(link).toHaveClass(/mu-copy-success/)
+
+  await button.press('Enter')
+  await expect.poll(clipboard).toBe(code)
+  await expect(editor.locator('.mu-code-block .mu-content')).toHaveText(code, { useInnerText: false })
+})

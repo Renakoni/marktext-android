@@ -1,6 +1,8 @@
 export const fr = {
     name: 'fr',
     resource: {
+        'Copied': 'Copié',
+        'Copy failed': 'Échec de la copie. Veuillez réessayer.',
     // tableTools
         'Insert Row Above': 'Insérer une ligne au-dessus',
         'Insert Row Below': 'Insérer une ligne en dessous',

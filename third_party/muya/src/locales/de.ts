@@ -1,6 +1,8 @@
 export const de = {
     name: 'de',
     resource: {
+        'Copied': 'Kopiert',
+        'Copy failed': 'Kopieren fehlgeschlagen. Bitte versuchen Sie es erneut.',
     // tableTools
         'Insert Row Above': 'Zeile oberhalb einfügen',
         'Insert Row Below': 'Zeile unterhalb einfügen',

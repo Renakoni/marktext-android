@@ -162,6 +162,8 @@ class CodeBlockContent extends Content {
 
     override update(_cursor?: IRenderCursor, highlights = []) {
         const { _lang: lang, text } = this;
+        if (this.parent?.copyButton)
+            this.parent.copyButton.hidden = !text;
         const fullLengthLang = getLoadedGrammar(lang);
         const domNode = this.domNode!;
         let code = getHighlightHtml(text, highlights);

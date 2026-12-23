@@ -1,6 +1,8 @@
 export const ja = {
     name: 'ja',
     resource: {
+        'Copied': 'コピーしました',
+        'Copy failed': 'コピーに失敗しました。もう一度お試しください。',
     // tableTools
         'Insert Row Above': '上へ行を挿入する',
         'Insert Row Below': '下へ行を挿入する',

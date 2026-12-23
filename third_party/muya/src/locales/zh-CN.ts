@@ -1,6 +1,8 @@
 export const zhCN = {
     name: 'zh-CN',
     resource: {
+        'Copied': '已复制',
+        'Copy failed': '复制失败，请重试。',
     // tableTools
         'Insert Row Above': '上面插入行',
         'Insert Row Below': '下面插入行',

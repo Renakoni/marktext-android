@@ -1,6 +1,8 @@
 export const es = {
     name: 'es',
     resource: {
+        'Copied': 'Copiado',
+        'Copy failed': 'Error al copiar. Inténtelo de nuevo.',
     // tableTools
         'Insert Row Above': 'Insertar fila arriba',
         'Insert Row Below': 'Insertar fila abajo',

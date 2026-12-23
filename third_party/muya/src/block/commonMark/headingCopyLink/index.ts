@@ -3,6 +3,7 @@ import formatLinkIcon from '../../../assets/icons/format_link/2.png';
 import { CLASS_NAMES } from '../../../config';
 import { stableSlug } from '../../../state/getTOC';
 import { isKeyboardEvent } from '../../../utils';
+import { beginCopyFeedback } from '../../../utils/copyFeedback';
 import logger from '../../../utils/logger';
 import TreeNode from '../../base/treeNode';
 
@@ -115,8 +116,10 @@ class HeadingCopyLink extends TreeNode {
         if (!node)
             return;
 
+        const { i18n } = this.muya;
         this.muya.eventCenter.emit('heading-copy-link', {
             key: stableSlug(node),
+            onCopied: beginCopyFeedback(this.domNode!, i18n.t('Copy anchor link to this heading'), i18n),
         });
     }
 

@@ -1,6 +1,8 @@
 export const ko = {
     name: 'ko',
     resource: {
+        'Copied': '복사됨',
+        'Copy failed': '복사하지 못했습니다. 다시 시도하세요.',
     // tableTools
         'Insert Row Above': '위에 행 삽입',
         'Insert Row Below': '아래에 행 삽입',
