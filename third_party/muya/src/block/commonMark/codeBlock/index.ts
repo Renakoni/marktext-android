@@ -5,7 +5,8 @@ import diff from 'fast-diff';
 import { diffToTextOp, firstWordOfInfo } from '../../../utils';
 import { operateClassName } from '../../../utils/dom';
 import logger from '../../../utils/logger';
-import { getLoadedGrammar, loadLanguage } from '../../../utils/prism';
+import { loadLanguage } from '../../../utils/prism';
+import { getLoadedGrammar } from '../../../utils/prism/grammar';
 import Parent from '../../base/parent';
 import { ScrollPage } from '../../scrollPage';
 

@@ -76,11 +76,6 @@ export function patchLatexEscapedPercent(prismInstance: typeof Prism) {
 loadLanguage('latex').then(() => patchLatexEscapedPercent(prism));
 loadLanguage('yaml');
 
-export function getLoadedGrammar(language: string) {
-    const resolved = language && transformAliasToOrigin([language])[0];
-    return loadedLanguages.has(resolved) ? resolved : '';
-}
-
 export { walkTokens } from './walkToken';
 export { loadedLanguages, loadLanguage, search, transformAliasToOrigin };
 export default prism;

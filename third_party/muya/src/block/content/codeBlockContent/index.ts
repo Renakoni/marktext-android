@@ -12,7 +12,8 @@ import { CLASS_NAMES, HTML_TAGS, VOID_HTML_TAGS } from '../../../config';
 import { adjustOffset, firstGraphemeLength, firstWordOfInfo, lastGraphemeLength } from '../../../utils';
 import { computeLineCount, repositionLineNumberSpans, syncLineNumbersSpans } from '../../../utils/codeBlockLineNumbers';
 import { getHighlightHtml } from '../../../utils/highlightHTML';
-import prism, { getLoadedGrammar, walkTokens } from '../../../utils/prism/index';
+import { getLoadedGrammar } from '../../../utils/prism/grammar';
+import prism, { walkTokens } from '../../../utils/prism/index';
 import Content from '../../base/content';
 import { ScrollPage } from '../../scrollPage';
 
