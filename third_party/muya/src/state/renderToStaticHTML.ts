@@ -1,7 +1,6 @@
 import { EXPORT_DOMPURIFY_CONFIG } from '../config';
 import { sanitize } from '../utils';
 import { getHighlightHtml } from '../utils/marked';
-import { transformFootnotes } from './transformFootnotes';
 
 export interface IRenderToStaticHTMLOptions {
     footnote?: boolean;
@@ -49,21 +48,13 @@ export function renderToStaticHTML(
 
     const footnote = options.footnote ?? false;
 
-    let html = getHighlightHtml(markdown, {
+    const html = getHighlightHtml(markdown, {
         footnote,
         math: options.math ?? true,
         isGitlabCompatibilityEnabled: options.isGitlabCompatibilityEnabled ?? true,
         superSubScript: options.superSubScript ?? true,
         frontMatter: options.frontMatter ?? false,
     });
-
-    // Post-process footnotes into the standard GFM / pandoc shape (inline
-    // numbered <sup> + bottom <section class="footnotes"> with backrefs).
-    // Must run before DOMPurify so the `data-identifier` marker emitted by
-    // the marked footnote extension is still readable; the default config
-    // strips `data-*` attributes.
-    if (footnote)
-        html = transformFootnotes(html);
 
     if (options.sanitize === false)
         return html;

@@ -1,4 +1,5 @@
 import type { ILexOption } from './types';
+import { transformFootnotes } from '../../state/transformFootnotes';
 import { Marked } from 'marked';
 import { markedHighlight } from 'marked-highlight';
 import Prism from 'prismjs';
@@ -145,8 +146,9 @@ export function getHighlightHtml(
     if (superSubScript)
         marked.use(superSubScriptExtension());
 
-    if (footnote)
-        marked.use(footnoteExtension());
+    const definitions = footnote ? new Map<string, string>() : undefined;
+    if (definitions)
+        marked.use(footnoteExtension(definitions));
 
     let html = '';
 
@@ -160,5 +162,5 @@ export function getHighlightHtml(
 
     html += marked.parse(src);
 
-    return html;
+    return definitions ? transformFootnotes(html, definitions) : html;
 }

@@ -7,37 +7,19 @@
 // on the raw marked output BEFORE DOMPurify, because the `data-identifier`
 // marker the footnote extension emits is stripped by the default export config.
 
-const FOOTNOTE_DEF_RE = /<div class="footnote-block" data-identifier="([^"]*)">([\s\S]*?)<\/div>\s*/g;
-
 // Inline reference markers, emitted by the same extension's inline rule. The
 // extension resolves what is and isn't a reference while the source is still
 // tokenisable — escapes, code spans and fenced code are all settled there —
 // so this pass only has to number what survived.
 const FOOTNOTE_REF_RE = /<span class="footnote-ref" data-identifier="([^"]*)"><\/span>/g;
 
-export function transformFootnotes(html: string): string {
-    // 1. Lift every footnote-block out of the body, remembering the rendered
-    //    definition html keyed by identifier. The body of the def is the inner
-    //    html marked already produced — paragraphs, lists, code, etc.
-    const definitions = new Map<string, string>();
-    let body = html.replace(FOOTNOTE_DEF_RE, (_, id: string, inner: string) => {
-        // First definition wins for duplicate identifiers — matches the way
-        // pandoc / GFM linkrefs treat repeated labels and what the plan asks
-        // for (Section 10, risk #2).
-        if (!definitions.has(id))
-            definitions.set(id, inner);
-        return '';
-    });
-
+export function transformFootnotes(html: string, definitions: ReadonlyMap<string, string>): string {
     if (definitions.size === 0)
         return unmarkReferences(html);
 
-    // 2. Number the surviving reference markers in the order they appear.
-    //    Numbering follows inline order (pandoc / GFM convention), not the
-    //    order definitions appear in source. Orphan refs (no matching def)
-    //    fall back to literal text; repeats reuse the first-seen number.
+    // Number references in reading order. Repeats share one definition.
     const references = new Map<string, { number: number; count: number }>();
-    body = body.replace(FOOTNOTE_REF_RE, (_, id: string) => {
+    const body = html.replace(FOOTNOTE_REF_RE, (_, id: string) => {
         if (!definitions.has(id))
             return literalReference(id);
         let ref = references.get(id);
@@ -64,7 +46,7 @@ export function transformFootnotes(html: string): string {
     }
 
     const section = `\n<section class="footnotes">\n<ol>\n${items.join('\n')}\n</ol>\n</section>\n`;
-    return `${body.replace(/\s+$/, '')}\n${section}`;
+    return `${body.trimEnd()}\n${section}`;
 }
 
 // Undo the extension's marker, restoring the `[^id]` the author typed. An
@@ -102,8 +84,7 @@ function appendBackrefs(definitionHtml: string, n: number, occurrences: number):
     // the last word of the last paragraph (pandoc style). If the definition
     // doesn't end with a paragraph (rare — e.g. ends in a list), tack them
     // on after the block.
-    const lastClose = definitionHtml.lastIndexOf('</p>');
-    if (lastClose >= 0)
-        return `${definitionHtml.slice(0, lastClose)}${backrefs}${definitionHtml.slice(lastClose)}`;
+    if (definitionHtml.trimEnd().endsWith('</p>'))
+        return definitionHtml.replace(/<\/p>\s*$/, `${backrefs}$&`);
     return `${definitionHtml}${backrefs}`;
 }

@@ -4,10 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticHTML } from '../renderToStaticHTML';
 
 // PR-8c — footnote backref + numbered output for `renderToStaticHTML`.
-// Builds on the marked footnote extension that already lands the block
-// definition as `<div class="footnote-block" data-identifier="…">`, plus
-// PR-8a's nested-children parsing. This file pins the post-processed
-// shape: `<sup class="footnote-ref"><a href="#fn-N" id="fnref-N">N</a></sup>`
+// The marked extension collects complete definitions before numbering.
+// The output has `<sup class="footnote-ref"><a href="#fn-N" id="fnref-N">N</a></sup>`
 // at each inline reference + a final `<section class="footnotes"><ol>` with
 // `<a class="footnote-backref">` arrows on each `<li id="fn-N">`. Numbering
 // follows pandoc / GFM convention: by first-occurrence order of inline refs
@@ -16,6 +14,23 @@ import { renderToStaticHTML } from '../renderToStaticHTML';
 const PROFILE = { footnote: true } as const;
 
 describe('renderToStaticHTML — footnote backref list (PR-8c)', () => {
+    it('keeps HTML following an inner div inside the correct footnote', () => {
+        const markdown = 'Body[^x] and [^y]\n\n[^x]: <div>inner</div><p>tail</p>\n[^y]: second';
+        const html = renderToStaticHTML(markdown, PROFILE);
+        const [body, notes] = html.split('<section class="footnotes">');
+        expect(body).not.toContain('tail');
+        expect(notes).toContain('<li id="fn-1"><div>inner</div><p>tail');
+        expect(notes).toContain('<li id="fn-2"><p>second');
+    });
+
+    it('leaves author HTML that resembles a footnote wrapper alone', () => {
+        const raw = '<div class="footnote-block" data-identifier="x">ordinary content</div>';
+        const html = renderToStaticHTML(`Text[^x]\n\n${raw}\n`, PROFILE);
+        expect(html).toContain('ordinary content');
+        expect(html).toContain('Text[^x]');
+        expect(html).not.toContain('class="footnotes"');
+    });
+
     it('emits a <section class="footnotes"> with a <li id="fn-1"> for a single `[^1]` + def pair', () => {
         const html = renderToStaticHTML('foo[^1]\n\n[^1]: bar', PROFILE);
 
@@ -115,6 +130,7 @@ describe('renderToStaticHTML — footnote backref list (PR-8c)', () => {
         expect(section).toContain('<ul>');
         expect(section).toMatch(/<li>item a<\/li>/);
         expect(section).toMatch(/<li>item b<\/li>/);
+        expect(section).toMatch(/<\/ul>\s*<a href="#fnref-1" class="footnote-backref">/);
     });
 
     it('does not transform a literal `[^x]` that sits inside a fenced code block', () => {

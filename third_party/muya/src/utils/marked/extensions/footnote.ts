@@ -48,7 +48,7 @@ interface IFootnoteRefToken {
     identifier: string;
 }
 
-export default function footnoteExtension(): MarkedExtension {
+export default function footnoteExtension(definitions?: Map<string, string>): MarkedExtension {
     // pandoc: a footnote "may appear anywhere except inside other block
     // elements", which rules out a definition nested in another note's body.
     // Both hooks stand down while the body below is being lexed, so an
@@ -132,7 +132,14 @@ export default function footnoteExtension(): MarkedExtension {
                     // The parser is bound to `this` at render time.
                     const { parser } = this as IFootnoteRendererThis;
                     const inner = parser ? parser.parse(t.tokens) : '';
-                    return `<div class="footnote-block" data-identifier="${escapeAttr(t.identifier)}">${inner}</div>\n`;
+                    const id = escapeAttr(t.identifier);
+                    // Keep the full rendered body, including any nested HTML.
+                    // Clipboard fragments keep their definitions in place.
+                    if (!definitions)
+                        return `<div class="footnote-block" data-identifier="${id}">${inner}</div>\n`;
+                    if (!definitions.has(id))
+                        definitions.set(id, inner);
+                    return '';
                 },
             },
             {
