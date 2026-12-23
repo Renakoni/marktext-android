@@ -306,12 +306,7 @@ export default class ExportMarkdown {
     }
 
     private _serializeAtxHeading(state: IAtxHeadingState, indent: string) {
-        const { text } = state;
-        const match = text.match(/(#{1,6})(.*)/);
-
-        const atxHeadingText = `${match?.[1]} ${match?.[2].trim()}`;
-
-        return `${indent}${atxHeadingText}\n`;
+        return `${indent}${state.text}\n`;
     }
 
     private _serializeSetextHeading(state: ISetextHeadingState, indent: string) {
@@ -594,7 +589,7 @@ export default class ExportMarkdown {
         const content = this._convertStatesToMarkdown(children, newIndent, listIndent, tightListItem);
         // Joining an indented heading to the marker moves the continuation column.
         const first = children[0];
-        if (first.name === 'setext-heading' && /^[ \t]/.test(first.text))
+        if ((first.name === 'setext-heading' || first.name === 'atx-heading') && /^[ \t]/.test(first.text))
             return `${indent}${itemMarker.trimEnd()}\n${content}`;
 
         return `${indent}${itemMarker}${content.substring(newIndent.length)}`;
