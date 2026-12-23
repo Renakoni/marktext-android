@@ -3,7 +3,7 @@ import type { IRenderCursor } from '../../../selection/types';
 import type { ICodeBlockState } from '../../../state/types';
 import type CodeBlock from '../../commonMark/codeBlock';
 import { CLASS_NAMES } from '../../../config';
-import { diagramFromFence } from '../../../utils/diagram/fence';
+import { diagramFromFence, fenceMeta } from '../../../utils/diagram/fence';
 import { getHighlightHtml } from '../../../utils/highlightHTML';
 import Content from '../../base/content';
 import { ScrollPage } from '../../scrollPage';
@@ -82,7 +82,8 @@ class LangInputContent extends Content {
                 return;
 
             const code = block.lastContentInDescendant()!;
-            const state = diagramFromFence(block.lang, code.text, block.meta.fenceLength);
+            const { fenceLength, fenceChar } = block.meta;
+            const state = diagramFromFence(block.lang, code.text, fenceMeta(fenceLength, fenceChar));
             if (!state)
                 return;
 

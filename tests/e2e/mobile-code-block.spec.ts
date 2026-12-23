@@ -34,6 +34,17 @@ test('Ctrl+Backspace replaces a whole word at the end of a highlighted code toke
   await expect.poll(() => getStoredDraftMarkdown(page)).toBe('# Delete word\n\n```js\nconst value = false\n```\n')
 })
 
+test('editing a tilde fence keeps its backtick attributes and inner fence intact', async ({ page }) => {
+  const markdown = '# Tilde fence\n\n~~~~js title="a`b"\nvalue\n~~~\n~~~~\n'
+  await openLocalDraft(page, { id: 'tilde-fence', title: /Tilde fence/, markdown })
+  const block = page.locator('pre.mu-code-block')
+  await block.locator('.mu-codeblock-content').click({ position: { x: 4, y: 4 } })
+  await page.keyboard.press('End')
+  await page.keyboard.insertText('2')
+  await expect(block).toHaveClass(/mu-tilde-fence/)
+  await expect.poll(() => getStoredDraftMarkdown(page)).toBe(markdown.replace('value', 'value2'))
+})
+
 test('turns an existing fence into a diagram when its language is committed', async ({ page }) => {
   await openLocalDraft(page, {
     id: 'diagram-language',

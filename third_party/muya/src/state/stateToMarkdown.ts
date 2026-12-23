@@ -328,7 +328,8 @@ export default class ExportMarkdown {
         const { type, lang } = meta;
 
         if (type === 'fenced') {
-            const fence = '`'.repeat(this._codeFenceLength(text, meta.fenceLength));
+            const marker = meta.fenceChar === '~' || lang.includes('`') ? '~' : '`';
+            const fence = marker.repeat(this._codeFenceLength(textList, marker, meta.fenceLength));
             result.push(`${indent}${lang ? `${fence}${lang}\n` : `${fence}\n`}`);
             textList.forEach((text) => {
                 result.push(`${indent}${text}\n`);
@@ -344,14 +345,13 @@ export default class ExportMarkdown {
         return result.join('');
     }
 
-    // The opening fence must be longer than any all-backtick line in the body
-    // (else that line closes the block early), at least as long as the original
-    // fence, and never shorter than the markdown minimum of 3.
-    private _codeFenceLength(text: string, stored?: number): number {
+    // An interior line made of the same marker must not close the block.
+    private _codeFenceLength(lines: string[], marker: '`' | '~', stored?: number): number {
+        const run = marker === '~' ? /^~+$/ : /^`+$/;
         let longestInterior = 0;
-        for (const line of text.split('\n')) {
+        for (const line of lines) {
             const trimmed = line.trim();
-            if (/^`+$/.test(trimmed))
+            if (run.test(trimmed))
                 longestInterior = Math.max(longestInterior, trimmed.length);
         }
 
@@ -387,10 +387,10 @@ export default class ExportMarkdown {
     }
 
     private _serializeDiagramBlock(state: IDiagramState, indent: string) {
-        const { type, infoSuffix = '', fenceLength } = state.meta;
+        const { type, infoSuffix = '', fenceLength, fenceChar } = state.meta;
         return this._serializeCodeBlock({
             name: 'code-block',
-            meta: { type: 'fenced', lang: type + infoSuffix, fenceLength },
+            meta: { type: 'fenced', lang: type + infoSuffix, fenceLength, fenceChar },
             text: state.text,
         }, indent);
     }

@@ -8,6 +8,26 @@ function roundTrip(markdown: string): string {
 }
 
 describe('#4770: fenced code block info string round-trip', () => {
+    it.each([
+        '~~~js title="a`b"\nconst x = 1\n~~~\n',
+        '~~~~~text\n~~~\n``````\n~~~~~\n',
+        '~~~~mermaid title="a`b"\ngraph TD\n~~~~\n',
+        '> ~~~js\n> x\n> ~~~\n',
+    ])('round-trips a tilde fence and its info string: %j', (source) => {
+        expect(roundTrip(source)).toBe(source);
+    });
+
+    it('uses a safe tilde fence when the new language contains backticks', () => {
+        const [block] = new MarkdownToState().generate('```js\nx\n```\n');
+        if (block.name !== 'code-block')
+            throw new Error('Expected code block');
+        block.meta.lang = 'js title="a`b"';
+        block.text = 'x\n~~~~\ny';
+        const source = new ExportMarkdown().generate([block]);
+        expect(source).toBe('~~~~~js title="a`b"\nx\n~~~~\ny\n~~~~~\n');
+        expect(roundTrip(source)).toBe(source);
+    });
+
     it('preserves a Pandoc/RMarkdown-style attribute info string', () => {
         const markdown = '```{example, listing1-name}\nlabel for code listing 1\n```\n';
 

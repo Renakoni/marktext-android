@@ -1,8 +1,17 @@
 import { escapeCharacters } from '../config/escapeCharacter';
 
+// The whole paragraph must be one opening line. Backticks in the info
+// string are allowed only with a tilde fence (CommonMark §4.5).
+export function matchOpeningFence(line: string) {
+    const match = /^( {0,3}(?:`{3,}|~{3,}))(.*)/.exec(line);
+    if (!match || match[0].length !== line.length)
+        return null;
+    return match[1].endsWith('`') && match[2].includes('`') ? null : match;
+}
+
 export const beginRules = {
     hr: /^(\*{3,}|-{3,}|_{3,})$/,
-    code_fence: /^(`{3,})([^`]*)$/,
+    code_fence: { exec: matchOpeningFence },
     header: /^( {0,3}#{1,6}([ \t]+|(?=\n|$)))/,
     reference_definition:
     // eslint-disable-next-line regexp/no-super-linear-backtracking, regexp/no-misleading-capturing-group

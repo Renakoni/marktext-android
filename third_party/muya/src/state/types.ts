@@ -34,6 +34,7 @@ export interface ICodeBlockState {
         // first word — derive via `firstWordOfInfo()`, never assume a single word.
         lang: string;
         fenceLength?: number;
+        fenceChar?: '`' | '~';
     };
     text: string;
 }
@@ -160,6 +161,7 @@ export interface IDiagramMeta {
     type: 'mermaid' | 'plantuml' | 'vega-lite' | 'flowchart' | 'sequence';
     infoSuffix?: string;
     fenceLength?: number;
+    fenceChar?: '`' | '~';
 }
 
 export interface IDiagramState {

@@ -69,6 +69,15 @@ describe('leaving the language input with a diagram language', () => {
         expect(muya.getState()[0]).toMatchObject({ name: 'diagram', meta: { type: 'vega-lite', lang: 'json' } });
     });
 
+    it('retains tilde fences when an existing block becomes a diagram', async () => {
+        const muya = bootMuya('~~~~js\ngraph TD\n~~~~\n');
+        expect(muya.domNode.querySelector('pre.mu-tilde-fence')).not.toBeNull();
+        typeLanguage(muya, 'mermaid title=x');
+        block(muya, 0).lastContentInDescendant()!.setCursor(0, 0, true);
+        await settle();
+        expect(muya.getMarkdown()).toBe('~~~~mermaid title=x\ngraph TD\n~~~~\n');
+    });
+
     it('keys off the first word of the info string, like loading the fence', async () => {
         const muya = bootMuya('```\ngraph TD\n```\n');
         typeLanguage(muya, 'mermaid title=x');
