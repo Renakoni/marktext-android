@@ -46,12 +46,19 @@ describe('cross-paragraph drag selection', () => {
         const before = page.firstContentInDescendant()!;
         const first = before.outMostBlock!.next!.firstContentInDescendant()!;
         const last = page.lastContentInDescendant()!;
-        const mouse = (type: string) => muya.domNode.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+        const mouse = (type: string) => {
+            const event = new MouseEvent(type, { bubbles: true });
+            // happy-dom omits the MouseEvent.x alias checked by isMouseEvent.
+            if (!('x' in event))
+                Object.defineProperty(event, 'x', { value: 0 });
+            muya.domNode.dispatchEvent(event);
+        };
         mouse('mousedown');
         muya.editor.selection.setSelection(
             { offset: 1, block: first, path: first.path },
             { offset: 2, block: last, path: last.path },
         );
+        expect(muya.editor.selection.getSelection()?.isSelectionInSameBlock).toBe(false);
         mouse('mousemove');
         return { muya, mouse, before, first, last };
     }
