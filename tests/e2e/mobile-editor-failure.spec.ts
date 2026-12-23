@@ -5,6 +5,9 @@ test.describe.configure({ timeout: 60000 })
 const DRAFTS_STORAGE_KEY = 'marktext-for-android:drafts'
 const RECOVERY_HANDOFF_KEY = 'marktext-for-android:editor-recovery-handoff'
 const RECENT_DOCUMENTS_KEY = 'marktext-for-android:recent-documents'
+// Fail the editor entry point while leaving the home screen's standalone
+// Markdown title helper available before the editor is opened.
+const EDITOR_ENTRY = /muyajs.*\/src\/index\.ts(?:\?|$)/
 
 // A one-shot handoff for a TEMPORARY Android session: no Recents entry and no
 // local draft, exactly the volatile case a bare reload would lose.
@@ -41,7 +44,7 @@ const RECOVERY_HANDOFF_FIXTURE = {
 // the browser and cannot re-resolve in the same page, so full retry-to-success
 // recovery is a full page reload (covered below); here we prove the UI contract.
 async function openWithBrokenEditor(page: Page) {
-  await page.route(/muyajs/, route => route.abort())
+  await page.route(EDITOR_ENTRY, route => route.abort())
 
   await page.goto('/')
   await page.evaluate(draftsKey => {
@@ -90,7 +93,7 @@ test('carries the current document across a recovery reload when Retry cannot re
 
   // Fix the import for the NEXT page; the current page's rejection stays cached,
   // so the in-app retry still cannot recover and must fall back to a reload.
-  await page.unroute(/muyajs/)
+  await page.unroute(EDITOR_ENTRY)
 
   // Retry's in-app re-init fails on the cached rejection, so it persists the live
   // document as a one-shot handoff and reloads. After the reload the handoff
