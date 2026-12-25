@@ -58,6 +58,46 @@ function selectionCount(muya: Muya): number {
     return muya.domNode.querySelectorAll('span.mu-selection').length;
 }
 
+describe('find from the editing position', () => {
+    it('starts at the caret, preserves it across queries and wraps around the document', () => {
+        const muya = bootMuya('one hit\n\ntwo hit and hit\n');
+        const block = muya.editor.scrollPage!.lastContentInDescendant()!;
+        block.setCursor(8, 8, true);
+        const search = muya.search('hi');
+        expect(search.index).toBe(2);
+        expect(search.search('hit').index).toBe(2);
+        expect(search.find('next').index).toBe(0);
+        expect(search.find('next').index).toBe(1);
+        block.setCursor(block.text.length, block.text.length, true);
+        expect(search.search('hit').index).toBe(0);
+        expect(search.search('hit', { highlightIndex: 1 }).index).toBe(1);
+    });
+
+    it('resumes navigation from a manually moved cursor in either direction', () => {
+        const muya = bootMuya('hit hit hit hit\n');
+        const search = muya.search('hit');
+        const block = search.matches[0].block;
+        block.setCursor(8, 8, true);
+        expect(search.find('next').index).toBe(2);
+        expect(search.find('next').index).toBe(3);
+        block.setCursor(4, 4, true);
+        expect(search.find('previous').index).toBe(0);
+        expect(search.find('previous').index).toBe(3);
+    });
+
+    it('navigates past the far edge of a manually selected range', () => {
+        const muya = bootMuya('hit hit\n\nhit hit\n');
+        const search = muya.search('hit');
+        const first = search.matches[0].block;
+        const last = search.matches[2].block;
+        muya.editor.selection.adoptSelection(
+            { block: last, offset: 3, path: last.path },
+            { block: first, offset: 4, path: first.path },
+        );
+        expect(search.find('next').index).toBe(3);
+    });
+});
+
 describe('Find across renders and hidden Markdown syntax', () => {
     it('refreshes the active match and case sensitivity on the new tree only', () => {
         const muya = bootMuya('Word\n\nword one\n\nword two\n');

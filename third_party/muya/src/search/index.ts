@@ -12,7 +12,19 @@ import { buildRegexValue, matchString } from '../utils/search';
 // or thousands of background highlights.
 export const MAX_FULL_SEARCH_HIGHLIGHTS = 100;
 
+interface ISearchPoint {
+    block: Content;
+    offset: number;
+}
+
+function comparePoints(a: ISearchPoint, b: ISearchPoint): number {
+    if (a.block === b.block)
+        return a.offset - b.offset;
+    return a.block.domNode!.compareDocumentPosition(b.block.domNode!) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
+}
+
 export class Search {
+    private _lastRange?: [ISearchPoint, ISearchPoint];
     private _value: string = '';
     private _options: ISearchOption = {};
     private _rendered = new WeakMap<Content, { text: string; highlights: IHighlight[] }>();
@@ -30,9 +42,36 @@ export class Search {
 
     constructor(private _muya: Muya) {}
 
+    // The find field owns DOM focus. Use Muya's cached editor endpoints,
+    // ordered in document order even for a backwards selection.
+    private _range(): [ISearchPoint, ISearchPoint] | undefined {
+        const { anchorBlock, focusBlock, anchor, focus } = this._muya.editor.selection;
+        if (!anchor || !focus || !anchorBlock?.domNode || !focusBlock?.domNode
+            || !this._muya.domNode.contains(anchorBlock.domNode) || !this._muya.domNode.contains(focusBlock.domNode))
+            return;
+        const a = { block: anchorBlock, offset: anchor.offset };
+        const b = { block: focusBlock, offset: focus.offset };
+        return comparePoints(a, b) <= 0 ? [a, b] : [b, a];
+    }
+
+    private _fromPoint(matches: IMatch[], point: ISearchPoint, previous = false): number {
+        if (previous) {
+            for (let i = matches.length - 1; i >= 0; i--) {
+                const match = matches[i];
+                if (comparePoints({ block: match.block, offset: match.end }, point) <= 0)
+                    return i;
+            }
+            return matches.length - 1;
+        }
+
+        const index = matches.findIndex(match => comparePoints({ block: match.block, offset: match.start }, point) >= 0);
+        return index < 0 ? 0 : index;
+    }
+
     // Drop match state when the document is replaced (e.g. a tab switch), so
     // stale matches don't reference the previous document's blocks (#1932).
     reset() {
+        this._lastRange = undefined;
         this._value = '';
         this._options = {};
         this._rendered = new WeakMap();
@@ -181,7 +220,18 @@ export class Search {
         if (!len)
             return this;
 
-        index = action === 'next' ? index + 1 : index - 1;
+        const range = this._range();
+        const last = this._lastRange;
+        if (range && (!last || range.some((point, i) => point.block !== last[i].block || point.offset !== last[i].offset))) {
+            // A manual move starts a new navigation sequence. Subsequent
+            // arrow presses continue from the result, not the unchanged caret.
+            index = action === 'next'
+                ? this._fromPoint(matches, range[1])
+                : this._fromPoint(matches, range[0], true);
+        }
+        else {
+            index = action === 'next' ? index + 1 : index - 1;
+        }
 
         if (index < 0)
             index = len - 1;
@@ -195,6 +245,7 @@ export class Search {
         if (previousBlock)
             changedBlocks.add(previousBlock);
         this._updateMatches(changedBlocks);
+        this._lastRange = this._range();
 
         return this;
     }
@@ -285,8 +336,8 @@ export class Search {
             index = highlightIndex;
         }
         else if (matches.length) {
-            // highlight the first word that matches.
-            index = 0;
+            const start = this._range()?.[0];
+            index = start ? this._fromPoint(matches, start) : 0;
         }
 
         const matchesByBlock = new Map<Content, IMatch[]>();
@@ -309,6 +360,7 @@ export class Search {
         for (const block of this._highlightBlocks())
             changedBlocks.add(block);
         this._updateMatches(changedBlocks, selectHighlight ? matches[index] ?? prevActiveMatch : undefined);
+        this._lastRange = value ? this._range() : undefined;
 
         return this;
     }
