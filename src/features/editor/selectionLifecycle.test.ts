@@ -53,7 +53,7 @@ function createFakeEditor(root: HTMLElement) {
   } as unknown as MuyaEditor
 }
 
-function createHarness(overrides: { editorReady?: boolean, screen?: string } = {}) {
+function createHarness(overrides: { editorReady?: boolean, screen?: string, diagnostics?: boolean } = {}) {
   document.body.innerHTML = ''
   const root = document.createElement('div')
   root.textContent = 'selected words here'
@@ -63,7 +63,7 @@ function createHarness(overrides: { editorReady?: boolean, screen?: string } = {
   const lifecycle = createEditorSelectionLifecycle({
     currentScreen: ref(overrides.screen ?? 'editor'),
     editorReady: ref(overrides.editorReady ?? true),
-    androidInputDiagnosticsEnabled: ref(false),
+    androidInputDiagnosticsEnabled: ref(overrides.diagnostics ?? false),
     getEditor: () => fakeEditor,
     getEditorElement: () => root,
     describeEditorInputState: () => ({}),
@@ -109,6 +109,17 @@ beforeEach(() => {
 })
 
 describe('selectionLifecycle', () => {
+  it('keeps command diagnostics free of selected text and avoids serializing the document', async () => {
+    const { lifecycle, root, fakeEditor } = createHarness({ diagnostics: true })
+    await lifecycle.runSelectionToolbarCommand('copy', selectAllOf(root))
+    expect(logger.debug).toHaveBeenCalledWith('selection command state', expect.objectContaining({
+      commandId: 'copy',
+      rangeCollapsed: false,
+    }))
+    expect(JSON.stringify(logger.debug.mock.calls)).not.toContain(root.textContent)
+    expect(fakeEditor.getMarkdown).not.toHaveBeenCalled()
+  })
+
   it('captures the current selection inside the editor root', () => {
     const { lifecycle, root } = createHarness()
     selectAllOf(root)

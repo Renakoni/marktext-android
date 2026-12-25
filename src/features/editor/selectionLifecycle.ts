@@ -363,7 +363,7 @@ export function createEditorSelectionLifecycle(
         options.logger.debug('selection command state', {
           commandId,
           phase: 'before',
-          rangeText: (rangeBeforeCommand?.toString() ?? '').slice(0, 32),
+          rangeCollapsed: rangeBeforeCommand?.collapsed ?? null,
           ...options.describeEditorInputState(),
         })
       }
@@ -471,10 +471,7 @@ export function createEditorSelectionLifecycle(
         }
       }
 
-      options.logger.debug('selection toolbar command handled', {
-        commandId,
-        modelCharacters: activeEditor.getMarkdown().length,
-      })
+      options.logger.debug('selection toolbar command handled', { commandId })
     } catch (error) {
       options.logger.warn('selection toolbar command failed', { commandId, error })
     }
