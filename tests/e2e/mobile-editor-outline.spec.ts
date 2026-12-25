@@ -70,6 +70,18 @@ test('folds the body on tap and reveals a nested target from the outline', async
   await expect(editor.locator('.mu-container > h3')).toBeInViewport()
 })
 
+test('restores the folded body only for the same draft after reopening', async ({ page }) => {
+  await openHeadingsDraft(page)
+  const fold = page.getByTestId('editor-host').locator('.mu-container > h1 .mu-fold-toggle').first()
+  await fold.click()
+  await expect(fold).toHaveAttribute('aria-expanded', 'false')
+  await page.getByTestId('back-button').click()
+  await page.getByRole('button', { name: /Alpha/ }).click()
+  await expectEditorReady(page)
+  await expect(fold).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByTestId('editor-host').locator('.mu-container > h3')).toBeHidden()
+})
+
 test('selecting a repeated heading scrolls the editor to the correct occurrence', async ({
   page,
 }) => {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import type { IHeadingFoldState } from '@muyajs/core'
 import { App } from '@capacitor/app'
 import HomeScreen from './features/home/HomeScreen.vue'
 import EditorScreen from './features/editor/EditorScreen.vue'
@@ -71,8 +72,10 @@ import type { SelectionToolbarCommandId } from './features/editor/selectionToolb
 import { createCaretFollow } from './features/editor/caretFollow'
 import { createResumePosition } from './features/editor/resumePosition'
 import {
+  canonicalizeMarkdownForResume,
   pruneStoredResumePositions,
   readStoredResumePosition,
+  sha256Hex,
   removeStoredResumePosition,
   writeStoredResumePosition,
 } from './lib/resumePositions'
@@ -910,11 +913,60 @@ function toggleEditorToolbarExclusive() {
   toggleEditorToolbar()
 }
 
+// One small view snapshot per folded document for this app session. The
+// outgoing editor can outlive its documentState, so keep its original key.
+const documentFolds = new Map<string, {
+  state: IHeadingFoldState[]
+  digest: Promise<string | null>
+}>()
+let foldDocumentKey: string | null = null
+
+function rememberDocumentFolds() {
+  const key = foldDocumentKey
+  foldDocumentKey = null
+  const editor = getEditor()
+  if (!key || !editor || editor.editor.scrollPage?.mounting) return
+  if (!editor.domNode.querySelector('.mu-folded')) {
+    documentFolds.delete(key)
+    return
+  }
+  editor.flush()
+  documentFolds.set(key, {
+    state: editor.getHeadingFoldState(),
+    digest: sha256Hex(canonicalizeMarkdownForResume(editor.getMarkdown())),
+  })
+}
+
+function restoreDocumentFolds() {
+  const editor = getEditor()
+  const key = getResumeDocumentKey()
+  foldDocumentKey = key
+  const snapshot = key && documentFolds.get(key)
+  if (!key || !snapshot || !editor) return
+
+  const restore = async () => {
+    if (editor !== getEditor() || key !== foldDocumentKey) return
+    const markdown = editor.getMarkdown()
+    const digest = await sha256Hex(canonicalizeMarkdownForResume(markdown))
+    const savedDigest = await snapshot.digest
+    if (editor !== getEditor() || key !== foldDocumentKey || documentFolds.get(key) !== snapshot) return
+    if (!digest || digest !== savedDigest || editor.getMarkdown() !== markdown) {
+      documentFolds.delete(key)
+      return
+    }
+    editor.setHeadingFoldState(snapshot.state)
+  }
+  // Never synchronously mount a long document just to restore the view.
+  if (editor.editor.scrollPage?.mounting) editor.once('muya-mount-complete', restore)
+  else void restore()
+}
+
 // Every document open lands here (including incoming share/open-with intents),
 // so stale find-bar, outline, and resume state never carries across documents.
 async function openEditor(markdown: string, focus = false) {
   // The outgoing document's position is written under the resume session's
   // cached key (documentState already points at the incoming document here).
+  rememberDocumentFolds()
   void persistResumePosition('document replaced')
   resetResumeForNewDocument()
   resetSelectionToolbarLongPress()
@@ -924,6 +976,7 @@ async function openEditor(markdown: string, focus = false) {
   closeLinkSheet()
   closeTableSheet()
   await openEditorSessionDocument(markdown, focus)
+  restoreDocumentFolds()
   void startResumeForOpenedDocument()
   // Long-press entry: Android uses the native suppressed-ActionMode signal;
   // web dev/e2e fall back to in-page contextmenu + selection watching.
@@ -945,6 +998,7 @@ async function retryEditorFromRecovery() {
   await retryEditor()
   if (editorReady.value) {
     status.value = statusAfterRecovery
+    restoreDocumentFolds()
     void startResumeForOpenedDocument()
     return
   }
@@ -2290,6 +2344,7 @@ async function installCjkBoldCompensation() {
 function closeEditorToHome() {
   // Write the resume position while the editor still exists; the session is
   // gone right after, so a late flush cannot double-write.
+  rememberDocumentFolds()
   void persistResumePosition('editor closed')
   resetResumeForNewDocument()
   draftExitPromptOpen.value = false

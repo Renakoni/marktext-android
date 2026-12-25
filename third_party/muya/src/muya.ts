@@ -1,5 +1,6 @@
 import type Content from './block/base/content';
 import type Parent from './block/base/parent';
+import type { IHeadingFoldState } from './block/folding';
 import type { TBlockPath } from './block/types';
 import type { Listener } from './event/types';
 import type { ILocale } from './i18n/types';
@@ -11,7 +12,7 @@ import type { IBulletListState, IOrderListState, ITableState, ITaskListState, TS
 import type { IMuyaOptions, Nullable } from './types';
 import Format from './block/base/format';
 import { canTurnInto, insertBlockBelowByLabel, insertFrontMatterAtStart, replaceBlockByLabel } from './block/blockTransforms';
-import { revealBlock } from './block/folding';
+import { getHeadingFoldState, revealBlock, setHeadingFoldState } from './block/folding';
 import { convertGithubAlert } from './block/githubAlerts';
 import { ScrollPage } from './block/scrollPage';
 import emptyStates from './config/emptyStates';
@@ -267,6 +268,17 @@ export class Muya {
         this.editor.scrollPage?.ensureMountedThrough(index);
     }
 
+    /** Capture transient section folds before switching documents. */
+    getHeadingFoldState(): IHeadingFoldState[] {
+        return this.editor.scrollPage ? getHeadingFoldState(this.editor.scrollPage) : [];
+    }
+
+    /** Restore a snapshot only after loading the same document structure. */
+    setHeadingFoldState(state: IHeadingFoldState[]): void {
+        if (this.editor.scrollPage)
+            setHeadingFoldState(this.editor.scrollPage, state);
+    }
+
     undo() {
         this.editor.history.undo();
     }
@@ -415,17 +427,21 @@ export class Muya {
         if (!forceRender)
             return;
 
-        if (Object.keys(options).some(key => PARSE_AFFECTING_OPTIONS.has(key as keyof IMuyaOptions))) {
+        const reparse = Object.keys(options).some(key => PARSE_AFFECTING_OPTIONS.has(key as keyof IMuyaOptions));
+        if (reparse) {
             const { jsonState } = this.editor;
             jsonState.setContent(jsonState.markdownToState(this.getMarkdown()));
         }
 
-        this._forceRender();
+        this._forceRender(!reparse);
     }
 
-    private _forceRender() {
+    private _forceRender(keepFolds = true) {
         const selection = this.editor.selection.getSelection();
+        const folds = keepFolds ? this.getHeadingFoldState() : [];
         this.editor.scrollPage?.updateState(this.getState());
+        if (folds.length)
+            this.setHeadingFoldState(folds);
 
         if (selection && selection.isSelectionInSameBlock) {
             const cursorBlock = this.editor.scrollPage?.queryBlock([...selection.anchor.path]);
@@ -1208,6 +1224,7 @@ export class Muya {
         // Preserve the undo history across the internal setContent rebuilds
         // (setContent clears it) so this stays a caret-only operation.
         const savedHistory = this.getHistory();
+        const folds = this.getHeadingFoldState();
 
         let cursor = null;
         let attempted = false;
@@ -1235,6 +1252,8 @@ export class Muya {
             if (attempted) {
                 this.editor.setContent(cleanMarkdown);
                 this.setHistory(savedHistory);
+                if (folds.length)
+                    this.setHeadingFoldState(folds);
             }
         }
 

@@ -1,3 +1,4 @@
+export type { IHeadingFoldState } from './block/folding';
 export type { ILocale } from './i18n/types';
 export { de, en, es, fr, ja, ko, pt, tr, zhCN, zhTW } from './locales';
 
