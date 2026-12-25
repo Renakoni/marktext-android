@@ -22,6 +22,11 @@ describe('managed attachment locations', () => {
         expect(managedImageRanges(markdown).map(({ start, end }) => markdown.slice(start, end))).toEqual([linked, src]);
     });
 
+    it('never shares images nested in alt text or inline code examples', () => {
+        const markdown = `![![example](${linked})](https://example.org/example.png)\n\nExample <code><img src="${src}"></code>`;
+        expect(managedImageRanges(markdown)).toEqual([]);
+    });
+
     it('skips unreferenced definitions, comments and unrelated links', () => {
         const markdown = `[unused]: ${linked}\n\n<!-- <img src="${src}"> -->\n\n![web](https://example.org)`;
         expect(managedImageRanges(markdown)).toEqual([]);
