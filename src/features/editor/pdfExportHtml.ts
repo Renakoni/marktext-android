@@ -38,6 +38,18 @@ pre.front-matter {
     break-inside: avoid;
   }
 
+  /* Both GitHub and Prism set white-space on the code element itself. */
+  .markdown-body pre,
+  .markdown-body pre code {
+    white-space: pre-wrap;
+    word-break: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .markdown-body pre {
+    overflow: visible;
+  }
+
   pre, blockquote, table, img {
     break-inside: avoid;
   }
