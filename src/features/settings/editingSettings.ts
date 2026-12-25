@@ -27,6 +27,7 @@ export type EditingSettingKey =
   | 'texMathSingleBackslash'
   | 'texMathDoubleBackslash'
   | 'highlightSyntax'
+  | 'inlineDiff'
   | 'superSubScript'
   | 'renderSoftBreakAsSpace'
   | 'isHtmlEnabled'
@@ -62,6 +63,7 @@ export interface EditingSettings {
   texMathSingleBackslash: boolean
   texMathDoubleBackslash: boolean
   highlightSyntax: boolean
+  inlineDiff: boolean
   superSubScript: boolean
   renderSoftBreakAsSpace: boolean
   isHtmlEnabled: boolean
@@ -115,6 +117,7 @@ export const EDITING_SETTING_KEYS = [
   'texMathSingleBackslash',
   'texMathDoubleBackslash',
   'highlightSyntax',
+  'inlineDiff',
   'superSubScript',
   'renderSoftBreakAsSpace',
   'isHtmlEnabled',
@@ -151,6 +154,7 @@ export const DEFAULT_EDITING_SETTINGS = {
   texMathSingleBackslash: false,
   texMathDoubleBackslash: false,
   highlightSyntax: false,
+  inlineDiff: false,
   superSubScript: false,
   renderSoftBreakAsSpace: false,
   isHtmlEnabled: true,
@@ -284,6 +288,7 @@ export function normalizeEditingSettingValue(key: EditingSettingKey, value: Sett
     case 'texMathSingleBackslash':
     case 'texMathDoubleBackslash':
     case 'highlightSyntax':
+    case 'inlineDiff':
     case 'superSubScript':
     case 'renderSoftBreakAsSpace':
     case 'isHtmlEnabled':
@@ -406,6 +411,10 @@ export function getEditingSettings(
       getValue('highlightSyntax', DEFAULT_EDITING_SETTINGS.highlightSyntax),
       DEFAULT_EDITING_SETTINGS.highlightSyntax,
     ),
+    inlineDiff: normalizeBoolean(
+      getValue('inlineDiff', DEFAULT_EDITING_SETTINGS.inlineDiff),
+      DEFAULT_EDITING_SETTINGS.inlineDiff,
+    ),
     superSubScript: normalizeBoolean(
       getValue('superSubScript', DEFAULT_EDITING_SETTINGS.superSubScript),
       DEFAULT_EDITING_SETTINGS.superSubScript,
@@ -492,6 +501,7 @@ export function getMuyaEditingOptions(settings: EditingSettings): MuyaEditingOpt
     texMathSingleBackslash: settings.texMathSingleBackslash,
     texMathDoubleBackslash: settings.texMathDoubleBackslash,
     highlightSyntax: settings.highlightSyntax,
+    inlineDiff: settings.inlineDiff,
     superSubScript: settings.superSubScript,
     footnote: settings.footnote,
     renderSoftBreakAsSpace: settings.renderSoftBreakAsSpace,
@@ -635,6 +645,12 @@ export function getMuyaEditingRuntimeUpdates(
     next.highlightSyntax !== previous.highlightSyntax,
     'highlightSyntax',
     next.highlightSyntax,
+    true,
+  )
+  setOption(
+    next.inlineDiff !== previous.inlineDiff,
+    'inlineDiff',
+    next.inlineDiff,
     true,
   )
   setOption(

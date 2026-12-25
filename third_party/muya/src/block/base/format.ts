@@ -117,6 +117,8 @@ function getOffset(offset: number, token: Token) {
 
         case 'inline_code':
 
+        case 'inline_diff':
+
         case 'inline_math': {
             return markeredOffset(dis, len, token.marker.length, token.marker.length);
         }
@@ -170,6 +172,8 @@ function clearFormat(token: Token, cursor: IContentCursor) {
         }
 
         case 'inline_math':
+
+        case 'inline_diff':
 
         case 'inline_code': {
             const { parent, range } = token;

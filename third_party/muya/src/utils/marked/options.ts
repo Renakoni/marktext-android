@@ -8,4 +8,5 @@ export const DEFAULT_OPTIONS = {
     cjkEmphasis: true,
     superSubScript: true,
     highlightSyntax: false,
+    inlineDiff: false,
 };

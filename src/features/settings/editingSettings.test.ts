@@ -31,6 +31,7 @@ describe('editingSettings', () => {
       texMathSingleBackslash: false,
       texMathDoubleBackslash: false,
       highlightSyntax: false,
+      inlineDiff: false,
       superSubScript: false,
       disableHtml: false,
       texMathGfm: false,

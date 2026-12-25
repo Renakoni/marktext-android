@@ -5,6 +5,7 @@ import { unmarkReferences } from '../../state/transformFootnotes';
 import { sanitize } from '../index';
 import footnoteExtension from './extensions/footnote';
 import inlineDelimitersExtension from './extensions/inlineDelimiters';
+import inlineDiffExtension from './extensions/inlineDiff';
 import mathExtension from './extensions/math';
 import superSubScriptExtension from './extensions/superSubscript';
 import fm, { frontMatterRender } from './frontMatter';
@@ -28,6 +29,9 @@ export function getClipBoardHtml(src: string, options: ILexOption = {}) {
     });
 
     marked.use(mathExtension(options));
+
+    if (options.inlineDiff)
+        marked.use(inlineDiffExtension());
 
     if (superSubScript)
         marked.use(superSubScriptExtension());
