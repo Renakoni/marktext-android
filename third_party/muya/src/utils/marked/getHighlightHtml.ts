@@ -3,6 +3,7 @@ import { transformFootnotes } from '../../state/transformFootnotes';
 import { Marked } from 'marked';
 import { markedHighlight } from 'marked-highlight';
 import Prism from 'prismjs';
+import { languageId } from '../prism/languageIds';
 import emojiExtension from './extensions/emoji';
 import footnoteExtension from './extensions/footnote';
 import inlineDelimitersExtension from './extensions/inlineDelimiters';
@@ -28,12 +29,10 @@ function highlight(code: string, lang: string) {
     if (DIAGRAM_TYPE.includes(lang))
         return code;
 
-    const grammar = Prism.languages[lang];
-    if (!grammar) {
-        console.warn(`Unable to find grammar for "${lang}".`);
+    const id = languageId(lang);
+    if (!id || !Prism.languages[id])
         return code;
-    }
-    return Prism.highlight(code, grammar, lang);
+    return Prism.highlight(code, Prism.languages[id], id);
 }
 
 export interface IHighlightHtmlOptions {

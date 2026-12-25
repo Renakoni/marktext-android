@@ -7,18 +7,6 @@ const prism = Prism;
 window.Prism = Prism;
 import('prismjs/plugins/keep-markup/prism-keep-markup');
 
-if (languages.cpp) {
-    const existing = languages.cpp.alias;
-    // components.languages survives test/HMR module reloads, so aliases must
-    // not be appended again each time this module is evaluated.
-    const alias = Array.isArray(existing) ? [...existing] : existing ? [existing] : [];
-    for (const name of ['c++', 'h++']) {
-        if (!alias.includes(name))
-            alias.push(name);
-    }
-    languages.cpp.alias = alias;
-}
-
 const langs: {
     name: string;
     [key: string]: string;

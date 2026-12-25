@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import components from 'prismjs/components.js';
 import getLoader from 'prismjs/dependencies';
+import { languageId } from './languageIds';
 
 interface ILangLoadStatus {
     lang: string;
@@ -42,38 +43,8 @@ function getLanguageModule(lang: string) {
         ?? Object.entries(languageModules).find(([path]) => path.endsWith(`/prism-${lang}.js`))?.[1];
 }
 
-// Look for the origin language by alias
 export function transformAliasToOrigin(langs: string[]) {
-    const result = [];
-
-    for (const lang of langs) {
-        if (languages[lang]) {
-            result.push(lang);
-        }
-        else {
-            const language = Object.keys(languages).find((name) => {
-                const l = languages[name];
-                if (l.alias) {
-                    return (
-                        l.alias === lang
-                        || (Array.isArray(l.alias) && l.alias.includes(lang))
-                    );
-                }
-
-                return false;
-            });
-
-            if (language) {
-                result.push(language);
-            }
-            else {
-                // The lang is not exist, the will handle in `initLoadLanguage`
-                result.push(lang);
-            }
-        }
-    }
-
-    return result;
+    return langs.map(lang => languageId(lang) ?? lang);
 }
 
 // Minimal Prism surface this module needs — full Prism typings live in
@@ -104,10 +75,6 @@ function initLoadLanguage(Prism: IPrismLike) {
         // We don't need to validate the ids because `getLoader` will ignore invalid ones
         const loaded = [...loadedLanguages, ...Object.keys(Prism.languages)];
         const loadComponent = async (lang: string): Promise<void> => {
-            if (!(lang in components.languages)) {
-                statuses.push({ lang, status: 'noexist' });
-                return;
-            }
             if (loadedLanguages.has(lang)) {
                 statuses.push({ lang, status: 'cached' });
                 return;
@@ -124,7 +91,18 @@ function initLoadLanguage(Prism: IPrismLike) {
             statuses.push({ lang, status: 'loaded' });
         };
 
-        await getLoader(components, langs, loaded).load(loadComponent, {
+        const known = new Set<string>();
+        for (const lang of langs) {
+            const id = languageId(lang);
+            if (id)
+                known.add(id);
+            else
+                statuses.push({ lang, status: 'noexist' });
+        }
+        if (known.size === 0)
+            return statuses;
+
+        await getLoader(components, [...known], loaded).load(loadComponent, {
             series: (before: Promise<void>, after: () => Promise<void>) =>
                 before.then(after),
             parallel: (values: Promise<void>[]) => Promise.all(values),
