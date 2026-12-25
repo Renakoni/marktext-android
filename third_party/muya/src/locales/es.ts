@@ -3,6 +3,8 @@ export const es = {
     resource: {
         'Copied': 'Copiado',
         'Copy failed': 'Error al copiar. Inténtelo de nuevo.',
+        'Read-only document': 'Documento de solo lectura',
+        'Document': 'Documento',
     // tableTools
         'Insert Row Above': 'Insertar fila arriba',
         'Insert Row Below': 'Insertar fila abajo',
@@ -94,6 +96,7 @@ export const es = {
         'full mode': 'modo completo',
         // preview block
         'Loading...': 'Cargando...',
+        'Diagram': 'Diagrama',
         'Invalid Diagram Code': 'Código de diagrama no válido',
         'Empty Diagram': 'Diagrama vacío',
         'Input Mathematical Formula...': 'Introducir fórmula matemática...',

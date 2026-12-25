@@ -3,6 +3,8 @@ export const zhCN = {
     resource: {
         'Copied': '已复制',
         'Copy failed': '复制失败，请重试。',
+        'Read-only document': '只读文档',
+        'Document': '文档',
     // tableTools
         'Insert Row Above': '上面插入行',
         'Insert Row Below': '下面插入行',
@@ -94,6 +96,7 @@ export const zhCN = {
         'full mode': '完整模式',
         // preview block
         'Loading...': '加载中...',
+        'Diagram': '图表',
         'Invalid Diagram Code': '图表渲染失败',
         'Empty Diagram': '空图表',
         'Input Mathematical Formula...': '输入数学公式...',

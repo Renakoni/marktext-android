@@ -83,6 +83,8 @@ export async function insertImageSrc(
     anchorBlock: Content,
     src: string,
 ): Promise<void> {
+    if (clipboard.muya.isReadOnly)
+        return;
     const { imageAction } = clipboard.muya.options;
 
     // No async insert preference: write the final image directly, no
@@ -100,6 +102,8 @@ export async function insertImageSrc(
 
     let finalSrc = src;
     const resolved = await imageAction({ src, alt: '', title: '' });
+    if (clipboard.muya.isReadOnly)
+        return;
     if (resolved)
         finalSrc = resolved;
 
@@ -235,7 +239,7 @@ export async function tryReplaceSelectedImage(
 
     const before = selectedImage.block.text;
     const src = await resolveImageSrc(clipboard, imageFile);
-    if (clipboard.selection.image !== selectedImage || selectedImage.block.text !== before)
+    if (clipboard.muya.isReadOnly || clipboard.selection.image !== selectedImage || selectedImage.block.text !== before)
         return true;
     if (src == null)
         return false;
@@ -244,7 +248,7 @@ export async function tryReplaceSelectedImage(
     // target after the host yields, including document and selection changes.
     const { imageAction } = clipboard.muya.options;
     const resolved = imageAction ? await imageAction({ src, alt: '', title: '' }) : src;
-    if (clipboard.selection.image === selectedImage && selectedImage.block.text === before)
+    if (!clipboard.muya.isReadOnly && clipboard.selection.image === selectedImage && selectedImage.block.text === before)
         replaceSelectedImageSource(clipboard, '![](' + encodeImageSrc(resolved || src) + ')');
     return true;
 }

@@ -63,6 +63,8 @@ class CodeBlock extends Parent {
     }
 
     set lang(value) {
+        if (!this.muya.canMutate)
+            return;
         this.meta.lang = value;
 
         if (this.meta.type !== 'fenced') {

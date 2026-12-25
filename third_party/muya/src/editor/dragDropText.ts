@@ -242,6 +242,8 @@ export class TextDrag {
     private _down = (event: Event) => {
         this._suppressClick = false;
         this.cancel(false);
+        if (this._muya.isReadOnly)
+            return;
         // Android touch selection and long press stay with the WebView.
         if (!(event instanceof PointerEvent) || !['mouse', 'pen'].includes(event.pointerType)
             || event.button !== 0 || event.shiftKey || event.defaultPrevented)

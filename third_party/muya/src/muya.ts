@@ -21,6 +21,7 @@ import {
     MUYA_DEFAULT_OPTIONS,
 } from './config/index';
 import { Editor } from './editor/index';
+import { attachReadingEvents, prepareReadingLinks } from './editor/readOnly';
 
 import EventCenter from './event/index';
 import I18n from './i18n/index';
@@ -182,6 +183,47 @@ export class Muya {
     public i18n: I18n;
 
     private _uiPlugins: Record<string, unknown> = {};
+    private _documentUpdateDepth = 0;
+    private _cancelReadingLink: () => void;
+
+    get isReadOnly(): boolean {
+        return this.options.readOnly;
+    }
+
+    get canMutate() {
+        return !this.isReadOnly || this._documentUpdateDepth > 0;
+    }
+
+    isBlockInDocument(block: Nullable<Content | Parent>): boolean {
+        return !!block?.domNode && this.domNode.isConnected && this.domNode.contains(block.domNode);
+    }
+
+    /** Host content loads may replace a locked document; user commands cannot. */
+    runDocumentUpdate<T>(update: () => T): T {
+        this._documentUpdateDepth++;
+        try {
+            return update();
+        }
+        finally {
+            this._documentUpdateDepth--;
+        }
+    }
+
+    setReadOnly(readOnly: boolean) {
+        if (readOnly === this.isReadOnly)
+            return;
+        this._cancelReadingLink();
+        if (readOnly)
+            this.editor.finishEditing();
+        this.flush();
+        this.editor.activeContentBlock = null;
+        this.options.readOnly = readOnly;
+        this.hideAllFloatTools();
+        this.editor.selection.clearImage();
+        this.editor.selection.table.clear();
+        this._refreshReadingPresentation();
+        this.eventCenter.emit('read-only-changed', readOnly);
+    }
 
     constructor(element: HTMLElement, options?: Partial<IMuyaOptions>) {
         this.options = Object.assign({}, MUYA_DEFAULT_OPTIONS, options ?? {});
@@ -192,6 +234,31 @@ export class Muya {
         this.ui = new Ui(this);
         this.i18n = new I18n(this, this.options.locale);
         this._bindFocusBlurEvents();
+        this._cancelReadingLink = attachReadingEvents(this);
+    }
+
+    private _refreshReadingPresentation(): void {
+        const { domNode, isReadOnly } = this;
+        const contentEditable = String(!isReadOnly);
+        // Reassigning editability on a connected tree makes Chromium revisit every descendant (#5860).
+        if (domNode.contentEditable !== contentEditable)
+            domNode.contentEditable = contentEditable;
+        domNode.classList.toggle('mu-read-only', isReadOnly);
+        domNode.setAttribute('tabindex', '0');
+        domNode.setAttribute('role', isReadOnly ? 'document' : 'textbox');
+        domNode.setAttribute('aria-label', this.i18n.t(isReadOnly ? 'Read-only document' : 'Document'));
+        this.editor.scrollPage?.depthFirstTraverse((node) => {
+            if (node.isParent() && isReadOnly)
+                node.active = false;
+            if (node.isContent()) {
+                if (node.domNode?.getAttribute('contenteditable') !== contentEditable)
+                    node.domNode?.setAttribute('contenteditable', contentEditable);
+                if (isReadOnly)
+                    node.update({});
+            }
+        });
+        if (isReadOnly)
+            prepareReadingLinks(domNode);
     }
 
     private _bindFocusBlurEvents() {
@@ -204,7 +271,8 @@ export class Muya {
     }
 
     init(options: { focus?: boolean } = {}) {
-        this.editor.init(options);
+        this.runDocumentUpdate(() => this.editor.init({ ...options, focus: !this.isReadOnly && options.focus !== false }));
+        this._refreshReadingPresentation();
         // UI plugins
         if (Muya.plugins.length) {
             for (const { plugin: Plugin, options: opts } of Muya.plugins)
@@ -280,10 +348,14 @@ export class Muya {
     }
 
     undo() {
+        if (!this.canMutate)
+            return;
         this.editor.history.undo();
     }
 
     redo() {
+        if (!this.canMutate)
+            return;
         this.editor.history.redo();
     }
 
@@ -342,7 +414,8 @@ export class Muya {
     }
 
     setContent(content: TState[] | string, autoFocus = false) {
-        this.editor.setContent(content, autoFocus);
+        this.runDocumentUpdate(() => this.editor.setContent(content, autoFocus && !this.isReadOnly));
+        this._refreshReadingPresentation();
     }
 
     /**
@@ -383,9 +456,10 @@ export class Muya {
         // the inverse must restore. The forward apply dispatches a json-change,
         // so suppress History's own recording of it to avoid a duplicate entry.
         history.recordRebuild(op, prevState, boundarySelection);
-        history.suppressRecording(() => {
-            this.editor.rebuildContents(op, selection, 'api');
-        });
+        this.runDocumentUpdate(() => history.suppressRecording(() => {
+            this.editor.rebuildContents(op, this.isReadOnly ? null : selection, 'api');
+        }));
+        this._refreshReadingPresentation();
 
         return true;
     }
@@ -393,6 +467,8 @@ export class Muya {
     setOptions(options: Partial<IMuyaOptions>, forceRender = false) {
         if (forceRender)
             this.flush();
+        if (typeof options.readOnly === 'boolean')
+            this.setReadOnly(options.readOnly);
         Object.assign(this.options, options);
 
         if ('spellcheckEnabled' in options)
@@ -437,13 +513,18 @@ export class Muya {
     }
 
     private _forceRender(keepFolds = true) {
+        this.runDocumentUpdate(() => this._renderDocument(keepFolds));
+        this._refreshReadingPresentation();
+    }
+
+    private _renderDocument(keepFolds: boolean) {
         const selection = this.editor.selection.getSelection();
         const folds = keepFolds ? this.getHeadingFoldState() : [];
         this.editor.scrollPage?.updateState(this.getState());
         if (folds.length)
             this.setHeadingFoldState(folds);
 
-        if (selection && selection.isSelectionInSameBlock) {
+        if (!this.isReadOnly && selection && selection.isSelectionInSameBlock) {
             const cursorBlock = this.editor.scrollPage?.queryBlock([...selection.anchor.path]);
             if (cursorBlock && cursorBlock.isContent())
                 cursorBlock.setCursor(selection.anchor.offset, selection.focus.offset, true);
@@ -457,6 +538,10 @@ export class Muya {
     }
 
     focus() {
+        if (this.isReadOnly) {
+            this.domNode.focus({ preventScroll: true });
+            return;
+        }
         this.editor.focus();
     }
 
@@ -474,6 +559,8 @@ export class Muya {
     }
 
     format(type: string) {
+        if (!this.canMutate)
+            return;
         if (type === 'inline_math' && !this.options.texMathDollars)
             return;
 
@@ -617,6 +704,8 @@ export class Muya {
      * @returns True when the replacement was applied.
      */
     replaceCurrentWordInlineUnsafe(word: string, replacement: string): boolean {
+        if (!this.canMutate)
+            return false;
         const block = this.editor.activeContentBlock;
         if (!block)
             return false;
@@ -708,6 +797,8 @@ export class Muya {
      * Paste the clipboard content as plain text at the current cursor.
      */
     pasteAsPlainText(): Promise<void> {
+        if (!this.canMutate)
+            return Promise.resolve();
         return this.editor.clipboard.pasteAsPlainText();
     }
 
@@ -718,6 +809,8 @@ export class Muya {
      * no longer rely on the removed `document.execCommand('paste')`.
      */
     pasteImage(src: string): Promise<void> {
+        if (!this.canMutate)
+            return Promise.resolve();
         return this.editor.clipboard.pasteImage(src);
     }
 
@@ -951,6 +1044,8 @@ export class Muya {
      * copy. No-op when there is no current block.
      */
     duplicate() {
+        if (!this.canMutate)
+            return;
         const block = this._outmostBlockAtCursor();
         if (!block)
             return;
@@ -972,6 +1067,8 @@ export class Muya {
      *   context-menu "Insert Paragraph Before/After" behaviour.
      */
     insertParagraph(location: 'before' | 'after' = 'after', text = '', outMost = false) {
+        if (!this.canMutate)
+            return;
         const block = outMost
             ? this._outmostBlockAtCursor()
             : this._immediateBlockAtCursor();
@@ -994,6 +1091,8 @@ export class Muya {
      * block, or to a fresh empty paragraph when it was the only block.
      */
     deleteParagraph() {
+        if (!this.canMutate)
+            return;
         const block = this._outmostBlockAtCursor();
         if (!block)
             return;
@@ -1027,6 +1126,8 @@ export class Muya {
         { rows, columns }: { rows: number; columns: number },
         { replace = false, block = this._immediateBlockAtCursor() }: { replace?: boolean; block?: Parent | null } = {},
     ) {
+        if (!this.canMutate)
+            return;
         if (!block?.outMostBlock)
             return;
 
@@ -1069,6 +1170,8 @@ export class Muya {
      * or with no cursor.
      */
     insertImage({ src = '', alt = '' }: { src?: string; alt?: string }) {
+        if (!this.canMutate)
+            return;
         const block = this.editor.activeContentBlock ?? this.editor.selection.anchorBlock;
         if (!(block instanceof Format))
             return;
@@ -1215,7 +1318,7 @@ export class Muya {
      */
     setCursorByOffset(indexCursor: IIndexCursor, sourceMarkdown?: string): boolean {
         const { scrollPage } = this.editor;
-        if (!scrollPage)
+        if (this.isReadOnly || !scrollPage)
             return false;
 
         const cleanMarkdown = this.getMarkdown();
@@ -1326,6 +1429,8 @@ export class Muya {
      * `loose-list-item`, `reset-to-paragraph`, and the diagram types.
      */
     updateParagraph(type: string) {
+        if (!this.canMutate)
+            return;
         const block = this._outmostBlockAtCursor();
         if (!block)
             return;
@@ -1563,6 +1668,8 @@ export class Muya {
      * block).
      */
     resetToParagraph(block: Parent) {
+        if (!this.canMutate)
+            return;
         if (block.blockName === 'table')
             return;
 
@@ -1809,6 +1916,7 @@ export class Muya {
     }
 
     destroy() {
+        this._cancelReadingLink();
         // A chunked mount still in flight must never fire against a
         // torn-down instance (scrollPage/index.ts).
         this.editor.scrollPage?.cancelPendingMount();
@@ -1879,7 +1987,7 @@ function getContainer(originContainer: HTMLElement, options: IMuyaOptions) {
 
     newContainer.classList.add(CLASS_NAMES.MU_EDITOR);
 
-    newContainer.setAttribute('contenteditable', 'true');
+    newContainer.setAttribute('contenteditable', options.readOnly ? 'false' : 'true');
     newContainer.setAttribute('autocorrect', 'false');
     newContainer.setAttribute('autocomplete', 'off');
     newContainer.setAttribute('spellcheck', spellcheckEnabled ? 'true' : 'false');

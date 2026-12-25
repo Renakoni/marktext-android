@@ -3,6 +3,8 @@ export const tr = {
     resource: {
         'Copied': 'Kopyalandı',
         'Copy failed': 'Kopyalama başarısız oldu. Lütfen tekrar deneyin.',
+        'Read-only document': 'Salt okunur belge',
+        'Document': 'Belge',
     // tableTools
         'Insert Row Above': 'Üste Satır Ekle',
         'Insert Row Below': 'Alta Satır Ekle',
@@ -94,6 +96,7 @@ export const tr = {
         'full mode': 'tam mod',
         // preview block
         'Loading...': 'Yükleniyor...',
+        'Diagram': 'Diyagram',
         'Invalid Diagram Code': 'Geçersiz Diyagram Kodu',
         'Empty Diagram': 'Boş Diyagram',
         'Input Mathematical Formula...': 'Matematiksel Formülü girin...',

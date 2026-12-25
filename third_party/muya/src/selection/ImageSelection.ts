@@ -32,6 +32,8 @@ class ImageSelection {
     };
 
     private _handleClick = (event: Event): void => {
+        if (this._muya.isReadOnly)
+            return;
         const { target } = event;
         if (!isHTMLElement(target))
             return;
@@ -42,7 +44,7 @@ class ImageSelection {
     };
 
     private _handleKeydown = (event: Event): void => {
-        if (!isKeyboardEvent(event) || event.defaultPrevented || (event.target instanceof HTMLElement
+        if (this._muya.isReadOnly || !isKeyboardEvent(event) || event.defaultPrevented || (event.target instanceof HTMLElement
             && event.target !== document.body && !this._muya.domNode.contains(event.target)))
             return;
 

@@ -3,6 +3,8 @@ export const zhTW = {
     resource: {
         'Copied': '已複製',
         'Copy failed': '複製失敗，請重試。',
+        'Read-only document': '唯讀文件',
+        'Document': '文件',
     // tableTools
         'Insert Row Above': '在上方插入列',
         'Insert Row Below': '在下方插入列',
@@ -94,6 +96,7 @@ export const zhTW = {
         'full mode': '完整模式',
         // preview block
         'Loading...': '載入中...',
+        'Diagram': '圖表',
         'Invalid Diagram Code': '圖表渲染失敗',
         'Empty Diagram': '空圖表',
         'Input Mathematical Formula...': '輸入數學公式...',

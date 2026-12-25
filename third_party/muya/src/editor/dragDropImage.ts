@@ -108,7 +108,7 @@ function insertImageParagraph(muya: Muya, target: IDropTarget, src: string, alt 
     const { anchor, position } = target;
     const parent = anchor.parent;
     // A file read, URI callback or HEAD request may outlive the page it targeted.
-    if (!parent || parent !== muya.editor.scrollPage || !anchor.domNode?.isConnected
+    if (muya.isReadOnly || !parent || parent !== muya.editor.scrollPage || !anchor.domNode?.isConnected
         || !muya.domNode.contains(anchor.domNode))
         return;
 
@@ -203,7 +203,7 @@ async function persistDroppedImage(
 
     try {
         const newSrc = await imageAction({ src: path, alt: name, title: '' });
-        if (!newSrc || !muya.domNode.isConnected)
+        if (!newSrc || muya.isReadOnly || !muya.domNode.isConnected)
             return;
 
         const imageWrapper = query<HTMLElement>(

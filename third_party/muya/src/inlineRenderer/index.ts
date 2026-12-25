@@ -4,6 +4,7 @@ import type { Muya } from '../muya';
 import type { IRenderCursor } from '../selection/types';
 import type { IParagraphState } from '../state/types';
 import type { IHighlight, Labels } from './types';
+import { prepareReadingLinks } from '../editor/readOnly';
 import logger from '../utils/logger';
 import { tokenizer } from './lexer';
 import { decodeMarkdownString } from '../utils/markdownEscape';
@@ -73,9 +74,11 @@ class InlineRenderer {
         const html = this.renderer.output(
             tokens,
             block,
-            cursor && cursor.block === block ? cursor : {},
+            !this.muya.isReadOnly && cursor && cursor.block === block ? cursor : {},
         );
         domNode!.innerHTML = html;
+        if (this.muya.isReadOnly)
+            prepareReadingLinks(domNode!);
     }
 
     // While the user types, the paragraph already has the new text but the

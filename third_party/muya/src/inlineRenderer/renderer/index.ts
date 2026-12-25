@@ -138,6 +138,8 @@ class Renderer {
         token: Token,
         cursor: IRenderCursor,
     ) {
+        if (this.muya.isReadOnly)
+            return CLASS_NAMES.MU_HIDE;
         const showSource = token.highlights?.length || this._checkConflicted(block, token, cursor);
         return outerClass || (showSource ? CLASS_NAMES.MU_GRAY : CLASS_NAMES.MU_HIDE);
     }

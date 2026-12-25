@@ -3,6 +3,8 @@ export const ko = {
     resource: {
         'Copied': '복사됨',
         'Copy failed': '복사하지 못했습니다. 다시 시도하세요.',
+        'Read-only document': '읽기 전용 문서',
+        'Document': '문서',
     // tableTools
         'Insert Row Above': '위에 행 삽입',
         'Insert Row Below': '아래에 행 삽입',
@@ -94,6 +96,7 @@ export const ko = {
         'full mode': '전체 모드',
         // preview block
         'Loading...': '로딩 중...',
+        'Diagram': '다이어그램',
         'Invalid Diagram Code': '잘못된 다이어그램 코드',
         'Empty Diagram': '빈 다이어그램',
         'Input Mathematical Formula...': '수식 입력...',

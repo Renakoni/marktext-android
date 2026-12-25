@@ -9,7 +9,7 @@ import TreeNode from '../../block/base/treeNode';
 import { ScrollPage } from '../../block/scrollPage';
 import { BACK_HASH, BRACKET_HASH, CLASS_NAMES, EVENT_KEYS } from '../../config';
 import Selection from '../../selection';
-import { offsetInBlockAtPoint, trailingBlankLine } from '../../selection/dom';
+import { getTextContent, offsetInBlockAtPoint, trailingBlankLine } from '../../selection/dom';
 import {
     adjustOffset,
     diffToTextOp,
@@ -383,6 +383,8 @@ class Content extends TreeNode {
     }
 
     set text(text) {
+        if (!this.muya.canMutate)
+            return;
         const oldText = this._text;
         this._text = text;
         const { path } = this;
@@ -415,7 +417,7 @@ class Content extends TreeNode {
         this.tagName = 'span';
         this.classList = ['mu-content'];
         this.attributes = {
-            contenteditable: true,
+            contenteditable: !muya.isReadOnly,
         };
         this._text = text;
         this.isComposed = false;
@@ -704,6 +706,16 @@ class Content extends TreeNode {
             // Because the compose event will not cause `input` event, So need call `inputHandler` by ourself
             this.inputHandler(event);
         }
+    }
+
+    // The Android menu can take the selection before compositionend. The
+    // regular input handler requires that cursor and may also move it back.
+    finishComposition(): void {
+        if (!this.isComposed || !this.domNode)
+            return;
+        this.isComposed = false;
+        this._consumeCompositionAnchor();
+        this.text = getTextContent(this.domNode, [CLASS_NAMES.MU_MATH_RENDER, CLASS_NAMES.MU_RUBY_RENDER]);
     }
 
     // Chromium overwrites a trailing soft break when composition starts on it.

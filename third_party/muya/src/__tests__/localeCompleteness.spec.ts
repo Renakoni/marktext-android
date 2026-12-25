@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { de, en, es, fr, ja, ko, pt, zhCN, zhTW } from '../locales';
+import { de, en, es, fr, ja, ko, pt, tr, zhCN, zhTW } from '../locales';
 
 // CHARACTERIZATION: every shipped locale must carry the exact same translation
 // keys as the canonical `en` locale (no missing/extra keys), and expose a
@@ -13,6 +13,7 @@ const nonEnLocales: Array<[string, typeof en]> = [
     ['ja', ja],
     ['ko', ko],
     ['pt', pt],
+    ['tr', tr],
     ['zh-CN', zhCN],
     ['zh-TW', zhTW],
 ];
@@ -25,8 +26,8 @@ describe('locale completeness', () => {
         expect(enKeys.length).toBeGreaterThan(0);
     });
 
-    it('ships exactly nine built-in locales (en + 8 translations)', () => {
-        expect(nonEnLocales).toHaveLength(8);
+    it('ships exactly ten built-in locales (en + 9 translations)', () => {
+        expect(nonEnLocales).toHaveLength(9);
     });
 
     describe('key parity with en', () => {
@@ -45,6 +46,7 @@ describe('locale completeness', () => {
             'ja': 'ja',
             'ko': 'ko',
             'pt': 'pt',
+            'tr': 'tr',
             'zh-CN': 'zh-CN',
             'zh-TW': 'zh-TW',
         };
@@ -55,10 +57,13 @@ describe('locale completeness', () => {
         }
     });
 
-    describe('clipboard translations', () => {
+    describe('reading mode translations', () => {
         for (const [tag, locale] of nonEnLocales) {
-            it(`${tag} translates clipboard messages`, () => {
-                for (const key of ['Copied', 'Copy failed'] as const) {
+            it(`${tag} translates reading and clipboard messages`, () => {
+                for (const key of ['Copied', 'Copy failed', 'Read-only document', 'Document'] as const) {
+                    // "Document" is also the French word for a document.
+                    if (key === 'Document' && tag === 'fr')
+                        continue;
                     expect(locale.resource[key], `${tag}: ${key}`).not.toBe(en.resource[key]);
                 }
             });
