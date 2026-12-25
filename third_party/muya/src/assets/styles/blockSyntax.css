@@ -111,6 +111,44 @@
     height: 14px;
 }
 
+/* The mobile gutter cannot fit a desktop hover button. Keep both controls in the heading. */
+.mu-container :is(h1, h2, h3, h4, h5, h6) > .mu-fold-toggle {
+    position: relative;
+    float: inline-start;
+
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    margin-inline-end: 4px;
+
+    transform: translateY(calc(0.7em - 14px));
+    cursor: pointer;
+    user-select: none;
+}
+
+.mu-container .mu-fold-toggle > .mu-fold-toggle-chevron {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+
+    border-right: 1.5px solid currentcolor;
+    border-bottom: 1.5px solid currentcolor;
+
+    transform: translateY(-2px) rotate(45deg);
+
+    transition: transform 0.15s ease;
+}
+
+.mu-container .mu-fold-toggle.mu-folded > .mu-fold-toggle-chevron {
+    transform: translateX(-2px) rotate(-45deg);
+}
+
+.mu-container .mu-folded-content {
+    display: none;
+}
+
 /* block quote */
 .mu-container blockquote {
     position: relative;

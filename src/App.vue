@@ -765,6 +765,7 @@ function scrollEditorToHeading(heading: Element) {
     return
   }
 
+  getEditor()?.revealElement(heading)
   const headingTop =
     heading.getBoundingClientRect().top - container.getBoundingClientRect().top
   container.scrollTo({ top: container.scrollTop + headingTop - OUTLINE_TARGET_INSET })
