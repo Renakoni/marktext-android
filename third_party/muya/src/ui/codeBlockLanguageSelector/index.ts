@@ -24,9 +24,9 @@ const defaultOptions = {
     showArrow: false,
 };
 
-function newBlockStateForLang(line: string, matchedLang: string, isGitlabMath: boolean) {
-    if (isGitlabMath)
-        return { name: 'math-block', meta: { mathStyle: 'gitlab' }, text: '' };
+function newBlockStateForLang(line: string, matchedLang: string, isGfmMath: boolean) {
+    if (isGfmMath)
+        return { name: 'math-block', meta: { mathStyle: 'gfm' }, text: '' };
 
     return blockFromOpeningFence(line, matchedLang);
 }
@@ -170,9 +170,9 @@ export class CodeBlockLanguageSelector extends BaseScrollFloat {
         }
 
         if (isParagraphContent(block)) {
-            const isGitlabMath
-                = muya.options.isGitlabCompatibilityEnabled && name === 'math';
-            const state = newBlockStateForLang(block.text, name, isGitlabMath);
+            const isGfmMath
+                = muya.options.texMathGfm && name === 'math';
+            const state = newBlockStateForLang(block.text, name, isGfmMath);
             if (!state)
                 return;
 

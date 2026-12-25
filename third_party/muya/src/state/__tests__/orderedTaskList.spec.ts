@@ -6,7 +6,7 @@ import ExportMarkdown from '../stateToMarkdown';
 const OPTIONS = {
     footnote: false,
     texMathDollars: false,
-    isGitlabCompatibilityEnabled: false,
+    texMathGfm: false,
     trimUnnecessaryCodeBlockEmptyLines: false,
     frontMatter: false,
 };

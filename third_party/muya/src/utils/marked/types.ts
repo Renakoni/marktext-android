@@ -3,7 +3,7 @@ import type { MarkedToken, Tokens } from 'marked';
 export interface ILexOption {
     footnote?: boolean;
     texMathDollars?: boolean;
-    isGitlabCompatibilityEnabled?: boolean;
+    texMathGfm?: boolean;
     frontMatter?: boolean;
     cjkEmphasis?: boolean;
     superSubScript?: boolean;
@@ -40,7 +40,7 @@ export interface IMultipleMathToken {
     raw: string;
     text: string;
     displayMode: boolean;
-    mathStyle: '' | 'gitlab';
+    mathStyle: '' | 'gfm';
 }
 
 export interface IFrontmatterToken {

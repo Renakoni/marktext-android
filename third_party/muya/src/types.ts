@@ -37,7 +37,7 @@ export interface IMuyaOptions {
     // default visual line break, in both the editor and on export (#142).
     renderSoftBreakAsSpace?: boolean;
     texMathDollars: boolean;
-    isGitlabCompatibilityEnabled: boolean;
+    texMathGfm: boolean;
     autoMoveCheckedToEnd: boolean;
     disableHtml: boolean;
     locale: {

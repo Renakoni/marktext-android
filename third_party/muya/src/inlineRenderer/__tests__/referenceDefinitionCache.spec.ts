@@ -11,7 +11,7 @@ function makeRenderer(blocks: TState[]) {
     const muya = {
         options: {
             footnote: false,
-            isGitlabCompatibilityEnabled: false,
+            texMathGfm: false,
             trimUnnecessaryCodeBlockEmptyLines: false,
             frontMatter: false,
             texMathDollars: false,

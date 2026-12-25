@@ -18,7 +18,7 @@ export default function inlineMath(this: Renderer, {
     const { i18n } = this.muya;
     const { start, end } = token.range;
     const { marker } = token;
-    const displayMode = marker.length === 2;
+    const displayMode = marker === '$$';
     let mathSelector
         = className === CLASS_NAMES.MU_HIDE
             ? `span.${className}.${CLASS_NAMES.MU_MATH}`

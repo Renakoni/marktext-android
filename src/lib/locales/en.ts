@@ -361,7 +361,7 @@ export const en = {
   'settings.markdown.cjkEmphasis': 'CJK emphasis compatibility',
   'settings.markdown.texMathDollars': 'TeX math with $ and $$',
   'settings.markdown.superSub': 'Super/subscript',
-  'settings.markdown.gitlab': 'GitLab',
+  'settings.markdown.gitlab': 'GitHub math (inline and fenced)',
   'settings.markdown.softBreakAsSpace': 'Soft breaks as spaces',
   'settings.markdown.sequenceTheme': 'Sequence theme',
   'settings.markdown.plantumlServer': 'PlantUML server',

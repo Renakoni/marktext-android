@@ -36,7 +36,7 @@ describe('pdfExportHtml', () => {
       muya: fakeMuya({
         footnote: true,
         superSubScript: false,
-        isGitlabCompatibilityEnabled: false,
+        texMathGfm: false,
         texMathDollars: true,
       }),
     })

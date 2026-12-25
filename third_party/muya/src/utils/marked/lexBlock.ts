@@ -51,7 +51,7 @@ export function lexBlock(
     options: ILexOption = DEFAULT_OPTIONS,
 ): TLexedToken[] {
     options = Object.assign({}, DEFAULT_OPTIONS, options);
-    const { texMathDollars, frontMatter, footnote } = options;
+    const { frontMatter, footnote } = options;
     let tokens: (Token | IFrontmatterToken)[] = [];
 
     // Use a per-call Marked instance so extensions don't bleed across calls.
@@ -59,14 +59,7 @@ export function lexBlock(
     // any consumer that once passed `texMathDollars: true` would get math parsing forever.
     const m = new Marked();
 
-    if (texMathDollars) {
-        m.use(
-            mathExtension({
-                throwOnError: false,
-                useKatexRender: false,
-            }),
-        );
-    }
+    m.use(mathExtension(options));
 
     if (footnote) {
         m.use(footnoteExtension());

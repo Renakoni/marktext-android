@@ -366,7 +366,7 @@ export const ko = {
   'settings.markdown.cjkEmphasis': '한중일 문자 강조 호환성',
   'settings.markdown.texMathDollars': '$ 및 $$로 TeX 수식 표시',
   'settings.markdown.superSub': '위/아래 첨자',
-  'settings.markdown.gitlab': 'GitLab',
+  'settings.markdown.gitlab': 'GitHub 수식(인라인 및 블록)',
   'settings.markdown.softBreakAsSpace': '소프트 줄바꿈을 공백으로',
   'settings.markdown.sequenceTheme': '시퀀스 테마',
   'settings.markdown.plantumlServer': 'PlantUML 서버',
