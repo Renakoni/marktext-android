@@ -141,16 +141,8 @@ export function throttle<TArgs extends unknown[], TReturn>(
 }
 
 export function deepClone<T>(value: T): T {
-    try {
-        return structuredClone(value);
-    }
-    catch (error) {
-        if (!(error instanceof RangeError))
-            throw error;
-    }
-
-    // Deep lists can exhaust V8's native clone stack. Walk the arrays and
-    // records of the editor state iteratively, keeping repeated references.
+    // Walk editor records iteratively from the start. Passing a deep tree
+    // through the native serializer first can exhaust the worker stack.
     const copies = new Map<object, object>();
     const pending: object[] = [];
     function copy(source: unknown): unknown {
