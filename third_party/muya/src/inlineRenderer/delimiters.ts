@@ -1,12 +1,13 @@
 import type { IDelimiterRun } from '../utils/delimiters';
-import type { DelToken, StrongEmToken, Token } from './types';
-import { codePointBefore, codePointCharAt, delimiterFlanking, isCjkLabelCloser, pairDelimiters } from '../utils/delimiters';
+import type { DelToken, ITokenizerFacOptions, MarkToken, StrongEmToken, Token } from './types';
+import { codePointBefore, codePointCharAt, delimiterFlanking, delimiterType, isCjkLabelCloser, pairDelimiters } from '../utils/delimiters';
 
 // Only plain text participates. Links and HTML already parsed their own
 // children, and code, math, images and URLs are atomic in this scope.
-function collectRuns(src: string, offset: number, tokens: Token[], superSubScript: boolean, edges: [string, string] | null, cjkEmphasis = true) {
+function collectRuns(src: string, offset: number, tokens: Token[], options: ITokenizerFacOptions, edges: [string, string] | null) {
     const runs: IDelimiterRun[] = [];
-    const markers = /\*+|_+|~+/g;
+    const { superSubScript, cjkEmphasis = true, highlightSyntax } = options;
+    const markers = highlightSyntax ? /\*+|_+|~+|=+/g : /\*+|_+|~+/g;
     for (let i = 0; i < tokens.length; i++) {
         const token = tokens[i];
         if (token.type !== 'text')
@@ -17,6 +18,8 @@ function collectRuns(src: string, offset: number, tokens: Token[], superSubScrip
         for (let match = markers.exec(token.raw); match; match = markers.exec(token.raw)) {
             const char = match[0][0];
             const length = match[0].length;
+            if (char === '=' && length !== 2)
+                continue;
             if (char === '~' && (length > 2 || (length === 1 && superSubScript)))
                 continue;
 
@@ -45,15 +48,15 @@ function pushText(parent: Token[], src: string, offset: number, start: number, e
     parent.push({ type: 'text', parent, raw, content: raw, range: { start, end } });
 }
 
-export function applyDelimiters(src: string, offset: number, tokens: Token[], superSubScript: boolean, edges: [string, string] | null, cjkEmphasis = true) {
-    const spans = pairDelimiters(collectRuns(src, offset, tokens, superSubScript, edges, cjkEmphasis), offset);
+export function applyDelimiters(src: string, offset: number, tokens: Token[], options: ITokenizerFacOptions, edges: [string, string] | null) {
+    const spans = pairDelimiters(collectRuns(src, offset, tokens, options, edges), offset);
     if (!spans.size)
         return tokens;
 
     // Spend each run once, in its original context. Slicing and re-lexing
     // the inside of a pair would change flanking and the rule of three.
     const result: Token[] = [];
-    const stack: (StrongEmToken | DelToken)[] = [];
+    const stack: (StrongEmToken | DelToken | MarkToken)[] = [];
     let parent = result;
     for (const token of tokens) {
         if (token.type !== 'text') {
@@ -83,8 +86,8 @@ export function applyDelimiters(src: string, offset: number, tokens: Token[], su
             pushText(parent, src, offset, start, at);
             const { end, markerLength } = span;
             const marker = src.slice(at - offset, at - offset + markerLength);
-            const wrapper: StrongEmToken | DelToken = {
-                type: marker[0] === '~' ? 'del' : markerLength === 2 ? 'strong' : 'em',
+            const wrapper: StrongEmToken | DelToken | MarkToken = {
+                type: delimiterType(marker[0], markerLength),
                 raw: src.slice(at - offset, end - offset),
                 range: { start: at, end },
                 marker,

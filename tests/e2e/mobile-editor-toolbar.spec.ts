@@ -463,6 +463,22 @@ test.describe('applies inline format commands from their panels to selected edit
   }
 })
 
+test('uses opt-in Markdown highlights and clears them without losing text', async ({ page }) => {
+  await newBlankDocument(page, { highlightSyntax: true })
+  const editor = page.getByTestId('editor-host')
+  await editor.click()
+  await page.keyboard.type('highlight me')
+  await page.keyboard.press('Control+A')
+  await selectToolbarPanel(page, 'format')
+  const highlight = page.getByTestId('toolbar-command-format.highlight')
+  await highlight.click()
+  await expect(editor.locator('mark.mu-inline-rule')).toContainText('highlight me')
+  await expect.poll(() => getStoredDraftMarkdown(page)).toContain('==highlight me==')
+  await highlight.click()
+  await expect(editor.locator('mark.mu-inline-rule')).toHaveCount(0)
+  await expect.poll(async () => (await getStoredDraftMarkdown(page)).trim()).toBe('highlight me')
+})
+
 test('clears inline formatting back to plain text', async ({ page }) => {
   await newBlankDocument(page)
 

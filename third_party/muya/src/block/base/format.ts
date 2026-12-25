@@ -111,6 +111,8 @@ function getOffset(offset: number, token: Token) {
 
         case 'del':
 
+        case 'mark':
+
         case 'em':
 
         case 'inline_code':
@@ -135,6 +137,8 @@ function clearFormat(token: Token, cursor: IContentCursor) {
         case 'strong':
 
         case 'del':
+
+        case 'mark':
 
         case 'em':
 
@@ -1772,7 +1776,9 @@ class Format extends Content {
             case 'mark':
 
             case 'u': {
-                const MARKER = FORMAT_TAG_MAP[type];
+                const MARKER = type === 'mark' && this.muya.options.highlightSyntax
+                    ? { open: '==', close: '==' }
+                    : FORMAT_TAG_MAP[type];
                 const oldText = this.text;
                 this.text
                     = oldText.substring(0, start.offset)

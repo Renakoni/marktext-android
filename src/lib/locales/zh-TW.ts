@@ -367,6 +367,7 @@ export const zhTW = {
   'settings.markdown.texMathDollars': '用 $ 和 $$ 標記 TeX 公式',
   'settings.markdown.texMathSingleBackslash': 'TeX 公式  \\(…\\)  \\[…\\]',
   'settings.markdown.texMathDoubleBackslash': 'TeX 公式  \\\\(…\\\\)  \\\\[…\\\\]',
+  'settings.markdown.highlightSyntax': '用 ==文字== 標記醒目提示',
   'settings.markdown.superSub': '上標/下標',
   'settings.markdown.gitlab': 'GitHub 公式（行內與圍欄程式碼區塊）',
   'settings.markdown.softBreakAsSpace': '軟換行顯示為空格',

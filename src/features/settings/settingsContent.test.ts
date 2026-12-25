@@ -98,6 +98,7 @@ const RUNTIME_SETTING_DEFAULTS = new Map<string, SettingsValue>([
   ['texMathDollars', DEFAULT_EDITING_SETTINGS.texMathDollars],
   ['texMathSingleBackslash', DEFAULT_EDITING_SETTINGS.texMathSingleBackslash],
   ['texMathDoubleBackslash', DEFAULT_EDITING_SETTINGS.texMathDoubleBackslash],
+  ['highlightSyntax', DEFAULT_EDITING_SETTINGS.highlightSyntax],
   ['superSubScript', DEFAULT_EDITING_SETTINGS.superSubScript],
   ['renderSoftBreakAsSpace', DEFAULT_EDITING_SETTINGS.renderSoftBreakAsSpace],
   ['isHtmlEnabled', DEFAULT_EDITING_SETTINGS.isHtmlEnabled],

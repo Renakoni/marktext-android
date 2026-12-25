@@ -675,7 +675,7 @@ function tokenizerFac(context: ILexContext, src: string, beginRules: BeginRules 
 
     pushPending(state);
 
-    return applyDelimiters(src, pos, state.tokens, options.superSubScript, edges, options.cjkEmphasis);
+    return applyDelimiters(src, pos, state.tokens, options, edges);
 }
 
 // Only standalone formulas get a centered preview. Decide once for the
@@ -745,6 +745,7 @@ function wrapperParts(token: Token): [string, string] | null {
         case 'strong':
         case 'em':
         case 'del':
+        case 'mark':
             return [token.marker, token.backlash + token.marker];
         case 'link':
             return ['[', token.raw.slice(token.anchor.length + 1)];
@@ -813,7 +814,7 @@ export function tokensToPlainText(tokens: Token[], lineBreak = ' ', runs?: IInli
     const active = new Map<string, number>();
 
     for (const { token, exiting } of tokenEvents(tokens)) {
-        if (runs && (token.type === 'strong' || token.type === 'em' || token.type === 'del')) {
+        if (runs && (token.type === 'strong' || token.type === 'em' || token.type === 'del' || token.type === 'mark')) {
             const depth = (active.get(token.type) ?? 0) + (exiting ? -1 : 1);
             if (depth)
                 active.set(token.type, depth);

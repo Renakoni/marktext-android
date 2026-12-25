@@ -1,7 +1,7 @@
 import type { Lexer, MarkedExtension, Token, Tokens } from 'marked';
 import type { IDelimiterRun, IDelimiterSpan } from '../../delimiters';
 import { Tokenizer } from 'marked';
-import { codePointBefore, codePointCharAt, delimiterFlanking, isCjkLabelCloser, pairDelimiters } from '../../delimiters';
+import { codePointBefore, codePointCharAt, delimiterFlanking, delimiterType, isCjkLabelCloser, pairDelimiters } from '../../delimiters';
 import { createLexer } from './longLines';
 
 interface IBoundaryChars {
@@ -9,12 +9,12 @@ interface IBoundaryChars {
     after: string;
 }
 
-function collectRuns(src: string, boundaries: IBoundaryChars, gfm: boolean, cjkEmphasis: boolean): IDelimiterRun[] {
+function collectRuns(src: string, boundaries: IBoundaryChars, gfm: boolean, cjkEmphasis: boolean, highlightSyntax: boolean): IDelimiterRun[] {
     const runs: IDelimiterRun[] = [];
     let i = 0;
     while (i < src.length) {
         const char = src[i];
-        if (char !== '*' && char !== '_' && !(gfm && char === '~')) {
+        if (char !== '*' && char !== '_' && !(gfm && char === '~') && !(highlightSyntax && char === '=')) {
             i++;
             continue;
         }
@@ -22,6 +22,8 @@ function collectRuns(src: string, boundaries: IBoundaryChars, gfm: boolean, cjkE
         const start = i;
         while (src[i] === char)
             i++;
+        if (char === '=' && i - start !== 2)
+            continue;
         if (char === '~' && i - start > 2)
             continue;
 
@@ -77,20 +79,20 @@ function sliceText<ParserOutput, RendererOutput>(token: Tokens.Text, start: numb
     return { ...token, raw, text: token.escaped ? raw : decodeText(raw, lexer) };
 }
 
-function applyDelimiters<ParserOutput, RendererOutput>(tokens: Token[], lexer: Lexer<ParserOutput, RendererOutput>, boundaries: IBoundaryChars, processed: WeakSet<Token[]>, cjkEmphasis: boolean): void {
+function applyDelimiters<ParserOutput, RendererOutput>(tokens: Token[], lexer: Lexer<ParserOutput, RendererOutput>, boundaries: IBoundaryChars, processed: WeakSet<Token[]>, cjkEmphasis: boolean, highlightSyntax: boolean): void {
     if (processed.has(tokens))
         return;
     processed.add(tokens);
     const gfm = lexer.options.gfm === true;
-    const marker = gfm ? /[*_~]/ : /[*_]/;
+    const marker = highlightSyntax ? /[*_~=]/ : gfm ? /[*_~]/ : /[*_]/;
     if (!tokens.some(token => isPlainText(token) && marker.test(token.raw)))
         return;
 
     const source = tokens.map(token => token.raw).join('');
     // Only actual parsed tokens shield delimiters; Marked's preliminary HTML/link mask also matches invalid syntax.
     // GFM autolinks retain interior delimiters as part of their destination (§6.9).
-    const masked = tokens.map(token => isPlainText(token) ? token.raw : token.raw.replace(/[*_~]/g, '+')).join('');
-    const spans = pairDelimiters(collectRuns(masked, boundaries, gfm, cjkEmphasis));
+    const masked = tokens.map(token => isPlainText(token) ? token.raw : token.raw.replace(/[*_~=]/g, '+')).join('');
+    const spans = pairDelimiters(collectRuns(masked, boundaries, gfm, cjkEmphasis, highlightSyntax));
     if (!spans.size)
         return;
 
@@ -114,7 +116,7 @@ function applyDelimiters<ParserOutput, RendererOutput>(tokens: Token[], lexer: L
                 const innerStart = pos + span.markerLength;
                 const innerEnd = span.end - span.markerLength;
                 result.push({
-                    type: source[pos] === '~' ? 'del' : span.markerLength === 2 ? 'strong' : 'em',
+                    type: delimiterType(source[pos], span.markerLength),
                     raw: source.slice(pos, span.end),
                     text: source.slice(innerStart, innerEnd),
                     tokens: buildTokens(innerStart, innerEnd),
@@ -144,7 +146,7 @@ function applyDelimiters<ParserOutput, RendererOutput>(tokens: Token[], lexer: L
         tokens.push(token);
 }
 
-export default function inlineDelimitersExtension(cjkEmphasis = true): MarkedExtension {
+export default function inlineDelimitersExtension(cjkEmphasis = true, highlightSyntax = false): MarkedExtension {
     const boundaries = new WeakMap<Lexer<unknown, unknown>, IBoundaryChars>();
     const processed = new WeakSet<Token[]>();
     const withLabelEdges = <T, ParserOutput, RendererOutput>(lexer: Lexer<ParserOutput, RendererOutput>, tokenize: () => T): T => {
@@ -163,6 +165,12 @@ export default function inlineDelimitersExtension(cjkEmphasis = true): MarkedExt
     };
 
     return {
+        extensions: highlightSyntax ? [{
+            name: 'mark',
+            renderer(token) {
+                return `<mark>${this.parser.parseInline(token.tokens!)}</mark>`;
+            },
+        }] : [],
         tokenizer: {
             link(src) {
                 if (src[0] !== '[' && !src.startsWith('!['))
@@ -204,7 +212,7 @@ export default function inlineDelimitersExtension(cjkEmphasis = true): MarkedExt
                                 : undefined);
                         }
                     }
-                    applyDelimiters(scope, lexer, edges, processed, cjkEmphasis);
+                    applyDelimiters(scope, lexer, edges, processed, cjkEmphasis, highlightSyntax);
                 };
                 // Extensions may lex new inline scopes in their own processAllTokens hooks.
                 visit(tokens);
@@ -220,7 +228,7 @@ export default function inlineDelimitersExtension(cjkEmphasis = true): MarkedExt
                         boundaries.delete(lexer);
                         const parsed = inlineTokens(source, tokens);
                         if (!options?.pedantic)
-                            applyDelimiters(parsed, lexer, edges, processed, cjkEmphasis);
+                            applyDelimiters(parsed, lexer, edges, processed, cjkEmphasis, highlightSyntax);
                         return parsed;
                     };
                     return block ? lexer.lex(source) : lexer.inlineTokens(source);

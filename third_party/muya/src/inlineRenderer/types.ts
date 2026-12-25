@@ -38,6 +38,7 @@ export interface IMathOptions {
 export interface ITokenizerFacOptions extends IMathOptions {
     cjkEmphasis?: boolean;
     superSubScript: boolean;
+    highlightSyntax?: boolean;
     footnote: boolean;
 }
 
@@ -62,6 +63,7 @@ export type Token
         | StrongEmToken
         | CodeEmojiMathToken
         | DelToken
+        | MarkToken
         | SuperSubScriptToken
         | FootnoteIdentifierToken
         | ImageToken
@@ -140,6 +142,8 @@ export type DelToken = IBaseToken & {
     children: Token[];
     backlash: string;
 };
+
+export type MarkToken = Omit<DelToken, 'type'> & { type: 'mark' };
 
 export type SuperSubScriptToken = IBaseToken & {
     type: 'super_sub_script';
