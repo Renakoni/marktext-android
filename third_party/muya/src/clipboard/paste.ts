@@ -395,7 +395,10 @@ function applyParsedPaste(
     if (markdown.trim().length === 0)
         return;
 
-    const states = new MarkdownToState(muya.options).generate(markdown);
+    const states = new MarkdownToState({
+        ...muya.options,
+        githubAlerts: muya.options.githubAlerts && ctx.wrapperBlock?.parent?.isScrollPage === true,
+    }).generate(markdown);
 
     if (states.length === 0)
         return;

@@ -11,7 +11,7 @@ import type { IBulletListState, IOrderListState, ITableState, ITaskListState, TS
 import type { IMuyaOptions, Nullable } from './types';
 import Format from './block/base/format';
 import { canTurnInto, insertBlockBelowByLabel, insertFrontMatterAtStart, replaceBlockByLabel } from './block/blockTransforms';
-import { canConvertGithubAlert, convertGithubAlert } from './block/githubAlerts';
+import { convertGithubAlert } from './block/githubAlerts';
 import { ScrollPage } from './block/scrollPage';
 import emptyStates from './config/emptyStates';
 import {
@@ -1264,7 +1264,7 @@ export class Muya {
         if (!this.options.githubAlerts || !label)
             return false;
         if (label === 'paragraph' || label === 'block-quote') {
-            if (!canConvertGithubAlert(block, label))
+            if (!githubAlertBlockType(block))
                 return false;
         }
         else if (!label.startsWith('github-alert ')) {
@@ -1272,7 +1272,7 @@ export class Muya {
         }
         const selection = this.editor.selection.getSelection();
         const spansContainers = selection && selection.anchor.block.outMostBlock !== selection.focus.block.outMostBlock;
-        if (spansContainers && label === 'block-quote' && !githubAlertBlockType(block))
+        if (spansContainers && label === 'block-quote')
             return false;
         if (!spansContainers)
             convertGithubAlert(block, label);

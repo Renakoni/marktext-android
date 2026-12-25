@@ -225,8 +225,12 @@ describe('gitHub Alert editing', () => {
         expect(muya.editor.clipboard.getClipboardData().text).toBe(muya.getMarkdown());
     });
 
-    it.each(['blockquote', 'ul-bullet'])('keeps alerts as ordinary quotes when wrapped inside %s', (command) => {
-        const muya = boot('Before\n\n> [!NOTE]\n> Body');
+    it.each([
+        ['blockquote', 'Before\n\n> [!NOTE]\n> Body'],
+        ['blockquote', '> [!NOTE]\n> Body\n\nAfter'],
+        ['ul-bullet', 'Before\n\n> [!NOTE]\n> Body'],
+    ])('keeps alerts as ordinary quotes when wrapped inside %s from %s', (command, markdown) => {
+        const muya = boot(markdown);
         const page = muya.editor.scrollPage!;
         const anchor = page.firstContentInDescendant()!;
         const focus = page.lastContentInDescendant()!;
@@ -301,6 +305,16 @@ describe('gitHub Alert editing', () => {
         muya.updateParagraph('blockquote');
         muya.flush();
         expect(muya.getState()).toMatchObject([{ name: 'block-quote', children: [{ text: 'Alpha' }, { text: 'Beta' }] }]);
+    });
+
+    it('does not unwrap an ordinary quote or remove a literal marker when converting its leaf to a paragraph', () => {
+        const muya = boot('> [!NOTE]');
+        first(muya).setCursor(0, 0, true);
+        muya.updateParagraph('paragraph');
+        expect(muya.getMarkdown().trim()).toBe('> [!NOTE]');
+        const quote = muya.editor.scrollPage!.firstChild as Parent;
+        convertGithubAlert(quote, 'paragraph');
+        expect(muya.getMarkdown().trim()).toBe('[!NOTE]');
     });
 
     it('copies a partial multi-paragraph body without joining paragraphs or inventing a type', () => {

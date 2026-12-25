@@ -54,7 +54,7 @@ export function convertGithubAlert(block: Parent, label: string, text?: string):
     let children: TState[] = isContainer ? state.children : [state];
     if (!isContainer && text !== undefined)
         children = [{ name: 'paragraph', text }];
-    const removeMarker = state.name === 'block-quote' && children[0]?.name === 'paragraph'
+    const removeMarker = !!type && state.name === 'block-quote' && children[0]?.name === 'paragraph'
         && !!matchGithubAlertMarker(children[0].text) && !block.firstChild?.domNode?.querySelector('a');
     if (removeMarker)
         children = children.slice(1);
