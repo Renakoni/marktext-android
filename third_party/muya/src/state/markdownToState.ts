@@ -28,6 +28,7 @@ const CONTAINER_TOKEN_TYPES = new Set([
     'block-end',
     'blockquote',
     'multilineBlockquote',
+    'githubAlert',
     'list',
     'list_item',
     'footnote',
@@ -91,6 +92,16 @@ export class MarkdownToState {
                     parentList[0].push(state);
                 }
                 parentList.shift();
+                break;
+            }
+
+            case 'githubAlert': {
+                state = { name: 'github-alert', meta: token.meta, children: [] };
+                parentList[0].push(state);
+                parentList.unshift(state.children);
+                tokens.unshift({ type: 'block-end', tokenType: 'githubAlert' });
+                for (let index = token.tokens.length - 1; index >= 0; index--)
+                    tokens.unshift(token.tokens[index] as TBlockToken);
                 break;
             }
 

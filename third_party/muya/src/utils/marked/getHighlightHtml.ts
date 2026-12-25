@@ -6,6 +6,7 @@ import Prism from 'prismjs';
 import { languageId } from '../prism/languageIds';
 import emojiExtension from './extensions/emoji';
 import footnoteExtension from './extensions/footnote';
+import githubAlertsExtension from './extensions/githubAlerts';
 import inlineDelimitersExtension from './extensions/inlineDelimiters';
 import inlineDiffExtension from './extensions/inlineDiff';
 import mathExtension from './extensions/math';
@@ -106,6 +107,8 @@ export function getHighlightHtml(
 
     marked.use(mathExtension(options, true));
     marked.use(multilineBlockquoteExtension(options.multilineBlockquote === true));
+    if (options.githubAlerts)
+        marked.use(githubAlertsExtension());
 
     if (softBreakSentinel) {
         // Text tokens inside an image LABEL are the one place a text

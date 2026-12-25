@@ -1,5 +1,6 @@
 import type { ITurnoverOptions } from './types';
 import { CLASS_NAMES, DEFAULT_TURNDOWN_CONFIG } from '../config';
+import { restoreGithubAlertQuotes } from '../utils/githubAlerts';
 import TurndownService, { usePluginsAddRules } from '../utils/turndownService';
 
 // Just because turndown change `\n`(soft line break) to space, So we add `span.ag-soft-line-break` to workaround.
@@ -56,6 +57,7 @@ function turnSoftBreakToSpan(html: string) {
             }
         }
     };
+    restoreGithubAlertQuotes(root!);
     travel(root!.childNodes);
 
     return root!.innerHTML.trim();
