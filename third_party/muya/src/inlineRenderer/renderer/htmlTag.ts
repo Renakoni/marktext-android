@@ -1,11 +1,12 @@
 import type { VNode } from 'snabbdom';
 import type Format from '../../block/base/format';
 import type { IRenderCursor } from '../../selection/types';
-import type { H, HTMLTagToken, ImageToken, ISyntaxRenderOptions, Token } from '../types';
+import type { H, HTMLTagToken, ISyntaxRenderOptions, Token } from '../types';
 import type Renderer from './index';
 import { BLOCK_TYPE6, CLASS_NAMES } from '../../config';
 import { snakeToCamel } from '../../utils';
 import sanitize, { isValidAttribute } from '../../utils/dompurify';
+import { isImageToken } from '../../utils/image';
 
 function renderHtmlTagChildren(
     renderer: Renderer,
@@ -139,43 +140,30 @@ export default function htmlTag(
         return [h(`span.${CLASS_NAMES.MU_HTML_TAG}`, [marker, h('br')])];
     }
 
-    switch (tag) {
-    // Handle html img.
-        case 'img': {
-            // `<img>` html_tag tokens and markdown image tokens overlap on the
-            // fields `image()` actually reads (`raw`, `range`, `attrs.src/alt/
-            // title/width/height/'data-align'`), but their static shapes
-            // diverge — HTMLTagToken.attrs is `Record<string, string | null>`,
-            // ImageToken.attrs is the strict `{ src; title; alt }`. Routing
-            // html `<img>` through `image()` is a deliberate runtime contract;
-            // express the structural pun in one place.
-            // eslint-disable-next-line no-restricted-syntax
-            return this.image({ h, cursor, block, token: token as unknown as ImageToken, outerClass });
-        }
+    if (isImageToken(token))
+        return this.image({ h, cursor, block, token, outerClass });
 
-        default:
-            // handle void html tag
-            if (!closeTag) {
-                return [h(`span.${CLASS_NAMES.MU_HTML_TAG}`, openContent)];
-            }
-            else if (tag === 'ruby') {
-                return this.htmlRuby({
-                    h,
-                    cursor,
-                    block,
-                    token,
-                    outerClass,
-                });
-            }
-            else {
-                return buildRawHtmlTag(
-                    token,
-                    tagClassName,
-                    openContent,
-                    closeContent,
-                    anchor,
-                    h,
-                );
-            }
+    // handle void html tag
+    if (!closeTag) {
+        return [h(`span.${CLASS_NAMES.MU_HTML_TAG}`, openContent)];
+    }
+    else if (tag === 'ruby') {
+        return this.htmlRuby({
+            h,
+            cursor,
+            block,
+            token,
+            outerClass,
+        });
+    }
+    else {
+        return buildRawHtmlTag(
+            token,
+            tagClassName,
+            openContent,
+            closeContent,
+            anchor,
+            h,
+        );
     }
 }

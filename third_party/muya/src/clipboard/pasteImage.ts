@@ -6,7 +6,7 @@ import { CLASS_NAMES } from '../config';
 import { tokenizer } from '../inlineRenderer/lexer';
 import { SelectionType } from '../selection/types';
 import { getUniqueId } from '../utils';
-import { encodeImageSrc, getImageInfo } from '../utils/image';
+import { encodeImageSrc, getImageInfo, isImageToken, matchesImageSource } from '../utils/image';
 import { readFileAsDataURL, resolveClipboardImagePath } from '../utils/paste';
 
 /**
@@ -258,14 +258,13 @@ export function isClipboardImage(text: string, html: string, selected: boolean):
         return false;
     const tokens = tokenizer(text);
     const token = tokens[0];
-    return tokens.length === 1 && token.raw === text
-        && (token.type === 'image' || (token.type === 'html_tag' && token.tag === 'img' && token.kind !== 'closing-tag'));
+    return tokens.length === 1 && isImageToken(token);
 }
 
 export function replaceSelectedImageSource(clipboard: Clipboard, source: string): void {
     const { block, token } = clipboard.selection.image!;
     const { start, end } = token.range;
-    if (!block.outMostBlock || block.text.slice(start, end) !== token.raw)
+    if (!block.outMostBlock || !matchesImageSource(block.text, token))
         return;
     clipboard.selection.activate(SelectionType.TEXT);
     block.text = block.text.slice(0, start) + source + block.text.slice(end);

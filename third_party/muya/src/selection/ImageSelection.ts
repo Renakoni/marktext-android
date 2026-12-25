@@ -4,7 +4,7 @@ import type Selection from './index';
 import type { IImageSelectionData } from './types';
 import { BLOCK_DOM_PROPERTY, CLASS_NAMES } from '../config';
 import { isHTMLElement, isKeyboardEvent } from '../utils';
-import { getImageInfo, getImageSrc } from '../utils/image';
+import { getImageInfo, getImageSrc, matchesImageSource } from '../utils/image';
 import { findContentDOM } from './dom';
 import { SelectionType } from './types';
 
@@ -47,7 +47,7 @@ class ImageSelection {
         if (!selected)
             return;
 
-        if (!selected.block.outMostBlock) {
+        if (!selected.block.outMostBlock || !matchesImageSource(selected.block.text, selected.token)) {
             this.selected = null;
             return;
         }
@@ -68,7 +68,7 @@ class ImageSelection {
 
     private _previewSelectedImage(selected: IImageSelectionData) {
         const { token, imageId } = selected;
-        const tokenSrc = token.src || token.attrs.src || '';
+        const tokenSrc = token.attrs.src;
         const imgSrc
             = this._muya.domNode
                 .querySelector<HTMLImageElement>(`#${imageId} img`)
@@ -114,7 +114,7 @@ class ImageSelection {
 
         if (isHTMLElement(target) && target.tagName === 'IMG') {
             if (event instanceof MouseEvent && (event.metaKey || event.ctrlKey)) {
-                const tokenSrc = imageInfo.token.src || imageInfo.token.attrs.src || '';
+                const tokenSrc = imageInfo.token.attrs.src;
                 const src = getImageSrc(tokenSrc).src || target.getAttribute('src') || '';
                 if (src) {
                     eventCenter.emit('format-click', {

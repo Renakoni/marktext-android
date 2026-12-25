@@ -1,13 +1,27 @@
-import type { ImageToken } from '../inlineRenderer/types';
+import type { HTMLTagToken, ImageToken, Token } from '../inlineRenderer/types';
 import { DATA_URL_REG, IMAGE_EXT_REG, isWin, URL_REG } from '../config/index';
 import { tokenizer } from '../inlineRenderer/lexer';
-import { escapeLinkAttribute } from './markdownEscape';
 import { findContentDOM, getOffsetOfParagraph } from '../selection/dom';
 import { encodeDirnameForUrl, localPathToFileUrl } from './fileUrl';
+import { escapeLinkAttribute } from './markdownEscape';
+
+export type TSelectableImageToken = ImageToken | (HTMLTagToken & {
+    tag: 'img';
+    kind: 'tag';
+    attrs: ImageToken['attrs'];
+});
 
 export interface IImageInfo {
-    token: ImageToken;
+    token: TSelectableImageToken;
     imageId: string;
+}
+
+export function isImageToken(token: Token | undefined): token is TSelectableImageToken {
+    return token?.type === 'image' || (token?.type === 'html_tag' && token.tag === 'img' && token.kind === 'tag');
+}
+
+export function matchesImageSource(text: string, token: TSelectableImageToken) {
+    return text.slice(token.range.start, token.range.end) === token.raw;
 }
 
 declare global {
@@ -21,7 +35,9 @@ export function getImageInfo(image: HTMLElement): IImageInfo {
     const raw = image.getAttribute('data-raw')!;
     const offset = getOffsetOfParagraph(image, paragraph);
     const tokens = tokenizer(raw);
-    const token = tokens[0] as ImageToken;
+    const token = tokens[0];
+    if (!isImageToken(token))
+        throw new Error('Image wrapper does not contain an image token');
     token.range = {
         start: offset,
         end: offset + raw.length,

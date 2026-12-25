@@ -352,3 +352,21 @@ describe('format.backspaceHandler — edits that change the block type (#5388)',
         ]);
     });
 });
+
+describe('backspace after a closing image tag', () => {
+    it.each([
+        'x </img>',
+        'x </IMG >',
+        '![keep](https://example.com/keep.png) x </img>',
+        'x <img src="https://example.com/keep.png"> </img>',
+    ])('deletes text without selecting an image in %j', (markdown) => {
+        const muya = bootMuya(markdown);
+        const block = caretInFirstBlock(muya, markdown.length);
+        pressBackspace(block);
+        muya.flush();
+
+        expect(muya.editor.selection.image).toBeNull();
+        expect(muya.getMarkdown()).toBe(markdown.slice(0, -1) + '\n');
+        muya.destroy();
+    });
+});

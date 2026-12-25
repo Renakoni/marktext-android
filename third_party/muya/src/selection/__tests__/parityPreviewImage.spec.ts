@@ -74,6 +74,33 @@ function selectImage(img: HTMLImageElement): void {
 }
 
 describe('parity PG10: Space previews a selected image', () => {
+    it.each([' ', 'Backspace', 'Delete', 'Enter'])('ignores %j when the image source has changed', (key) => {
+        const { muya, img } = bootImage('https://example.com/pic.png');
+        selectImage(img);
+        const { selection } = muya.editor;
+        const { block } = selection.image!;
+        const preview = vi.fn();
+        muya.on('preview-image', preview);
+        block.text = 'replacement';
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+        document.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(false);
+        expect(preview).not.toHaveBeenCalled();
+        expect(selection.image).toBeNull();
+        expect(block.text).toBe('replacement');
+    });
+
+    it('does not cut replacement text after a clipboard write', () => {
+        const { muya, img } = bootImage('https://example.com/pic.png');
+        selectImage(img);
+        const { selection, clipboard } = muya.editor;
+        const { block } = selection.image!;
+        const payload = clipboard.getClipboardData();
+        block.text = 'replacement';
+        clipboard.cutSelectionToClipboardData(payload);
+        expect(block.text).toBe('replacement');
+    });
+
     it.each([' ', 'Backspace', 'Delete'])('ignores %j after the selected image block is removed', (key) => {
         const { muya, img } = bootImage('https://example.com/pic.png');
         selectImage(img);
