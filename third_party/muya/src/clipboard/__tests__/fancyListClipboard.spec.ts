@@ -33,6 +33,7 @@ async function paste(muya: Muya, text: string, html = '') {
         clipboardData: { getData: (type: string) => type === 'text/plain' ? text : html, files: [], items: [] },
     } as unknown as ClipboardEvent;
     await muya.editor.clipboard.pasteHandler(event, text, html);
+    muya.flush();
 }
 
 function listStyles(states: TState[]): string[] {

@@ -64,3 +64,24 @@ test('Android Back closes find and reading before leaving the editor', async ({ 
   await back()
   await expect(page.getByTestId('editor-host').locator('.mu-editor')).toHaveAttribute('contenteditable', 'true')
 })
+
+test('follows trusted reading links once and keeps local targets inside the editor', async ({ page }) => {
+  await openLocalDraft(page, {
+    ...draft,
+    markdown: draft.markdown + '\n[Local](./note.md) [Guide](https://example.org/guide)\n',
+  })
+  await toggleReading(page)
+  await page.evaluate(() => {
+    window.open = url => {
+      document.body.dataset.opened = (document.body.dataset.opened ?? '') + String(url)
+      return null
+    }
+  })
+  const local = page.getByRole('link', { name: 'Local' })
+  const guide = page.getByRole('link', { name: 'Guide' })
+  await local.press('Enter')
+  await guide.dispatchEvent('keydown', { key: 'Enter', bubbles: true })
+  await expect(page.locator('body')).not.toHaveAttribute('data-opened')
+  await guide.click()
+  await expect(page.locator('body')).toHaveAttribute('data-opened', 'https://example.org/guide')
+})

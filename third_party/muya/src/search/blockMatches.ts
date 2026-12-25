@@ -68,7 +68,7 @@ function matchReadingRun(block: Content, query: string, options: ISearchOption, 
             continue;
         const start = sourceOffset(index, false);
         const end = sourceOffset(index + match.length, true);
-        const previous = matches.at(-1);
+        const previous = matches[matches.length - 1];
         // A decoded entity can have multiple matches that share a single highlightable range.
         if (previous?.start === start && previous.end === end)
             continue;
