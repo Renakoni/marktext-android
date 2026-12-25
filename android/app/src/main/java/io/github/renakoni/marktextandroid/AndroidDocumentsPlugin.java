@@ -52,7 +52,7 @@ public class AndroidDocumentsPlugin extends Plugin {
     private static final String CALLBACK_PICK_IMAGE_DOCUMENT = "pickImageDocumentResult";
     private static final String EVENT_OPEN_WITH_DOCUMENT = "openWithDocument";
     private static final String EVENT_SHARE_DOCUMENT = "shareDocument";
-    private static final String IMPORTED_IMAGE_DIRECTORY = "images";
+    static final String IMPORTED_IMAGE_DIRECTORY = "images";
     // Native mirror of the web-layer encoding settings. Cold-start intents
     // (ACTION_VIEW / ACTION_SEND) are read in load(), before the WebView has
     // booted and pushed settings through configureMarkdownSettings — without

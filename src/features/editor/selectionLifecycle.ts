@@ -1,4 +1,5 @@
 import type { Ref } from 'vue'
+import { copyTextToClipboard } from '../../lib/clipboard'
 import type { MuyaEditor } from './editorRuntime'
 import { captureSelectionWithin, resolveEditorDomNode } from './editorInlineInsert'
 import { caretRangeAtPoint, type SelectionToolbarCommandId } from './selectionToolbar'
@@ -368,6 +369,34 @@ export function createEditorSelectionLifecycle(
         })
       }
       if (commandId === 'copy' || commandId === 'cut') {
+        // Image selection lives in Muya, without a corresponding DOM text range.
+        // Restoring the old caret first would clear the selected image.
+        const { selection, clipboard } = activeEditor.editor
+        const image = selection.image
+        if (image && !restoreRange) {
+          const { block, token } = image
+          const isCurrent = () =>
+            selection.image === image &&
+            activeEditor.domNode.contains(block.domNode) &&
+            block.text.slice(token.range.start, token.range.end) === token.raw
+          if (!isCurrent() || !token.raw) return
+          const payload = clipboard.getClipboardData()
+          const written = isAndroidSelectionControlAvailable()
+            ? await writeAndroidClipboardText(payload.text, token.attrs.src)
+            : await copyTextToClipboard(payload.text)
+          if (
+            written &&
+            commandId === 'cut' &&
+            options.currentScreen.value === 'editor' &&
+            options.editorReady.value &&
+            options.getEditor() === activeEditor &&
+            isCurrent()
+          ) {
+            clipboard.cutSelectionToClipboardData(payload)
+          }
+          return
+        }
+
         const restoredRange = restoreEditorSelectionRange(activeEditor, rangeBeforeCommand)
         if (!restoredRange) {
           restoreEditorSelectionIfCollapsed(restoreRange)

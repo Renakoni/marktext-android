@@ -1,6 +1,7 @@
 package io.github.renakoni.marktextandroid;
 
 import android.content.ClipData;
+import android.content.ClipDescription;
 import android.content.Context;
 import android.net.Uri;
 import android.util.Log;
@@ -94,17 +95,12 @@ final class SharePreparation {
         StringBuffer rewrittenMarkdown = new StringBuffer();
 
         while (matcher.find()) {
-            String fileName = normalizeImportedImageFileName(Uri.decode(matcher.group(1)));
-            if (fileName.length() == 0) {
+            File importedImage = importedImageFile(importedImageDirectory, matcher.group(1));
+            if (importedImage == null) {
                 continue;
             }
 
-            File importedImage = new File(importedImageDirectory, fileName);
-            if (!isFileInDirectory(importedImage, importedImageDirectory) || !importedImage.isFile()) {
-                Log.w(TAG, "Skipping missing Android image during share: " + safeForLog(fileName));
-                continue;
-            }
-
+            String fileName = importedImage.getName();
             images.put(fileName, importedImage);
             matcher.appendReplacement(rewrittenMarkdown, Matcher.quoteReplacement(fileName));
         }
@@ -223,10 +219,36 @@ final class SharePreparation {
         }
     }
 
-    private static String safeForLog(String value) {
-        if (value == null) {
-            return "";
+    private static File importedImageFile(File directory, String encodedName) {
+        String name = normalizeImportedImageFileName(Uri.decode(encodedName));
+        if (name.isEmpty()) {
+            return null;
         }
-        return value.replace('\r', ' ').replace('\n', ' ').trim();
+        File file = new File(directory, name);
+        return isFileInDirectory(file, directory) && file.isFile() ? file : null;
+    }
+
+    static ClipData buildSelectionClip(Context context, String label, String text, String imageSource) {
+        // Only attach an explicitly selected, app-owned import. Never scan text
+        // for image references or re-grant a linked document provider URI.
+        if (imageSource != null) {
+            Matcher matcher = MARKTEXT_IMAGE_SOURCE_PATTERN.matcher(imageSource);
+            if (matcher.matches()) {
+                File directory = new File(context.getFilesDir(), AndroidDocumentsPlugin.IMPORTED_IMAGE_DIRECTORY);
+                File image = importedImageFile(directory, matcher.group(1));
+                if (image != null) {
+                    Uri uri = FileProvider.getUriForFile(context, context.getPackageName() + ".fileprovider", image);
+                    String mime = context.getContentResolver().getType(uri);
+                    if (mime != null && mime.startsWith("image/")) {
+                        return new ClipData(
+                            label,
+                            new String[] { mime, ClipDescription.MIMETYPE_TEXT_PLAIN },
+                            new ClipData.Item(text, null, uri)
+                        );
+                    }
+                }
+            }
+        }
+        return ClipData.newPlainText(label, text);
     }
 }

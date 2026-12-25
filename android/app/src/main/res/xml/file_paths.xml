@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <external-path name="my_images" path="." />
+    <files-path name="imported_images" path="images/" />
     <cache-path name="shared_markdown" path="shared-markdown/" />
     <cache-path name="shared_pdf" path="shared-pdf/" />
     <cache-path name="log_exports" path="log-exports/" />
