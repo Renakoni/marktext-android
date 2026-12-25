@@ -40,16 +40,6 @@ describe('editingSettings', () => {
     })
   })
 
-  it('applies the CJK emphasis preference when opening and updating an editor', () => {
-    const settings = getEditingSettings((key, value) =>
-      key === 'cjkEmphasis' ? (false as typeof value) : value,
-    )
-    expect(getMuyaEditingOptions(settings).cjkEmphasis).toBe(false)
-    expect(getMuyaEditingRuntimeUpdates(settings, DEFAULT_EDITING_SETTINGS)).toEqual([
-      { kind: 'setOptions', options: { cjkEmphasis: false }, forceRender: true },
-    ])
-  })
-
   it('normalizes stored values before handing them to Muya', () => {
     const values = new Map<string, boolean | number | string>([
       ['autoPairBracket', false],
@@ -194,5 +184,15 @@ describe('editingSettings', () => {
     }
 
     expect(getMuyaEditingRuntimeUpdates(next, DEFAULT_EDITING_SETTINGS)).toEqual([])
+  })
+
+  it('applies the CJK emphasis preference when opening and updating an editor', () => {
+    const settings = getEditingSettings((key, value) =>
+      key === 'cjkEmphasis' ? (false as typeof value) : value,
+    )
+    expect(getMuyaEditingOptions(settings).cjkEmphasis).toBe(false)
+    expect(getMuyaEditingRuntimeUpdates(settings, DEFAULT_EDITING_SETTINGS)).toEqual([
+      { kind: 'setOptions', options: { cjkEmphasis: false }, forceRender: true },
+    ])
   })
 })
