@@ -18,8 +18,10 @@ const source = typeof props.media.source === 'string'
 const failed = ref(false)
 const sharing = ref(false)
 const shareFailed = ref(false)
+// Image elements provide absolute URLs. A broken source should still show
+// the preview error and a close button without throwing in the setup hook.
 const canShare = isAndroidDocumentAccessAvailable() &&
-  (typeof props.media.source !== 'string' || /^(data:|blob:)/i.test(source) || new URL(source, location.href).origin === location.origin)
+  (/^(data:|blob:)/i.test(source) || source.startsWith(location.origin + '/'))
 
 async function share() {
   if (!image.value || sharing.value) return
