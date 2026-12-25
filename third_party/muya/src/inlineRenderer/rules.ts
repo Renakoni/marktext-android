@@ -1,4 +1,4 @@
-import { escapeCharacters } from '../config/escapeCharacter';
+import { ASCII_PUNCTUATION, CHARACTER_REFERENCE } from '../utils/markdownEscape';
 
 // The whole paragraph must be one opening line. Backticks in the info
 // string are allowed only with a tilde fence (CommonMark §4.5).
@@ -32,12 +32,11 @@ export const commonMarkRules = {
     html_tag:
     // eslint-disable-next-line regexp/no-super-linear-backtracking, regexp/optimal-quantifier-concatenation
     /^(<!--[\s\S]*?-->|(<([a-z][a-z\d-]*)(?=[\s/>])[^<>]*>)(?:([\s\S]*?)(<\/\3 *>))?)/i,
-    html_escape: new RegExp(`^(${escapeCharacters.join('|')}|&#(?:\\d{1,7}|x[\\da-f]{1,6});)`, 'i'),
+    html_escape: new RegExp(`^${CHARACTER_REFERENCE.source}`, 'i'),
     soft_line_break: /^(\n)(?!\n)/,
     hard_line_break: /^( {2,}|\\)(\n)(?!\n)( *)/,
 
-    // patched math marker `$`
-    backlash: /^(\\)([\\`*{}[\]()#+\-.!_>~:|<$&])/,
+    backlash: new RegExp(`^(\\\\)(${ASCII_PUNCTUATION.source})`),
 };
 
 export type CommonMarkRules = typeof commonMarkRules;

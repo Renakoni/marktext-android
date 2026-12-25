@@ -1,7 +1,7 @@
 import type { ImageToken } from '../inlineRenderer/types';
 import { DATA_URL_REG, IMAGE_EXT_REG, isWin, URL_REG } from '../config/index';
 import { tokenizer } from '../inlineRenderer/lexer';
-import { escapeLinkAttribute } from '../inlineRenderer/linkDestination';
+import { escapeLinkAttribute } from './markdownEscape';
 import { findContentDOM, getOffsetOfParagraph } from '../selection/dom';
 import { encodeDirnameForUrl, localPathToFileUrl } from './fileUrl';
 

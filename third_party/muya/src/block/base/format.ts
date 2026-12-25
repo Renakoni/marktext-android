@@ -27,7 +27,7 @@ import {
 } from '../../config';
 import { generator, tokenizer } from '../../inlineRenderer/lexer';
 import { tokenEvents } from '../../inlineRenderer/tokenTraversal';
-import { encodeLinkTitle } from '../../inlineRenderer/linkDestination';
+import { encodeLinkTitle } from '../../utils/markdownEscape';
 import Selection, { getCursorReference } from '../../selection';
 import { getTextContent } from '../../selection/dom';
 import { isListItemState } from '../../state/types';
