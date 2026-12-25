@@ -40,6 +40,7 @@ export interface IMuyaOptions {
     texMathGfm: boolean;
     texMathSingleBackslash: boolean;
     texMathDoubleBackslash: boolean;
+    highlightSyntax: boolean;
     autoMoveCheckedToEnd: boolean;
     disableHtml: boolean;
     locale: {

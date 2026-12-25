@@ -687,6 +687,14 @@ const SETTINGS_DETAIL_SECTIONS_BASE: Partial<Record<SettingsPage, readonly Setti
         },
         {
           kind: 'toggle',
+          id: 'highlightSyntax',
+          implementation: 'runtime',
+          labelKey: 'settings.markdown.highlightSyntax',
+          defaultValue: false,
+          testId: 'settings-markdown-highlight',
+        },
+        {
+          kind: 'toggle',
           id: 'superSubScript',
           implementation: 'runtime',
           labelKey: 'settings.markdown.superSub',

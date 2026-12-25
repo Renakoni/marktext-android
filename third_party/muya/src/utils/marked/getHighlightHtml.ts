@@ -81,7 +81,7 @@ export function getHighlightHtml(
     // chains rather than replaces, so reusing a module-level singleton would
     // cause walkTokens to fire N times after N invocations and corrupt token
     // state (e.g. wiping `lang` on subsequent runs).
-    const marked = new Marked(inlineDelimitersExtension(options.cjkEmphasis));
+    const marked = new Marked(inlineDelimitersExtension(options.cjkEmphasis, options.highlightSyntax));
     if (targetHeading) {
         const { index, marker } = targetHeading;
         let current = 0;

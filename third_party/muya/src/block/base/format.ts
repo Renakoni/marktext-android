@@ -111,6 +111,8 @@ function getOffset(offset: number, token: Token) {
 
         case 'del':
 
+        case 'mark':
+
         case 'em':
 
         case 'inline_code':
@@ -135,6 +137,8 @@ function clearFormat(token: Token, cursor: IContentCursor) {
         case 'strong':
 
         case 'del':
+
+        case 'mark':
 
         case 'em':
 
@@ -1772,8 +1776,12 @@ class Format extends Content {
             case 'mark':
 
             case 'u': {
-                const MARKER = FORMAT_TAG_MAP[type];
                 const oldText = this.text;
+                // Runs of three or more equals signs stay literal in Markdown.
+                const useEquals = type === 'mark' && this.muya.options.highlightSyntax
+                    && oldText[start.offset - 1] !== '=' && oldText[end.offset] !== '='
+                    && !/^=|=$|==|^\s+$/.test(oldText.substring(start.offset, end.offset));
+                const MARKER = useEquals ? { open: '==', close: '==' } : FORMAT_TAG_MAP[type];
                 this.text
                     = oldText.substring(0, start.offset)
                         + MARKER.open

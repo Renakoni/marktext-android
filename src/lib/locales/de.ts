@@ -368,6 +368,7 @@ export const de = {
   'settings.markdown.texMathDollars': 'TeX-Formeln mit $ und $$',
   'settings.markdown.texMathSingleBackslash': 'TeX-Formeln  \\(…\\)  \\[…\\]',
   'settings.markdown.texMathDoubleBackslash': 'TeX-Formeln  \\\\(…\\\\)  \\\\[…\\\\]',
+  'settings.markdown.highlightSyntax': 'Mit ==Text== hervorheben',
   'settings.markdown.superSub': 'Hoch-/Tiefgestellt',
   'settings.markdown.gitlab': 'GitHub-Formeln (inline und als Block)',
   'settings.markdown.softBreakAsSpace': 'Weiche Umbrüche als Leerzeichen',

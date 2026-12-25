@@ -26,6 +26,7 @@ export type EditingSettingKey =
   | 'texMathDollars'
   | 'texMathSingleBackslash'
   | 'texMathDoubleBackslash'
+  | 'highlightSyntax'
   | 'superSubScript'
   | 'renderSoftBreakAsSpace'
   | 'isHtmlEnabled'
@@ -60,6 +61,7 @@ export interface EditingSettings {
   texMathDollars: boolean
   texMathSingleBackslash: boolean
   texMathDoubleBackslash: boolean
+  highlightSyntax: boolean
   superSubScript: boolean
   renderSoftBreakAsSpace: boolean
   isHtmlEnabled: boolean
@@ -112,6 +114,7 @@ export const EDITING_SETTING_KEYS = [
   'texMathDollars',
   'texMathSingleBackslash',
   'texMathDoubleBackslash',
+  'highlightSyntax',
   'superSubScript',
   'renderSoftBreakAsSpace',
   'isHtmlEnabled',
@@ -147,6 +150,7 @@ export const DEFAULT_EDITING_SETTINGS = {
   texMathDollars: true,
   texMathSingleBackslash: false,
   texMathDoubleBackslash: false,
+  highlightSyntax: false,
   superSubScript: false,
   renderSoftBreakAsSpace: false,
   isHtmlEnabled: true,
@@ -279,6 +283,7 @@ export function normalizeEditingSettingValue(key: EditingSettingKey, value: Sett
     case 'texMathDollars':
     case 'texMathSingleBackslash':
     case 'texMathDoubleBackslash':
+    case 'highlightSyntax':
     case 'superSubScript':
     case 'renderSoftBreakAsSpace':
     case 'isHtmlEnabled':
@@ -397,6 +402,10 @@ export function getEditingSettings(
       getValue('texMathDoubleBackslash', DEFAULT_EDITING_SETTINGS.texMathDoubleBackslash),
       DEFAULT_EDITING_SETTINGS.texMathDoubleBackslash,
     ),
+    highlightSyntax: normalizeBoolean(
+      getValue('highlightSyntax', DEFAULT_EDITING_SETTINGS.highlightSyntax),
+      DEFAULT_EDITING_SETTINGS.highlightSyntax,
+    ),
     superSubScript: normalizeBoolean(
       getValue('superSubScript', DEFAULT_EDITING_SETTINGS.superSubScript),
       DEFAULT_EDITING_SETTINGS.superSubScript,
@@ -482,6 +491,7 @@ export function getMuyaEditingOptions(settings: EditingSettings): MuyaEditingOpt
     texMathDollars: settings.texMathDollars,
     texMathSingleBackslash: settings.texMathSingleBackslash,
     texMathDoubleBackslash: settings.texMathDoubleBackslash,
+    highlightSyntax: settings.highlightSyntax,
     superSubScript: settings.superSubScript,
     footnote: settings.footnote,
     renderSoftBreakAsSpace: settings.renderSoftBreakAsSpace,
@@ -619,6 +629,12 @@ export function getMuyaEditingRuntimeUpdates(
     next.texMathDoubleBackslash !== previous.texMathDoubleBackslash,
     'texMathDoubleBackslash',
     next.texMathDoubleBackslash,
+    true,
+  )
+  setOption(
+    next.highlightSyntax !== previous.highlightSyntax,
+    'highlightSyntax',
+    next.highlightSyntax,
     true,
   )
   setOption(

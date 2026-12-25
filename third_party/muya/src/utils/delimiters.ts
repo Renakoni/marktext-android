@@ -21,6 +21,8 @@ export interface IDelimiterRun {
 export function delimiterFlanking(char: string, before: string, after: string, cjkEmphasis = true) {
     const beforeWhitespace = UNICODE_WHITESPACE.test(before);
     const afterWhitespace = UNICODE_WHITESPACE.test(after);
+    if (char === '=')
+        return { canOpen: !afterWhitespace, canClose: !beforeWhitespace };
     const beforePunctuation = UNICODE_PUNCTUATION.test(before);
     const afterPunctuation = UNICODE_PUNCTUATION.test(after);
     const beforeBoundary = beforeWhitespace || beforePunctuation || (cjkEmphasis && CJK_CHARACTER.test(before));
@@ -66,6 +68,14 @@ export function isCjkLabelCloser(src: string, start: number, end: number): boole
         && src[start - 1] === '：'
         && CJK_CHARACTER.test(codePointBefore(src, start - 1))
         && /^[A-Z0-9]$/i.test(codePointCharAt(src, end) ?? '');
+}
+
+export function delimiterType(marker: string, length: number) {
+    if (marker === '=')
+        return 'mark';
+    if (marker === '~')
+        return 'del';
+    return length === 2 ? 'strong' : 'em';
 }
 
 function remainingLength(run: IDelimiterRun) {

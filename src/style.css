@@ -1371,6 +1371,10 @@ textarea {
   text-decoration: line-through;
 }
 
+.outline-row-text .mark {
+  background: rgba(255, 196, 0, 0.3);
+}
+
 .outline-row-text .code {
   font-family: monospace;
   white-space: pre-wrap;

@@ -367,6 +367,7 @@ export const ja = {
   'settings.markdown.texMathDollars': '$ と $$ を使う TeX 数式',
   'settings.markdown.texMathSingleBackslash': 'TeX 数式  \\(…\\)  \\[…\\]',
   'settings.markdown.texMathDoubleBackslash': 'TeX 数式  \\\\(…\\\\)  \\\\[…\\\\]',
+  'settings.markdown.highlightSyntax': '==テキスト== でハイライト',
   'settings.markdown.superSub': '上付き/下付き文字',
   'settings.markdown.gitlab': 'GitHub 数式（インラインとブロック）',
   'settings.markdown.softBreakAsSpace': 'ソフト改行をスペースに',

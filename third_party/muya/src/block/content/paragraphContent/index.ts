@@ -147,6 +147,7 @@ const END_FORMAT_HANDLERS: Record<string, TEndFormatHandler> = {
     inline_code: endHitStrongLike,
     emoji: endHitStrongLike,
     del: endHitStrongLike,
+    mark: endHitStrongLike,
     inline_math: endHitStrongLike,
     image: endHitImageLink,
     link: endHitImageLink,

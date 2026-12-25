@@ -7,4 +7,5 @@ export const DEFAULT_OPTIONS = {
     frontMatter: true,
     cjkEmphasis: true,
     superSubScript: true,
+    highlightSyntax: false,
 };

@@ -25,7 +25,7 @@ function linkLabel(tokens: Token[], text: string, start: number, end: number): s
         const coversToken = start <= range.start && end >= range.end;
         if (coversToken && (token.type === 'backlash' || token.type === 'html_escape'))
             continue;
-        if (token.type === 'strong' || token.type === 'em' || token.type === 'del') {
+        if (token.type === 'strong' || token.type === 'em' || token.type === 'del' || token.type === 'mark') {
             const insideContent = start >= range.start + token.marker.length
                 && end <= range.end - token.marker.length;
             if (coversToken || insideContent)

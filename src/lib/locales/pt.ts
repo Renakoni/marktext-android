@@ -367,6 +367,7 @@ export const pt = {
   'settings.markdown.texMathDollars': 'Fórmulas TeX com $ e $$',
   'settings.markdown.texMathSingleBackslash': 'Fórmulas TeX  \\(…\\)  \\[…\\]',
   'settings.markdown.texMathDoubleBackslash': 'Fórmulas TeX  \\\\(…\\\\)  \\\\[…\\\\]',
+  'settings.markdown.highlightSyntax': 'Realçar com ==texto==',
   'settings.markdown.superSub': 'Sobrescrito/subscrito',
   'settings.markdown.gitlab': 'Fórmulas do GitHub (em linha e em bloco)',
   'settings.markdown.softBreakAsSpace': 'Quebras suaves como espaços',
