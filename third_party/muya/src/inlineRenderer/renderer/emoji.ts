@@ -3,6 +3,8 @@ import type { CodeEmojiMathToken, ISyntaxRenderOptions } from '../types';
 import type Renderer from './index';
 import { CLASS_NAMES } from '../../config';
 import { validEmoji } from '../../utils/emoji';
+import { renderedText } from '../readingText';
+import { renderCharacter } from './htmlEscape';
 
 // render token of emoji to vnode
 export default function emoji(
@@ -12,6 +14,8 @@ export default function emoji(
     const { start: rStart, end: rEnd } = token.range;
     const className = this.getClassName(outerClass, block, token, cursor);
     const validation = validEmoji(token.content);
+    if (this.reading && validation)
+        return [renderCharacter(this, { h, block, token }, className, validation.emoji, 'mu-reading-emoji')];
     const finalClass = validation ? className : CLASS_NAMES.MU_WARN;
     const contentSelector
         = finalClass !== CLASS_NAMES.MU_GRAY
@@ -71,8 +75,8 @@ export default function emoji(
         : h(contentSelector, content);
 
     return [
-        h(startMarkerSelector, token.marker),
-        emojiVNode,
-        h(endMarkerSelector, token.marker),
+        h(startMarkerSelector, [renderedText(this.reading, token.marker, rStart)]),
+        renderedText(this.reading, token.content, rStart + token.marker.length, rEnd - token.marker.length, emojiVNode),
+        h(endMarkerSelector, [renderedText(this.reading, token.marker, rEnd - token.marker.length)]),
     ];
 }

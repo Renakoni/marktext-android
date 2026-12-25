@@ -5,7 +5,8 @@ import type { Muya } from '../muya';
 import type { IMatch, ISearchOption } from './types';
 import { unfoldAllSections } from '../block/folding';
 import { DEFAULT_SEARCH_OPTIONS } from '../config';
-import { buildRegexValue, matchString } from '../utils/search';
+import { buildRegexValue } from '../utils/search';
+import { matchBlock } from './blockMatches';
 
 // Re-rendering inline DOM is substantially more expensive than collecting
 // matches on Android WebView. Above this bound, keep the exact result set and
@@ -124,6 +125,18 @@ export class Search {
                 this._rendered.set(block, { text: block.text, highlights });
             else
                 this._rendered.delete(block);
+
+            // Keep Android's find input and its IME selection intact. A reading
+            // highlight only needs a render, never an editing caret or focus.
+            if (this._muya.isReadOnly) {
+                block.update({}, highlights);
+                if (block === restore?.block && this._muya.hasFocus())
+                    this._muya.editor.selection.setSelection(
+                        { block, path: block.path, offset: restore.start },
+                        { block, path: block.path, offset: restore.end },
+                    );
+                continue;
+            }
 
             // Restore in one render so a matching image stays editable while
             // the caret is being placed inside its Markdown source.
@@ -298,9 +311,9 @@ export class Search {
                     if (atTarget)
                         index = matches.length;
                     if (text && typeof text === 'string') {
-                        for (const { index: start, match, subMatches } of matchString(text, value, options)) {
-                            const end = start + match.length;
-                            matches.push({ block, start, end, match, subMatches });
+                        for (const match of matchBlock(block, value, options, this._muya.isReadOnly)) {
+                            const { start, end } = match;
+                            matches.push(match);
                             if (atTarget && (start < replacement.end || (!replacement.target.match && start === replacement.end))) {
                                 index = matches.length;
                                 overlapsInsertion = end > replacement.target.start || !replacement.target.match;

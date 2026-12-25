@@ -4,11 +4,13 @@ import type Format from '../../block/base/format';
 import type { Muya } from '../../index';
 import type { IRenderCursor } from '../../selection/types';
 import type InlineRenderer from '../index';
+import type { IReadingSpan } from '../readingText';
 import type { ISyntaxRenderOptions, Token } from '../types';
 import { CLASS_NAMES } from '../../config';
 import { conflict, methodMixins, snakeToCamel } from '../../utils';
 import { h } from '../../utils/snabbdom';
 import { vnodeToHTML } from '../../utils/vnodeToHTML';
+import { collectReadingSpans } from '../readingText';
 import { tokenEvents } from '../tokenTraversal';
 import autoLink from './autoLink';
 import autoLinkExtension from './autoLinkExtension';
@@ -96,6 +98,7 @@ interface Renderer extends InlineSyntaxRender {}
 
 @methodMixins(inlineSyntaxRenderer)
 class Renderer {
+    reading = false;
     private _rendered: Map<Token, VNode[]> | null = null;
     public loadMathMap: Map<
         string,
@@ -166,8 +169,10 @@ class Renderer {
         return map[name](opts);
     }
 
-    output(tokens: Token[], block: Format, cursor: IRenderCursor) {
+    output(tokens: Token[], block: Format, cursor: IRenderCursor, spans?: IReadingSpan[]) {
         const previous = this._rendered;
+        const previousReading = this.reading;
+        this.reading = spans !== undefined;
         this._rendered = new Map();
         try {
             // Parents reuse completed child nodes instead of recursively invoking their renderers.
@@ -180,11 +185,15 @@ class Renderer {
                 this._rendered.set(token, nodes);
             }
             const children = tokens.flatMap(token => this._rendered!.get(token)!);
-            const rawHtml = vnodeToHTML(h('span', children));
+            const root = h('span', children);
+            if (spans)
+                collectReadingSpans(root, spans);
+            const rawHtml = vnodeToHTML(root);
             return rawHtml.slice(6, -7);
         }
         finally {
             this._rendered = previous;
+            this.reading = previousReading;
         }
     }
 }

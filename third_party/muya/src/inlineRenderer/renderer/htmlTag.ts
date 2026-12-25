@@ -7,6 +7,8 @@ import { BLOCK_TYPE6, CLASS_NAMES } from '../../config';
 import { snakeToCamel } from '../../utils';
 import sanitize, { isValidAttribute } from '../../utils/dompurify';
 import { isImageToken } from '../../utils/image';
+import { renderedObject } from '../readingText';
+import { readingBreak } from './lineBreakHighlights';
 
 function renderHtmlTagChildren(
     renderer: Renderer,
@@ -28,6 +30,7 @@ function renderHtmlTagChildren(
 }
 
 function buildRawHtmlTag(
+    renderer: Renderer,
     token: HTMLTagToken,
     tagClassName: string,
     openContent: (string | VNode)[],
@@ -77,7 +80,7 @@ function buildRawHtmlTag(
             },
             openContent,
         ),
-        h(selector, data, anchor),
+        renderedObject(renderer.reading, h(selector, data, anchor), token.range),
         h(
             `span.${tagClassName}.${CLASS_NAMES.MU_OUTPUT_REMOVE}`,
             {
@@ -137,7 +140,7 @@ export default function htmlTag(
             { attrs: { spellcheck: 'false' } },
             openContent,
         );
-        return [h(`span.${CLASS_NAMES.MU_HTML_TAG}`, [marker, h('br')])];
+        return [h(`span.${CLASS_NAMES.MU_HTML_TAG}`, [marker, this.reading ? readingBreak(this, h, token, start, end) : h('br')])];
     }
 
     if (isImageToken(token))
@@ -158,6 +161,7 @@ export default function htmlTag(
     }
     else {
         return buildRawHtmlTag(
+            this,
             token,
             tagClassName,
             openContent,

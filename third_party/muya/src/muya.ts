@@ -22,6 +22,7 @@ import {
 } from './config/index';
 import { Editor } from './editor/index';
 import { attachReadingEvents, prepareReadingLinks } from './editor/readOnly';
+import { selectedReadingText } from './inlineRenderer/readingText';
 
 import EventCenter from './event/index';
 import I18n from './i18n/index';
@@ -216,12 +217,15 @@ export class Muya {
         if (readOnly)
             this.editor.finishEditing();
         this.flush();
+        const selected = this.hasFocus() ? this.getSelection() : null;
         this.editor.activeContentBlock = null;
         this.options.readOnly = readOnly;
         this.hideAllFloatTools();
         this.editor.selection.clearImage();
         this.editor.selection.table.clear();
-        this._refreshReadingPresentation();
+        this._refreshReadingPresentation(true);
+        if (selected)
+            this.editor.selection.setSelection(selected.anchor, selected.focus);
         this.eventCenter.emit('read-only-changed', readOnly);
     }
 
@@ -237,7 +241,7 @@ export class Muya {
         this._cancelReadingLink = attachReadingEvents(this);
     }
 
-    private _refreshReadingPresentation(): void {
+    private _refreshReadingPresentation(modeChanged = false): void {
         const { domNode, isReadOnly } = this;
         const contentEditable = String(!isReadOnly);
         // Reassigning editability on a connected tree makes Chromium revisit every descendant (#5860).
@@ -253,12 +257,13 @@ export class Muya {
             if (node.isContent()) {
                 if (node.domNode?.getAttribute('contenteditable') !== contentEditable)
                     node.domNode?.setAttribute('contenteditable', contentEditable);
-                if (isReadOnly)
+                if (isReadOnly || modeChanged)
                     node.update({});
             }
         });
         if (isReadOnly)
             prepareReadingLinks(domNode);
+        this.editor.searchModule.refresh();
     }
 
     private _bindFocusBlurEvents() {
@@ -502,8 +507,11 @@ export class Muya {
         }
 
         applyAppearance(this.domNode, options);
-        if (!forceRender)
+        if (!forceRender) {
+            if (this.isReadOnly && 'renderSoftBreakAsSpace' in options)
+                this._refreshReadingPresentation();
             return;
+        }
 
         const reparse = Object.keys(options).some(key => PARSE_AFFECTING_OPTIONS.has(key as keyof IMuyaOptions));
         if (reparse) {
@@ -531,7 +539,6 @@ export class Muya {
             if (cursorBlock && cursorBlock.isContent())
                 cursorBlock.setCursor(selection.anchor.offset, selection.focus.offset, true);
         }
-        this.editor.searchModule.refresh();
     }
 
     /** Update list indentation and re-render so it takes effect. */
@@ -720,6 +727,17 @@ export class Muya {
      */
     getSelection() {
         return this.editor.selection.getSelection();
+    }
+
+    /** Find matches one block at a time in the current view. */
+    getSearchSelection(): string {
+        const selection = this.getSelection();
+        if (!selection || selection.isCollapsed || !selection.isSelectionInSameBlock)
+            return '';
+        const { anchor, focus } = selection;
+        const start = Math.min(anchor.offset, focus.offset);
+        const end = Math.max(anchor.offset, focus.offset);
+        return this.isReadOnly ? selectedReadingText(anchor.block.getReadingSpans(), start, end) : anchor.block.text.slice(start, end);
     }
 
     /**

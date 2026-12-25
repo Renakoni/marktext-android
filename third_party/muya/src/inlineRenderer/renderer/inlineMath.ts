@@ -2,6 +2,7 @@ import type { CodeEmojiMathToken, ISyntaxRenderOptions } from '../types';
 import type Renderer from './index';
 import katex from 'katex';
 import { CLASS_NAMES } from '../../config';
+import { renderedObject } from '../readingText';
 import { htmlToVNode } from '../../utils/snabbdom';
 import 'katex/dist/contrib/mhchem.mjs';
 
@@ -71,7 +72,7 @@ export default function inlineMath(this: Renderer, {
 
     return [
         h(`span.${className}.${CLASS_NAMES.MU_MATH_MARKER}`, startMarker),
-        h(mathSelector, [
+        renderedObject(this.reading, h(mathSelector, [
             h(
                 `span.${CLASS_NAMES.MU_INLINE_RULE}.${CLASS_NAMES.MU_MATH_TEXT}`,
                 {
@@ -92,7 +93,7 @@ export default function inlineMath(this: Renderer, {
                 },
                 mathVnode,
             ),
-        ]),
+        ]), token.range),
         h(`span.${className}.${CLASS_NAMES.MU_MATH_MARKER}`, endMarker),
     ];
 }

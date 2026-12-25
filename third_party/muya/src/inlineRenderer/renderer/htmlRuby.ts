@@ -2,6 +2,7 @@ import type { HTMLTagToken, ISyntaxRenderOptions } from '../types';
 import type Renderer from './index';
 import { CLASS_NAMES, PREVIEW_DOMPURIFY_CONFIG } from '../../config';
 import sanitize from '../../utils/dompurify';
+import { renderedObject } from '../readingText';
 
 export default function htmlRuby(
     this: Renderer,
@@ -19,36 +20,16 @@ export default function htmlRuby(
     const content = this.highlight(h, block, start, end, token);
     const previewSelector = `span.${CLASS_NAMES.MU_RUBY_RENDER}`;
 
-    return children?.length
-        ? [
-                h(`span.${className}.${CLASS_NAMES.MU_RUBY}`, [
-                    h(
-                        `span.${CLASS_NAMES.MU_INLINE_RULE}.${CLASS_NAMES.MU_RUBY_TEXT}`,
-                        content,
-                    ),
-                    h(
-                        previewSelector,
-                        {
-                            attrs: {
-                                contenteditable: 'false',
-                                spellcheck: 'false',
-                            },
-                            dataset: {
-                                start: String(start + token.openTag.length),
-                                end: String(end - (token.closeTag?.length ?? 0)),
-                            },
-                            props: { innerHTML: sanitize(token.raw, PREVIEW_DOMPURIFY_CONFIG) },
-                        },
-                    ),
-                ]),
-                // if children is empty string, no need to render ruby characters...
-            ]
-        : [
-                h(`span.${className}.${CLASS_NAMES.MU_RUBY}`, [
-                    h(
-                        `span.${CLASS_NAMES.MU_INLINE_RULE}.${CLASS_NAMES.MU_RUBY_TEXT}`,
-                        content,
-                    ),
-                ]),
-            ];
+    const nodes = [h(`span.${CLASS_NAMES.MU_INLINE_RULE}.${CLASS_NAMES.MU_RUBY_TEXT}`, content)];
+    if (children?.length) {
+        nodes.push(h(previewSelector, {
+            attrs: { contenteditable: 'false', spellcheck: 'false' },
+            dataset: {
+                start: String(start + token.openTag.length),
+                end: String(end - (token.closeTag?.length ?? 0)),
+            },
+            props: { innerHTML: sanitize(token.raw, PREVIEW_DOMPURIFY_CONFIG) },
+        }));
+    }
+    return [renderedObject(this.reading, h(`span.${className}.${CLASS_NAMES.MU_RUBY}`, nodes), token.range)];
 }

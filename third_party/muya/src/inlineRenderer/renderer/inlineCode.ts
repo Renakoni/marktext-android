@@ -2,6 +2,7 @@ import type { VNode } from 'snabbdom';
 import type { CodeEmojiMathToken, ISyntaxRenderOptions } from '../types';
 import type Renderer from './index';
 import { CLASS_NAMES } from '../../config';
+import { renderedText } from '../readingText';
 
 function codeContent(
     renderer: Renderer,
@@ -23,9 +24,10 @@ function codeContent(
         const from = start + match.index;
         nodes.push(...renderer.highlight(h, block, pos, from, token));
         const to = from + match[0].length;
-        nodes.push(h('span', {
+        const newline = h('span', {
             class: { [CLASS_NAMES.MU_SOFT_NEWLINE_AS_SPACE]: hidden },
-        }, renderer.highlight(h, block, from, to, token)));
+        }, renderer.highlight(h, block, from, to, token));
+        nodes.push(renderedText(renderer.reading, ' ', from, to, newline));
         pos = to;
     }
     nodes.push(...renderer.highlight(h, block, pos, end, token));

@@ -1,3 +1,4 @@
+import type { IReadingSpan } from '../../inlineRenderer/readingText';
 import type { IHighlight } from '../../inlineRenderer/types';
 import type { Muya } from '../../muya';
 import type { IContentCursor, INodeOffset, IRenderCursor } from '../../selection/types';
@@ -359,6 +360,12 @@ class Content extends TreeNode {
 
     protected get selection() {
         return this.muya.editor.selection;
+    }
+
+    renderedSpans?: IReadingSpan[];
+
+    getReadingSpans(): IReadingSpan[] {
+        return this.renderedSpans ?? [];
     }
 
     protected get inlineRenderer() {
