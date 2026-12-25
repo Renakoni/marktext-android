@@ -23,6 +23,7 @@ import { tokenEvents } from '../../../inlineRenderer/tokenTraversal';
 import { isListItemState, isTaskListItemState } from '../../../state/types';
 import { isKeyboardEvent, isLengthEven } from '../../../utils';
 import { blockFromOpeningFence } from '../../../utils/diagram/fence';
+import { matchGithubAlertMarker } from '../../../utils/githubAlerts';
 import logger from '../../../utils/logger';
 import Format from '../../base/format';
 import BlockQuote from '../../commonMark/blockQuote';
