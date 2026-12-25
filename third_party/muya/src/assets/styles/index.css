@@ -274,6 +274,19 @@ body {
     background: var(--highlight-color);
 }
 
+.mu-read-only {
+    caret-color: transparent;
+}
+
+.mu-read-only .mu-content {
+    cursor: text;
+}
+
+.mu-read-only .mu-link,
+.mu-read-only a[href] {
+    cursor: pointer;
+}
+
 .mu-editor .mu-content {
     tab-size: 4;
 }

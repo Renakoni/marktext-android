@@ -179,6 +179,8 @@ export class Search {
         replaceValue: string,
         opt: ISearchOption & { isSingle?: boolean } = { isSingle: true, isRegexp: false },
     ) {
+        if (!this._muya.canMutate)
+            return this;
         const { isSingle = true, ...rest } = opt;
         const options = Object.assign({}, DEFAULT_SEARCH_OPTIONS, rest);
         const { matches, index } = this;

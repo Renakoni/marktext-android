@@ -68,7 +68,13 @@ class Clipboard {
     constructor(public muya: Muya) {}
 
     private _listen() {
-        const ownsEvent = () => this.muya.hasFocus();
+        const ownsEvent = () => {
+            if (this.muya.hasFocus())
+                return true;
+            return this.muya.isReadOnly
+                && !document.activeElement?.matches('input, textarea, [contenteditable="true"]')
+                && this.muya.domNode.contains(document.getSelection()?.anchorNode ?? null);
+        };
 
         const copyCutHandler = (event: Event) => {
             if (!ownsEvent() || !isClipboardEvent(event))
@@ -77,6 +83,8 @@ class Clipboard {
             event.stopPropagation();
 
             const isCut = event.type === 'cut';
+            if (isCut && this.muya.isReadOnly)
+                return;
 
             const written = this.copyHandler(event);
             if (isCut && written)
@@ -84,7 +92,7 @@ class Clipboard {
         };
 
         const keydownHandler = (event: Event) => {
-            if (!ownsEvent() || !isKeyboardEvent(event) || event.defaultPrevented || event.isComposing)
+            if (this.muya.isReadOnly || !ownsEvent() || !isKeyboardEvent(event) || event.defaultPrevented || event.isComposing)
                 return;
             const { key, metaKey } = event;
 
@@ -133,7 +141,7 @@ class Clipboard {
         // Intercept paste-like beforeinput and run it through Muya's own
         // paste pipeline instead.
         const beforeInputHandler = (event: Event) => {
-            if (!ownsEvent() || !(event instanceof InputEvent) || !event.cancelable || event.defaultPrevented || event.isComposing)
+            if (this.muya.isReadOnly || !ownsEvent() || !(event instanceof InputEvent) || !event.cancelable || event.defaultPrevented || event.isComposing)
                 return;
 
             const { inputType } = event;
@@ -176,6 +184,8 @@ class Clipboard {
     }
 
     cutSelectionToClipboardData(payload = this.getClipboardData()): IClipboardPayload {
+        if (this.muya.isReadOnly)
+            return payload;
         const selectionBeforeCut = this.selection.getSelection();
         if (payload.text) {
             this.cutHandler();
@@ -195,6 +205,8 @@ class Clipboard {
     }
 
     cutHandler(): void {
+        if (this.muya.isReadOnly)
+            return;
         cutSelection(this);
     }
 
@@ -203,6 +215,8 @@ class Clipboard {
         rawText?: string,
         rawHtml?: string,
     ): Promise<void> {
+        if (this.muya.isReadOnly)
+            return Promise.resolve();
         return pasteSelection(this, event, rawText, rawHtml);
     }
 
@@ -233,12 +247,14 @@ class Clipboard {
     }
 
     async pasteFromClipboard(pasteType = PasteType.NORMAL): Promise<void> {
+        if (this.muya.isReadOnly)
+            return;
         const image = this.selection.image;
         const target = image ? null : capturePasteTarget(this);
         if (!image && !target)
             return;
         const text = await this._readClipboardText();
-        if (!text || this.selection.image !== image || (target && !target.isCurrent()))
+        if (this.muya.isReadOnly || !text || this.selection.image !== image || (target && !target.isCurrent()))
             return;
         await pasteRawText(this, text, pasteType);
     }

@@ -3,6 +3,8 @@ export const ja = {
     resource: {
         'Copied': 'コピーしました',
         'Copy failed': 'コピーに失敗しました。もう一度お試しください。',
+        'Read-only document': '読み取り専用ドキュメント',
+        'Document': 'ドキュメント',
     // tableTools
         'Insert Row Above': '上へ行を挿入する',
         'Insert Row Below': '下へ行を挿入する',
@@ -94,6 +96,7 @@ export const ja = {
         'full mode': 'フルモード',
         // preview block
         'Loading...': 'ロード中...',
+        'Diagram': '図',
         'Invalid Diagram Code': 'グラフのレンダリングが失敗しました',
         'Empty Diagram': 'グラフがありません',
         'Input Mathematical Formula...': '数式を入力する...',

@@ -557,6 +557,8 @@ interface IPasteData {
 // A paste can wait for a system clipboard read, image data or HTML cleanup.
 // Across blocks the middle of the selection can change without moving either end.
 export function capturePasteTarget(clipboard: Clipboard) {
+    if (clipboard.muya.isReadOnly)
+        return null;
     const selection = clipboard.selection.getSelection();
     if (!selection)
         return null;
@@ -570,7 +572,7 @@ export function capturePasteTarget(clipboard: Clipboard) {
         const text = block.text;
         const isCurrent = () => {
             const current = block.getCursor();
-            return current?.start.offset === cursor.start.offset
+            return !clipboard.muya.isReadOnly && current?.start.offset === cursor.start.offset
                 && current.end.offset === cursor.end.offset && block.text === text;
         };
         return { selection, cursor, isCurrent };
@@ -582,7 +584,7 @@ export function capturePasteTarget(clipboard: Clipboard) {
     const isCurrent = () => {
         jsonState.flush();
         const current = clipboard.selection.getSelection();
-        return revision === jsonState.revision
+        return !clipboard.muya.isReadOnly && revision === jsonState.revision
             && current?.anchor.block === anchor.block && current.anchor.offset === anchor.offset
             && current.focus.block === focus.block && current.focus.offset === focus.offset;
     };
@@ -595,7 +597,7 @@ async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void>
     const { bulletListMarker } = muya.options;
 
     // A file-only clipboard can carry no representation that Muya can insert.
-    if (!data.text && !data.html && !data.imageFile && !muya.options.clipboardFilePath)
+    if (muya.isReadOnly || (!data.text && !data.html && !data.imageFile && !muya.options.clipboardFilePath))
         return;
 
     const copiedImage = data.pasteType === PasteType.NORMAL

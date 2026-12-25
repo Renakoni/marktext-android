@@ -328,6 +328,8 @@ export class Editor {
         // Native edits move the DOM caret before input. A composition has one
         // starting selection even if the IME sends several beforeinput events.
         const rememberInput = (event: Event) => {
+            if (this._muya.isReadOnly)
+                return;
             if (event instanceof InputEvent && event.inputType?.startsWith('format')) {
                 // Native rich text changes bypass Markdown, history and autosave.
                 if (event.defaultPrevented || !event.cancelable || isHTMLInputElement(event.target)
@@ -413,6 +415,8 @@ export class Editor {
             fromEvent(domNode, 'compositionend'),
             fromEvent(domNode, 'compositionstart'),
         ).subscribe((event) => {
+            if (this._muya.isReadOnly)
+                return;
             // A checkbox emits input after its click. Forwarding it to the
             // last text selection refocuses that paragraph and scrolls to it.
             if (isHTMLInputElement(event.target) && event.target.type === 'checkbox')
@@ -526,6 +530,8 @@ export class Editor {
 
     updateContents(operations: JSONOp, selection: Nullable<IHistorySelection>, source: string) {
         const muya = this._muya;
+        if (!muya.canMutate)
+            return;
         // Mount every top-level block the operation touches BEFORE it reaches
         // the state: the DOM pick/drop below resolves blocks via queryBlock,
         // which would otherwise materialize an unmounted target from the
@@ -662,6 +668,8 @@ export class Editor {
      * DOM from the json state.
      */
     rebuildContents(operations: JSONOp, selection: Nullable<IHistorySelection>, source: string) {
+        if (!this._muya.canMutate)
+            return;
         this.jsonState.dispatch(operations, source);
 
         const state = this.jsonState.getState();
@@ -695,6 +703,16 @@ export class Editor {
         }
         jsonState.flush();
         history.cutoff();
+    }
+
+    finishEditing() {
+        this.textDrag?.cancel(false);
+        // Disabling contenteditable can discard the final IME event on Android.
+        const block = this._pendingInput?.selection?.anchor.block;
+        if (this.isComposing && block && this._muya.isBlockInDocument(block))
+            block.composeHandler(new Event('compositionend'));
+        this._pendingInput = null;
+        this._lastInputEnd = null;
     }
 
     setContent(content: TState[] | string, autoFocus = false) {

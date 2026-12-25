@@ -108,6 +108,7 @@ class DiagramPreview extends Parent {
     private _code: string;
     private _type: string;
     private _renderId = 0;
+    private _rendered = false;
     static override blockName = 'diagram-preview';
 
     static create(muya: Muya, state: IDiagramState) {
@@ -128,8 +129,9 @@ class DiagramPreview extends Parent {
         this._type = meta.type;
         this.classList = ['mu-diagram-preview'];
         this.attributes = {
-            spellcheck: 'false',
-            contenteditable: 'false',
+            'aria-label': muya.i18n.t('Diagram'),
+            'spellcheck': 'false',
+            'contenteditable': 'false',
         };
         this.createDomNode();
         this._attachDOMEvents();
@@ -150,6 +152,18 @@ class DiagramPreview extends Parent {
         event.preventDefault();
         event.stopPropagation();
 
+        if (this.muya.isReadOnly) {
+            if (this._rendered) {
+                this.muya.eventCenter.emit('preview-diagram', {
+                    type: this._type,
+                    code: this._code,
+                    preview: this.domNode!,
+                    label: this.domNode!.getAttribute('aria-label'),
+                });
+            }
+            return;
+        }
+
         if (this.parent == null)
             return;
 
@@ -159,6 +173,7 @@ class DiagramPreview extends Parent {
 
     async update(code = this._code) {
         const { i18n } = this.muya;
+        this._rendered = false;
         if (this._code !== code)
             this._code = code;
 
@@ -182,6 +197,8 @@ class DiagramPreview extends Parent {
                     plantumlServer,
                     sequenceTheme,
                 });
+                if (renderId === this._renderId)
+                    this._rendered = true;
             }
             catch (error) {
                 if (renderId !== this._renderId)

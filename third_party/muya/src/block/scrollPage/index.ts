@@ -205,11 +205,14 @@ export class ScrollPage extends Parent {
         // (`this.meta = state.meta` and the like). The slice may come straight
         // from `jsonState.rawState`, so clone it — a block mutating shared
         // metadata would silently rewrite the JSON state ahead of its op.
-        this.append(
-            ...cloneStateTree(state.slice(from, to)).map((block) => {
-                return ScrollPage.loadBlock(block.name).create(this.muya, block);
-            }),
-        );
+        // Background chunks and on-demand reads also mount after init() returns.
+        this.muya.runDocumentUpdate(() => {
+            this.append(
+                ...cloneStateTree(state.slice(from, to)).map((block) => {
+                    return ScrollPage.loadBlock(block.name).create(this.muya, block);
+                }),
+            );
+        });
     }
 
     private _scheduleNextChunk() {
@@ -468,6 +471,10 @@ export class ScrollPage extends Parent {
     }
 
     private _updateActiveStatus = () => {
+        if (this.muya.isReadOnly) {
+            this._blurFocus = { blur: null, focus: null };
+            return;
+        }
         const { blur, focus } = this._blurFocus;
 
         if (blur == null && focus == null)
@@ -512,6 +519,8 @@ export class ScrollPage extends Parent {
 
     // Create a new paragraph if click the blank area in editor.
     private _clickHandler(event: Event) {
+        if (this.muya.isReadOnly)
+            return;
         if (!isMouseEvent(event) || !isHTMLElement(event.target))
             return;
 
