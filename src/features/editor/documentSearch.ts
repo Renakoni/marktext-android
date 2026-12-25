@@ -96,6 +96,9 @@ export function createDocumentSearch({
   const replaceAllCount = ref<number | null>(null)
   let queryTimer: ReturnType<typeof setTimeout> | null = null
   let observedEditor: MuyaEditor | null = null
+  // Only the current document can recall a query. Never persist it, the
+  // replacement, or a stale list of matching blocks.
+  let lastFind: { query: string; caseSensitive: boolean } | null = null
   // The engine dispatch inside a replace fires the app's synchronous
   // json-change -> refreshAfterEdit chain; that re-search would reset the
   // active-match index the engine just advanced, so it is muted while the
@@ -164,6 +167,11 @@ export function createDocumentSearch({
     }
 
     searchOpen.value = true
+    if (lastFind) {
+      searchQuery.value = lastFind.query
+      caseSensitive.value = lastFind.caseSensitive
+      applyQuery(lastFind.query)
+    }
     logger?.debug('document search opened')
   }
 
@@ -188,6 +196,9 @@ export function createDocumentSearch({
       editor?.focus()
     }
 
+    lastFind = searchQuery.value
+      ? { query: searchQuery.value, caseSensitive: caseSensitive.value }
+      : null
     clearSearchState()
     searchOpen.value = false
     logger?.debug('document search closed', { restoreCursor, hadActiveMatch })
@@ -317,6 +328,7 @@ export function createDocumentSearch({
   }
 
   function resetForNewDocument() {
+    lastFind = null
     if (!searchOpen.value && !searchQuery.value) {
       return
     }
