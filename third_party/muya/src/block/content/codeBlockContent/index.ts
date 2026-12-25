@@ -14,6 +14,7 @@ import { computeLineCount, repositionLineNumberSpans, syncLineNumbersSpans } fro
 import { getHighlightHtml } from '../../../utils/highlightHTML';
 import { getLoadedGrammar } from '../../../utils/prism/grammar';
 import prism, { walkTokens } from '../../../utils/prism/index';
+import { tabText } from '../../../utils/tab';
 import Content from '../../base/content';
 import { ScrollPage } from '../../scrollPage';
 
@@ -281,7 +282,7 @@ class CodeBlockContent extends Content {
             return;
         }
 
-        const { tabSize } = this.muya.options;
+        const indentation = tabText(this.muya.options.tabSize);
         const { start } = this.getCursor()!;
         const { text } = this;
         const autoIndent = checkAutoIndent(text, start.offset);
@@ -290,14 +291,14 @@ class CodeBlockContent extends Content {
         this.text
             = `${text.substring(0, start.offset)
             }\n${
-                autoIndent ? `${indent + ' '.repeat(tabSize)}\n` : ''
+                autoIndent ? `${indent + indentation}\n` : ''
             }${indent
             }${text.substring(start.offset)}`;
 
         let offset = start.offset + 1 + indent.length;
 
         if (autoIndent)
-            offset += tabSize;
+            offset += indentation.length;
 
         this.setCursor(offset, offset, true);
     }

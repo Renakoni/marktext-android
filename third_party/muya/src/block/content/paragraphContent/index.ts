@@ -955,23 +955,6 @@ class ParagraphContent extends Format {
         cursorBlock?.setCursor(start.offset, end.offset, true);
     }
 
-    protected override insertTab() {
-        const { muya, text } = this;
-        const { tabSize } = muya.options;
-        const tabCharacter = String.fromCharCode(32).repeat(tabSize);
-        const { start, end } = this.getCursor()!;
-
-        if (this.isCollapsed) {
-            this.text
-                = text.substring(0, start.offset)
-                    + tabCharacter
-                    + text.substring(end.offset);
-            const offset = start.offset + tabCharacter.length;
-
-            this.setCursor(offset, offset, true);
-        }
-    }
-
     private _checkCursorAtEndFormat(): Nullable<{ offset: number }> {
         const { offset } = this.getCursor()!.start;
         // TODO: add labels in tokenizer...
@@ -1043,10 +1026,13 @@ class ParagraphContent extends Format {
             }
         }
 
-        if (this._canIndentListItem()) {
+        if (start.offset === 0 && this._canIndentListItem()) {
             this._indentListItem();
             return;
         }
+
+        if (this.isCollapsed && start.offset === 0 && isListItemBlock(this.parent?.parent))
+            return;
 
         this.insertTab();
     }

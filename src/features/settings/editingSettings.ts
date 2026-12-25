@@ -63,7 +63,7 @@ export interface EditingSettings {
   trimUnnecessaryCodeBlockEmptyLines: boolean
   codeFontSize: number
   codeFontFamily: CodeFontFamily
-  tabSize: 1 | 2 | 3 | 4
+  tabSize: 'tab' | 1 | 2 | 3 | 4
   spellcheckerEnabled: boolean
   spellcheckerLanguage: SpellcheckerLanguage
   spellcheckerUnderline: boolean
@@ -192,6 +192,10 @@ function normalizeInteger(value: unknown, fallback: number, min: number, max: nu
 }
 
 function normalizeTabSize(value: unknown): EditingSettings['tabSize'] {
+  if (value === 'tab') {
+    return value
+  }
+
   const tabSize = normalizeInteger(value, DEFAULT_EDITING_SETTINGS.tabSize, 1, 4)
   return tabSize as EditingSettings['tabSize']
 }

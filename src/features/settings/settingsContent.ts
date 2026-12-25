@@ -165,6 +165,7 @@ const selectionToolbarRowsOptions = [
 ] as const satisfies readonly SettingsOption[]
 
 const tabWidthOptions = [
+  { id: 'tab', labelKey: 'settings.option.indent.tab' },
   { id: '1', labelKey: 'settings.option.one' },
   { id: '2', labelKey: 'settings.option.two' },
   { id: '3', labelKey: 'settings.option.three' },

@@ -375,6 +375,25 @@ export class Editor {
             if (isHTMLInputElement(event.target) && event.target.type === 'checkbox')
                 return;
 
+            if (event instanceof KeyboardEvent && event.type === 'keydown' && event.key === 'Tab') {
+                if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey
+                    || this._pendingInput?.event.type === 'compositionstart')
+                    return;
+
+                this.jsonState.flush();
+                this.history.cutoff();
+                this._inputSelection = this.selection.getSelection();
+                try {
+                    eventHandler(event);
+                    this.jsonState.flush();
+                }
+                finally {
+                    this._inputSelection = null;
+                    this.history.cutoff();
+                }
+                return;
+            }
+
             const pending = this._pendingInput;
             if (!pending || (event.type !== 'input' && event.type !== 'compositionend'))
                 return eventHandler(event);
