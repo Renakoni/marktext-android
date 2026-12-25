@@ -12,6 +12,7 @@ import type { IBulletListState, IOrderListState, ITableState, ITaskListState, TS
 import type { IMuyaOptions, Nullable } from './types';
 import Format from './block/base/format';
 import { canTurnInto, insertBlockBelowByLabel, insertFrontMatterAtStart, replaceBlockByLabel } from './block/blockTransforms';
+import DiagramPreview from './block/extra/diagram/diagramPreview';
 import { getHeadingFoldState, revealBlock, setHeadingFoldState } from './block/folding';
 import { convertGithubAlert } from './block/githubAlerts';
 import { ScrollPage } from './block/scrollPage';
@@ -476,6 +477,8 @@ export class Muya {
             this.flush();
         if (typeof options.readOnly === 'boolean')
             this.setReadOnly(options.readOnly);
+        const diagramThemeChanged = (options.mermaidTheme !== undefined && options.mermaidTheme !== this.options.mermaidTheme)
+            || (options.vegaTheme !== undefined && options.vegaTheme !== this.options.vegaTheme);
         Object.assign(this.options, options);
 
         if ('spellcheckEnabled' in options)
@@ -508,6 +511,13 @@ export class Muya {
 
         applyAppearance(this.domNode, options);
         if (!forceRender) {
+            if (diagramThemeChanged) {
+                for (const target of this.domNode.querySelectorAll('.mu-diagram-preview')) {
+                    const block = getBlock(target);
+                    if (block instanceof DiagramPreview)
+                        block.refreshTheme();
+                }
+            }
             if (this.isReadOnly && 'renderSoftBreakAsSpace' in options)
                 this._refreshReadingPresentation();
             return;

@@ -40,6 +40,8 @@ export default class Diagram {
 
         const src = `${this.plantumlServer}/svg/${this.encodedInput}`;
 
-        div.innerHTML = `<img src="${src}" >`;
+        const image = div.ownerDocument.createElement('img');
+        image.src = src;
+        div.replaceChildren(image);
     }
 }

@@ -145,6 +145,7 @@ import {
   applyMuyaEditorLocale,
   createMuyaEditor,
   destroyMuyaEditor,
+  getDiagramThemeOptions,
 } from './features/editor/editorRuntime'
 import {
   assignUntitledDraftNames,
@@ -609,7 +610,7 @@ const {
   appearanceTextSettings,
   editingSettings,
   androidInputDiagnosticsEnabled,
-  createMuyaEditor,
+  createMuyaEditor: options => createMuyaEditor({ ...options, appTheme: resolvedAppTheme.value }),
   destroyMuyaEditor,
   syncMarkdown: nextStatus => syncMarkdown(nextStatus),
   getMarkdownOverride: () => sourceModeController?.activeText() ?? null,
@@ -1376,6 +1377,10 @@ function refreshEditorTableCaretState() {
     editorReady.value && resolveTableContext(getEditor()) !== null,
   )
 }
+
+watch([resolvedAppTheme, editorReady], ([theme, ready]) => {
+  if (ready) getEditor()?.setOptions(getDiagramThemeOptions(theme))
+})
 
 watch(editorReady, ready => {
   if (!ready) {

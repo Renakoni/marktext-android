@@ -4,6 +4,7 @@ import type { Muya } from '../../../muya';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MarkdownToHtml } from '../../../state/markdownToHtml';
 import { renderMermaid } from '../mermaid';
+import { renderDiagramForExport } from '../render';
 
 const loadRenderer = vi.fn();
 vi.mock('../index', () => ({ default: (...args: unknown[]) => loadRenderer(...args) }));
@@ -54,6 +55,26 @@ describe('mermaid render isolation', () => {
 
         expect(first.target.textContent).toBe('first:dark');
         expect(second.target.textContent).toBe('second:default');
+    });
+
+    it('shares the render queue with a text-only export and keeps frontmatter first', async () => {
+        let theme = '';
+        const render = vi.fn(async (_id: string, code: string) => ({ svg: `<svg><text>${theme}:${code}</text></svg>` }));
+        loadRenderer.mockResolvedValue({
+            initialize: (config: { theme: string }) => { theme = config.theme; },
+            parse: vi.fn(),
+            render,
+        });
+        const target = document.createElement('div');
+        const exporting = renderDiagramForExport({
+            target, type: 'mermaid', code: '---\ntitle: Demo\n---\ngraph TD', htmlLabels: false,
+            mermaidTheme: 'dark', vegaTheme: 'dark', plantumlServer: '', sequenceTheme: 'hand',
+        });
+        const live = preview('live', 'default');
+        await Promise.all([exporting, live.done]);
+        expect(target.textContent).toContain('dark:---\ntitle: Demo\n---\n%%{init: {"htmlLabels":false}}%%');
+        expect(live.target.textContent).toBe('default:live');
+        expect(render.mock.calls[0][0]).not.toBe(render.mock.calls[1][0]);
     });
 
     it('continues rendering after an earlier diagram fails', async () => {
