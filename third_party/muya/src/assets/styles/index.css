@@ -252,3 +252,7 @@ body {
 
     background: var(--highlight-color);
 }
+
+.mu-editor .mu-content {
+    tab-size: 4;
+}

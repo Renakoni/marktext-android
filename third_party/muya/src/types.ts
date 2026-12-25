@@ -15,7 +15,7 @@ export interface IMuyaOptions {
     autoPairQuote: boolean;
     bulletListMarker: string;
     orderListDelimiter: string;
-    tabSize: number;
+    tabSize: number | 'tab';
     codeBlockLineNumbers: boolean;
     listIndentation: number;
     frontMatter: boolean;

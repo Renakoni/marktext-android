@@ -39,6 +39,16 @@ describe('editingSettings', () => {
     })
   })
 
+  it('keeps a literal tab independent from list indentation when switching live', () => {
+    const settings = getEditingSettings((key, fallback) =>
+      key === 'tabSize' ? ('tab' as typeof fallback) : fallback,
+    )
+    expect(getMuyaEditingOptions(settings)).toMatchObject({ tabSize: 'tab', listIndentation: 1 })
+    expect(getMuyaEditingRuntimeUpdates(settings, DEFAULT_EDITING_SETTINGS)).toEqual([
+      { kind: 'setOptions', options: { tabSize: 'tab' }, forceRender: false },
+    ])
+  })
+
   it('normalizes stored values before handing them to Muya', () => {
     const values = new Map<string, boolean | number | string>([
       ['autoPairBracket', false],
