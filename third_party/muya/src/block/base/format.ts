@@ -1776,10 +1776,12 @@ class Format extends Content {
             case 'mark':
 
             case 'u': {
-                const MARKER = type === 'mark' && this.muya.options.highlightSyntax
-                    ? { open: '==', close: '==' }
-                    : FORMAT_TAG_MAP[type];
                 const oldText = this.text;
+                // Runs of three or more equals signs stay literal in Markdown.
+                const useEquals = type === 'mark' && this.muya.options.highlightSyntax
+                    && oldText[start.offset - 1] !== '=' && oldText[end.offset] !== '='
+                    && !/^=|=$|==|^\s+$/.test(oldText.substring(start.offset, end.offset));
+                const MARKER = useEquals ? { open: '==', close: '==' } : FORMAT_TAG_MAP[type];
                 this.text
                     = oldText.substring(0, start.offset)
                         + MARKER.open
