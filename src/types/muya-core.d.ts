@@ -1,4 +1,8 @@
 declare module '@muyajs/core' {
+  export type TLogLevel = 'error' | 'warn' | 'log' | 'info'
+  export type TLogSink = (level: TLogLevel, ...args: unknown[]) => void
+  export const logger: { setSink(sink?: TLogSink): void }
+
   export interface ILocale {
     name: string
     resource: Record<string, string>
