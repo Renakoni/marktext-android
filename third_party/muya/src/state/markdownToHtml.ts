@@ -354,6 +354,7 @@ export class MarkdownToHtml {
 
     private _renderSource(options: IHighlightHtmlOptions, resolveImageSource?: ImageSourceResolver) {
         const html = getHighlightHtml(this.markdown, {
+            cjkEmphasis: this._muya?.options?.cjkEmphasis ?? true,
             superSubScript: this._muya?.options?.superSubScript ?? true,
             footnote: this._muya?.options?.footnote ?? false,
             isGitlabCompatibilityEnabled: this._muya?.options?.isGitlabCompatibilityEnabled ?? true,

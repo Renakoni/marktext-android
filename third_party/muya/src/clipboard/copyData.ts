@@ -39,10 +39,11 @@ function buildHtmlOptions(options: Muya['options']) {
         frontMatter = true,
         math,
         isGitlabCompatibilityEnabled,
+        cjkEmphasis,
         superSubScript,
     } = options;
 
-    return { footnote, frontMatter, math, isGitlabCompatibilityEnabled, superSubScript };
+    return { footnote, frontMatter, math, isGitlabCompatibilityEnabled, cjkEmphasis, superSubScript };
 }
 
 /**

@@ -94,6 +94,7 @@ const RUNTIME_SETTING_DEFAULTS = new Map<string, SettingsValue>([
   ['listIndentation', String(DEFAULT_EDITING_SETTINGS.listIndentation)],
   ['frontmatterType', DEFAULT_EDITING_SETTINGS.frontmatterType],
   ['footnote', DEFAULT_EDITING_SETTINGS.footnote],
+  ['cjkEmphasis', DEFAULT_EDITING_SETTINGS.cjkEmphasis],
   ['superSubScript', DEFAULT_EDITING_SETTINGS.superSubScript],
   ['renderSoftBreakAsSpace', DEFAULT_EDITING_SETTINGS.renderSoftBreakAsSpace],
   ['isHtmlEnabled', DEFAULT_EDITING_SETTINGS.isHtmlEnabled],

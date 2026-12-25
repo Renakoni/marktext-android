@@ -4,6 +4,8 @@
 import cms from 'commonmark-spec';
 import { Marked } from 'marked';
 import { describe, expect, it } from 'vitest';
+import { tokenizer } from '../../../inlineRenderer/lexer';
+import { renderToStaticHTML } from '../../../state/renderToStaticHTML';
 import inlineDelimitersExtension from '../extensions/inlineDelimiters';
 import { getClipBoardHtml } from '../getClipboardHtml';
 import { getHighlightHtml } from '../getHighlightHtml';
@@ -37,6 +39,18 @@ const CASES = [
 ] as const;
 
 describe('marked inline delimiters with CJK boundaries', () => {
+    it.each(['**来源：**2013年', '中文**"加粗"**中文'])('honors the CJK setting throughout %s', (markdown) => {
+        for (const cjkEmphasis of [true, false]) {
+            const options = { cjkEmphasis, footnote: false, superSubScript: false };
+            const tokens = tokenizer(markdown, { options });
+            expect(tokens.some(token => token.type === 'strong')).toBe(cjkEmphasis);
+            for (const render of [getClipBoardHtml, getHighlightHtml, renderToStaticHTML]) {
+                expect(render(markdown, options).includes('<strong>')).toBe(cjkEmphasis);
+                expect(render('a **word** b', options)).toContain('<strong>word</strong>');
+            }
+        }
+    });
+
     it('loads every CommonMark 0.31 emphasis example', () => {
         expect(emphasisExamples).toHaveLength(132);
     });

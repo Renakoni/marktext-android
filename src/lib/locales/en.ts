@@ -354,6 +354,7 @@ export const en = {
   'settings.markdown.frontMatter': 'Front Matter',
   'settings.markdown.htmlRendering': 'HTML',
   'settings.markdown.footnotes': 'Footnotes',
+  'settings.markdown.cjkEmphasis': 'CJK emphasis compatibility',
   'settings.markdown.superSub': 'Super/subscript',
   'settings.markdown.gitlab': 'GitLab',
   'settings.markdown.softBreakAsSpace': 'Soft breaks as spaces',

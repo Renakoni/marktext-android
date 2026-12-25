@@ -29,6 +29,7 @@ export interface IMuyaOptions {
     autoCheck: boolean;
     spellcheckEnabled: boolean;
     spellcheckHideMarks: boolean;
+    cjkEmphasis: boolean;
     superSubScript: boolean;
     footnote: boolean;
     // When true, an authored soft line break (a bare `\n` inside a block)

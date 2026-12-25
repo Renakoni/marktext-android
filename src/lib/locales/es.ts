@@ -359,6 +359,7 @@ export const es = {
   'settings.markdown.frontMatter': 'Metadatos',
   'settings.markdown.htmlRendering': 'HTML',
   'settings.markdown.footnotes': 'Notas al pie',
+  'settings.markdown.cjkEmphasis': 'Compatibilidad de énfasis CJK',
   'settings.markdown.superSub': 'Super/subíndice',
   'settings.markdown.gitlab': 'GitLab',
   'settings.markdown.softBreakAsSpace': 'Saltos suaves como espacios',

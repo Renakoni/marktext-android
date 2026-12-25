@@ -6,6 +6,7 @@ export interface IRenderToStaticHTMLOptions {
     footnote?: boolean;
     math?: boolean;
     isGitlabCompatibilityEnabled?: boolean;
+    cjkEmphasis?: boolean;
     superSubScript?: boolean;
     frontMatter?: boolean;
     /**
@@ -52,6 +53,7 @@ export function renderToStaticHTML(
         footnote,
         math: options.math ?? true,
         isGitlabCompatibilityEnabled: options.isGitlabCompatibilityEnabled ?? true,
+        cjkEmphasis: options.cjkEmphasis ?? true,
         superSubScript: options.superSubScript ?? true,
         frontMatter: options.frontMatter ?? false,
     });

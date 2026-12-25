@@ -353,6 +353,7 @@ export const zhCN = {
   'settings.markdown.frontMatter': '前置元数据',
   'settings.markdown.htmlRendering': 'HTML',
   'settings.markdown.footnotes': '脚注',
+  'settings.markdown.cjkEmphasis': '兼容中日韩文字的强调语法',
   'settings.markdown.superSub': '上标/下标',
   'settings.markdown.gitlab': 'GitLab',
   'settings.markdown.softBreakAsSpace': '软换行显示为空格',
