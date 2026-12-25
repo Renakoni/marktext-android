@@ -84,3 +84,13 @@ describe('codeBlockLanguageSelector.selectItem', () => {
         expect(parent.lang).toBe('');
     });
 });
+
+it('does not drop a suffix or an incomplete fence when choosing math', () => {
+    expect(blockFromOpeningFence('```mat title="keep"', 'math', true)).toMatchObject({
+        name: 'code-block', meta: { lang: 'math title="keep"' },
+    });
+    expect(blockFromOpeningFence('```mat\nbody', 'math', true)).toBeNull();
+    expect(blockFromOpeningFence('~~~~mat', 'math', true)).toMatchObject({
+        name: 'math-block', meta: { mathStyle: 'gfm', fenceLength: 4, fenceChar: '~' },
+    });
+});

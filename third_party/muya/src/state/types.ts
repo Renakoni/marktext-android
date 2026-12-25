@@ -137,6 +137,8 @@ export interface ITaskListState {
 
 export interface IMathMeta {
     mathStyle: string; // "" | "gfm";
+    fenceLength?: number;
+    fenceChar?: '~';
 }
 
 export interface IMathBlockState {
