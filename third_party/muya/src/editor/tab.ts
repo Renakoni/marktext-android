@@ -64,7 +64,7 @@ function indentListSelection(muya: Muya, selection: ISelection, first: Parent, l
         if (item === last)
             break;
     }
-    if (items.at(-1) !== last)
+    if (items[items.length - 1] !== last)
         return;
     const replacements = moveListItems(items, unindent ? 'outdent' : 'indent');
     if (!replacements)

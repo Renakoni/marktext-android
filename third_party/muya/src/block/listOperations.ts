@@ -128,9 +128,9 @@ export function moveListItems(items: Parent[], direction: 'indent' | 'outdent'):
         if (!owner || !owner.parent || (owner.blockName !== 'list-item' && owner.blockName !== 'task-list-item'))
             return null;
         const clones = items.map(item => cloneItem(item, replacements));
-        const last = clones.at(-1)!;
+        const last = clones[clones.length - 1];
         const tail: Parent[] = [];
-        for (let next = items.at(-1)!.next; next; next = next.next)
+        for (let next = items[items.length - 1].next; next; next = next.next)
             tail.push(next);
         if (tail.length) {
             let nested = last.lastChild as Parent | null;
