@@ -85,6 +85,11 @@ test('selecting a repeated heading scrolls the editor to the correct occurrence'
     Boolean(document.activeElement?.closest('[data-testid="editor-host"]')),
   )
   expect(focusInEditor).toBe(false)
+  await openOutline(page)
+  const rows = page.getByTestId('outline-row')
+  await expect(rows.nth(2)).toHaveAttribute('aria-current', 'location')
+  await expect(rows.nth(1)).not.toHaveAttribute('aria-current', 'location')
+  await expect(page.getByTestId('outline-sheet')).toBeFocused()
 })
 
 test('outline does not modify the document markdown', async ({ page }) => {

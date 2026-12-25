@@ -14,6 +14,7 @@ export interface OutlineItem {
   runs?: MuyaTocItem['runs']
   /** Original heading level (1-6). */
   level: number
+  current?: boolean
   /** Heading depth relative to the shallowest heading in the document. */
   indent: number
 }
@@ -45,9 +46,33 @@ export function projectOutlineItems(toc: readonly MuyaTocItem[]): OutlineItem[] 
  * lists, or raw HTML are NOT direct `.mu-container` children and must stay
  * out of the query, or every later index would shift.
  */
-export const TOP_LEVEL_HEADING_SELECTOR =
-  '.mu-container > h1, .mu-container > h2, .mu-container > h3, ' +
-  '.mu-container > h4, .mu-container > h5, .mu-container > h6'
+export const TOP_LEVEL_HEADING_SELECTOR = ':scope > .mu-container > :is(h1, h2, h3, h4, h5, h6)'
+export const OUTLINE_TARGET_INSET = 24
+
+// The outline is a modal snapshot. Read only mounted headings, once on open,
+// and use a binary search rather than forcing layout for every row on scroll.
+export function currentOutlineIndex(root: HTMLElement, caret: HTMLElement | null): number {
+  const shell = root.parentElement
+  if (!shell) return -1
+  const headings = root.querySelectorAll(TOP_LEVEL_HEADING_SELECTOR)
+  if (!headings.length) return -1
+  const viewport = shell.getBoundingClientRect()
+  const cursor = caret && root.contains(caret) ? caret.getBoundingClientRect() : null
+  const inView = cursor && cursor.top >= viewport.top && cursor.top < viewport.bottom
+  if (!inView && shell.scrollTop > 0 && shell.scrollTop + shell.clientHeight >= shell.scrollHeight - 1) {
+    return headings.length - 1
+  }
+
+  const top = inView ? cursor.top : viewport.top + OUTLINE_TARGET_INSET + 1
+  let low = 0
+  let high = headings.length
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2)
+    if (headings[mid].getBoundingClientRect().top <= top) low = mid + 1
+    else high = mid
+  }
+  return low - 1
+}
 
 /**
  * Resolve an outline slug to its live heading element by TOC-index mapping.
@@ -157,6 +182,8 @@ export function createDocumentOutline({
   const outlineItems = ref<OutlineItem[]>([])
 
   let tocSnapshot: MuyaTocItem[] = []
+  let owner: MuyaEditor | null = null
+  let revision = -1
   // The open sequence is asynchronous (viewport settling). The generation
   // token cancels an unfinished open whenever a competing surface closes or
   // resets the outline; the pending flag rejects duplicate concurrent opens.
@@ -194,8 +221,14 @@ export function createDocumentOutline({
         return
       }
 
+      owner = liveEditor
+      revision = liveEditor.editor.jsonState.revision
       tocSnapshot = liveEditor.getTOC()
-      outlineItems.value = projectOutlineItems(tocSnapshot)
+      const items = projectOutlineItems(tocSnapshot)
+      const caret = liveEditor.editor.selection.focusBlock?.domNode ?? null
+      const current = items[currentOutlineIndex(liveEditor.domNode, caret)]
+      if (current) current.current = true
+      outlineItems.value = items
       outlineOpen.value = true
       logger?.debug('document outline opened', { headings: tocSnapshot.length })
     } finally {
@@ -213,6 +246,7 @@ export function createDocumentOutline({
     outlineOpen.value = false
     outlineItems.value = []
     tocSnapshot = []
+    owner = null
     logger?.debug('document outline closed')
   }
 
@@ -222,16 +256,18 @@ export function createDocumentOutline({
     }
 
     const editor = getEditor()
+    if (!editor || editor !== owner || editor.editor.jsonState.revision !== revision) {
+      closeOutline()
+      return
+    }
     // With a progressive mount in flight the heading's DOM may not exist yet
     // even though the TOC (collected from the JSON state) lists it —
     // materialize blocks through the heading before resolving its element.
     const target = tocSnapshot.find(item => item.slug === slug)
-    if (editor && target && typeof target.index === 'number') {
+    if (target) {
       editor.ensureMountedThrough(target.index)
     }
-    const heading = editor
-      ? resolveOutlineHeadingElement(editor.domNode, tocSnapshot, slug)
-      : null
+    const heading = resolveOutlineHeadingElement(editor.domNode, tocSnapshot, slug)
 
     if (heading) {
       scrollToHeading(heading)
@@ -253,6 +289,7 @@ export function createDocumentOutline({
     outlineOpen.value = false
     outlineItems.value = []
     tocSnapshot = []
+    owner = null
     logger?.debug('document outline reset for new document')
   }
 

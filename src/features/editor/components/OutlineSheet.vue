@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import type { OutlineItem } from '../documentOutline'
 import { useI18n } from '../../../lib/i18n'
 import { useModalFocus } from '../../../lib/modalFocus'
@@ -16,6 +16,16 @@ const emit = defineEmits<{
 const { t } = useI18n()
 
 const panel = ref<HTMLElement | null>(null)
+const list = ref<HTMLElement | null>(null)
+
+onMounted(() => {
+  const row = list.value?.querySelector<HTMLElement>('[aria-current="location"]')
+  if (row && list.value) {
+    // Keep focus on the dialog and scroll only its list, never the editor.
+    list.value.scrollTop = row.offsetTop - (list.value.clientHeight - row.offsetHeight) / 2
+  }
+})
+
 const { onModalKeydown } = useModalFocus({
   root: panel,
   initialFocus: () => panel.value,
@@ -64,12 +74,13 @@ const { onModalKeydown } = useModalFocus({
         {{ t('editor.outline.empty') }}
       </p>
 
-      <ul v-else class="outline-list" data-testid="outline-list">
+      <ul v-else ref="list" class="outline-list" data-testid="outline-list">
         <li v-for="(item, index) in items" :key="`${item.slug}-${index}`">
           <button
             class="outline-row"
             type="button"
             :style="{ '--outline-indent': item.indent }"
+            :aria-current="item.current ? 'location' : undefined"
             :data-outline-level="item.level"
             :data-outline-indent="item.indent"
             data-testid="outline-row"

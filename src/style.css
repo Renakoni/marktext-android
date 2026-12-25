@@ -1285,6 +1285,7 @@ textarea {
 }
 
 .outline-list {
+  position: relative;
   display: grid;
   flex: 1 1 auto;
   gap: 2px;
@@ -1317,6 +1318,11 @@ textarea {
 
 .outline-row[data-outline-indent='0'] {
   font-weight: 600;
+}
+
+.outline-row[aria-current='location'] {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
 }
 
 .outline-row:active {
