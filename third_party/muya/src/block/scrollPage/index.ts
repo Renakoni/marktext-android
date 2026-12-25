@@ -354,6 +354,10 @@ export class ScrollPage extends Parent {
         return super.lastContentInDescendant();
     }
 
+    get mounting() {
+        return !!this._pendingMount;
+    }
+
     /** Synchronously finish a chunked mount that is still in flight. */
     flushPendingMount() {
         const pending = this._pendingMount;

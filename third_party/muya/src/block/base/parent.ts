@@ -292,13 +292,14 @@ class Parent extends TreeNode {
         const stack: TreeNode[] = [this];
 
         while (stack.length) {
-            const node = stack.shift()!;
+            const node = stack.pop()!;
 
             callback(node);
 
             if (node.isParent()) {
-                // Use splice ot make sure the first block in document is process first.
-                node.children.forEach((child, i) => stack.splice(i, 0, child));
+                // Push siblings in reverse order so a whole-document walk stays linear.
+                for (let child: Nullable<TreeNode> = node.children.tail; child; child = child.prev)
+                    stack.push(child);
             }
         }
     }
