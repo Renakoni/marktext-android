@@ -80,9 +80,9 @@ describe('enter on `>>>` — opens a fenced blockquote', () => {
 });
 
 describe('typing a `>` run — a GitLab fence is not stolen by the blockquote rule', () => {
-    it('stays a paragraph while multilineBlockquote is on', async () => {
+    it.each(['>', '>>', '>>>'])('keeps the fence prefix %s in its paragraph', async (prefix) => {
         const muya = bootMuya('', true);
-        typeInto(muya, firstContent(muya), '>>>');
+        typeInto(muya, firstContent(muya), prefix);
         await flush();
 
         expect(muya.getState()[0].name).toBe('paragraph');
