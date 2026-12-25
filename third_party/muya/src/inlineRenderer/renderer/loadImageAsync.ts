@@ -44,7 +44,7 @@ export default function loadImageAsync(
         // still hit the cache; only the load/`<img>` URL carries the token.
         // `id` is monotonic (collision-free), unlike legacy muyajs's `?msec=`.
         const loadSrc = /^file:\/\//i.test(src)
-            ? `${src}${src.includes('?') ? '&' : '?'}mucache=${id}`
+            ? src.replace(/^[^#]+/, path => path + (path.includes('?') ? '&' : '?') + 'mucache=' + id)
             : src;
         loadImage(loadSrc, isUnknownType)
             .then(({ url, width, height }) => {

@@ -155,6 +155,15 @@ describe('loadImageAsync — local file cache-busting', () => {
         expect(loadedUrl).toMatch(/^file:\/\/\/tmp\/pic\.png\?[^=]+=[^&]+$/);
     });
 
+    it.each(['file:///pic.svg#icon', 'file:///pic.svg?version=2#icon'])('keeps the fragment last for %s', async (src) => {
+        const { loadImage } = await import('../../../utils/image');
+        loadImageAsync.call(asRenderer(makeRenderer()), { isUnknownType: false, src }, {});
+        const url = new URL(vi.mocked(loadImage).mock.calls[0][0]);
+        expect(url.hash).toBe('#icon');
+        expect(url.searchParams.has('mucache')).toBe(true);
+        expect(url.searchParams.get('version')).toBe(new URL(src).searchParams.get('version'));
+    });
+
     it('does NOT touch remote http(s) sources', async () => {
         const { loadImage } = await import('../../../utils/image');
         const r = makeRenderer();

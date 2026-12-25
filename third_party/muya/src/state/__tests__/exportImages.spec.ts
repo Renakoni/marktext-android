@@ -38,3 +38,18 @@ it('resolves only actual images, including reference images, for one export', as
     const ordinary = await new MarkdownToHtml(example).renderHtml();
     expect(ordinary).not.toContain('src=');
 });
+
+it('retains Windows image drives while keeping URI checks on every other target', async () => {
+    const markdown = [
+        '![file](C:\\docs\\file.png)',
+        '<img alt="raw" src="D:/assets/image.svg#icon">',
+        '[link](C:/docs/file.png)',
+        '<img alt="other" src="example:picture.png">',
+    ].join('\n\n');
+    const html = await new MarkdownToHtml(markdown).renderHtml();
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    expect(doc.querySelector('img[alt="file"]')?.getAttribute('src')).toBe('file:///C:/docs/file.png');
+    expect(doc.querySelector('img[alt="raw"]')?.getAttribute('src')).toBe('file:///D:/assets/image.svg#icon');
+    expect(doc.querySelector('a')?.hasAttribute('href')).toBe(false);
+    expect(doc.querySelector('img[alt="other"]')?.hasAttribute('src')).toBe(false);
+});
