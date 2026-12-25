@@ -24,13 +24,6 @@ const defaultOptions = {
     showArrow: false,
 };
 
-function newBlockStateForLang(line: string, matchedLang: string, isGitlabMath: boolean) {
-    if (isGitlabMath)
-        return { name: 'math-block', meta: { mathStyle: 'gitlab' }, text: '' };
-
-    return blockFromOpeningFence(line, matchedLang);
-}
-
 export class CodeBlockLanguageSelector extends BaseScrollFloat {
     static pluginName = 'codePicker';
     public override capturesContentKeydown = true;
@@ -170,9 +163,7 @@ export class CodeBlockLanguageSelector extends BaseScrollFloat {
         }
 
         if (isParagraphContent(block)) {
-            const isGitlabMath
-                = muya.options.isGitlabCompatibilityEnabled && name === 'math';
-            const state = newBlockStateForLang(block.text, name, isGitlabMath);
+            const state = blockFromOpeningFence(block.text, name, muya.options.texMathGfm);
             if (!state)
                 return;
 

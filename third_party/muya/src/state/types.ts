@@ -136,7 +136,9 @@ export interface ITaskListState {
 }
 
 export interface IMathMeta {
-    mathStyle: string; // "" | "gitlab";
+    mathStyle: string; // "" | "gfm";
+    fenceLength?: number;
+    fenceChar?: '~';
 }
 
 export interface IMathBlockState {

@@ -101,6 +101,22 @@ export function execInlineDisplayMath(src: string): RegExpExecArray | null {
 }
 
 // Markdown extensions (not belongs to GFM and Commonmark)
+// The backticks are part of the GFM delimiters, not the formula.
+const gfmMath = /^(\$`)((?:[^`\\\n]|\\.)+)`\$/;
+
+export function matchDollarMath(src: string, options: { texMathDollars?: boolean; texMathGfm?: boolean }) {
+    if (src[0] !== '$')
+        return null;
+    if (options.texMathGfm) {
+        const gfm = gfmMath.exec(src);
+        if (gfm)
+            return gfm;
+    }
+    if (options.texMathDollars === false)
+        return null;
+    return execInlineDisplayMath(src) ?? inlineExtensionRules.inline_math.exec(src);
+}
+
 export const inlineExtensionRules = {
     // Pandoc tex_math_dollars: non-space inside both markers, no digit
     // after the closing dollar. Escaped dollars stay inside the formula.

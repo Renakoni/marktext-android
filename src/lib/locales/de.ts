@@ -367,7 +367,7 @@ export const de = {
   'settings.markdown.cjkEmphasis': 'CJK-Kompatibilität bei Hervorhebungen',
   'settings.markdown.texMathDollars': 'TeX-Formeln mit $ und $$',
   'settings.markdown.superSub': 'Hoch-/Tiefgestellt',
-  'settings.markdown.gitlab': 'GitLab',
+  'settings.markdown.gitlab': 'GitHub-Formeln (inline und als Block)',
   'settings.markdown.softBreakAsSpace': 'Weiche Umbrüche als Leerzeichen',
   'settings.markdown.sequenceTheme': 'Sequenz-Design',
   'settings.markdown.plantumlServer': 'PlantUML-Server',

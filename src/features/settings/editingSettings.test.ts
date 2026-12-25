@@ -30,7 +30,7 @@ describe('editingSettings', () => {
       texMathDollars: true,
       superSubScript: false,
       disableHtml: false,
-      isGitlabCompatibilityEnabled: false,
+      texMathGfm: false,
       codeBlockLineNumbers: false,
       wrapCodeBlocks: true,
       trimUnnecessaryCodeBlockEmptyLines: true,
@@ -204,6 +204,16 @@ describe('editingSettings', () => {
     expect(getMuyaEditingOptions(settings).cjkEmphasis).toBe(false)
     expect(getMuyaEditingRuntimeUpdates(settings, DEFAULT_EDITING_SETTINGS)).toEqual([
       { kind: 'setOptions', options: { cjkEmphasis: false }, forceRender: true },
+    ])
+  })
+
+  it('preserves the previous math fence setting independently of dollar math', () => {
+    const settings = getEditingSettings((key, value) =>
+      key === 'isGitlabCompatibilityEnabled' ? (true as typeof value) : value,
+    )
+    expect(getMuyaEditingOptions(settings)).toMatchObject({ texMathDollars: true, texMathGfm: true })
+    expect(getMuyaEditingRuntimeUpdates(settings, DEFAULT_EDITING_SETTINGS)).toEqual([
+      { kind: 'setOptions', options: { texMathGfm: true }, forceRender: true },
     ])
   })
 

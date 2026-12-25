@@ -17,7 +17,7 @@ import { BracketScanner } from './brackets';
 import { codeSpanContent, CodeSpanScanner } from './codeSpan';
 import { applyDelimiters } from './delimiters';
 import { HtmlTagScanner } from './rawHtml';
-import { beginRules, execInlineDisplayMath, inlineRules, validateRules } from './rules';
+import { beginRules, inlineRules, matchDollarMath, validateRules } from './rules';
 import { applySearchHighlights } from './searchHighlights';
 import { tokenEvents } from './tokenTraversal';
 import { getAttributes, lowerPriority } from './utils';
@@ -54,6 +54,7 @@ interface ILexState {
     superSubScript: boolean;
     footnote: boolean;
     texMathDollars: boolean;
+    texMathGfm: boolean;
 }
 
 function pushPending(state: ILexState) {
@@ -197,18 +198,9 @@ function tryChunks(state: ILexState): boolean {
     const chunks = ['emoji', 'inline_math'] as const;
 
     for (const rule of chunks) {
-        if (rule === 'inline_math' && !state.texMathDollars)
-            continue;
-
-        let to: RegExpExecArray | null;
-        if (rule === 'inline_math') {
-            to
-                = execInlineDisplayMath(state.src)
-                    ?? state.inlineRules[rule].exec(state.src);
-        }
-        else {
-            to = state.inlineRules[rule].exec(state.src);
-        }
+        const to = rule === 'inline_math'
+            ? matchDollarMath(state.src, state)
+            : state.inlineRules[rule].exec(state.src);
         if (to && isLengthEven(to[3])) {
             if (rule === 'emoji') {
                 // An emoji opener must sit at a word boundary: a ":" glued to a
@@ -649,7 +641,7 @@ const INLINE_HANDLERS: ReadonlyArray<(state: ILexState) => boolean> = [
 ];
 
 function tokenizerFac(context: ILexContext, src: string, beginRules: BeginRules | null, inlineRules: InlineRules, pos: number, edges: [string, string] | null, options: ITokenizerFacOptions) {
-    const { superSubScript, footnote, texMathDollars = true } = options;
+    const { superSubScript, footnote, texMathDollars = true, texMathGfm = false } = options;
     const state: ILexState = {
         context,
         start: pos,
@@ -664,6 +656,7 @@ function tokenizerFac(context: ILexContext, src: string, beginRules: BeginRules 
         superSubScript,
         footnote,
         texMathDollars,
+        texMathGfm,
     };
 
     if (beginRules && state.pos === 0)

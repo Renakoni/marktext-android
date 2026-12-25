@@ -7,7 +7,7 @@ function parse(markdown: string, footnote = false) {
     return new MarkdownToState({
         footnote,
         texMathDollars: false,
-        isGitlabCompatibilityEnabled: false,
+        texMathGfm: false,
         trimUnnecessaryCodeBlockEmptyLines: false,
         frontMatter: false,
     }).generate(markdown);

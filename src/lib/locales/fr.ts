@@ -366,7 +366,7 @@ export const fr = {
   'settings.markdown.cjkEmphasis': 'Compatibilité de l’emphase CJK',
   'settings.markdown.texMathDollars': 'Formules TeX avec $ et $$',
   'settings.markdown.superSub': 'Exposant/indice',
-  'settings.markdown.gitlab': 'GitLab',
+  'settings.markdown.gitlab': 'Formules GitHub (en ligne et en bloc)',
   'settings.markdown.softBreakAsSpace': 'Sauts de ligne souples en espaces',
   'settings.markdown.sequenceTheme': 'Thème de séquence',
   'settings.markdown.plantumlServer': 'Serveur PlantUML',

@@ -366,7 +366,7 @@ export const zhTW = {
   'settings.markdown.cjkEmphasis': '相容中日韓文字的強調語法',
   'settings.markdown.texMathDollars': '用 $ 和 $$ 標記 TeX 公式',
   'settings.markdown.superSub': '上標/下標',
-  'settings.markdown.gitlab': 'GitLab',
+  'settings.markdown.gitlab': 'GitHub 公式（行內與圍欄程式碼區塊）',
   'settings.markdown.softBreakAsSpace': '軟換行顯示為空格',
   'settings.markdown.sequenceTheme': '循序圖主題',
   'settings.markdown.plantumlServer': 'PlantUML 伺服器',

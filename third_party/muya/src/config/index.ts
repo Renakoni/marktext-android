@@ -353,7 +353,11 @@ export const MUYA_DEFAULT_OPTIONS = {
     footnote: false,
     // pandoc's `tex_math_dollars`: `$…$` and `$$…$$`.
     texMathDollars: true,
-    isGitlabCompatibilityEnabled: true,
+    // pandoc's `tex_math_gfm`: GitHub's `` $`…`$ `` and ```` ```math ````.
+    // Off by default, as in pandoc, where only tex_math_dollars ships enabled.
+    texMathGfm: false,
+    // Render soft line breaks as spaces instead of visual newlines.
+    softNewlineAsSpace: false,
     // Move checked task list item to the end of task list.
     autoMoveCheckedToEnd: false,
     // Whether HTML rendering is disabled or not.
@@ -433,7 +437,7 @@ export const PREVIEW_DOMPURIFY_CONFIG = {
 export const EXPORT_DOMPURIFY_CONFIG = {
     FORBID_ATTR: ['contenteditable'],
     ALLOW_DATA_ATTR: false,
-    ADD_ATTR: ['data-align'],
+    ADD_ATTR: ['data-align', 'data-math-style'],
     USE_PROFILES: {
         html: true,
         svg: true,

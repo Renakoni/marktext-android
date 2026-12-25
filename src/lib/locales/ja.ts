@@ -366,7 +366,7 @@ export const ja = {
   'settings.markdown.cjkEmphasis': '日中韓の強調表記に対応',
   'settings.markdown.texMathDollars': '$ と $$ を使う TeX 数式',
   'settings.markdown.superSub': '上付き/下付き文字',
-  'settings.markdown.gitlab': 'GitLab',
+  'settings.markdown.gitlab': 'GitHub 数式（インラインとブロック）',
   'settings.markdown.softBreakAsSpace': 'ソフト改行をスペースに',
   'settings.markdown.sequenceTheme': 'シーケンス図テーマ',
   'settings.markdown.plantumlServer': 'PlantUML サーバー',

@@ -74,7 +74,7 @@ export function getHighlightHtml(
     { softBreakSentinel, targetHeading }: IHighlightHtmlOptions = {},
 ) {
     options = Object.assign({}, DEFAULT_OPTIONS, options);
-    const { footnote, frontMatter, texMathDollars, isGitlabCompatibilityEnabled, superSubScript }
+    const { footnote, frontMatter, superSubScript }
         = options;
 
     // Build a fresh Marked instance per call. `Marked.use({ walkTokens })`
@@ -97,19 +97,12 @@ export function getHighlightHtml(
     }
 
     marked.use({
-        walkTokens: walkTokens({ texMathDollars, isGitlabCompatibilityEnabled }),
+        walkTokens: walkTokens(options),
     });
 
     marked.use(emojiExtension({ isRenderEmoji: true }));
 
-    if (texMathDollars) {
-        marked.use(
-            mathExtension({
-                throwOnError: false,
-                useKatexRender: true,
-            }),
-        );
-    }
+    marked.use(mathExtension(options, true));
 
     if (softBreakSentinel) {
         // Text tokens inside an image LABEL are the one place a text

@@ -466,7 +466,8 @@ export function getMuyaEditingOptions(settings: EditingSettings): MuyaEditingOpt
     footnote: settings.footnote,
     renderSoftBreakAsSpace: settings.renderSoftBreakAsSpace,
     disableHtml: !settings.isHtmlEnabled,
-    isGitlabCompatibilityEnabled: settings.isGitlabCompatibilityEnabled,
+    // Reuse the saved fence preference when upgrading to GFM math.
+    texMathGfm: settings.isGitlabCompatibilityEnabled,
     hideQuickInsertHint: !settings.quickInsert,
     hideLinkPopup: !settings.linkPopup,
     autoCheck: settings.autoCheck,
@@ -602,7 +603,7 @@ export function getMuyaEditingRuntimeUpdates(
   )
   setOption(
     next.isGitlabCompatibilityEnabled !== previous.isGitlabCompatibilityEnabled,
-    'isGitlabCompatibilityEnabled',
+    'texMathGfm',
     next.isGitlabCompatibilityEnabled,
     true,
   )

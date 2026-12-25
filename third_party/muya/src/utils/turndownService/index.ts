@@ -2,6 +2,7 @@ import type { Filter, Node } from 'turndown';
 import * as turndownPluginGfm from 'joplin-turndown-plugin-gfm';
 import TurndownService from 'turndown';
 import { identity, isHTMLElement, isHTMLInputElement } from '../../utils';
+import { codeFenceLength } from '../diagram/fence';
 
 const DEFAULT_KEEPS: Filter = ['u', 'mark', 'ruby', 'rt', 'sub', 'sup'];
 
@@ -261,17 +262,18 @@ export function usePluginsAddRules(turndownService: TurndownService) {
         },
     });
 
-    // Handle multiple math lines
+    // Turndown can parse in a different document. Match the element rather
+    // than its realm's HTMLElement constructor.
     turndownService.addRule('multiplemath', {
         filter(node: Node) {
-            return (
-                node instanceof HTMLElement
-                && node.nodeName === 'PRE'
-                && node.classList.contains('multiple-math')
-            );
+            return node.nodeName === 'PRE' && 'classList' in node && node.classList.contains('multiple-math');
         },
-        replacement(content: string) {
-            return `$$\n${content}\n$$`;
+        replacement(content: string, node: Node) {
+            if ('getAttribute' in node && node.getAttribute('data-math-style') === 'gfm') {
+                const fence = '`'.repeat(codeFenceLength(content.split('\n'), '`'));
+                return `\n\n${fence}math\n${content}\n${fence}\n\n`;
+            }
+            return `\n\n$$\n${content}\n$$\n\n`;
         },
     });
 

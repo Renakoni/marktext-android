@@ -5,7 +5,7 @@ import { getHighlightHtml } from '../utils/marked';
 export interface IRenderToStaticHTMLOptions {
     footnote?: boolean;
     texMathDollars?: boolean;
-    isGitlabCompatibilityEnabled?: boolean;
+    texMathGfm?: boolean;
     cjkEmphasis?: boolean;
     superSubScript?: boolean;
     frontMatter?: boolean;
@@ -52,7 +52,7 @@ export function renderToStaticHTML(
     const html = getHighlightHtml(markdown, {
         footnote,
         texMathDollars: options.texMathDollars ?? true,
-        isGitlabCompatibilityEnabled: options.isGitlabCompatibilityEnabled ?? true,
+        texMathGfm: options.texMathGfm ?? false,
         cjkEmphasis: options.cjkEmphasis ?? true,
         superSubScript: options.superSubScript ?? true,
         frontMatter: options.frontMatter ?? false,

@@ -20,7 +20,7 @@ const debug = logger('import markdown: ');
 interface IMarkdownToStateOptions {
     footnote: boolean;
     texMathDollars: boolean;
-    isGitlabCompatibilityEnabled: boolean;
+    texMathGfm: boolean;
     trimUnnecessaryCodeBlockEmptyLines: boolean;
     frontMatter: boolean;
 };
@@ -28,7 +28,7 @@ interface IMarkdownToStateOptions {
 const DEFAULT_OPTIONS = {
     footnote: false,
     texMathDollars: true,
-    isGitlabCompatibilityEnabled: true,
+    texMathGfm: false,
     trimUnnecessaryCodeBlockEmptyLines: false,
     frontMatter: true,
 };
@@ -55,7 +55,7 @@ export class MarkdownToState {
         const {
             footnote = false,
             texMathDollars = true,
-            isGitlabCompatibilityEnabled = true,
+            texMathGfm = false,
             trimUnnecessaryCodeBlockEmptyLines = false,
             frontMatter = true,
         } = this._options;
@@ -67,7 +67,7 @@ export class MarkdownToState {
             footnote,
             texMathDollars,
             frontMatter,
-            isGitlabCompatibilityEnabled,
+            texMathGfm,
         });
 
         const states: TState[] = [];
@@ -371,10 +371,11 @@ export class MarkdownToState {
             case 'multiplemath': {
                 const text = token.text.trim();
                 const { mathStyle = '' } = token;
+                const marker = mathStyle === 'gfm' ? /^ {0,3}(`{3,}|~{3,})/.exec(token.raw)?.[1] : undefined;
                 const state = {
                     name: 'math-block' as const,
                     text,
-                    meta: { mathStyle },
+                    meta: { mathStyle, ...fenceMeta(marker?.length, marker?.[0]) },
                 };
                 parentList[0].push(state);
                 break;

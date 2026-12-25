@@ -382,7 +382,7 @@ export class MarkdownToHtml {
             cjkEmphasis: this._muya?.options?.cjkEmphasis ?? true,
             superSubScript: this._muya?.options?.superSubScript ?? true,
             footnote: this._muya?.options?.footnote ?? false,
-            isGitlabCompatibilityEnabled: this._muya?.options?.isGitlabCompatibilityEnabled ?? true,
+            texMathGfm: this._muya?.options?.texMathGfm ?? false,
             texMathDollars: this._muya?.options?.texMathDollars ?? true,
         }, options);
 

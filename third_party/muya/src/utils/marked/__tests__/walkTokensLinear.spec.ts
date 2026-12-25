@@ -33,7 +33,7 @@ describe('lexBlock token walk', () => {
         // reference driver to compare coverage on identical token trees.
         const tokens = lexBlock(NESTED, {
             footnote: false,
-            isGitlabCompatibilityEnabled: true,
+            texMathGfm: true,
             frontMatter: false,
             texMathDollars: false,
         });
@@ -50,7 +50,7 @@ describe('lexBlock token walk', () => {
             '> # quoted heading\n\n- item\n\n  ```js\n  x\n  ```\n',
             {
                 footnote: false,
-                isGitlabCompatibilityEnabled: true,
+                texMathGfm: true,
                 frontMatter: false,
                 texMathDollars: false,
             },

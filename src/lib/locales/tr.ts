@@ -366,7 +366,7 @@ export const tr = {
   'settings.markdown.cjkEmphasis': 'CJK vurgu uyumluluğu',
   'settings.markdown.texMathDollars': '$ ve $$ ile TeX formülleri',
   'settings.markdown.superSub': 'Üst/alt simge',
-  'settings.markdown.gitlab': 'GitLab',
+  'settings.markdown.gitlab': 'GitHub formülleri (satır içi ve blok)',
   'settings.markdown.softBreakAsSpace': 'Yumuşak satır sonlarını boşluk olarak göster',
   'settings.markdown.sequenceTheme': 'Sekans teması',
   'settings.markdown.plantumlServer': 'PlantUML sunucusu',

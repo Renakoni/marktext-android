@@ -3,7 +3,7 @@ import type { ILinkTail } from './linkDestination';
 import type { ITokenizerFacOptions, Labels } from './types';
 import { isPunctuationEscape } from '../utils/markdownEscape';
 import { parseSrcAndTitle, referenceLabelKey } from './linkDestination';
-import { execInlineDisplayMath, inlineRules, linkValidateRules } from './rules';
+import { inlineRules, linkValidateRules, matchDollarMath } from './rules';
 
 type BracketMatch = { raw: string; description: string } & (
     | ({ type: 'image' } | { type: 'link' }) & { srcAndTitle: string; tail: ILinkTail }
@@ -61,13 +61,8 @@ function protectedLength(source: string, index: number, codeSpans: CodeSpanScann
             const token = linkValidateRules.auto_link.exec(suffix) ?? linkValidateRules.html_tag.exec(suffix);
             return token?.[0].length ?? 0;
         }
-        case '$': {
-            if (options.texMathDollars === false)
-                return 0;
-            const suffix = source.slice(index);
-            const math = execInlineDisplayMath(suffix) ?? inlineRules.inline_math.exec(suffix);
-            return math?.[0].length ?? 0;
-        }
+        case '$':
+            return matchDollarMath(source.slice(index), options)?.[0].length ?? 0;
         case '[':
             if (options.footnote && index > 0)
                 return inlineRules.footnote_identifier.exec(source.slice(index))?.[0].length ?? 0;

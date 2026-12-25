@@ -366,7 +366,7 @@ export const pt = {
   'settings.markdown.cjkEmphasis': 'Compatibilidade de ênfase CJK',
   'settings.markdown.texMathDollars': 'Fórmulas TeX com $ e $$',
   'settings.markdown.superSub': 'Sobrescrito/subscrito',
-  'settings.markdown.gitlab': 'GitLab',
+  'settings.markdown.gitlab': 'Fórmulas do GitHub (em linha e em bloco)',
   'settings.markdown.softBreakAsSpace': 'Quebras suaves como espaços',
   'settings.markdown.sequenceTheme': 'Tema de sequência',
   'settings.markdown.plantumlServer': 'Servidor PlantUML',
