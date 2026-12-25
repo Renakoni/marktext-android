@@ -58,7 +58,7 @@ describe('marked inline delimiters with CJK boundaries', () => {
     for (const [name, render] of [['clipboard', getClipBoardHtml], ['export', getHighlightHtml]] as const) {
         // Includes seed 20261027 counterexamples; fixed commonmark.js 0.31.2 HTML keeps CI offline.
         it.each(regressions)(`${name}: $markdown retains outer delimiter context`, ({ markdown, html }) => {
-            expect(normalize(render(markdown, { superSubScript: false, math: false }))).toBe(normalize(html));
+            expect(normalize(render(markdown, { superSubScript: false, texMathDollars: false }))).toBe(normalize(html));
         });
 
         it.each(CASES)(`${name}: %s follows whole delimiter run rules`, (markdown, expected) => {
@@ -66,7 +66,7 @@ describe('marked inline delimiters with CJK boundaries', () => {
         });
 
         it.each(gfmRegressions)(`${name}: $markdown preserves GFM delimiter precedence`, ({ markdown, html }) => {
-            expect(render(markdown, { superSubScript: false, math: false })).toBe(html);
+            expect(render(markdown, { superSubScript: false, texMathDollars: false })).toBe(html);
         });
 
         it.each([

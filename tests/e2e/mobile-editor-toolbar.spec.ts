@@ -930,6 +930,23 @@ test('inserts a horizontal rule from the insert panel', async ({ page }) => {
   await expect.poll(() => getDraftStorage(page)).toContain('above the rule\\n\\n---')
 })
 
+test('leaves dollar math literal and hides dollar insertion commands when disabled', async ({ page }) => {
+  await openLocalDraft(page, {
+    id: 'literal-dollars',
+    title: /Literal dollars/,
+    markdown: '# Literal dollars\n\nUse $x$.\n\n$$\ny\n$$\n',
+    settings: { texMathDollars: false },
+  })
+  const editor = page.getByTestId('editor-host')
+  await expect(editor).toContainText('Use $x$.')
+  await expect(editor.locator('.mu-math-block, .katex')).toHaveCount(0)
+  await editor.locator('p').first().click()
+  await selectToolbarPanel(page, 'markdown')
+  await expect(page.getByTestId('toolbar-command-format.superscript')).toBeAttached()
+  await expect(page.getByTestId('toolbar-command-format.inline-math')).toHaveCount(0)
+  await expect(page.getByTestId('toolbar-command-paragraph.math-formula')).toHaveCount(0)
+})
+
 test('inserts a math block from the markdown panel', async ({ page }) => {
   await newBlankDocument(page)
 

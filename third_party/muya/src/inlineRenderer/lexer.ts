@@ -53,6 +53,7 @@ interface ILexState {
     top: boolean;
     superSubScript: boolean;
     footnote: boolean;
+    texMathDollars: boolean;
 }
 
 function pushPending(state: ILexState) {
@@ -82,6 +83,9 @@ function consumeBeginRules(state: ILexState, beginRules: BeginRules) {
     ] as const;
 
     for (const ruleName of beginRuleKeys) {
+        if (ruleName === 'multiple_math' && !state.texMathDollars)
+            continue;
+
         const to = beginRules[ruleName].exec(state.src);
 
         if (to) {
@@ -193,6 +197,9 @@ function tryChunks(state: ILexState): boolean {
     const chunks = ['emoji', 'inline_math'] as const;
 
     for (const rule of chunks) {
+        if (rule === 'inline_math' && !state.texMathDollars)
+            continue;
+
         let to: RegExpExecArray | null;
         if (rule === 'inline_math') {
             to
@@ -642,7 +649,7 @@ const INLINE_HANDLERS: ReadonlyArray<(state: ILexState) => boolean> = [
 ];
 
 function tokenizerFac(context: ILexContext, src: string, beginRules: BeginRules | null, inlineRules: InlineRules, pos: number, edges: [string, string] | null, options: ITokenizerFacOptions) {
-    const { superSubScript, footnote } = options;
+    const { superSubScript, footnote, texMathDollars = true } = options;
     const state: ILexState = {
         context,
         start: pos,
@@ -656,6 +663,7 @@ function tokenizerFac(context: ILexContext, src: string, beginRules: BeginRules 
         top: !edges,
         superSubScript,
         footnote,
+        texMathDollars,
     };
 
     if (beginRules && state.pos === 0)
@@ -691,6 +699,7 @@ export function tokenizer(src: string, {
     options = {
         superSubScript: true,
         footnote: false,
+        texMathDollars: true,
     },
 }: ITokenizerOptions = {} as ITokenizerOptions) {
     const codeSpans = src.includes('`') ? new CodeSpanScanner(src) : undefined;

@@ -37,7 +37,7 @@ describe('pdfExportHtml', () => {
         footnote: true,
         superSubScript: false,
         isGitlabCompatibilityEnabled: false,
-        math: true,
+        texMathDollars: true,
       }),
     })
     expect(withEditorOptions).toContain('<section class="footnotes">')
@@ -58,7 +58,7 @@ describe('pdfExportHtml', () => {
       markdown: '---\ntitle: meta\n---\n\n# Real heading',
       title: 'Front matter',
       textDirection: 'ltr',
-      muya: fakeMuya({ footnote: false, math: true }),
+      muya: fakeMuya({ footnote: false, texMathDollars: true }),
     })
 
     // In a real WebView the metadata sits inside <pre class="front-matter">,
@@ -82,7 +82,7 @@ describe('pdfExportHtml', () => {
       markdown: 'Safe paragraph.\n\n<script>window.pwned = true</script>',
       title: 'Sanitizer boundary',
       textDirection: 'ltr',
-      muya: fakeMuya({ math: true }),
+      muya: fakeMuya({ texMathDollars: true }),
     })
 
     const body = html.slice(html.indexOf('<body>'))
@@ -119,7 +119,7 @@ describe('pdfExportHtml', () => {
       markdown: 'שלום',
       title: 'RTL',
       textDirection: 'rtl',
-      muya: fakeMuya({ math: true }),
+      muya: fakeMuya({ texMathDollars: true }),
     })
 
     expect(html).toContain('dir="rtl"')

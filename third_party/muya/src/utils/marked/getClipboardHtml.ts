@@ -13,7 +13,7 @@ import walkTokens from './walkTokens';
 
 export function getClipBoardHtml(src: string, options: ILexOption = {}) {
     options = Object.assign({}, DEFAULT_OPTIONS, options);
-    const { footnote, frontMatter, math, isGitlabCompatibilityEnabled, superSubScript }
+    const { footnote, frontMatter, texMathDollars, isGitlabCompatibilityEnabled, superSubScript }
         = options;
     let html = '';
 
@@ -24,10 +24,10 @@ export function getClipBoardHtml(src: string, options: ILexOption = {}) {
     const marked = new Marked(inlineDelimitersExtension(options.cjkEmphasis));
 
     marked.use({
-        walkTokens: walkTokens({ math, isGitlabCompatibilityEnabled }),
+        walkTokens: walkTokens({ texMathDollars, isGitlabCompatibilityEnabled }),
     });
 
-    if (math) {
+    if (texMathDollars) {
         marked.use(
             mathExtension({
                 throwOnError: false,

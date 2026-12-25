@@ -32,6 +32,7 @@ export interface ITokenizerFacOptions {
     cjkEmphasis?: boolean;
     superSubScript: boolean;
     footnote: boolean;
+    texMathDollars?: boolean;
 }
 
 export interface ITokenizerOptions {

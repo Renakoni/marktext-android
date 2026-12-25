@@ -364,6 +364,7 @@ export const ko = {
   'settings.markdown.htmlRendering': 'HTML',
   'settings.markdown.footnotes': '각주',
   'settings.markdown.cjkEmphasis': '한중일 문자 강조 호환성',
+  'settings.markdown.texMathDollars': '$ 및 $$로 TeX 수식 표시',
   'settings.markdown.superSub': '위/아래 첨자',
   'settings.markdown.gitlab': 'GitLab',
   'settings.markdown.softBreakAsSpace': '소프트 줄바꿈을 공백으로',
