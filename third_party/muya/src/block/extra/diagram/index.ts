@@ -5,6 +5,7 @@ import logger from '../../../utils/logger';
 import { loadLanguage } from '../../../utils/prism';
 import Parent from '../../base/parent';
 import { ScrollPage } from '../../scrollPage';
+import DiagramPreview from './diagramPreview';
 
 const debug = logger('diagram:');
 
@@ -26,6 +27,23 @@ class DiagramBlock extends Parent {
 
         diagramBlock.appendAttachment(diagramPreview);
         diagramBlock.append(diagramContainer);
+
+        // The preview itself still opens the source for editing. A separate
+        // button works on a touch screen, without depending on hover.
+        if (diagramPreview instanceof DiagramPreview) {
+            const view = document.createElement('button');
+            view.className = 'mu-diagram-view';
+            view.type = 'button';
+            view.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg>';
+            view.contentEditable = 'false';
+            view.setAttribute('aria-label', muya.i18n.t('View diagram'));
+            view.addEventListener('click', (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                diagramPreview.openPreview();
+            });
+            diagramBlock.domNode!.appendChild(view);
+        }
 
         !!lang
         && loadLanguage(lang)

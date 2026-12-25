@@ -96,6 +96,7 @@ export const de = {
         'full mode': 'vollständiger Modus',
         // preview block
         'Loading...': 'Wird geladen...',
+        'View diagram': 'Diagramm anzeigen',
         'Diagram': 'Diagramm',
         'Invalid Diagram Code': 'Ungültiger Diagramm-Code',
         'Empty Diagram': 'Leeres Diagramm',

@@ -96,6 +96,7 @@ export const tr = {
         'full mode': 'tam mod',
         // preview block
         'Loading...': 'Yükleniyor...',
+        'View diagram': 'Diyagramı görüntüle',
         'Diagram': 'Diyagram',
         'Invalid Diagram Code': 'Geçersiz Diyagram Kodu',
         'Empty Diagram': 'Boş Diyagram',

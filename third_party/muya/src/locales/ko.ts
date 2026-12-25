@@ -96,6 +96,7 @@ export const ko = {
         'full mode': '전체 모드',
         // preview block
         'Loading...': '로딩 중...',
+        'View diagram': '다이어그램 보기',
         'Diagram': '다이어그램',
         'Invalid Diagram Code': '잘못된 다이어그램 코드',
         'Empty Diagram': '빈 다이어그램',

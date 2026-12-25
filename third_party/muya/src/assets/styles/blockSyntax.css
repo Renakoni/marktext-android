@@ -943,6 +943,34 @@ figure.mu-diagram-block div.mu-diagram-preview {
     text-align: center;
 }
 
+figure.mu-diagram-block .mu-diagram-view {
+    display: none;
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    width: 40px;
+    height: 40px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--editor-bg-color);
+    color: var(--editor-color);
+    cursor: pointer;
+}
+
+figure.mu-diagram-block .mu-diagram-preview[role="img"] ~ .mu-diagram-view {
+    display: grid;
+    place-items: center;
+}
+
+.mu-diagram-view svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-width: 2;
+}
+
 figure.mu-math-block div.mu-math-preview > svg {
     width: 100%;
 }

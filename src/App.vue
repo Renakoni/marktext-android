@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { IHeadingFoldState } from '@muyajs/core'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import type { IHeadingFoldState, IPreviewDiagramPayload } from '@muyajs/core'
 import { App } from '@capacitor/app'
 import HomeScreen from './features/home/HomeScreen.vue'
 import EditorScreen from './features/editor/EditorScreen.vue'
+import MediaViewer from './features/editor/components/MediaViewer.vue'
+import type { EditorMedia } from './features/editor/mediaViewer'
 import {
   createAndroidMarkdownDocument,
   configureAndroidMarkdownSettings,
@@ -669,6 +671,19 @@ const sourceModeEntryCaret = sourceMode.entryCaretOffset
 // setting-driven auto-entry keeps the keyboard closed like the WYSIWYG surface.
 const sourceModeFocusOnEnter = ref(true)
 const readingMode = ref(false)
+const viewerMedia = shallowRef<EditorMedia | null>(null)
+
+function openMediaViewer(media: EditorMedia) {
+  if (currentScreen.value !== 'editor' || sourceModeActive.value || incomingOpenPromptOpen.value) return
+  closeEditorSearch({ restoreCursor: false })
+  closeEditorOutline()
+  closeEditorToolbar()
+  endSelectionCaretSession('media preview')
+  if (document.activeElement instanceof HTMLElement && document.activeElement.isContentEditable) {
+    dismissEditorKeyboard()
+  }
+  viewerMedia.value = media
+}
 
 function toggleReadingMode() {
   const editor = getEditor()
@@ -992,6 +1007,7 @@ async function openEditor(markdown: string, focus = false) {
   resetResumeForNewDocument()
   resetSelectionToolbarLongPress()
   readingMode.value = false
+  viewerMedia.value = null
   resetEditorSearchForNewDocument()
   resetEditorOutlineForNewDocument()
   // The sheets and their pending ranges belong to the outgoing document.
@@ -1390,11 +1406,28 @@ watch(editorReady, ready => {
   if (!ready) {
     setEditorCaretInTable(false)
     readingMode.value = false
+    viewerMedia.value = null
     // The mode never survives an editor teardown/remount; the document
     // state was already synced from the textarea on every input.
     sourceMode.reset()
     return
   }
+
+  const editor = getEditor()
+  editor?.on('preview-diagram', payload => {
+    const diagram = payload as IPreviewDiagramPayload
+    const image = diagram.preview.querySelector('svg, img')
+    if (!editor.domNode.contains(diagram.preview) || !image) return
+    const source = image instanceof HTMLImageElement ? image.src : image
+    if (source instanceof SVGSVGElement || typeof source === 'string') {
+      openMediaViewer({ source, diagram, label: diagram.label || t('editor.viewer.diagram') })
+    }
+  })
+  editor?.on('preview-image', payload => {
+    const { data, label } = payload as { data: string; label?: string }
+    if (!editor.isReadOnly || !data) return
+    openMediaViewer({ source: data, label: label || t('toolbar.command.image') })
+  })
 
   if (currentScreen.value === 'editor' && editingSettings.value.sourceCodeModeEnabled) {
     // The wired half of #149: the stored setting now opens documents in
@@ -2486,6 +2519,7 @@ function confirmIncomingOpenAfterBlockedPreserve(request: {
   draftExitPromptOpen.value = false
   androidExitPromptOpen.value = false
 
+  viewerMedia.value = null
   pendingIncomingOpenProceed = request.proceed
   incomingOpenName.value = request.incomingName
   incomingOpenPromptOpen.value = true
@@ -2544,6 +2578,11 @@ async function handleAppBackButton() {
     toolbarOpen: editorToolbarExpanded.value,
     sourceModeOpen: sourceModeActive.value,
   })
+
+  if (viewerMedia.value) {
+    viewerMedia.value = null
+    return
+  }
 
   const action = getAppBackButtonAction({
     currentScreen: currentScreen.value,
@@ -3131,6 +3170,12 @@ onBeforeUnmount(() => {
     @keep-incoming="keepEditingInsteadOfIncomingOpen"
     @discard-incoming="discardCurrentAndOpenIncoming"
     @editor-host-change="setEditorElement"
+  />
+
+  <MediaViewer
+    v-if="viewerMedia"
+    :media="viewerMedia"
+    @close="viewerMedia = null"
   />
 
   <!-- The save-as screens overlay the still-mounted editor: unmounting it
