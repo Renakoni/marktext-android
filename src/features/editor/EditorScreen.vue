@@ -349,7 +349,10 @@ watch(
   () => props.searchOpen,
   open => {
     if (open) {
-      void nextTick(() => searchInput.value?.focus())
+      void nextTick(() => {
+        searchInput.value?.focus()
+        searchInput.value?.select()
+      })
     }
   },
 )

@@ -195,6 +195,40 @@ describe('createDocumentSearch', () => {
     expect(documentSearch.searchOpen.value).toBe(false)
   })
 
+  it('recalls only the current document query and options, recomputing matches on reopen', () => {
+    const { editor, documentSearch } = createSearchHarness({ matchCounts: { apple: 2 } })
+    documentSearch.openSearch()
+    documentSearch.setQuery('apple')
+    documentSearch.toggleCaseSensitive()
+    documentSearch.setReplaceValue('discard this')
+    documentSearch.closeSearch()
+    expect(documentSearch.searchQuery.value).toBe('')
+    editor.search.mockClear()
+    documentSearch.openSearch()
+    expect(documentSearch.searchQuery.value).toBe('apple')
+    expect(documentSearch.caseSensitive.value).toBe(true)
+    expect(documentSearch.replaceValue.value).toBe('')
+    expect(editor.search).toHaveBeenCalledWith('apple', { isCaseSensitive: true })
+    documentSearch.closeSearch()
+    documentSearch.resetForNewDocument()
+    documentSearch.openSearch()
+    expect(documentSearch.searchQuery.value).toBe('')
+    expect(documentSearch.matchCount.value).toBe(0)
+    expect(documentSearch.caseSensitive.value).toBe(false)
+  })
+
+  it('does not restore a deliberately emptied query', () => {
+    const { documentSearch } = createSearchHarness()
+    documentSearch.openSearch()
+    documentSearch.setQuery('old')
+    documentSearch.closeSearch()
+    documentSearch.openSearch()
+    documentSearch.setQuery('')
+    documentSearch.closeSearch()
+    documentSearch.openSearch()
+    expect(documentSearch.searchQuery.value).toBe('')
+  })
+
   it('closing while already closed does nothing', () => {
     const { editor, documentSearch } = createSearchHarness()
 
