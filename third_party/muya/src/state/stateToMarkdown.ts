@@ -33,6 +33,7 @@ import { deepClone } from '../utils';
 import { codeFenceLength } from '../utils/diagram/fence';
 import { githubAlertMarker } from '../utils/githubAlerts';
 import { indentationWidth, indentToTabStop, indentWithTabs, removeIndent } from '../utils/indentation';
+import { continuesList, formatListMarker, minSpacesAfterMarker, parseListMarker } from '../utils/listMarker';
 import logger from '../utils/logger';
 import stringWidth from '../utils/stringWidth';
 import { BlockBoundaryResolver } from './blockBoundary';
@@ -40,34 +41,44 @@ import { isAnyListState } from './types';
 
 const debug = logger('export markdown: ');
 
+type TListMeta = IBulletListState['meta'] | IOrderListState['meta'] | ITaskListState['meta'];
+
+function wouldMergeAdjacentLists(previous: TListMeta, meta: TListMeta): boolean {
+    if ('delimiter' in previous && 'delimiter' in meta) {
+        return continuesList(
+            { style: previous.style ?? 'decimal', delimiter: previous.delimiter },
+            { value: meta.start, style: meta.style ?? 'decimal', delimiter: meta.delimiter },
+            meta.sourceMarkers?.[0],
+        );
+    }
+
+    return 'marker' in previous && 'marker' in meta && previous.marker === meta.marker;
+}
+
 function escapeText(str: string) {
     return str.replace(/(?<!\\)\|/g, '\\|');
 }
 
 export interface IExportMarkdownOptions {
-    listIndentation: number | string;
+    listIndentation?: number | string;
+    fancyLists?: boolean;
 }
 
 export default class ExportMarkdown {
     private _blockBoundary = new BlockBoundaryResolver();
 
-    // Stack of currently-open list metas while serializing a tree (push on
-    // descent into bullet/order/task list, pop on ascent). The serializer
-    // reads `loose` / `marker` / `delimiter` / `start` from the top entry
-    // to render the correct bullet, indentation, and tightness.
-    private _listType: (
-        | IBulletListState['meta']
-        | IOrderListState['meta']
-        | ITaskListState['meta']
-    )[];
+    // Open list metadata stack; innermost settings control nested item serialization.
+    private _listType: TListMeta[];
 
     private _isLooseParentList: boolean;
     private _listIndentation: string;
     private _listIndentationCount: number;
+    private _fancyLists: boolean;
 
     constructor(
         {
             listIndentation,
+            fancyLists = false,
         }: IExportMarkdownOptions = {
             listIndentation: 1,
         },
@@ -75,6 +86,7 @@ export default class ExportMarkdown {
         this._listType = []; // 'ul' or 'ol'
         // helper to translate the first tight item in a nested list
         this._isLooseParentList = true;
+        this._fancyLists = fancyLists;
 
         // set and validate settings
         this._listIndentation = 'number';
@@ -113,7 +125,7 @@ export default class ExportMarkdown {
                 this._serializeListBlock(state, result, indent, listIndent, previousState);
             }
             else if (state.name === 'list-item' || state.name === 'task-list-item') {
-                this._serializeListItemBlock(state, result, indent, listIndent);
+                this._serializeListItemBlock(state, result, indent, listIndent, previousState === undefined);
             }
             else {
                 const separation = previousState
@@ -221,17 +233,26 @@ export default class ExportMarkdown {
             const empty = !first || (first.name === 'paragraph' && first.text.trim() === '');
             const ordered = 'start' in meta && (meta.sourceMarkers
                 ? !/^1[.)]$/.test(meta.sourceMarkers[0])
-                : meta.start !== 1);
+                : meta.start !== 1 || !!meta.style || meta.delimiter === '()');
             if (ordered || (state.name !== 'task-list' && empty))
                 insertNewLine = true;
         }
 
         // A tight list can be split into plain and task lists by the parser.
         // Preserve a separator only if it was present or the shared list is loose.
-        if (previous && isAnyListState(previous)) {
-            const prevMarker = 'delimiter' in previous.meta ? previous.meta.delimiter : previous.meta.marker;
-            const marker = 'delimiter' in meta ? meta.delimiter : meta.marker;
-            insertNewLine = !!meta.blankLineBefore || (prevMarker === marker && (previous.meta.loose || meta.loose));
+        const previousList = previous && isAnyListState(previous) ? previous : undefined;
+        const wouldMergeLists = previousList && wouldMergeAdjacentLists(previousList.meta, meta);
+        if (previousList)
+            insertNewLine = !!meta.blankLineBefore || (!!wouldMergeLists && (previousList.meta.loose || meta.loose));
+
+        const needsListSeparator = this._fancyLists && wouldMergeLists
+            && previousList?.name === state.name && 'delimiter' in meta;
+        // Blank lines cannot preserve independent lists whose markers would merge
+        // on reparse. See https://pandoc.org/MANUAL.html#ending-a-list.
+        if (needsListSeparator) {
+            this._insertLineBreak(result, indent);
+            result.push(`${indent}<!-- -->\n`);
+            insertNewLine = true;
         }
 
         if (insertNewLine)
@@ -247,6 +268,7 @@ export default class ExportMarkdown {
         result: string[],
         indent: string,
         listIndent: string,
+        firstItem: boolean,
     ) {
         const { loose } = this._listType[this._listType.length - 1];
 
@@ -255,7 +277,9 @@ export default class ExportMarkdown {
         if (loose)
             this._insertLineBreak(result, indent);
 
-        result.push(this._serializeListItem(state, indent + listIndent, !loose));
+        // An item of a tight list keeps its direct children blank-line free
+        // unless a pair of them genuinely needs a separator.
+        result.push(this._serializeListItem(state, indent + listIndent, !loose, firstItem));
         this._isLooseParentList = true;
     }
 
@@ -516,13 +540,13 @@ export default class ExportMarkdown {
         state: IListItemState | ITaskListItemState,
         indent: string,
         tightListItem: boolean,
+        firstItem: boolean,
     ) {
         const listInfo = this._listType[this._listType.length - 1];
         // `listInfo` is one of three list-meta shapes (bullet / order / task).
         // bullet & task carry `marker`; order carries `delimiter` + `start`.
         // We discriminate on presence of `marker` to pick the right fields.
         const marker = 'marker' in listInfo ? listInfo.marker : undefined;
-        const delimiter = 'delimiter' in listInfo ? listInfo.delimiter : undefined;
         const isUnorderedList = !!marker;
         const { children, name } = state;
         let itemMarker;
@@ -531,16 +555,8 @@ export default class ExportMarkdown {
             itemMarker = marker ? `${marker} ` : '- ';
         }
         else if ('start' in listInfo) {
-            const sourceMarker = listInfo.sourceMarkers ? state.meta?.orderMarker : undefined;
-            // NOTE: GitHub and Bitbucket limit the list count to 99 but this is nowhere defined.
-            //  We limit the number to 99 for Daring Fireball Markdown to prevent indentation issues.
-            let n = listInfo.start;
-            if ((this._listIndentation === 'dfm' && n > 99) || n > 999999999)
-                n = 1;
-
-            listInfo.start++;
-
-            itemMarker = sourceMarker ? `${sourceMarker} ` : `${n}${delimiter || '.'} `;
+            const firstText = name === 'list-item' && children[0]?.name === 'paragraph' ? children[0].text : '';
+            itemMarker = this._orderedItemMarker(listInfo, firstText, firstItem, listInfo.sourceMarkers ? state.meta?.orderMarker : undefined);
         }
         else {
             itemMarker = '- ';
@@ -585,6 +601,20 @@ export default class ExportMarkdown {
             ? content.slice(newIndent.length)
             : removeIndent(content.slice(container.length), contentColumn, indentationWidth(container));
         return `${indent}${itemMarker}${firstContent}`;
+    }
+
+    // The next item's marker with the spaces after it; advances the list's count.
+    private _orderedItemMarker(listInfo: Extract<TListMeta, { start: number }>, firstText: string, firstItem: boolean, preservedMarker?: string): string {
+        const style = listInfo.style ?? 'decimal';
+        // NOTE: GitHub and Bitbucket limit the list count to 99 but this is nowhere defined.
+        //  We limit the number to 99 for Daring Fireball Markdown to prevent indentation issues.
+        let n = listInfo.start++;
+        if (style === 'decimal' && ((this._listIndentation === 'dfm' && n > 99) || n > 999999999))
+            n = 1;
+        const orderMarker = (preservedMarker && parseListMarker(preservedMarker, style))
+            || { value: n, style, delimiter: listInfo.delimiter };
+
+        return `${preservedMarker || formatListMarker(orderMarker, firstItem ? 'first' : 'continuation')}${' '.repeat(minSpacesAfterMarker(orderMarker, firstText))}`;
     }
 
     private _listItemIndent(indent: string, itemMarker: string) {

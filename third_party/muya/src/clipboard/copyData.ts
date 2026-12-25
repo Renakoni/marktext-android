@@ -10,6 +10,7 @@ import StateToMarkdown from '../state/stateToMarkdown';
 import { escapeHTML } from '../utils';
 import { githubAlertBlockType } from '../utils/githubAlerts';
 import { getClipBoardHtml, getSanitizeClipboardHtml } from '../utils/marked';
+import { withMarkdownSource } from './markdownSource';
 import { CopyType } from './types';
 
 export interface IClipboardPayload {
@@ -57,7 +58,7 @@ function getTableSelectionClipboardData(
         return { html: '', text: state.children[0].children[0].text };
     }
 
-    const text = new StateToMarkdown().generate([state]);
+    const text = new StateToMarkdown({ fancyLists: clipboard.muya.options?.fancyLists }).generate([state]);
     const html = getClipBoardHtml(text, clipboard.muya.options);
 
     return { html, text };
@@ -361,7 +362,7 @@ export function getClipboardData(clipboard: Clipboard): IClipboardPayload {
         const forward = anchorBlock === first && anchor.offset === 0 && focusBlock === last && focus.offset === last.text.length;
         const backward = focusBlock === first && focus.offset === 0 && anchorBlock === last && anchor.offset === last.text.length;
         if (forward || backward) {
-            const text = new StateToMarkdown().generate([container.getState()]);
+            const text = new StateToMarkdown({ fancyLists: clipboard.muya.options?.fancyLists }).generate([container.getState()]);
             return { text, html: getClipBoardHtml(text, options) };
         }
     }
@@ -381,7 +382,7 @@ export function getClipboardData(clipboard: Clipboard): IClipboardPayload {
 
     const copyState = collectCopyState(order);
 
-    const text = new StateToMarkdown().generate(copyState);
+    const text = new StateToMarkdown({ fancyLists: clipboard.muya.options?.fancyLists }).generate(copyState);
     const html = getClipBoardHtml(text, options);
 
     return { html, text };
@@ -426,7 +427,7 @@ export function writeClipboardData(
         // the `normal` branch; `copyAsHtml` instead blanks text/html and
         // drops the markup into text/plain as literal source.
         case CopyType.COPY_AS_RICH: {
-            event.clipboardData.setData('text/html', html);
+            event.clipboardData.setData('text/html', clipboard.muya.options?.fancyLists ? withMarkdownSource(html) : html);
             event.clipboardData.setData('text/plain', text);
             break;
         }

@@ -376,6 +376,7 @@ export const ko = {
   'settings.markdown.inlineDiff': 'GitLab 인라인 변경 표시',
   'settings.markdown.multilineBlockquote': 'GitLab 여러 줄 인용 (>>>)',
   'settings.markdown.githubAlerts': 'GitHub 알림',
+  'settings.markdown.fancyLists': 'Pandoc 목록 기호 (I., A., (1))',
   'settings.markdown.superSub': '위/아래 첨자',
   'settings.markdown.gitlab': 'GitHub 수식(인라인 및 블록)',
   'settings.markdown.softBreakAsSpace': '소프트 줄바꿈을 공백으로',

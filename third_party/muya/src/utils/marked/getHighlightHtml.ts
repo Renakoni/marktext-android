@@ -5,6 +5,7 @@ import { markedHighlight } from 'marked-highlight';
 import Prism from 'prismjs';
 import { languageId } from '../prism/languageIds';
 import emojiExtension from './extensions/emoji';
+import fancyListsHtmlExtension from './extensions/fancyListsHtml';
 import footnoteExtension from './extensions/footnote';
 import githubAlertsExtension from './extensions/githubAlerts';
 import inlineDelimitersExtension from './extensions/inlineDelimiters';
@@ -84,7 +85,7 @@ export function getHighlightHtml(
     // chains rather than replaces, so reusing a module-level singleton would
     // cause walkTokens to fire N times after N invocations and corrupt token
     // state (e.g. wiping `lang` on subsequent runs).
-    const marked = new Marked(inlineDelimitersExtension(options.cjkEmphasis, options.highlightSyntax));
+    const marked = new Marked(inlineDelimitersExtension(options.cjkEmphasis, options.highlightSyntax, options.fancyLists));
     if (targetHeading) {
         const { index, marker } = targetHeading;
         let current = 0;
@@ -159,6 +160,9 @@ export function getHighlightHtml(
     const definitions = footnote ? new Map<string, string>() : undefined;
     if (definitions)
         marked.use(footnoteExtension(definitions));
+
+    if (options.fancyLists)
+        marked.use(fancyListsHtmlExtension());
 
     let html = '';
 

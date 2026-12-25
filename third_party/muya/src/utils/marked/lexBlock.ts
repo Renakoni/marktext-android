@@ -2,6 +2,7 @@ import type { Token } from 'marked';
 import type { IFrontmatterToken, ILexOption, TLexedToken } from './types';
 import { Marked } from 'marked';
 import compatibleTaskList from './compatibleTaskList';
+import fancyListsExtension, { endListItemsAtFancyMarkers } from './extensions/fancyLists';
 import footnoteExtension from './extensions/footnote';
 import { normalizeGithubAlertTokens } from './extensions/githubAlerts';
 import { createLexer } from './extensions/longLines';
@@ -68,6 +69,9 @@ export function lexBlock(
         m.use(footnoteExtension());
     }
 
+    if (options.fancyLists)
+        m.use(fancyListsExtension());
+
     if (frontMatter) {
         const { token, src: newSrc } = fm(src);
         if (token) {
@@ -79,6 +83,8 @@ export function lexBlock(
     // Pass `m.defaults` to the Lexer so the extensions registered via m.use()
     // are picked up; the no-arg constructor would fall back to global defaults.
     const lexer = createLexer(m.defaults);
+    if (options.fancyLists)
+        endListItemsAtFancyMarkers(lexer);
     const parsed = lexer.blockTokens(src);
     if (src.includes('\t'))
         restoreCodeTabs(parsed, src);

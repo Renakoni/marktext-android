@@ -370,6 +370,7 @@ export const zhCN = {
   'settings.markdown.inlineDiff': 'GitLab 行内增删标记',
   'settings.markdown.multilineBlockquote': 'GitLab 多行引用（>>>）',
   'settings.markdown.githubAlerts': 'GitHub 提示块',
+  'settings.markdown.fancyLists': 'Pandoc 扩展列表（I.、A.、(1)）',
   'settings.markdown.superSub': '上标/下标',
   'settings.markdown.gitlab': 'GitHub 公式（行内和围栏代码块）',
   'settings.markdown.softBreakAsSpace': '软换行显示为空格',

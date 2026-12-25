@@ -719,6 +719,14 @@ const SETTINGS_DETAIL_SECTIONS_BASE: Partial<Record<SettingsPage, readonly Setti
         },
         {
           kind: 'toggle',
+          id: 'fancyLists',
+          implementation: 'runtime',
+          labelKey: 'settings.markdown.fancyLists',
+          defaultValue: false,
+          testId: 'settings-markdown-fancy-lists',
+        },
+        {
+          kind: 'toggle',
           id: 'superSubScript',
           implementation: 'runtime',
           labelKey: 'settings.markdown.superSub',

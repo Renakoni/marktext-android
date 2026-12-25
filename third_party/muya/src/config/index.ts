@@ -368,6 +368,7 @@ export const MUYA_DEFAULT_OPTIONS = {
     // `\(` carries the parenthesis.
     texMathDoubleBackslash: false,
     highlightSyntax: false,
+    fancyLists: false,
     multilineBlockquote: false,
     githubAlerts: false,
     inlineDiff: false,

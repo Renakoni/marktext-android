@@ -376,6 +376,7 @@ export const zhTW = {
   'settings.markdown.inlineDiff': 'GitLab 行內增刪標記',
   'settings.markdown.multilineBlockquote': 'GitLab 多行引用（>>>）',
   'settings.markdown.githubAlerts': 'GitHub 提示區塊',
+  'settings.markdown.fancyLists': 'Pandoc 擴充清單（I.、A.、(1)）',
   'settings.markdown.superSub': '上標/下標',
   'settings.markdown.gitlab': 'GitHub 公式（行內與圍欄程式碼區塊）',
   'settings.markdown.softBreakAsSpace': '軟換行顯示為空格',

@@ -376,6 +376,7 @@ export const fr = {
   'settings.markdown.inlineDiff': 'Modifications en ligne GitLab',
   'settings.markdown.multilineBlockquote': 'Citations GitLab multilignes (>>>)',
   'settings.markdown.githubAlerts': 'Alertes GitHub',
+  'settings.markdown.fancyLists': 'Listes Pandoc (I., A., (1))',
   'settings.markdown.superSub': 'Exposant/indice',
   'settings.markdown.gitlab': 'Formules GitHub (en ligne et en bloc)',
   'settings.markdown.softBreakAsSpace': 'Sauts de ligne souples en espaces',

@@ -1,4 +1,5 @@
 import type { GithubAlertType } from '../utils/githubAlerts';
+import type { ListDelimiter, ListStyle } from '../utils/listMarker';
 
 export interface IParagraphState {
     name: 'paragraph';
@@ -93,8 +94,9 @@ export interface IOrderListState {
     meta: {
         start: number;
         loose: boolean;
-        delimiter: string; // "." | ")";
-        sourceMarkers?: string[];
+        delimiter: ListDelimiter;
+        style?: ListStyle; // Absent means decimal.
+        sourceMarkers?: string[]; // Original item markers for no-edit source round-trips.
         blankLineBefore?: boolean;
     };
     children: IListItemState[];
@@ -262,6 +264,12 @@ export const isFootnoteBlockState = (s: TState): s is IFootnoteBlockState => s.n
 
 export function isAnyListState(s: TState): s is IOrderListState | IBulletListState | ITaskListState {
     return s.name === 'order-list' || s.name === 'bullet-list' || s.name === 'task-list';
+}
+
+export function markdownListMarker(list: Pick<IOrderListState | IBulletListState | ITaskListState, 'meta'>): string {
+    return 'delimiter' in list.meta
+        ? `ordered:${list.meta.style ?? 'decimal'}${list.meta.delimiter}`
+        : `bullet:${list.meta.marker}`;
 }
 
 export interface ITurnoverOptions {

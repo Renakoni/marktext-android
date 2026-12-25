@@ -1255,6 +1255,15 @@ test('applies expanded heading and block commands from their mobile sections', a
   await expect.poll(() => getDraftStorage(page)).toContain('> Quoted from toolbar')
 })
 
+test('keeps a Roman outline marker in the draft while typing on mobile', async ({ page }) => {
+  await newBlankDocument(page, { fancyLists: true })
+  const editor = page.getByTestId('editor-host')
+  await editor.click()
+  await page.keyboard.type('I.  Overview')
+  await expect(editor.locator('ol[data-style="upper-roman"]')).toBeVisible()
+  await expect.poll(() => getStoredDraftMarkdown(page)).toContain('I.  Overview')
+})
+
 test('creates, changes and unwraps an alert from the paragraph strip', async ({ page }) => {
   await newBlankDocument(page, { githubAlerts: true })
   const editor = page.getByTestId('editor-host')

@@ -12,8 +12,9 @@ import { tokenizer } from '../inlineRenderer/lexer';
 import { atxHeadingBody, splitAtxHeading } from '../state/headings';
 import HtmlToMarkdown from '../state/htmlToMarkdown';
 import { MarkdownToState } from '../state/markdownToState';
-import { isAnyListState, isParagraphState } from '../state/types';
+import { isAnyListState, isParagraphState, markdownListMarker } from '../state/types';
 import { getClipboardImageFile, getCopyTextType, isHttpUrl, isStandaloneTableHtml, normalizePastedHTML } from '../utils/paste';
+import { hasMarkdownSource } from './markdownSource';
 import { mergePasteIntoHeading } from './mergePasteIntoHeading';
 import { insertImageSrc, isClipboardImage, replaceSelectedImageSource, resolveImageSrc, tryReplaceSelectedImage } from './pasteImage';
 import { tryPasteUrl } from './pasteUrl';
@@ -269,25 +270,6 @@ function seatListMergeCursor(muya: Muya, newList: Parent, seam: IListMergeSeam):
     seatCursorAtSeam(newList.find(lastPastedIndex) as Nullable<Parent>, sewOffset);
 }
 
-// Same list kind + same bullet marker / order delimiter.
-function listMarkersMatch(a: TState, b: TState): boolean {
-    if (a.name === 'order-list' && b.name === 'order-list')
-        return a.meta.delimiter === b.meta.delimiter;
-    if (a.name === 'bullet-list' && b.name === 'bullet-list')
-        return a.meta.marker === b.meta.marker;
-    if (a.name === 'task-list' && b.name === 'task-list') {
-        // Ordered and unordered task lists are never the same list.
-        if (!!a.meta.ordered !== !!b.meta.ordered)
-            return false;
-
-        return a.meta.ordered && b.meta.ordered
-            ? a.meta.delimiter === b.meta.delimiter
-            : ('marker' in a.meta && 'marker' in b.meta && a.meta.marker === b.meta.marker);
-    }
-
-    return false;
-}
-
 // A5: pasting a same-kind, same-marker list into a list item merges it into the
 // enclosing list (muyajs `pasteCtrl` LIST MERGE) — the first pasted item folds
 // inline into the current item, the rest append to the list, and loose/tight
@@ -311,7 +293,7 @@ function tryMergeListPaste(
         return false;
 
     const listState = listBlock.getState();
-    if (!isAnyListState(listState) || !listMarkersMatch(listState, firstState))
+    if (!isAnyListState(listState) || markdownListMarker(listState) !== markdownListMarker(firstState))
         return false;
 
     const itemIndex = listBlock.offset(listItem);
@@ -634,7 +616,7 @@ async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void>
     const { pasteType } = data;
     const imageFile = copiedImage ? null : data.imageFile;
     const text = data.text.replace(/\r\n?/g, '\n');
-    let html = copiedImage ? '' : data.html;
+    let html = copiedImage || (text && hasMarkdownSource(data.html)) ? '' : data.html;
 
     if (target.cursor && !imageFile && !clipboard.selection.image
         && tryPasteUrl(clipboard, selection.anchor.block, text, pasteType))

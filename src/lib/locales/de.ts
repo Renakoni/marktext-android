@@ -377,6 +377,7 @@ export const de = {
   'settings.markdown.inlineDiff': 'GitLab-Änderungen im Text',
   'settings.markdown.multilineBlockquote': 'Mehrzeilige GitLab-Zitate (>>>)',
   'settings.markdown.githubAlerts': 'GitHub-Hinweise',
+  'settings.markdown.fancyLists': 'Pandoc-Listenmarker (I., A., (1))',
   'settings.markdown.superSub': 'Hoch-/Tiefgestellt',
   'settings.markdown.gitlab': 'GitHub-Formeln (inline und als Block)',
   'settings.markdown.softBreakAsSpace': 'Weiche Umbrüche als Leerzeichen',

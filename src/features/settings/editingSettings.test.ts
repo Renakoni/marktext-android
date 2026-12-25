@@ -34,6 +34,7 @@ describe('editingSettings', () => {
       inlineDiff: false,
       multilineBlockquote: false,
       githubAlerts: false,
+      fancyLists: false,
       superSubScript: false,
       disableHtml: false,
       texMathGfm: false,

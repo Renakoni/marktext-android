@@ -102,6 +102,7 @@ const RUNTIME_SETTING_DEFAULTS = new Map<string, SettingsValue>([
   ['inlineDiff', DEFAULT_EDITING_SETTINGS.inlineDiff],
   ['multilineBlockquote', DEFAULT_EDITING_SETTINGS.multilineBlockquote],
   ['githubAlerts', DEFAULT_EDITING_SETTINGS.githubAlerts],
+  ['fancyLists', DEFAULT_EDITING_SETTINGS.fancyLists],
   ['superSubScript', DEFAULT_EDITING_SETTINGS.superSubScript],
   ['renderSoftBreakAsSpace', DEFAULT_EDITING_SETTINGS.renderSoftBreakAsSpace],
   ['isHtmlEnabled', DEFAULT_EDITING_SETTINGS.isHtmlEnabled],

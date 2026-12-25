@@ -3,6 +3,7 @@ import { Marked } from 'marked';
 import { EXPORT_DOMPURIFY_CONFIG } from '../../config';
 import { unmarkReferences } from '../../state/transformFootnotes';
 import { sanitize } from '../index';
+import fancyListsHtmlExtension from './extensions/fancyListsHtml';
 import footnoteExtension from './extensions/footnote';
 import githubAlertsExtension from './extensions/githubAlerts';
 import inlineDelimitersExtension from './extensions/inlineDelimiters';
@@ -24,7 +25,7 @@ export function getClipBoardHtml(src: string, options: ILexOption = {}) {
     // `marked` singleton — `.use({ walkTokens })` chains rather than replaces,
     // and the global is shared with anything else in the bundle that imports
     // `marked`.
-    const marked = new Marked(inlineDelimitersExtension(options.cjkEmphasis, options.highlightSyntax));
+    const marked = new Marked(inlineDelimitersExtension(options.cjkEmphasis, options.highlightSyntax, options.fancyLists));
 
     marked.use({
         walkTokens: walkTokens(options),
@@ -43,6 +44,9 @@ export function getClipBoardHtml(src: string, options: ILexOption = {}) {
 
     if (footnote)
         marked.use(footnoteExtension());
+
+    if (options.fancyLists)
+        marked.use(fancyListsHtmlExtension());
 
     if (frontMatter) {
         const { token, src: newSrc } = fm(src);

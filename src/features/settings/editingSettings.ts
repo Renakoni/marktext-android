@@ -30,6 +30,7 @@ export type EditingSettingKey =
   | 'inlineDiff'
   | 'multilineBlockquote'
   | 'githubAlerts'
+  | 'fancyLists'
   | 'superSubScript'
   | 'renderSoftBreakAsSpace'
   | 'isHtmlEnabled'
@@ -68,6 +69,7 @@ export interface EditingSettings {
   inlineDiff: boolean
   multilineBlockquote: boolean
   githubAlerts: boolean
+  fancyLists: boolean
   superSubScript: boolean
   renderSoftBreakAsSpace: boolean
   isHtmlEnabled: boolean
@@ -124,6 +126,7 @@ export const EDITING_SETTING_KEYS = [
   'inlineDiff',
   'multilineBlockquote',
   'githubAlerts',
+  'fancyLists',
   'superSubScript',
   'renderSoftBreakAsSpace',
   'isHtmlEnabled',
@@ -163,6 +166,7 @@ export const DEFAULT_EDITING_SETTINGS = {
   inlineDiff: false,
   multilineBlockquote: false,
   githubAlerts: false,
+  fancyLists: false,
   superSubScript: false,
   renderSoftBreakAsSpace: false,
   isHtmlEnabled: true,
@@ -299,6 +303,7 @@ export function normalizeEditingSettingValue(key: EditingSettingKey, value: Sett
     case 'inlineDiff':
     case 'multilineBlockquote':
     case 'githubAlerts':
+    case 'fancyLists':
     case 'superSubScript':
     case 'renderSoftBreakAsSpace':
     case 'isHtmlEnabled':
@@ -433,6 +438,10 @@ export function getEditingSettings(
       getValue('githubAlerts', DEFAULT_EDITING_SETTINGS.githubAlerts),
       DEFAULT_EDITING_SETTINGS.githubAlerts,
     ),
+    fancyLists: normalizeBoolean(
+      getValue('fancyLists', DEFAULT_EDITING_SETTINGS.fancyLists),
+      DEFAULT_EDITING_SETTINGS.fancyLists,
+    ),
     superSubScript: normalizeBoolean(
       getValue('superSubScript', DEFAULT_EDITING_SETTINGS.superSubScript),
       DEFAULT_EDITING_SETTINGS.superSubScript,
@@ -522,6 +531,7 @@ export function getMuyaEditingOptions(settings: EditingSettings): MuyaEditingOpt
     inlineDiff: settings.inlineDiff,
     multilineBlockquote: settings.multilineBlockquote,
     githubAlerts: settings.githubAlerts,
+    fancyLists: settings.fancyLists,
     superSubScript: settings.superSubScript,
     footnote: settings.footnote,
     renderSoftBreakAsSpace: settings.renderSoftBreakAsSpace,
@@ -683,6 +693,12 @@ export function getMuyaEditingRuntimeUpdates(
     next.githubAlerts !== previous.githubAlerts,
     'githubAlerts',
     next.githubAlerts,
+    true,
+  )
+  setOption(
+    next.fancyLists !== previous.fancyLists,
+    'fancyLists',
+    next.fancyLists,
     true,
   )
   setOption(
