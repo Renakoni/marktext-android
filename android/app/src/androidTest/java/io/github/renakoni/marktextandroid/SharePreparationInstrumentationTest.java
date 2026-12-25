@@ -72,6 +72,7 @@ public final class SharePreparationInstrumentationTest {
     @Test
     public void onlyTheRequestedImageOccurrenceIsEncodedAndAttached() throws Exception {
         File imports = SharePreparation.createShareDirectory(context);
+        File staging = SharePreparation.createShareDirectory(context);
         File file = new File(imports, "a #100% (2).png");
         try {
             assertTrue(file.createNewFile());
@@ -79,13 +80,47 @@ public final class SharePreparationInstrumentationTest {
             String prefix = "`" + src + "`\r\n\r\n![real](";
             String markdown = prefix + src + ")";
             JSONArray ranges = new JSONArray().put(new JSONObject().put("start", prefix.length()).put("end", markdown.length() - 1));
-            ShareMarkdownPayload result = SharePreparation.buildShareMarkdownPayload(markdown, ranges, imports);
-            assertEquals(prefix + "a%20%23100%25%20%282%29.png)", result.markdown);
-            assertEquals(file, result.images.get(file.getName()));
-            assertEquals(markdown, SharePreparation.buildShareMarkdownPayload(markdown, null, imports).markdown);
+            SharePreparation share = new SharePreparation(staging, imports);
+            assertEquals(prefix + "a%20%23100%25%20%282%29.png)", share.prepareMarkdown(markdown, ranges));
+            assertTrue(new File(staging, file.getName()).isFile());
+            assertEquals(markdown, share.prepareMarkdown(markdown, null));
         } finally {
+            new File(staging, file.getName()).delete();
+            staging.delete();
             file.delete();
             imports.delete();
+        }
+    }
+
+    private static String withImage(SharePreparation share, String name) throws Exception {
+        String src = "marktext-image://local/" + Uri.encode(name);
+        JSONArray range = new JSONArray().put(new JSONObject().put("start", 4).put("end", 4 + src.length()));
+        return share.prepareMarkdown("![](" + src + ")", range);
+    }
+
+    @Test
+    public void batchDeduplicatesImportsAndKeepsMissingReferences() throws Exception {
+        File imports = SharePreparation.createShareDirectory(context);
+        File staging = SharePreparation.createShareDirectory(context);
+        SharePreparation share = new SharePreparation(staging, imports);
+        File first = new File(imports, "Photo.png");
+        File second = new File(imports, "photo.png");
+        try {
+            assertTrue(first.createNewFile());
+            assertTrue(second.createNewFile());
+            assertEquals("![](Photo.png)", withImage(share, "Photo.png"));
+            assertEquals("![](marktext-image://local/missing.png)", withImage(share, "missing.png"));
+            assertEquals("![](photo%202.png)", withImage(share, "photo.png"));
+            assertEquals("![](Photo.png)", withImage(share, "Photo.png"));
+            assertEquals(2, share.images.size());
+        } finally {
+            for (File image : share.images.values()) {
+                image.delete();
+            }
+            first.delete();
+            second.delete();
+            imports.delete();
+            staging.delete();
         }
     }
 

@@ -180,103 +180,21 @@ public class AndroidDocumentsPlugin extends Plugin {
 
     @PluginMethod
     public void shareMarkdownDocument(PluginCall call) {
-        Activity activity = getActivity();
-        if (activity == null) {
-            call.reject("No Android activity is available for sharing", "SHARE_TARGET_UNAVAILABLE");
-            return;
-        }
-
-        String markdown = call.getString("markdown", null);
-        if (markdown == null) {
-            call.reject("Markdown content is required", "INVALID_MARKDOWN");
-            return;
-        }
-
-        String suggestedName = SharePreparation.normalizeSuggestedMarkdownName(call.getString("suggestedName", ""));
-        boolean attachImages = call.getBoolean("attachImages", true);
-        MarkdownWriteOptions writeOptions = getMarkdownWriteOptions(call);
-        ShareMarkdownPayload sharePayload = attachImages
-            ? SharePreparation.buildShareMarkdownPayload(markdown, call.getArray("imageRanges"), getImportedImageDirectoryFile())
-            : new ShareMarkdownPayload(markdown, new LinkedHashMap<>());
-        byte[] bytes;
-        try {
-            bytes = MarkdownCodec.encode(sharePayload.markdown, writeOptions);
-        } catch (DocumentReadException ex) {
-            Log.w(TAG, "Android share rejected: " + ex.getMessage());
-            call.reject(ex.getMessage(), ex.code, ex);
-            return;
-        }
-
-        try {
-            File shareDirectory = SharePreparation.createShareDirectory(getContext());
-            Uri markdownUri = SharePreparation.writeShareCacheFile(getContext(), shareDirectory, suggestedName, bytes);
-            ArrayList<Uri> streamUris = new ArrayList<>();
-            streamUris.add(markdownUri);
-
-            for (Map.Entry<String, File> imageEntry : sharePayload.images.entrySet()) {
-                File sharedImage = SharePreparation.copyShareImageFile(shareDirectory, imageEntry.getKey(), imageEntry.getValue());
-                streamUris.add(
-                    FileProvider.getUriForFile(
-                        getContext(),
-                        getContext().getPackageName() + ".fileprovider",
-                        sharedImage
-                    )
-                );
-            }
-
-            boolean sharesImages = streamUris.size() > 1;
-            Intent shareIntent = new Intent(sharesImages ? Intent.ACTION_SEND_MULTIPLE : Intent.ACTION_SEND);
-            shareIntent.setType(sharesImages ? "*/*" : "text/markdown");
-            if (sharesImages) {
-                shareIntent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, streamUris);
-            } else {
-                shareIntent.putExtra(Intent.EXTRA_STREAM, markdownUri);
-            }
-            shareIntent.putExtra(Intent.EXTRA_TITLE, suggestedName);
-            shareIntent.putExtra(Intent.EXTRA_SUBJECT, suggestedName);
-            shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            shareIntent.setClipData(SharePreparation.buildShareClipData(getContext(), suggestedName, streamUris));
-
-            Intent chooser = Intent.createChooser(shareIntent, "Share Markdown");
-            chooser.putExtra(
-                Intent.EXTRA_EXCLUDE_COMPONENTS,
-                new ComponentName[] { new ComponentName(getContext(), MainActivity.class) }
-            );
-            chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            activity.startActivity(chooser);
-
-            JSObject result = new JSObject();
-            result.put("displayName", suggestedName);
-            result.put("mimeType", "text/markdown");
-            result.put("bytes", bytes.length);
-            result.put("imageCount", sharePayload.images.size());
-            result.put("sharedFileCount", streamUris.size());
-            Log.i(
-                TAG,
-                "Opened Android share sheet for Markdown document: " +
-                safeForLog(suggestedName) +
-                ", images=" +
-                sharePayload.images.size()
-            );
-            call.resolve(result);
-        } catch (ActivityNotFoundException ex) {
-            Log.w(TAG, "No Android share target is available", ex);
-            call.reject("No Android share target is available", "SHARE_TARGET_UNAVAILABLE", ex);
-        } catch (IOException | SecurityException ex) {
-            Log.e(TAG, "Failed to prepare Markdown document for sharing", ex);
-            call.reject("Could not prepare Markdown document for sharing", "SHARE_WRITE_FAILED", ex);
-        }
+        shareMarkdown(call, new org.json.JSONArray().put(call.getData()));
     }
 
     @PluginMethod
     public void shareMarkdownDocuments(PluginCall call) {
+        shareMarkdown(call, call.getArray("documents"));
+    }
+
+    private void shareMarkdown(PluginCall call, org.json.JSONArray documents) {
         Activity activity = getActivity();
         if (activity == null) {
             call.reject("No Android activity is available for sharing", "SHARE_TARGET_UNAVAILABLE");
             return;
         }
 
-        JSArray documents = call.getArray("documents");
         if (documents == null || documents.length() == 0) {
             call.reject("Markdown content is required", "INVALID_MARKDOWN");
             return;
@@ -285,6 +203,8 @@ public class AndroidDocumentsPlugin extends Plugin {
         MarkdownWriteOptions writeOptions = getMarkdownWriteOptions(call);
         try {
             File shareDirectory = SharePreparation.createShareDirectory(getContext());
+            boolean attachImages = call.getBoolean("attachImages", true);
+            SharePreparation share = new SharePreparation(shareDirectory, getImportedImageDirectoryFile());
             ArrayList<Uri> streamUris = new ArrayList<>();
             Set<String> usedNames = new java.util.HashSet<>();
             long totalBytes = 0;
@@ -298,6 +218,9 @@ public class AndroidDocumentsPlugin extends Plugin {
                     return;
                 }
 
+                if (attachImages) {
+                    markdown = share.prepareMarkdown(markdown, document.optJSONArray("imageRanges"));
+                }
                 byte[] bytes = MarkdownCodec.encode(markdown, writeOptions);
                 String fileName = SharePreparation.uniqueShareFileName(
                     SharePreparation.normalizeSuggestedMarkdownName(document.optString("suggestedName", "")),
@@ -311,9 +234,13 @@ public class AndroidDocumentsPlugin extends Plugin {
                 totalBytes += bytes.length;
             }
 
+            // Keep all documents first and advertise each successfully staged image once.
+            for (File image : share.images.values()) {
+                streamUris.add(FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", image));
+            }
             boolean sharesMultiple = streamUris.size() > 1;
             Intent shareIntent = new Intent(sharesMultiple ? Intent.ACTION_SEND_MULTIPLE : Intent.ACTION_SEND);
-            shareIntent.setType("text/markdown");
+            shareIntent.setType(share.images.isEmpty() ? "text/markdown" : "*/*");
             if (sharesMultiple) {
                 shareIntent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, streamUris);
             } else {
@@ -336,15 +263,15 @@ public class AndroidDocumentsPlugin extends Plugin {
             result.put("displayName", firstName);
             result.put("mimeType", "text/markdown");
             result.put("bytes", totalBytes);
-            result.put("imageCount", 0);
+            result.put("imageCount", share.images.size());
             result.put("sharedFileCount", streamUris.size());
-            Log.i(TAG, "Opened Android share sheet for " + streamUris.size() + " Markdown documents");
+            Log.i(TAG, "Opened Android share sheet for " + documents.length() + " Markdown documents");
             call.resolve(result);
         } catch (org.json.JSONException ex) {
-            Log.w(TAG, "Android multi-share received malformed documents", ex);
+            Log.w(TAG, "Android share received malformed documents", ex);
             call.reject("Markdown content is required", "INVALID_MARKDOWN", ex);
         } catch (DocumentReadException ex) {
-            Log.w(TAG, "Android multi-share rejected: " + ex.getMessage());
+            Log.w(TAG, "Android share rejected: " + ex.getMessage());
             call.reject(ex.getMessage(), ex.code, ex);
         } catch (ActivityNotFoundException ex) {
             Log.w(TAG, "No Android share target is available", ex);

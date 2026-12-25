@@ -90,6 +90,10 @@ export interface AndroidShareDocumentPayload {
   suggestedName: string
 }
 
+interface AndroidShareDocumentWithImages extends AndroidShareDocumentPayload {
+  imageRanges: Array<{ start: number; end: number }>
+}
+
 export interface RenamedAndroidDocument {
   sourceUri: string
   displayName: string
@@ -140,16 +144,9 @@ interface AndroidDocumentsPlugin {
   }): Promise<Omit<OpenedAndroidDocument, 'markdown'> | CanceledAndroidDocumentOpen>
   openMarkdownDocument(options?: AndroidReadOptions): Promise<OpenedAndroidDocument | CanceledAndroidDocumentOpen>
   readMarkdownDocument(options: { sourceUri: string } & AndroidReadOptions): Promise<OpenedAndroidDocument>
-  shareMarkdownDocument(options: {
-    markdown: string
-    suggestedName: string
-    attachImages?: boolean
-    imageRanges?: Array<{ start: number; end: number }>
-    encoding?: string
-  }): Promise<AndroidShareResult>
-  shareMarkdownDocuments(options: {
-    documents: AndroidShareDocumentPayload[]
-    encoding?: string
+  shareMarkdownDocument(options: AndroidShareOptions & AndroidShareDocumentWithImages): Promise<AndroidShareResult>
+  shareMarkdownDocuments(options: AndroidShareOptions & {
+    documents: AndroidShareDocumentWithImages[]
   }): Promise<AndroidShareResult>
   sharePng(options: { base64: string }): Promise<{ displayName: string; mimeType: string; bytes: number }>
   exportMarkdownPdf(options: {
@@ -287,22 +284,24 @@ export async function shareAndroidMarkdownDocument(
     await AndroidDocuments.shareMarkdownDocument({
       markdown,
       suggestedName,
-      attachImages: options.attachImages,
       imageRanges: await shareImageRanges(markdown, options.attachImages),
-      encoding: options.encoding,
+      ...options,
     }),
   )
 }
 
 export async function shareAndroidMarkdownDocuments(
   documents: AndroidShareDocumentPayload[],
-  options: Pick<AndroidShareOptions, 'encoding'>,
+  options: AndroidShareOptions,
 ) {
   ensureAndroidDocumentsAvailable()
   return normalizeShareResult(
     await AndroidDocuments.shareMarkdownDocuments({
-      documents,
-      encoding: options.encoding,
+      documents: await Promise.all(documents.map(async document => ({
+        ...document,
+        imageRanges: await shareImageRanges(document.markdown, options.attachImages),
+      }))),
+      ...options,
     }),
   )
 }
