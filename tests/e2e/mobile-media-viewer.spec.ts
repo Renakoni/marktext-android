@@ -60,3 +60,30 @@ test('Android receives a standalone PNG for a diagram with text labels', async (
   expect(hasDrawing).toBe(true)
   await expect(page.getByTestId('viewer-close')).toBeVisible()
 })
+
+test('shares a local image from the reader and leaves cross-origin images viewable', async ({ page, baseURL }) => {
+  await installAndroidAppMock(page)
+  const local = new URL('/favicon.svg', baseURL).href
+  const remote = 'https://images.example.org/remote.svg'
+  await page.route(remote, route => route.fulfill({
+    contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50"><rect width="50" height="50"/></svg>',
+  }))
+  await openLocalDraft(page, {
+    id: 'picture-viewer',
+    title: /Picture viewer/,
+    markdown: `# Picture viewer\n\n![local](${local})\n\n![remote](${remote})\n`,
+  })
+  await page.getByTestId('editor-menu-button').click()
+  await page.getByTestId('reading-mode-toggle-button').click()
+  const images = page.locator('.mu-inline-image img')
+  await images.first().click()
+  await page.getByTestId('viewer-share-png').click()
+  await expect.poll(() => page.evaluate(() => (window as MockCapacitorWindow).__sharedPng?.slice(0, 8)))
+    .toBe('iVBORw0K')
+  await page.getByTestId('viewer-close').click()
+  await images.last().click()
+  await expect(page.getByTestId('media-viewer').locator('img')).toHaveAttribute('src', remote)
+  await expect(page.getByTestId('viewer-share-png')).toHaveCount(0)
+  await page.getByTestId('viewer-close').click()
+})

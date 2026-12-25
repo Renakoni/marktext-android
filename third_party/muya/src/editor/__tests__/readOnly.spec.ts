@@ -211,6 +211,22 @@ describe('reading mode', () => {
         expect(muya.getMarkdown()).toContain('edited');
     });
 
+    it('commits the IME text when opening the reader after the menu took the selection', () => {
+        const muya = boot('draft');
+        const block = muya.editor.scrollPage!.firstContentInDescendant()!;
+        block.setCursor(5, 5, true);
+        block.domNode!.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+        block.domNode!.textContent = 'draft中文';
+        document.getSelection()?.removeAllRanges();
+        muya.setReadOnly(true);
+        expect(muya.getMarkdown()).toBe('draft中文\n');
+        block.domNode!.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '中文' }));
+        muya.setReadOnly(false);
+        expect(muya.getMarkdown()).toBe('draft中文\n');
+        muya.undo();
+        expect(muya.getMarkdown()).toBe('draft\n');
+    });
+
     it('preserves pending edits and permits valid targets again after lock/unlock', () => {
         const muya = boot('original');
         const target = muya.editor.scrollPage!.firstContentInDescendant()!;
