@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import { describe, expect, it, vi } from 'vitest'
+import * as locales from '../../../third_party/muya/src/locales'
 import { DEFAULT_EDITING_SETTINGS, type EditingSettings } from '../settings/editingSettings'
 import {
   applyMuyaEditingSettings,
@@ -86,9 +87,20 @@ describe('editorRuntime locale', () => {
     expect(zh.resource['Type / to insert...']).not.toContain('/')
 
     // Unknown app locales fall back to the English base and English hint.
-    const fallback = resolveMuyaLocale(fakeCore, 'fr')
+    const fallback = resolveMuyaLocale(fakeCore, 'unknown')
     expect(fallback.name).toBe('en')
     expect(fallback.resource['Type / to insert...']).toBe('Start writing...')
+  })
+
+  it.each(Object.values(locales))('uses the matching $name editor translations and mobile hint', (base) => {
+    const selected = resolveMuyaLocale(locales, base.name)
+    expect(selected.name).toBe(base.name)
+    expect(Object.keys(selected.resource).sort()).toEqual(Object.keys(locales.en.resource).sort())
+    expect(selected.resource['Insert Row Above']).toBe(base.resource['Insert Row Above'])
+    expect(selected.resource['Type / to insert...']).not.toContain('/')
+    if (base.name !== 'en') {
+      expect(selected.resource['Type / to insert...']).not.toBe('Start writing...')
+    }
   })
 
   it('never mutates the shared vendored locale objects', () => {

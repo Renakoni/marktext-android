@@ -1,3 +1,4 @@
+import type { AppLocale } from '../../lib/i18n'
 import { copyTextToClipboard } from '../../lib/clipboard'
 import { createLogger } from '../../lib/logger'
 import {
@@ -82,16 +83,30 @@ async function registerMuyaPlugins(logger?: EditorRuntimeLogger) {
 // Never promise an interaction that does not exist — swap the hint at the
 // locale boundary so vendored Muya stays untouched. Revisit only if a
 // curated, touch-adapted quick-insert menu ships (see todolist).
-const EMPTY_PARAGRAPH_HINTS: Record<string, string> = {
-  'en': 'Start writing...',
-  'zh-CN': '开始书写…',
-}
+const EDITOR_LOCALES = {
+  'en': ['en', 'Start writing...'],
+  'zh-CN': ['zhCN', '开始书写…'],
+  'zh-TW': ['zhTW', '開始書寫…'],
+  'de': ['de', 'Mit dem Schreiben beginnen…'],
+  'es': ['es', 'Empieza a escribir…'],
+  'fr': ['fr', 'Commencez à écrire…'],
+  'ja': ['ja', 'ここに入力…'],
+  'ko': ['ko', '여기에 입력하세요…'],
+  'pt': ['pt', 'Comece a escrever…'],
+  'tr': ['tr', 'Yazmaya başlayın…'],
+} as const satisfies Record<AppLocale, readonly [keyof MuyaCoreModule, string]>
 
-export function resolveMuyaLocale(core: MuyaCoreModule, appLocale = 'en') {
-  const base = appLocale === 'zh-CN' ? core.zhCN : core.en
+type MuyaLocales = Pick<MuyaCoreModule, (typeof EDITOR_LOCALES)[AppLocale][0]>
+
+export function resolveMuyaLocale(core: MuyaLocales, appLocale = 'en') {
+  const locale = Object.prototype.hasOwnProperty.call(EDITOR_LOCALES, appLocale)
+    ? appLocale as AppLocale
+    : 'en'
+  const [key, hint] = EDITOR_LOCALES[locale]
+  const base = core[key]
   const resource: Record<string, string> = {
     ...base.resource,
-    'Type / to insert...': EMPTY_PARAGRAPH_HINTS[appLocale] ?? EMPTY_PARAGRAPH_HINTS['en'],
+    'Type / to insert...': hint,
   }
 
   return { ...base, resource }
