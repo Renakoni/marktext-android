@@ -1,5 +1,5 @@
 import { PasteType } from '../clipboard/types';
-import { IMAGE_EXT_REG, PARAGRAPH_TYPES, PREVIEW_DOMPURIFY_CONFIG, URL_REG } from '../config';
+import { IMAGE_EXT_REG, PARAGRAPH_TYPES, PREVIEW_DOMPURIFY_CONFIG } from '../config';
 import { sanitize } from '../utils';
 
 const TIMEOUT = 1500;
@@ -33,32 +33,40 @@ function expandTableColspans(table: HTMLTableElement) {
     }
 }
 
-export async function getPageTitle(url: string) {
-    // No need to request the title when it's not url.
-    if (!url.startsWith('http'))
-        return '';
-
-    // No need to request the title when off line.
-    if (!isOnline())
-        return '';
-
+export function isHttpUrl(text: string): boolean {
+    if (!/^https?:\/\//i.test(text) || /\s/.test(text))
+        return false;
     try {
-        const res = await fetch(url, { method: 'GET', mode: 'cors' });
-        const contentType = res.headers.get('content-type');
+        return Boolean(new URL(text).hostname);
+    }
+    catch {
+        return false;
+    }
+}
 
-        if (res.status !== 200 || !contentType || !/text\/html/i.test(contentType))
+export async function getPageTitle(url: string): Promise<string> {
+    if (!isHttpUrl(url) || !isOnline())
+        return '';
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TIMEOUT);
+    try {
+        const res = await fetch(url, {
+            mode: 'cors',
+            credentials: 'omit',
+            referrerPolicy: 'no-referrer',
+            signal: controller.signal,
+        });
+        if (res.status !== 200 || !/^text\/html(?:;|$)/i.test(res.headers.get('content-type') ?? ''))
             return '';
-
-        // Parse inertly and read `<title>` textContent, which decodes HTML
-        // entities so they don't leak into the pasted link text (#2525).
-        const body = await res.text();
-        const doc = new DOMParser().parseFromString(body, 'text/html');
-        const title = doc.querySelector('title')?.textContent?.trim();
-
-        return title || '';
+        const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+        return doc.querySelector('title')?.textContent?.trim() ?? '';
     }
     catch {
         return '';
+    }
+    finally {
+        clearTimeout(timer);
     }
 }
 
@@ -113,39 +121,18 @@ export async function normalizePastedHTML(
         }
     }
 
-    // Prevent it parse into a link if copy a url.
-    const links: HTMLElement[] = Array.from(
-        tempWrapper.querySelectorAll('a'),
-    );
-
-    for (const link of links) {
-        const href = link.getAttribute('href');
-        const text = link.textContent;
-
-        // Only unlink a bare URL (text === href). muyajs guards with
-        // `URL_REG.test(href)` so a non-URL link whose text happens to equal its
-        // href (e.g. `<a href="foo">foo</a>`) survives instead of collapsing.
-        if (typeof href === 'string' && URL_REG.test(href) && href === text) {
-            // Resolve empty string when `TIMEOUT` passed.
-            const timer = new Promise((resolve) => {
-                setTimeout(() => {
-                    resolve('');
-                }, TIMEOUT);
-            });
-
-            const title = await Promise.race([getPageTitle(href), timer]);
-            if (title) {
-                link.textContent = title as string;
-            }
-            else if (!options.preserveBareUrlLinks) {
-                // Escape + sanitize the fallback text (muyajs uses
-                // `sanitize(text, PREVIEW_DOMPURIFY_CONFIG, true)`) so a stray
-                // angle bracket can't re-enter as live markup.
-                const span = document.createElement('span');
-                span.innerHTML = sanitize(text as string, PREVIEW_DOMPURIFY_CONFIG, true) as string;
-                link.replaceWith(span);
-            }
-        }
+    // A clipboard document may contain many URLs. Only a standalone bare link
+    // is a request to substitute the page title. Keep supplied labels intact.
+    const links = tempWrapper.querySelectorAll('a');
+    const link = links[0];
+    const href = link?.getAttribute('href');
+    if (links.length === 1 && href && href === link.textContent && href === tempWrapper.textContent?.trim()
+        && !link.children.length && isHttpUrl(href)) {
+        const title = await getPageTitle(href);
+        if (title)
+            link.textContent = title;
+        else if (!options.preserveBareUrlLinks)
+            link.replaceWith(document.createTextNode(href));
     }
 
     return tempWrapper.innerHTML;

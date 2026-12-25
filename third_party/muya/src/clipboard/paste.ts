@@ -8,13 +8,12 @@ import type Clipboard from './index';
 import CodeBlockContent from '../block/content/codeBlockContent';
 import LangInputContent from '../block/content/langInputContent';
 import { ScrollPage } from '../block/scrollPage';
-import { URL_REG } from '../config';
 import { tokenizer } from '../inlineRenderer/lexer';
 import { atxHeadingBody, splitAtxHeading } from '../state/headings';
 import HtmlToMarkdown from '../state/htmlToMarkdown';
 import { MarkdownToState } from '../state/markdownToState';
 import { isAnyListState, isParagraphState } from '../state/types';
-import { getClipboardImageFile, getCopyTextType, isStandaloneTableHtml, normalizePastedHTML } from '../utils/paste';
+import { getClipboardImageFile, getCopyTextType, isHttpUrl, isStandaloneTableHtml, normalizePastedHTML } from '../utils/paste';
 import { mergePasteIntoHeading } from './mergePasteIntoHeading';
 import { insertImageSrc, isClipboardImage, replaceSelectedImageSource, resolveImageSrc, tryReplaceSelectedImage } from './pasteImage';
 import { tryPasteUrl } from './pasteUrl';
@@ -103,10 +102,6 @@ function removeEmptyOriginWrapper(originWrapperBlock: Nullable<Parent>): void {
         originWrapperBlock!.remove();
 }
 
-function isSinglePlainUrl(text: string): boolean {
-    return URL_REG.test(text) && !/\s/.test(text);
-}
-
 function canPlainUrlFallbackAutoLink(
     text: string,
     content: string,
@@ -132,7 +127,7 @@ function shouldPreserveBareUrlLinkForPaste(
     start: { offset: number },
     end: { offset: number },
 ): boolean {
-    return isSinglePlainUrl(text) && !canPlainUrlFallbackAutoLink(text, content, start, end);
+    return isHttpUrl(text) && !canPlainUrlFallbackAutoLink(text, content, start, end);
 }
 
 function seatCursorAtSeam(last: Nullable<Parent>, offset: number): void {
@@ -663,11 +658,18 @@ async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void>
             return;
     }
 
-    if (!src && pasteType === PasteType.NORMAL) {
+    // Code paste uses the clipboard text verbatim, including URL query strings.
+    if (text && target.cursor && selection.anchor.block.blockName === 'codeblock.content')
+        html = '';
+    else if (!src && pasteType === PasteType.NORMAL) {
         const hasClipboardHtml = !!html;
         // Firefox URLs and spreadsheet tables can arrive as text only.
-        if (!html && isSinglePlainUrl(text))
-            html = `<a href="${text}">${text}</a>`;
+        if (!html && isHttpUrl(text)) {
+            const link = document.createElement('a');
+            link.setAttribute('href', text);
+            link.textContent = text;
+            html = link.outerHTML;
+        }
         else if (!html && isStandaloneTableHtml(text))
             html = text;
 
@@ -676,7 +678,7 @@ async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void>
             html = await normalizePastedHTML(html, {
                 preserveBareUrlLinks: hasClipboardHtml && (cursor
                     ? shouldPreserveBareUrlLinkForPaste(text, selection.anchor.block.text, cursor.start, cursor.end)
-                    : isSinglePlainUrl(text)),
+                    : isHttpUrl(text)),
             });
             if (!target.isCurrent())
                 return;

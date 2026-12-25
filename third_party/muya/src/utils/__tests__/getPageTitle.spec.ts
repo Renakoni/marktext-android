@@ -2,14 +2,6 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Regression for marktext commit 141d25d8 (#1344).
-// `getPageTitle` is meant to fetch a URL, parse the `<title>` out of the
-// HTML body, and return it so a pasted bare URL renders as a link with
-// the page's real title. The current impl pipes the HTML body through
-// `res.json()`, which throws on every text/html response — so the
-// helper always swallows the error and returns ''. The fix uses
-// `res.text()`.
-
 function htmlResponse(html: string) {
     return new Response(html, {
         status: 200,
@@ -27,6 +19,7 @@ describe('getPageTitle — parses <title> from HTML', () => {
     });
 
     afterEach(() => {
+        vi.useRealTimers();
         vi.unstubAllGlobals();
         vi.restoreAllMocks();
     });
@@ -83,5 +76,31 @@ describe('getPageTitle — parses <title> from HTML', () => {
         const title = await getPageTitle('https://example.com/');
 
         expect(title).toBe('');
+    });
+
+    it('recognizes host-only HTTP links and omits credentials and referrer', async () => {
+        const { getPageTitle } = await import('../paste');
+        fetchSpy.mockResolvedValueOnce(htmlResponse('<title> A &amp; B </title>'));
+        expect(await getPageTitle('HTTPS://example.com')).toBe('A & B');
+        expect(fetchSpy.mock.calls[0][1]).toMatchObject({ credentials: 'omit', referrerPolicy: 'no-referrer' });
+    });
+
+    it.each(['http:bad', 'https://', 'httpx://example.com', 'https://example.com/a b'])('does not request %s', async (url) => {
+        const { getPageTitle } = await import('../paste');
+        expect(await getPageTitle(url)).toBe('');
+        expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('aborts a pending title request on timeout', async () => {
+        const { getPageTitle } = await import('../paste');
+        vi.useFakeTimers();
+        fetchSpy.mockImplementation((_url, { signal }) => new Promise((_resolve, reject) => {
+            signal.addEventListener('abort', () => reject(new Error('timeout')));
+        }));
+        const result = getPageTitle('https://example.com');
+        await vi.advanceTimersByTimeAsync(1500);
+        expect(await result).toBe('');
+        expect(fetchSpy.mock.calls[0][1].signal.aborted).toBe(true);
+        expect(vi.getTimerCount()).toBe(0);
     });
 });

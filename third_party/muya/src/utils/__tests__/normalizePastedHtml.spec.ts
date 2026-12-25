@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import HtmlToMarkdown from '../../state/htmlToMarkdown';
 import { normalizePastedHTML } from '../paste';
 
@@ -13,6 +13,7 @@ function setOnline(value: boolean) {
 }
 
 afterEach(() => {
+    vi.unstubAllGlobals();
     setOnline(true);
 });
 
@@ -30,7 +31,6 @@ describe('normalizePastedHTML — bare URL link normalization', () => {
 
     it('unlinks a bare URL link (text === href) when no page title resolves', async () => {
         // Offline → getPageTitle returns '' immediately → fallback span path.
-        // URL_REG needs a path segment after the host, so use `/page`.
         setOnline(false);
         const out = await normalizePastedHTML(
             '<a href="http://example.com/page">http://example.com/page</a>',
@@ -49,5 +49,13 @@ describe('normalizePastedHTML — bare URL link normalization', () => {
 
         expect(out).toContain(`href="${url}"`);
         expect(markdown).toContain(`[${url}](${url})`);
+    });
+
+    it('does not visit all links in a pasted document', async () => {
+        const fetch = vi.fn();
+        vi.stubGlobal('fetch', fetch);
+        const html = '<a href="https://example.org">https://example.org</a> and <a href="https://example.com">https://example.com</a>';
+        expect(await normalizePastedHTML(html)).toBe(html);
+        expect(fetch).not.toHaveBeenCalled();
     });
 });
