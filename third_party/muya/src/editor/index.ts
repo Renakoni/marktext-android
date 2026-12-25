@@ -338,8 +338,9 @@ export class Editor {
                 if (!command || event.isComposing || this.isComposing || this.selection.type !== SelectionType.TEXT)
                     return;
                 const range = this.selection.getSelection();
-                if (!range || range.isCollapsed || !domNode.contains(range.anchor.block.domNode)
-                    || !domNode.contains(range.focus.block.domNode))
+                const anchor = range?.anchor.block.domNode;
+                const focus = range?.focus.block.domNode;
+                if (!range || range.isCollapsed || !anchor || !focus || !domNode.contains(anchor) || !domNode.contains(focus))
                     return;
                 this.jsonState.flush();
                 this.history.cutoff();
