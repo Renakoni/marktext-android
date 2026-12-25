@@ -1,7 +1,8 @@
 import type { VNode } from 'snabbdom';
 import type Format from '../../block/base/format';
 import type { IImageSelectionData } from '../../selection/types';
-import type { H, ImageToken, ISyntaxRenderOptions } from '../types';
+import type { TSelectableImageToken } from '../../utils/image';
+import type { H, ISyntaxRenderOptions } from '../types';
 import type Renderer from './index';
 import DeleteIcon from '../../assets/icons/delete/2.png';
 import ImageIcon from '../../assets/icons/image/2.png';
@@ -59,7 +60,7 @@ function isSmallImage(
 function isImageSelected(
     selectedImage: IImageSelectionData | null,
     block: Format,
-    token: ImageToken,
+    token: TSelectableImageToken,
     id: string,
 ) {
     if (!selectedImage)
@@ -78,7 +79,7 @@ function isImageSelected(
 // I don't want operate dom directly, is there any better way? need help!
 export default function image(
     this: Renderer,
-    { h, block, token, cursor }: ISyntaxRenderOptions & { token: ImageToken },
+    { h, block, token, cursor }: ISyntaxRenderOptions & { token: TSelectableImageToken },
 ) {
     const { start, end } = token.range;
     const sourceClass = CLASS_NAMES.MU_IMAGE_SOURCE;

@@ -1,7 +1,7 @@
 import type ContentBlock from '../block/base/content';
 import type Format from '../block/base/format';
 import type { TBlockPath } from '../block/types';
-import type { ImageToken } from '../inlineRenderer/types';
+import type { IImageInfo } from '../utils/image';
 
 export interface INodeOffset {
     offset: number;
@@ -93,8 +93,6 @@ export enum SelectionCaretType {
     RANGE = 'Range',
 }
 
-export interface IImageSelectionData {
-    token: ImageToken;
-    imageId: string;
+export interface IImageSelectionData extends IImageInfo {
     block: Format;
 }
