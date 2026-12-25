@@ -50,6 +50,12 @@ jobs:
       - name: Typecheck Muya
         run: pnpm --dir third_party/muya lint:types
 
+      - name: Install Pandoc for list and HTML comparisons
+        if: github.event_name != 'pull_request'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends pandoc
+
       - name: Run Muya unit tests
         run: pnpm test:muya
 
