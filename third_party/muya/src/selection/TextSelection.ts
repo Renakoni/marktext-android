@@ -5,6 +5,7 @@ import type { Muya } from '../muya';
 import type { Nullable } from '../types';
 import type Selection from './index';
 import type { IAnchorFocusInfo, INodeOffset, ISelection } from './types';
+import { revealBlock } from '../block/folding';
 import { BLOCK_DOM_PROPERTY } from '../config';
 import { isHTMLElement, isMouseEvent } from '../utils';
 import {
@@ -221,6 +222,9 @@ class TextSelection {
         focus: IAnchorFocusInfo,
         source: 'programmatic' | 'user-pointer' = 'programmatic',
     ) {
+        revealBlock(anchor.block);
+        if (focus.block !== anchor.block)
+            revealBlock(focus.block);
         this.anchor = { offset: anchor.offset };
         this.anchorBlock = anchor.block;
         this.anchorPath = anchor.path;

@@ -3,6 +3,7 @@ import type TreeNode from '../block/base/treeNode';
 import type { IHighlight } from '../inlineRenderer/types';
 import type { Muya } from '../muya';
 import type { IMatch, ISearchOption } from './types';
+import { unfoldAllSections } from '../block/folding';
 import { DEFAULT_SEARCH_OPTIONS } from '../config';
 import { buildRegexValue, matchString } from '../utils/search';
 
@@ -141,8 +142,9 @@ export class Search {
             if (block.parent?.active && block !== active?.block && !cursor)
                 block.blurHandler();
 
-            if (block === active?.block)
+            if (block === active?.block) {
                 block.focusHandler();
+            }
         }
     }
 
@@ -283,6 +285,8 @@ export class Search {
             // explicit user action, so completing the mount here is the
             // documented trade.
             this._scrollPage?.flushPendingMount();
+            if (this._scrollPage)
+                unfoldAllSections(this._scrollPage);
             this._scrollPage?.depthFirstTraverse((block: TreeNode) => {
                 if (block.isContent()) {
                     const { text } = block;

@@ -72,23 +72,29 @@ export function currentOutlineIndex(root: HTMLElement, caret: HTMLElement | null
   const shell = root.parentElement
   if (!shell) return -1
   const headings = root.querySelectorAll(TOP_LEVEL_HEADING_SELECTOR)
-  if (!headings.length) return -1
+  // A folded heading has a zero layout box. Keep the original TOC indices
+  // while searching only headings with a visible position.
+  const visible: number[] = []
+  headings.forEach((heading, index) => {
+    if (!heading.classList.contains('mu-folded-content')) visible.push(index)
+  })
+  if (!visible.length) return -1
   const viewport = shell.getBoundingClientRect()
   const cursor = caret && root.contains(caret) ? caret.getBoundingClientRect() : null
   const inView = cursor && cursor.top >= viewport.top && cursor.top < viewport.bottom
   if (!inView && shell.scrollTop > 0 && shell.scrollTop + shell.clientHeight >= shell.scrollHeight - 1) {
-    return headings.length - 1
+    return visible[visible.length - 1]!
   }
 
   const top = inView ? cursor.top : viewport.top + OUTLINE_TARGET_INSET + 1
   let low = 0
-  let high = headings.length
+  let high = visible.length
   while (low < high) {
     const mid = Math.floor((low + high) / 2)
-    if (headings[mid].getBoundingClientRect().top <= top) low = mid + 1
+    if (headings[visible[mid]!].getBoundingClientRect().top <= top) low = mid + 1
     else high = mid
   }
-  return low - 1
+  return visible[low - 1] ?? -1
 }
 
 /**

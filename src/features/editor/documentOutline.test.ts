@@ -119,6 +119,10 @@ describe('currentOutlineIndex', () => {
     expect(reads).toBeLessThanOrEqual(10)
     expect(currentOutlineIndex(root, headings[214])).toBe(214)
     expect(currentOutlineIndex(root, headings[0])).toBe(210)
+    headings[210].classList.add('mu-folded-content')
+    headings[210].getBoundingClientRect = () => new DOMRect()
+    expect(currentOutlineIndex(root, null)).toBe(209)
+    expect(currentOutlineIndex(root, headings[214])).toBe(214)
   })
 })
 

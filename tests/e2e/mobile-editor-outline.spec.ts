@@ -55,6 +55,21 @@ test('outline lists top-level headings with normalized indentation', async ({ pa
   await expect(page.getByTestId('outline-sheet')).toHaveAttribute('aria-modal', 'true')
 })
 
+test('folds the body on tap and reveals a nested target from the outline', async ({ page }) => {
+  await openHeadingsDraft(page)
+  const editor = page.getByTestId('editor-host')
+  const fold = editor.locator('.mu-container > h1 .mu-fold-toggle').first()
+  await expect(fold).toBeVisible()
+  await fold.click()
+  await expect(fold).toHaveAttribute('aria-expanded', 'false')
+  await expect(editor.locator('.mu-container > h3')).toBeHidden()
+  await expect(editor.locator('.mu-container > h1').last()).toBeVisible()
+  await openOutline(page)
+  await page.getByTestId('outline-row').nth(3).click()
+  await expect(fold).toHaveAttribute('aria-expanded', 'true')
+  await expect(editor.locator('.mu-container > h3')).toBeInViewport()
+})
+
 test('selecting a repeated heading scrolls the editor to the correct occurrence', async ({
   page,
 }) => {

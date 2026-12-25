@@ -19,6 +19,8 @@ import {
     isMouseEvent,
 } from '../../utils';
 import { editTab } from '../../utils/tab';
+import { isFoldableHeading } from '../commonMark/atxHeading/foldSection';
+import { revealBlock } from '../folding';
 
 // import logger from './utils/logger'
 
@@ -467,6 +469,11 @@ class Content extends TreeNode {
     // Do nothing.
     }
 
+    /** Return true to consume a block shortcut before the default key routing. */
+    beforeKeydown(_event: KeyboardEvent): boolean {
+        return false;
+    }
+
     enterHandler(_event: Event): void {
     // Do nothing.
     }
@@ -479,12 +486,29 @@ class Content extends TreeNode {
             event.preventDefault();
     }
 
+    private _revealArrowSelectionTarget(event: KeyboardEvent, start: number, end: number): void {
+        const rtl = this.domNode?.closest('[dir]')?.getAttribute('dir') === 'rtl';
+        const backwards = event.key === EVENT_KEYS.ArrowUp || event.key === (rtl ? EVENT_KEYS.ArrowRight : EVENT_KEYS.ArrowLeft);
+        if (backwards ? start !== 0 : end !== this.text.length)
+            return;
+        const target = backwards ? this.previousContentInContext() : this.nextContentInContext();
+        if (target)
+            revealBlock(target);
+    }
+
     arrowHandler(event: Event) {
         if (!isKeyboardEvent(event))
             return;
 
         const cursor = this.getCursor();
-        if (!cursor?.isCollapsed || event.shiftKey)
+        if (!cursor)
+            return;
+
+        if (event.shiftKey) {
+            this._revealArrowSelectionTarget(event, cursor.start.offset, cursor.end.offset);
+            return;
+        }
+        if (!cursor.isCollapsed)
             return;
         const { start } = cursor;
 
@@ -527,7 +551,7 @@ class Content extends TreeNode {
             event.preventDefault();
             event.stopPropagation();
 
-            const previousContentBlock = this.previousContentInContext();
+            const previousContentBlock = this.previousContentInContext(true);
             if (!previousContentBlock) {
                 // First block, no previous: ArrowUp moves the caret to the
                 // start of the line (offset 0) instead of staying put (#3193).
@@ -550,14 +574,14 @@ class Content extends TreeNode {
             event.preventDefault();
             event.stopPropagation();
             const targetContentBlock
-                = this.nextContentInContext() ?? this.resolveNextContentInContext();
+                = this.resolveNextContentInContext(true);
             if (targetContentBlock) {
                 cursorBlock = targetContentBlock;
             }
             // Only append a trailing paragraph when the last block has content.
             // Otherwise ArrowDown in an already-empty last paragraph would keep
             // creating empty paragraphs on every keypress (#3520).
-            else if (this.text.length > 0) {
+            else if (this.text.length > 0 && !(isFoldableHeading(this.parent) && this.parent.folded)) {
                 const newNodeState = {
                     name: 'paragraph',
                     text: '',
@@ -846,6 +870,9 @@ class Content extends TreeNode {
 
     keydownHandler = (event: Event) => {
         if (!isKeyboardEvent(event))
+            return;
+
+        if (!this.isComposed && !event.isComposing && this.beforeKeydown(event))
             return;
 
         if (this.muya.ui.handleContentKeydown(event))
