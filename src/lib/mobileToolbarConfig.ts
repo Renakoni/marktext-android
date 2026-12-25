@@ -16,6 +16,7 @@ export type MobileEditorToolbarPanel = 'format' | 'paragraph' | 'insert' | 'mark
  * `titleKey` is the accessible name in both cases.
  */
 export interface MobileToolbarCommandButton {
+  requires?: keyof ToolbarSyntaxOptions
   commandId: MobileCommandId
   label: string
   iconName?: ToolbarIconName
@@ -132,6 +133,46 @@ const MOBILE_TOOLBAR_PANEL_COMMANDS: Record<
       titleKey: 'toolbar.command.quoteBlock',
     },
     {
+      commandId: MOBILE_COMMANDS.PARAGRAPH_ALERT_NOTE,
+      requires: 'githubAlerts',
+      label: 'Note',
+      iconName: 'alert-note',
+      title: 'GitHub Note',
+      titleKey: 'toolbar.command.alertNote',
+    },
+    {
+      commandId: MOBILE_COMMANDS.PARAGRAPH_ALERT_TIP,
+      requires: 'githubAlerts',
+      label: 'Tip',
+      iconName: 'alert-tip',
+      title: 'GitHub Tip',
+      titleKey: 'toolbar.command.alertTip',
+    },
+    {
+      commandId: MOBILE_COMMANDS.PARAGRAPH_ALERT_IMPORTANT,
+      requires: 'githubAlerts',
+      label: 'Important',
+      iconName: 'alert-important',
+      title: 'GitHub Important',
+      titleKey: 'toolbar.command.alertImportant',
+    },
+    {
+      commandId: MOBILE_COMMANDS.PARAGRAPH_ALERT_WARNING,
+      requires: 'githubAlerts',
+      label: 'Warning',
+      iconName: 'alert-warning',
+      title: 'GitHub Warning',
+      titleKey: 'toolbar.command.alertWarning',
+    },
+    {
+      commandId: MOBILE_COMMANDS.PARAGRAPH_ALERT_CAUTION,
+      requires: 'githubAlerts',
+      label: 'Caution',
+      iconName: 'alert-caution',
+      title: 'GitHub Caution',
+      titleKey: 'toolbar.command.alertCaution',
+    },
+    {
       commandId: MOBILE_COMMANDS.PARAGRAPH_CODE_FENCE,
       label: 'Code',
       iconName: 'code-block',
@@ -205,7 +246,7 @@ const MOBILE_TOOLBAR_PANEL_COMMANDS: Record<
       title: 'Inline code',
       titleKey: 'toolbar.command.inlineCode',
     },
-    { commandId: MOBILE_COMMANDS.FORMAT_INLINE_MATH, label: '√x', iconName: 'inline-math', title: 'Inline math', titleKey: 'toolbar.command.inlineMath' },
+    { commandId: MOBILE_COMMANDS.FORMAT_INLINE_MATH, requires: 'texMathDollars', label: '√x', iconName: 'inline-math', title: 'Inline math', titleKey: 'toolbar.command.inlineMath' },
     {
       commandId: MOBILE_COMMANDS.FORMAT_SUPERSCRIPT,
       label: 'x²',
@@ -220,6 +261,7 @@ const MOBILE_TOOLBAR_PANEL_COMMANDS: Record<
     },
     {
       commandId: MOBILE_COMMANDS.PARAGRAPH_MATH_FORMULA,
+      requires: 'texMathDollars',
       label: '∑',
       iconName: 'math-block',
       title: 'Math block',
@@ -315,13 +357,14 @@ export function getMobileToolbarCommandButton(commandId: MobileCommandId) {
   return MOBILE_TOOLBAR_COMMANDS_BY_ID.get(commandId) ?? null
 }
 
+export interface ToolbarSyntaxOptions {
+  texMathDollars: boolean
+  githubAlerts: boolean
+}
+
 export function availableToolbarCommands(
   commands: readonly MobileToolbarCommandButton[],
-  texMathDollars: boolean,
+  syntax: ToolbarSyntaxOptions,
 ) {
-  if (texMathDollars) return commands
-  return commands.filter(({ commandId }) =>
-    commandId !== MOBILE_COMMANDS.FORMAT_INLINE_MATH &&
-    commandId !== MOBILE_COMMANDS.PARAGRAPH_MATH_FORMULA,
-  )
+  return commands.filter(({ requires }) => !requires || syntax[requires])
 }

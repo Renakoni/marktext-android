@@ -23,6 +23,7 @@ import {
   availableToolbarCommands,
   type MobileEditorToolbarPanel,
   type MobileToolbarCommandButton,
+  type ToolbarSyntaxOptions,
 } from '../../lib/mobileToolbarConfig'
 import { useI18n } from '../../lib/i18n'
 
@@ -75,7 +76,7 @@ const props = defineProps<{
   selectionCustomCommands: readonly MobileToolbarCommandButton[]
   selectionCustomRows: SelectionToolbarRows
   linkOverlayEnabled: boolean
-  texMathDollars: boolean
+  toolbarSyntax: ToolbarSyntaxOptions
   searchOpen: boolean
   searchQuery: string
   searchMatchCount: number
@@ -207,10 +208,10 @@ watch(
 // Any sheet or prompt above the editor takes over the interaction surface,
 // so the floating selection toolbar must stand down while one is open.
 const visibleSelectionCommands = computed(() =>
-  availableToolbarCommands(props.selectionCustomCommands, props.texMathDollars),
+  availableToolbarCommands(props.selectionCustomCommands, props.toolbarSyntax),
 )
 const visibleQuickCommands = computed(() =>
-  availableToolbarCommands(props.quickToolbarCommands, props.texMathDollars),
+  availableToolbarCommands(props.quickToolbarCommands, props.toolbarSyntax),
 )
 const selectionToolbarSuspended = computed(
   () =>
@@ -696,7 +697,7 @@ onBeforeUnmount(() => {
       :host="editorShell"
       :compact="toolbarCompact"
       :quick-commands="visibleQuickCommands"
-      :tex-math-dollars="texMathDollars"
+      :toolbar-syntax="toolbarSyntax"
       :word-count="wordCount"
       :character-count="characterCount"
       :line-count="lineCount"

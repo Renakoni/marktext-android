@@ -5,6 +5,7 @@ import {
   MOBILE_TOOLBAR_EDIT_COMMANDS,
   MOBILE_TOOLBAR_PANELS,
   MOBILE_TOOLBAR_QUICK_COMMANDS,
+  availableToolbarCommands,
   getMobileToolbarCommandButton,
   getMobileToolbarPanel,
   getMobileToolbarPanelCommands,
@@ -75,6 +76,11 @@ describe('mobileToolbarConfig', () => {
       MOBILE_COMMANDS.PARAGRAPH_UPGRADE_HEADING,
       MOBILE_COMMANDS.PARAGRAPH_DEGRADE_HEADING,
       MOBILE_COMMANDS.PARAGRAPH_QUOTE_BLOCK,
+      MOBILE_COMMANDS.PARAGRAPH_ALERT_NOTE,
+      MOBILE_COMMANDS.PARAGRAPH_ALERT_TIP,
+      MOBILE_COMMANDS.PARAGRAPH_ALERT_IMPORTANT,
+      MOBILE_COMMANDS.PARAGRAPH_ALERT_WARNING,
+      MOBILE_COMMANDS.PARAGRAPH_ALERT_CAUTION,
       MOBILE_COMMANDS.PARAGRAPH_CODE_FENCE,
       MOBILE_COMMANDS.PARAGRAPH_BULLET_LIST,
       MOBILE_COMMANDS.PARAGRAPH_ORDERED_LIST,
@@ -96,6 +102,19 @@ describe('mobileToolbarConfig', () => {
       MOBILE_COMMANDS.PARAGRAPH_HTML_BLOCK,
       MOBILE_COMMANDS.PARAGRAPH_FRONT_MATTER,
     ])
+  })
+
+  it('shows only commands for enabled syntax without mutating saved shortcuts', () => {
+    const commands = [
+      getMobileToolbarCommandButton(MOBILE_COMMANDS.PARAGRAPH_ALERT_NOTE)!,
+      getMobileToolbarCommandButton(MOBILE_COMMANDS.FORMAT_INLINE_MATH)!,
+      getMobileToolbarCommandButton(MOBILE_COMMANDS.PARAGRAPH_QUOTE_BLOCK)!,
+    ]
+    expect(availableToolbarCommands(commands, { texMathDollars: true, githubAlerts: false }))
+      .toEqual([commands[1], commands[2]])
+    expect(availableToolbarCommands(commands, { texMathDollars: false, githubAlerts: true }))
+      .toEqual([commands[0], commands[2]])
+    expect(commands).toHaveLength(3)
   })
 
   it('uses only known mobile command ids', () => {

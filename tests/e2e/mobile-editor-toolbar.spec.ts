@@ -1255,6 +1255,27 @@ test('applies expanded heading and block commands from their mobile sections', a
   await expect.poll(() => getDraftStorage(page)).toContain('> Quoted from toolbar')
 })
 
+test('creates, changes and unwraps an alert from the paragraph strip', async ({ page }) => {
+  await newBlankDocument(page, { githubAlerts: true })
+  const editor = page.getByTestId('editor-host')
+  await editor.click()
+  await page.keyboard.type('Alert body')
+  await selectToolbarPanel(page, 'paragraph')
+  const note = page.getByTestId('toolbar-command-paragraph.alert-note')
+  await expect(note.locator('svg path')).toHaveCount(1)
+  await note.click()
+  await expect(editor.locator('.mu-github-alert')).toHaveAttribute('data-alert-type', 'note')
+  await expect.poll(() => getStoredDraftMarkdown(page)).toContain('> [!NOTE]\n> Alert body')
+
+  await page.getByTestId('toolbar-command-paragraph.alert-warning').click()
+  await expect(editor.locator('.mu-alert-title svg')).toBeVisible()
+  await expect.poll(() => getStoredDraftMarkdown(page)).toContain('> [!WARNING]\n> Alert body')
+
+  await page.getByTestId('toolbar-command-paragraph.paragraph').click()
+  await expect(editor.locator('.mu-github-alert')).toHaveCount(0)
+  await expect.poll(async () => (await getStoredDraftMarkdown(page)).trim()).toBe('Alert body')
+})
+
 test('inserts a link from selected editor text through the mobile link sheet', async ({ page }) => {
   await newBlankDocument(page)
 
