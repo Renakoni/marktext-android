@@ -6,6 +6,7 @@ on:
     paths:
       - 'package.json'
       - 'pnpm-lock.yaml'
+      - '.github/workflows/dependency-review.yml'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -22,7 +23,7 @@ jobs:
     timeout-minutes: 10
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Review dependency diff
-        uses: actions/dependency-review-action@v4
+        uses: actions/dependency-review-action@v5
