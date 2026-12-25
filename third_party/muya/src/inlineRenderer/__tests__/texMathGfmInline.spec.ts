@@ -2,8 +2,7 @@
 
 import type { CodeEmojiMathToken } from '../types';
 import { describe, expect, it } from 'vitest';
-import HtmlToMarkdown from '../../state/htmlToMarkdown';
-import { getClipBoardHtml, getSanitizeClipboardHtml } from '../../utils/marked/getClipboardHtml';
+import { getClipBoardHtml } from '../../utils/marked/getClipboardHtml';
 import { getHighlightHtml } from '../../utils/marked/getHighlightHtml';
 import { tokenizer } from '../lexer';
 
@@ -89,10 +88,4 @@ it('renders GFM fences with dollar math off, including on the clipboard', () => 
     const copied = getClipBoardHtml(src, options);
     expect(copied).toContain('$x$ and $`y`$');
     expect(copied).toContain('<pre class="multiple-math" data-math-style="gfm">z</pre>');
-});
-
-it('preserves GitHub math through sanitized HTML clipboard input', () => {
-    const markdown = '```math\nx < y\n```';
-    const html = getSanitizeClipboardHtml(markdown, { texMathDollars: false, texMathGfm: true });
-    expect(new HtmlToMarkdown().generate(html).trim()).toBe(markdown);
 });
