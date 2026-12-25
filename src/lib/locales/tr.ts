@@ -95,6 +95,10 @@ export const tr = {
   'editor.searchReplacedCount': '{count} değiştirildi',
   'editor.outline.title': 'Anahat',
   'editor.outline.close': 'Anahattı kapat',
+  'editor.outline.expand': '{name} bölümünü genişlet',
+  'editor.outline.collapse': '{name} bölümünü daralt',
+  'editor.outline.expandAll': 'Tüm bölümleri genişlet',
+  'editor.outline.collapseAll': 'Tüm bölümleri daralt',
   'editor.outline.empty':
     'Henüz başlık yok. Anahat oluşturmak için başlık ekleyin.',
   'editor.resume.title': 'Tekrar hoş geldiniz',

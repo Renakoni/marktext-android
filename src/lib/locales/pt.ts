@@ -95,6 +95,10 @@ export const pt = {
   'editor.searchReplacedCount': 'Substituições: {count}',
   'editor.outline.title': 'Estrutura',
   'editor.outline.close': 'Fechar estrutura',
+  'editor.outline.expand': 'Expandir {name}',
+  'editor.outline.collapse': 'Recolher {name}',
+  'editor.outline.expandAll': 'Expandir todas as seções',
+  'editor.outline.collapseAll': 'Recolher todas as seções',
   'editor.outline.empty':
     'Nenhum cabeçalho ainda. Adicione cabeçalhos para montar a estrutura.',
   'editor.resume.title': 'Bem-vindo de volta',

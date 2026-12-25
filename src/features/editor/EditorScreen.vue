@@ -108,6 +108,7 @@ const emit = defineEmits<{
   'open-outline': []
   'close-outline': []
   'select-outline-heading': [slug: string]
+  'fold-outline': [slug: string | null, collapsed: boolean]
   'resume-activate': []
   'resume-dismiss': []
   'toggle-menu': []
@@ -719,6 +720,7 @@ onBeforeUnmount(() => {
         :items="outlineItems"
         @close="emit('close-outline')"
         @select="slug => emit('select-outline-heading', slug)"
+        @fold="(slug, collapsed) => emit('fold-outline', slug, collapsed)"
       />
     </Transition>
 

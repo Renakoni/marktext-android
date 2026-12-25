@@ -8,6 +8,7 @@ import {
   resolveOutlineHeadingElement,
   waitForViewportSettle,
   TOP_LEVEL_HEADING_SELECTOR,
+  visibleOutlineItems,
 } from './documentOutline'
 import type { MuyaEditor } from './editorRuntime'
 
@@ -318,6 +319,34 @@ describe('createDocumentOutline', () => {
     documentOutline.selectHeading('beta')
     expect(scrollToHeading).not.toHaveBeenCalled()
     expect(documentOutline.outlineOpen.value).toBe(false)
+  })
+
+  it('keeps child disclosure per heading and forgets a closed outline on document change', async () => {
+    const { documentOutline: outline } = createOutlineHarness({ toc: TOC_FIXTURE })
+    await outline.openOutline()
+    outline.setCollapsed('alpha', true)
+    outline.closeOutline()
+    await outline.openOutline()
+    expect(visibleOutlineItems(outline.outlineItems.value).map(item => item.slug)).toEqual(['alpha'])
+    outline.closeOutline()
+    outline.resetForNewDocument()
+    await outline.openOutline()
+    expect(visibleOutlineItems(outline.outlineItems.value)).toHaveLength(2)
+  })
+
+  it('skips nested descendants and marks their nearest visible parent without mutating the list', () => {
+    const items = projectOutlineItems([
+      { content: 'A', lvl: 1, slug: 'a', index: 0 },
+      { content: 'B', lvl: 3, slug: 'b', index: 1 },
+      { content: 'C', lvl: 6, slug: 'c', index: 2 },
+      { content: 'B', lvl: 2, slug: 'b-2', index: 3 },
+    ])
+    items[1].collapsed = true
+    items[2].current = true
+    const visible = visibleOutlineItems(items)
+    expect(visible.map(item => item.slug)).toEqual(['a', 'b', 'b-2'])
+    expect(visible[1].current).toBe(true)
+    expect(items[1].current).toBeUndefined()
   })
 
   it('ignores selection while closed', () => {

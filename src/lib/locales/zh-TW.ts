@@ -95,6 +95,10 @@ export const zhTW = {
   'editor.searchReplacedCount': '已取代 {count} 處',
   'editor.outline.title': '大綱',
   'editor.outline.close': '關閉大綱',
+  'editor.outline.expand': '展開「{name}」',
+  'editor.outline.collapse': '收合「{name}」',
+  'editor.outline.expandAll': '展開所有章節',
+  'editor.outline.collapseAll': '收合所有章節',
   'editor.outline.empty':
     '尚無標題。加入標題即可建立大綱。',
   'editor.resume.title': '歡迎回來',

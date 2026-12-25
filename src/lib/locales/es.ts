@@ -95,6 +95,10 @@ export const es = {
   'editor.searchReplacedCount': 'Reemplazos: {count}',
   'editor.outline.title': 'Esquema',
   'editor.outline.close': 'Cerrar esquema',
+  'editor.outline.expand': 'Expandir {name}',
+  'editor.outline.collapse': 'Contraer {name}',
+  'editor.outline.expandAll': 'Expandir todas las secciones',
+  'editor.outline.collapseAll': 'Contraer todas las secciones',
   'editor.outline.empty':
     'Aún no hay encabezados. Añade alguno para crear el esquema.',
   'editor.resume.title': 'Hola de nuevo',
