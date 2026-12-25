@@ -28,6 +28,16 @@ import { handleIndentShortcut, handleTabSelection, shouldHandleTabSelection } fr
 
 const debug = logger('editor:');
 
+const NATIVE_FORMATS: Record<string, string> = {
+    formatBold: 'strong',
+    formatItalic: 'em',
+    formatUnderline: 'u',
+    formatStrikeThrough: 'del',
+    formatSuperscript: 'sup',
+    formatSubscript: 'sub',
+    formatRemove: 'clear',
+};
+
 // The pick/drop walkers operate on live block-tree nodes (ScrollPage,
 // Parent, Content). The tree's instance methods (queryBlock, find,
 // insertBefore, etc.) are not all exposed on a single TS type, and
@@ -318,6 +328,27 @@ export class Editor {
         // Native edits move the DOM caret before input. A composition has one
         // starting selection even if the IME sends several beforeinput events.
         const rememberInput = (event: Event) => {
+            if (event instanceof InputEvent && event.inputType?.startsWith('format')) {
+                // Native rich text changes bypass Markdown, history and autosave.
+                if (event.defaultPrevented || !event.cancelable || isHTMLInputElement(event.target)
+                    || event.target instanceof HTMLTextAreaElement)
+                    return;
+                event.preventDefault();
+                const command = NATIVE_FORMATS[event.inputType];
+                if (!command || event.isComposing || this.isComposing || this.selection.type !== SelectionType.TEXT)
+                    return;
+                const range = this.selection.getSelection();
+                if (!range || range.isCollapsed || !domNode.contains(range.anchor.block.domNode)
+                    || !domNode.contains(range.focus.block.domNode))
+                    return;
+                this.jsonState.flush();
+                this.history.cutoff();
+                this.selection.adoptSelection(range.anchor, range.focus);
+                this._muya.format(command);
+                this.jsonState.flush();
+                this.history.cutoff();
+                return;
+            }
             if (event.type === 'beforeinput' && this._pendingInput?.event.type === 'compositionstart')
                 return;
             this._pendingInput = { event, selection: this.selection.getSelection() };
