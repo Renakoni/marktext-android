@@ -1,4 +1,4 @@
-import type { ListItemToken, TBlockToken } from '../utils/marked/types';
+import type { ILexOption, ListItemToken, TBlockToken } from '../utils/marked/types';
 import type {
     IAtxHeadingState,
     IBulletListState,
@@ -17,21 +17,9 @@ import { isAnyListState } from './types';
 
 const debug = logger('import markdown: ');
 
-interface IMarkdownToStateOptions {
-    footnote: boolean;
-    texMathDollars: boolean;
-    texMathGfm: boolean;
-    trimUnnecessaryCodeBlockEmptyLines: boolean;
-    frontMatter: boolean;
-};
-
-const DEFAULT_OPTIONS = {
-    footnote: false,
-    texMathDollars: true,
-    texMathGfm: false,
-    trimUnnecessaryCodeBlockEmptyLines: false,
-    frontMatter: true,
-};
+interface IMarkdownToStateOptions extends ILexOption {
+    trimUnnecessaryCodeBlockEmptyLines?: boolean;
+}
 
 // Token types whose handler manipulates the `parentList` stack (push a
 // container and recurse via synthetic `block-end`), as opposed to the leaf
@@ -45,30 +33,19 @@ const CONTAINER_TOKEN_TYPES = new Set([
 ]);
 
 export class MarkdownToState {
-    constructor(private _options: IMarkdownToStateOptions = DEFAULT_OPTIONS) {}
+    constructor(private _options: IMarkdownToStateOptions = {}) {}
 
     generate(markdown: string): TState[] {
         return this._convertMarkdownToState(markdown);
     }
 
     private _convertMarkdownToState(markdown: string): TState[] {
-        const {
-            footnote = false,
-            texMathDollars = true,
-            texMathGfm = false,
-            trimUnnecessaryCodeBlockEmptyLines = false,
-            frontMatter = true,
-        } = this._options;
+        const { trimUnnecessaryCodeBlockEmptyLines = false } = this._options;
 
         // markdownToState injects synthetic `block-end` markers (see the
         // blockquote/list/list_item/footnote cases below) to pop the parent
         // stack, so the working stream is wider than what `lexBlock` returns.
-        const tokens: TBlockToken[] = lexBlock(markdown, {
-            footnote,
-            texMathDollars,
-            frontMatter,
-            texMathGfm,
-        });
+        const tokens: TBlockToken[] = lexBlock(markdown, this._options);
 
         const states: TState[] = [];
         let token: TBlockToken | undefined;

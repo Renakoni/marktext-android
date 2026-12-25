@@ -360,6 +360,8 @@ export const en = {
   'settings.markdown.footnotes': 'Footnotes',
   'settings.markdown.cjkEmphasis': 'CJK emphasis compatibility',
   'settings.markdown.texMathDollars': 'TeX math with $ and $$',
+  'settings.markdown.texMathSingleBackslash': 'TeX math  \\(…\\)  \\[…\\]',
+  'settings.markdown.texMathDoubleBackslash': 'TeX math  \\\\(…\\\\)  \\\\[…\\\\]',
   'settings.markdown.superSub': 'Super/subscript',
   'settings.markdown.gitlab': 'GitHub math (inline and fenced)',
   'settings.markdown.softBreakAsSpace': 'Soft breaks as spaces',

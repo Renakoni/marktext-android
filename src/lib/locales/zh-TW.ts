@@ -365,6 +365,8 @@ export const zhTW = {
   'settings.markdown.footnotes': '註腳',
   'settings.markdown.cjkEmphasis': '相容中日韓文字的強調語法',
   'settings.markdown.texMathDollars': '用 $ 和 $$ 標記 TeX 公式',
+  'settings.markdown.texMathSingleBackslash': 'TeX 公式  \\(…\\)  \\[…\\]',
+  'settings.markdown.texMathDoubleBackslash': 'TeX 公式  \\\\(…\\\\)  \\\\[…\\\\]',
   'settings.markdown.superSub': '上標/下標',
   'settings.markdown.gitlab': 'GitHub 公式（行內與圍欄程式碼區塊）',
   'settings.markdown.softBreakAsSpace': '軟換行顯示為空格',

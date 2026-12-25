@@ -96,6 +96,8 @@ const RUNTIME_SETTING_DEFAULTS = new Map<string, SettingsValue>([
   ['footnote', DEFAULT_EDITING_SETTINGS.footnote],
   ['cjkEmphasis', DEFAULT_EDITING_SETTINGS.cjkEmphasis],
   ['texMathDollars', DEFAULT_EDITING_SETTINGS.texMathDollars],
+  ['texMathSingleBackslash', DEFAULT_EDITING_SETTINGS.texMathSingleBackslash],
+  ['texMathDoubleBackslash', DEFAULT_EDITING_SETTINGS.texMathDoubleBackslash],
   ['superSubScript', DEFAULT_EDITING_SETTINGS.superSubScript],
   ['renderSoftBreakAsSpace', DEFAULT_EDITING_SETTINGS.renderSoftBreakAsSpace],
   ['isHtmlEnabled', DEFAULT_EDITING_SETTINGS.isHtmlEnabled],

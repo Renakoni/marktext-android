@@ -1,14 +1,9 @@
+import type { ILexOption } from '../utils/marked/types';
 import { EXPORT_DOMPURIFY_CONFIG } from '../config';
 import { sanitize } from '../utils';
 import { getHighlightHtml } from '../utils/marked';
 
-export interface IRenderToStaticHTMLOptions {
-    footnote?: boolean;
-    texMathDollars?: boolean;
-    texMathGfm?: boolean;
-    cjkEmphasis?: boolean;
-    superSubScript?: boolean;
-    frontMatter?: boolean;
+export interface IRenderToStaticHTMLOptions extends ILexOption {
     /**
      * Skip DOMPurify sanitization. **Unsafe with untrusted input** — drops
      * the XSS guarantees of the default export path. Only intended for
@@ -47,14 +42,8 @@ export function renderToStaticHTML(
     if (!markdown)
         return '';
 
-    const footnote = options.footnote ?? false;
-
     const html = getHighlightHtml(markdown, {
-        footnote,
-        texMathDollars: options.texMathDollars ?? true,
-        texMathGfm: options.texMathGfm ?? false,
-        cjkEmphasis: options.cjkEmphasis ?? true,
-        superSubScript: options.superSubScript ?? true,
+        ...options,
         frontMatter: options.frontMatter ?? false,
     });
 

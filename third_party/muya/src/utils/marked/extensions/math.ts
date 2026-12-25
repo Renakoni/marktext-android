@@ -1,7 +1,7 @@
 import type { Token } from 'marked';
 import type { ILexOption } from '../types';
 import katex from 'katex';
-import { isDisplayMarker, matchDollarMath } from '../../../inlineRenderer/rules';
+import { isDisplayMarker, matchInlineMath } from '../../../inlineRenderer/rules';
 import { escapeHTML } from '../../index';
 import 'katex/dist/contrib/mhchem.mjs';
 
@@ -18,8 +18,9 @@ const blockRule = /^(\${1,2})\n((?:\\[\s\S]|[^\\])+?)\n\1[ \t]*(?:\n|$)/;
 
 export default function mathExtension(options: ILexOption, useKatexRender = false) {
     const extensions = [];
-    if (options.texMathDollars || options.texMathGfm) {
+    if (options.texMathDollars || options.texMathGfm || options.texMathSingleBackslash || options.texMathDoubleBackslash)
         extensions.push(inlineKatex(createRenderer(useKatexRender, false), options));
+    if (options.texMathDollars || options.texMathGfm) {
         // walkTokens also emits multiplemath for GFM fences. Keep the renderer
         // even when only fenced math is enabled.
         const renderer = createRenderer(useKatexRender, true);
@@ -72,14 +73,17 @@ function inlineKatex(renderer: (token: IMathToken) => string, options: ILexOptio
         name: 'inlineMath',
         level: 'inline' as const,
         start(src: string) {
-            // A price earlier on the line must not hide a later formula.
-            for (let i = src.indexOf('$'); i !== -1; i = src.indexOf('$', i + 1)) {
-                if (matchDollarMath(src.slice(i), options))
-                    return i;
+            // Backslashes already stop Marked's text rule for CommonMark escapes.
+            // Dollar signs need their own boundary, including after a price.
+            if (options.texMathDollars || options.texMathGfm) {
+                for (let i = src.indexOf('$'); i !== -1; i = src.indexOf('$', i + 1)) {
+                    if (matchInlineMath(src.slice(i), options))
+                        return i;
+                }
             }
         },
         tokenizer(src: string) {
-            const match = matchDollarMath(src, options);
+            const match = matchInlineMath(src, options);
             if (match) {
                 return {
                     type: 'inlineMath',

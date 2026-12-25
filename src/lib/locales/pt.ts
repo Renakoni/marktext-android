@@ -365,6 +365,8 @@ export const pt = {
   'settings.markdown.footnotes': 'Notas de rodapé',
   'settings.markdown.cjkEmphasis': 'Compatibilidade de ênfase CJK',
   'settings.markdown.texMathDollars': 'Fórmulas TeX com $ e $$',
+  'settings.markdown.texMathSingleBackslash': 'Fórmulas TeX  \\(…\\)  \\[…\\]',
+  'settings.markdown.texMathDoubleBackslash': 'Fórmulas TeX  \\\\(…\\\\)  \\\\[…\\\\]',
   'settings.markdown.superSub': 'Sobrescrito/subscrito',
   'settings.markdown.gitlab': 'Fórmulas do GitHub (em linha e em bloco)',
   'settings.markdown.softBreakAsSpace': 'Quebras suaves como espaços',

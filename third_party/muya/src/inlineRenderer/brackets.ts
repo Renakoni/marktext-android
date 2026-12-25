@@ -3,7 +3,7 @@ import type { ILinkTail } from './linkDestination';
 import type { ITokenizerFacOptions, Labels } from './types';
 import { isPunctuationEscape } from '../utils/markdownEscape';
 import { parseSrcAndTitle, referenceLabelKey } from './linkDestination';
-import { inlineRules, linkValidateRules, matchDollarMath } from './rules';
+import { inlineRules, linkValidateRules, matchInlineMath } from './rules';
 
 type BracketMatch = { raw: string; description: string } & (
     | ({ type: 'image' } | { type: 'link' }) & { srcAndTitle: string; tail: ILinkTail }
@@ -51,8 +51,10 @@ function readTail(source: string, opener: IOpener, end: number, labels: Labels):
 
 // Ignore brackets in literal spans and in the extensions enabled in this editor.
 function protectedLength(source: string, index: number, codeSpans: CodeSpanScanner | undefined, options: ITokenizerFacOptions) {
-    if (isPunctuationEscape(source, index))
-        return 2;
+    if (source[index] === '\\') {
+        const math = matchInlineMath(source.slice(index), options);
+        return math?.[0].length ?? (isPunctuationEscape(source, index) ? 2 : 0);
+    }
     switch (source[index]) {
         case '`':
             return codeSpans!.read(index)!.end - index;
@@ -62,7 +64,7 @@ function protectedLength(source: string, index: number, codeSpans: CodeSpanScann
             return token?.[0].length ?? 0;
         }
         case '$':
-            return matchDollarMath(source.slice(index), options)?.[0].length ?? 0;
+            return matchInlineMath(source.slice(index), options)?.[0].length ?? 0;
         case '[':
             if (options.footnote && index > 0)
                 return inlineRules.footnote_identifier.exec(source.slice(index))?.[0].length ?? 0;

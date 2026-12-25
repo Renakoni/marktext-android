@@ -365,6 +365,8 @@ export const es = {
   'settings.markdown.footnotes': 'Notas al pie',
   'settings.markdown.cjkEmphasis': 'Compatibilidad de énfasis CJK',
   'settings.markdown.texMathDollars': 'Fórmulas TeX con $ y $$',
+  'settings.markdown.texMathSingleBackslash': 'Fórmulas TeX  \\(…\\)  \\[…\\]',
+  'settings.markdown.texMathDoubleBackslash': 'Fórmulas TeX  \\\\(…\\\\)  \\\\[…\\\\]',
   'settings.markdown.superSub': 'Super/subíndice',
   'settings.markdown.gitlab': 'Fórmulas de GitHub (en línea y en bloque)',
   'settings.markdown.softBreakAsSpace': 'Saltos suaves como espacios',

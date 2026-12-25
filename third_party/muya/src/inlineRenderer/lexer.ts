@@ -17,7 +17,7 @@ import { BracketScanner } from './brackets';
 import { codeSpanContent, CodeSpanScanner } from './codeSpan';
 import { applyDelimiters } from './delimiters';
 import { HtmlTagScanner } from './rawHtml';
-import { beginRules, inlineRules, isDisplayMarker, matchDollarMath, validateRules } from './rules';
+import { beginRules, inlineRules, isDisplayMarker, matchInlineMath, validateRules } from './rules';
 import { applySearchHighlights } from './searchHighlights';
 import { tokenEvents } from './tokenTraversal';
 import { getAttributes, lowerPriority } from './utils';
@@ -51,10 +51,7 @@ interface ILexState {
     tokens: Token[];
     inlineRules: InlineRules;
     top: boolean;
-    superSubScript: boolean;
-    footnote: boolean;
-    texMathDollars: boolean;
-    texMathGfm: boolean;
+    options: ITokenizerFacOptions;
 }
 
 function pushPending(state: ILexState) {
@@ -84,7 +81,7 @@ function consumeBeginRules(state: ILexState, beginRules: BeginRules) {
     ] as const;
 
     for (const ruleName of beginRuleKeys) {
-        if (ruleName === 'multiple_math' && !state.texMathDollars)
+        if (ruleName === 'multiple_math' && state.options.texMathDollars === false)
             continue;
 
         const to = beginRules[ruleName].exec(state.src);
@@ -199,7 +196,7 @@ function tryChunks(state: ILexState): boolean {
 
     for (const rule of chunks) {
         const to = rule === 'inline_math'
-            ? matchDollarMath(state.src, state)
+            ? matchInlineMath(state.src, state.options)
             : state.inlineRules[rule].exec(state.src);
         if (to && isLengthEven(to[3])) {
             if (rule === 'emoji') {
@@ -240,7 +237,7 @@ function tryChunks(state: ILexState): boolean {
 }
 
 function trySuperSubScript(state: ILexState): boolean {
-    if (!state.superSubScript || (state.src[0] === '~' && state.pending.endsWith('~')))
+    if (!state.options.superSubScript || (state.src[0] === '~' && state.pending.endsWith('~')))
         return false;
 
     const superSubTo
@@ -267,7 +264,7 @@ function trySuperSubScript(state: ILexState): boolean {
 }
 
 function tryFootnote(state: ILexState): boolean {
-    if (!state.footnote)
+    if (!state.options.footnote)
         return false;
 
     const footnoteTo = state.inlineRules.footnote_identifier.exec(state.src);
@@ -626,8 +623,8 @@ function tryTailHeader(state: ILexState): boolean {
 // iterates. This array order IS the rule-precedence contract.
 const INLINE_HANDLERS: ReadonlyArray<(state: ILexState) => boolean> = [
     tryCodeSpan,
-    tryBacklash,
     tryChunks,
+    tryBacklash,
     trySuperSubScript,
     tryFootnote,
     tryBracket,
@@ -641,7 +638,6 @@ const INLINE_HANDLERS: ReadonlyArray<(state: ILexState) => boolean> = [
 ];
 
 function tokenizerFac(context: ILexContext, src: string, beginRules: BeginRules | null, inlineRules: InlineRules, pos: number, edges: [string, string] | null, options: ITokenizerFacOptions) {
-    const { superSubScript, footnote, texMathDollars = true, texMathGfm = false } = options;
     const state: ILexState = {
         context,
         start: pos,
@@ -653,10 +649,7 @@ function tokenizerFac(context: ILexContext, src: string, beginRules: BeginRules 
         tokens: [],
         inlineRules,
         top: !edges,
-        superSubScript,
-        footnote,
-        texMathDollars,
-        texMathGfm,
+        options,
     };
 
     if (beginRules && state.pos === 0)
@@ -682,7 +675,7 @@ function tokenizerFac(context: ILexContext, src: string, beginRules: BeginRules 
 
     pushPending(state);
 
-    return applyDelimiters(src, pos, state.tokens, superSubScript, edges, options.cjkEmphasis);
+    return applyDelimiters(src, pos, state.tokens, options.superSubScript, edges, options.cjkEmphasis);
 }
 
 // Only standalone formulas get a centered preview. Decide once for the

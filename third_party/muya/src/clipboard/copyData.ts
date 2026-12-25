@@ -1,7 +1,6 @@
 import type Content from '../block/base/content';
 import type Parent from '../block/base/parent';
 import type TreeNode from '../block/base/treeNode';
-import type { Muya } from '../muya';
 import type { ISelection } from '../selection/types';
 import type { TState } from '../state/types';
 import type { Nullable } from '../types';
@@ -33,19 +32,6 @@ interface ICopyOrder {
     endOffset: number;
 }
 
-function buildHtmlOptions(options: Muya['options']) {
-    const {
-        footnote,
-        frontMatter = true,
-        texMathDollars,
-        texMathGfm,
-        cjkEmphasis,
-        superSubScript,
-    } = options;
-
-    return { footnote, frontMatter, texMathDollars, texMathGfm, cjkEmphasis, superSubScript };
-}
-
 /**
  * Clipboard payload for a frozen cross-cell table selection, or `null` when
  * none is active. A single selected cell with text yields its plain text and
@@ -66,7 +52,7 @@ function getTableSelectionClipboardData(
     }
 
     const text = new StateToMarkdown().generate([state]);
-    const html = getClipBoardHtml(text, buildHtmlOptions(clipboard.muya.options));
+    const html = getClipBoardHtml(text, clipboard.muya.options);
 
     return { html, text };
 }
@@ -364,7 +350,7 @@ export function getClipboardData(clipboard: Clipboard): IClipboardPayload {
     if (anchorBlock == null || focusBlock == null)
         return { html: '', text: '' };
 
-    const options = buildHtmlOptions(clipboard.muya.options);
+    const options = clipboard.muya.options;
 
     // Handler copy/cut in one block.
     if (isSelectionInSameBlock) {
@@ -414,7 +400,7 @@ export function writeClipboardData(
                 'text/plain',
                 getSanitizeClipboardHtml(
                     text,
-                    buildHtmlOptions(clipboard.muya.options ?? {}),
+                    clipboard.muya.options,
                 ),
             );
             break;
