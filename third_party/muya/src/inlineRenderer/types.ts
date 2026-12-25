@@ -192,6 +192,7 @@ export type ReferenceLinkToken = IBaseToken & {
 
 export type ReferenceImageToken = IBaseToken & {
     type: 'reference_image';
+    attrs: { alt: string };
     isFullLink: boolean;
     alt: string;
     backlash: {

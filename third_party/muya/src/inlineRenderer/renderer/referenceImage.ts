@@ -19,7 +19,7 @@ export default function referenceImage(
     const imageClass = CLASS_NAMES.MU_IMAGE_MARKED_TEXT;
     const { start, end } = token.range;
     const tag = this.highlight(h, block, start, end, token);
-    const { label, backlash, alt } = token;
+    const { label, backlash, attrs: { alt } } = token;
     const key = referenceLabelKey(label + backlash.second);
     const { href = '', title = '' } = this.parent.labels.get(key) ?? {};
 

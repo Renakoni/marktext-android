@@ -46,9 +46,6 @@ function pushText(parent: Token[], src: string, offset: number, start: number, e
 }
 
 export function applyDelimiters(src: string, offset: number, tokens: Token[], superSubScript: boolean, edges: [string, string] | null, cjkEmphasis = true) {
-    if (!/[*_~]/.test(src))
-        return tokens;
-
     const spans = pairDelimiters(collectRuns(src, offset, tokens, superSubScript, edges, cjkEmphasis), offset);
     if (!spans.size)
         return tokens;
