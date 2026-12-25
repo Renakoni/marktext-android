@@ -5,6 +5,7 @@
     "types": ["vite/client"],
     "paths": {
       "@muyajs/core": ["./node_modules/.tmp/muya-types/index.d.ts"],
+      "@muyajs/core/*.js": ["./node_modules/.tmp/muya-types/*.d.ts"],
       "@muyajs/core/*.ts": ["./node_modules/.tmp/muya-types/*.d.ts"]
     },
 
