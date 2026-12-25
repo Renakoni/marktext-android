@@ -30,6 +30,7 @@ import type {
  * The output markdown needs to obey the standards of these Spec.
  */
 import { deepClone } from '../utils';
+import { codeFenceLength } from '../utils/diagram/fence';
 import { githubAlertMarker } from '../utils/githubAlerts';
 import { indentationWidth, indentToTabStop, indentWithTabs, removeIndent } from '../utils/indentation';
 import logger from '../utils/logger';
@@ -341,7 +342,7 @@ export default class ExportMarkdown {
 
         if (type === 'fenced') {
             const marker = meta.fenceChar === '~' || lang.includes('`') ? '~' : '`';
-            const fence = marker.repeat(this._codeFenceLength(textList, marker, meta.fenceLength));
+            const fence = marker.repeat(codeFenceLength(textList, marker, meta.fenceLength));
             result.push(`${indent}${lang ? `${fence}${lang}\n` : `${fence}\n`}`);
             textList.forEach((text) => {
                 result.push(`${indent}${text}\n`);
@@ -357,19 +358,6 @@ export default class ExportMarkdown {
         return result.join('');
     }
 
-    // An interior line made of the same marker must not close the block.
-    private _codeFenceLength(lines: string[], marker: '`' | '~', stored?: number): number {
-        const run = marker === '~' ? /^~+$/ : /^`+$/;
-        let longestInterior = 0;
-        for (const line of lines) {
-            const trimmed = line.trim();
-            if (run.test(trimmed))
-                longestInterior = Math.max(longestInterior, trimmed.length);
-        }
-
-        return Math.max(3, stored ?? 3, longestInterior + 1);
-    }
-
     private _serializeHtmlBlock(state: IHtmlBlockState, indent: string) {
         const result = [];
         const { text } = state;
@@ -382,20 +370,16 @@ export default class ExportMarkdown {
     }
 
     private _serializeMathBlock(state: IMathBlockState, indent: string) {
-        const result = [];
-        const {
-            text,
-            meta: { mathStyle },
-        } = state;
-        const lines = text.split('\n');
-        result.push(indent + (mathStyle === '' ? '$$\n' : '```math\n'));
-
-        for (const line of lines)
-            result.push(`${indent}${line}\n`);
-
-        result.push(indent + (mathStyle === '' ? '$$\n' : '```\n'));
-
-        return result.join('');
+        const { mathStyle, fenceLength, fenceChar } = state.meta;
+        if (mathStyle) {
+            return this._serializeCodeBlock({
+                name: 'code-block',
+                meta: { type: 'fenced', lang: 'math', fenceLength, fenceChar },
+                text: state.text,
+            }, indent);
+        }
+        const body = state.text.split('\n').map(line => indent + line).join('\n');
+        return `${indent}$$\n${body}\n${indent}$$\n`;
     }
 
     private _serializeDiagramBlock(state: IDiagramState, indent: string) {

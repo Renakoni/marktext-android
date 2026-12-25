@@ -24,13 +24,6 @@ const defaultOptions = {
     showArrow: false,
 };
 
-function newBlockStateForLang(line: string, matchedLang: string, isGfmMath: boolean) {
-    if (isGfmMath)
-        return { name: 'math-block', meta: { mathStyle: 'gfm' }, text: '' };
-
-    return blockFromOpeningFence(line, matchedLang);
-}
-
 export class CodeBlockLanguageSelector extends BaseScrollFloat {
     static pluginName = 'codePicker';
     public override capturesContentKeydown = true;
@@ -170,9 +163,7 @@ export class CodeBlockLanguageSelector extends BaseScrollFloat {
         }
 
         if (isParagraphContent(block)) {
-            const isGfmMath
-                = muya.options.texMathGfm && name === 'math';
-            const state = newBlockStateForLang(block.text, name, isGfmMath);
+            const state = blockFromOpeningFence(block.text, name, muya.options.texMathGfm);
             if (!state)
                 return;
 

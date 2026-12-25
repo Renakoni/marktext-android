@@ -24,7 +24,7 @@ export default function mathExtension(options: ILexOption, useKatexRender = fals
         // walkTokens also emits multiplemath for GFM fences. Keep the renderer
         // even when only fenced math is enabled.
         const renderer = createRenderer(useKatexRender, true);
-        extensions.push(options.texMathDollars ? blockKatex(renderer) : { name: 'multiplemath', renderer });
+        extensions.push(blockKatex(renderer, !!options.texMathDollars));
     }
     return { extensions, walkTokens: markDisplayMath };
 }
@@ -98,15 +98,15 @@ function inlineKatex(renderer: (token: IMathToken) => string, options: ILexOptio
     };
 }
 
-function blockKatex(renderer: (token: IMathToken) => string) {
+function blockKatex(renderer: (token: IMathToken) => string, dollars: boolean) {
     return {
         name: 'multiplemath',
         level: 'block' as const,
         start(src: string) {
-            return src.indexOf('\n$');
+            return dollars ? src.indexOf('\n$') : undefined;
         },
         tokenizer(src: string) {
-            const match = src.match(blockRule);
+            const match = dollars && src.match(blockRule);
             if (match) {
                 return {
                     type: 'multiplemath',
