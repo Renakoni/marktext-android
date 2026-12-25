@@ -359,6 +359,7 @@ export const fr = {
   'settings.markdown.frontMatter': 'Front Matter',
   'settings.markdown.htmlRendering': 'HTML',
   'settings.markdown.footnotes': 'Notes de bas de page',
+  'settings.markdown.cjkEmphasis': 'Compatibilité de l’emphase CJK',
   'settings.markdown.superSub': 'Exposant/indice',
   'settings.markdown.gitlab': 'GitLab',
   'settings.markdown.softBreakAsSpace': 'Sauts de ligne souples en espaces',

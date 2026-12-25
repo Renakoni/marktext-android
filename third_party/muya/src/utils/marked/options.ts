@@ -3,5 +3,6 @@ export const DEFAULT_OPTIONS = {
     math: true,
     isGitlabCompatibilityEnabled: true,
     frontMatter: true,
+    cjkEmphasis: true,
     superSubScript: true,
 };

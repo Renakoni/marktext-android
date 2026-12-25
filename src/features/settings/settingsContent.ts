@@ -654,6 +654,14 @@ const SETTINGS_DETAIL_SECTIONS_BASE: Partial<Record<SettingsPage, readonly Setti
         },
         {
           kind: 'toggle',
+          id: 'cjkEmphasis',
+          implementation: 'runtime',
+          labelKey: 'settings.markdown.cjkEmphasis',
+          defaultValue: true,
+          testId: 'settings-markdown-cjk-emphasis',
+        },
+        {
+          kind: 'toggle',
           id: 'superSubScript',
           implementation: 'runtime',
           labelKey: 'settings.markdown.superSub',

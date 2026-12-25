@@ -709,7 +709,7 @@ function tokenizerFac(src: string, beginRules: BeginRules | null, inlineRules: I
 
     pushPending(state);
 
-    return applyDelimiters(src, pos, state.tokens, superSubScript, edges);
+    return applyDelimiters(src, pos, state.tokens, superSubScript, edges, options.cjkEmphasis);
 }
 
 export function tokenizer(src: string, {

@@ -21,7 +21,7 @@ export function getClipBoardHtml(src: string, options: ILexOption = {}) {
     // `marked` singleton — `.use({ walkTokens })` chains rather than replaces,
     // and the global is shared with anything else in the bundle that imports
     // `marked`.
-    const marked = new Marked(inlineDelimitersExtension());
+    const marked = new Marked(inlineDelimitersExtension(options.cjkEmphasis));
 
     marked.use({
         walkTokens: walkTokens({ math, isGitlabCompatibilityEnabled }),

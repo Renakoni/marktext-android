@@ -49,11 +49,11 @@ export function getTOC(muya: Muya): ITocItem[] {
             ? text.trim()
             : atxHeadingBody(text);
 
-        const { superSubScript, footnote } = muya.options;
+        const { cjkEmphasis, superSubScript, footnote } = muya.options;
         const content = tokensToPlainText(
             tokenizer(source, {
                 hasBeginRules: false,
-                options: { superSubScript, footnote },
+                options: { cjkEmphasis, superSubScript, footnote },
             }),
         ).trim();
 

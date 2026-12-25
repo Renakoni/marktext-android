@@ -360,6 +360,7 @@ export const de = {
   'settings.markdown.frontMatter': 'Front Matter',
   'settings.markdown.htmlRendering': 'HTML',
   'settings.markdown.footnotes': 'Fußnoten',
+  'settings.markdown.cjkEmphasis': 'CJK-Kompatibilität bei Hervorhebungen',
   'settings.markdown.superSub': 'Hoch-/Tiefgestellt',
   'settings.markdown.gitlab': 'GitLab',
   'settings.markdown.softBreakAsSpace': 'Weiche Umbrüche als Leerzeichen',

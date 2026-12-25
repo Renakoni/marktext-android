@@ -29,6 +29,7 @@ export type Labels = Map<
 export type Rules = Record<string, RegExp>;
 
 export interface ITokenizerFacOptions {
+    cjkEmphasis?: boolean;
     superSubScript: boolean;
     footnote: boolean;
 }

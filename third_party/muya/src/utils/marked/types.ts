@@ -5,6 +5,7 @@ export interface ILexOption {
     math?: boolean;
     isGitlabCompatibilityEnabled?: boolean;
     frontMatter?: boolean;
+    cjkEmphasis?: boolean;
     superSubScript?: boolean;
 }
 

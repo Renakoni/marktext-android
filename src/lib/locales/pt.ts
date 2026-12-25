@@ -359,6 +359,7 @@ export const pt = {
   'settings.markdown.frontMatter': 'Front Matter',
   'settings.markdown.htmlRendering': 'HTML',
   'settings.markdown.footnotes': 'Notas de rodapé',
+  'settings.markdown.cjkEmphasis': 'Compatibilidade de ênfase CJK',
   'settings.markdown.superSub': 'Sobrescrito/subscrito',
   'settings.markdown.gitlab': 'GitLab',
   'settings.markdown.softBreakAsSpace': 'Quebras suaves como espaços',

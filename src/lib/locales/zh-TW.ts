@@ -359,6 +359,7 @@ export const zhTW = {
   'settings.markdown.frontMatter': 'Front Matter',
   'settings.markdown.htmlRendering': 'HTML',
   'settings.markdown.footnotes': '註腳',
+  'settings.markdown.cjkEmphasis': '相容中日韓文字的強調語法',
   'settings.markdown.superSub': '上標/下標',
   'settings.markdown.gitlab': 'GitLab',
   'settings.markdown.softBreakAsSpace': '軟換行顯示為空格',
