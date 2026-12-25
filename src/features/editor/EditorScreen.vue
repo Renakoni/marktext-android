@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, watch, ref, computed, nextTick, type CSSProperties } from 'vue'
 import AndroidExitPrompt from './components/AndroidExitPrompt.vue'
+import { LINK_WRAPPER_SELECTOR, getOpenableLinkTarget, readLinkWrapperHref } from './linkTargets'
 import { handleSearchEnterKeydown } from './documentSearch'
 import type { OutlineItem } from './documentOutline'
 import EditorActionSheet from './components/EditorActionSheet.vue'
@@ -212,6 +213,30 @@ const selectionToolbarSuspended = computed(
     props.androidExitPromptOpen ||
     props.incomingOpenPromptOpen,
 )
+
+// Capture before image selection replaces the link's DOM and consumes the click.
+function followModifiedLink(event: MouseEvent) {
+  if (
+    !event.isTrusted || event.defaultPrevented || event.button !== 0 ||
+    !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey ||
+    !props.editorReady || props.sourceModeActive || selectionToolbarSuspended.value ||
+    !(event.target instanceof Element) || event.target.closest('.mu-image-icon-close')
+  ) {
+    return
+  }
+  const wrapper = event.target.closest<HTMLElement>(LINK_WRAPPER_SELECTOR)
+  if (!wrapper || !editorShell.value?.contains(wrapper)) {
+    return
+  }
+  const href = getOpenableLinkTarget(readLinkWrapperHref(wrapper))
+  if (!href) {
+    return
+  }
+  event.preventDefault()
+  event.stopPropagation()
+  emit('open-link', href)
+}
+
 const linkInsertDispatching = ref(false)
 const linkInsertSheet = ref<InstanceType<typeof LinkInsertSheet> | null>(null)
 const linkSheetBackgroundAriaHidden = computed(() =>
@@ -576,6 +601,7 @@ onBeforeUnmount(() => {
         :style="editorStyleVars"
         :aria-busy="!editorReady"
         :data-testid="editorReady ? 'editor-host' : 'editor-loading-host'"
+        @click.capture="followModifiedLink"
       >
         <div ref="editorHost" class="muya-host" />
       </div>

@@ -70,8 +70,8 @@ export function getOpenableLinkTarget(href: string | null | undefined): string |
  */
 export function readLinkWrapperHref(element: HTMLElement): string | null {
   const attribute = element.getAttribute('href')
-  if (attribute) {
-    return attribute
+  if (attribute !== null) {
+    return attribute || null
   }
 
   const property = (element as HTMLElement & { href?: unknown }).href

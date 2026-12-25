@@ -137,3 +137,29 @@ test('honors the linkPopup setting: the overlay stays hidden when disabled', asy
   await editor.locator('.mu-link').filter({ hasText: 'Baidu' }).click()
   await expect(page.getByTestId('link-action-overlay')).toBeHidden()
 })
+
+test('modifier click follows the enclosing link once and keeps ordinary image taps local', async ({
+  page, baseURL,
+}) => {
+  const image = new URL('/favicon.svg', baseURL).href
+  await openLocalDraft(page, {
+    id: 'linked-image-pointer',
+    markdown: '# Mouse\n\n[![icon](' + image + ')](https://example.org/docs)\n\n[Local](./local.md)\n',
+    title: /Mouse/,
+  })
+  await page.evaluate(() => {
+    window.open = url => {
+      document.body.dataset.opened = (document.body.dataset.opened ?? '') + String(url)
+      return null
+    }
+  })
+  const editor = page.getByTestId('editor-host')
+  await expect(editor.locator('.mu-container')).toHaveCSS('cursor', 'text')
+  const icon = editor.locator('.mu-link .mu-inline-image img')
+  await expect(icon).toBeVisible()
+  await editor.locator('.mu-link').filter({ hasText: 'Local' }).click({ modifiers: ['Control'] })
+  await icon.click()
+  await expect(page.locator('body')).not.toHaveAttribute('data-opened')
+  await icon.click({ modifiers: ['Control'] })
+  await expect(page.locator('body')).toHaveAttribute('data-opened', 'https://example.org/docs')
+})

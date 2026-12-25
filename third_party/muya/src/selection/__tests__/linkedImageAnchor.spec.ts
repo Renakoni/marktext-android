@@ -28,9 +28,8 @@ function boot(markdown: string): Muya {
 // #4865: the image hover controls used to render as nested `<a>` elements.
 // Inside a real anchor (reference link or raw HTML) the illegal `<a>`-in-`<a>`
 // nesting made the HTML parser close the outer anchor early, structurally
-// hoisting the image out of its link. These specs pin the fixed DOM shape;
-// the desktop-only modifier-click routing that upstream also touched is not
-// ported (no Android consumer).
+// hoisting the image out of its link. Mobile modifier clicks depend on
+// finding this enclosing anchor before image selection rerenders it.
 describe('linked image stays inside its anchor (#4865)', () => {
     it('keeps a raw-HTML linked image inside a.mu-raw-html', () => {
         const src = 'https://example.com/pic.png';

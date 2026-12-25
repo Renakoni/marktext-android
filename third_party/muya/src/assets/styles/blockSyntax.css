@@ -27,6 +27,7 @@
     padding: 0 var(--editor-gutter, 50px) 100px;
 
     color: var(--editor-color);
+    cursor: text;
 
     /* The active math preview needs the column width after mobile gutters. */
     container-type: inline-size;
@@ -57,8 +58,6 @@
     color: var(--editor-color-80);
     font-weight: bold;
     line-height: 1.4;
-
-    cursor: text;
 }
 
 .mu-container h1 {
