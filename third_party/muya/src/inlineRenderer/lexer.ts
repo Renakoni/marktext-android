@@ -17,7 +17,7 @@ import { BracketScanner } from './brackets';
 import { codeSpanContent, CodeSpanScanner } from './codeSpan';
 import { applyDelimiters } from './delimiters';
 import { HtmlTagScanner } from './rawHtml';
-import { beginRules, inlineRules, matchDollarMath, validateRules } from './rules';
+import { beginRules, inlineRules, isDisplayMarker, matchDollarMath, validateRules } from './rules';
 import { applySearchHighlights } from './searchHighlights';
 import { tokenEvents } from './tokenTraversal';
 import { getAttributes, lowerPriority } from './utils';
@@ -685,6 +685,22 @@ function tokenizerFac(context: ILexContext, src: string, beginRules: BeginRules 
     return applyDelimiters(src, pos, state.tokens, superSubScript, edges, options.cjkEmphasis);
 }
 
+// Only standalone formulas get a centered preview. Decide once for the
+// entire paragraph, even when it contains many separate formulas.
+function isBlankOrDisplayMath(token: Token) {
+    switch (token.type) {
+        case 'inline_math':
+            return isDisplayMarker(token.marker);
+        case 'text':
+            return token.content.trim() === '';
+        case 'soft_line_break':
+        case 'hard_line_break':
+            return true;
+        default:
+            return false;
+    }
+}
+
 export function tokenizer(src: string, {
     highlights = [],
     hasBeginRules = true,
@@ -717,6 +733,13 @@ export function tokenizer(src: string, {
         const { token, tokens } = context.contents[i];
         if (token.type === 'image' || token.type === 'reference_image')
             token.attrs.alt = tokensToPlainText(tokens, '\n');
+    }
+
+    if (tokens.every(isBlankOrDisplayMath)) {
+        for (const token of tokens) {
+            if (token.type === 'inline_math')
+                token.displayMode = true;
+        }
     }
 
     applySearchHighlights(tokens, highlights);

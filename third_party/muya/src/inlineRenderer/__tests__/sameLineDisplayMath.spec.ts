@@ -60,8 +60,22 @@ describe('same-line display math (#4904)', () => {
         ]);
     });
 
-    it('leaves multiline double-dollar syntax to the block parser', () => {
-        expect(mathTokens('$$a\nb$$')).toHaveLength(0);
+    it('lets double-dollar math span a soft line break, like single-dollar math', () => {
+        const [token] = mathTokens('$$a\nb$$');
+
+        expect(token.marker).toBe('$$');
+        expect(token.content).toBe('a\nb');
+    });
+
+    it('keeps display math above emphasis that closes inside it', () => {
+        const tokens = tokenizer('*note $$a*b$$');
+
+        expect(tokens.some(token => token.type === 'em')).toBe(false);
+        expect(mathTokens('*note $$a*b$$').map(token => token.content)).toEqual(['a*b']);
+    });
+
+    it('does not consume a second paragraph', () => {
+        expect(execInlineDisplayMath('$$a\n \nb$$')).toBeNull();
     });
 
     it('falls back to single-dollar math when a double-dollar opener is unclosed', () => {
@@ -77,17 +91,40 @@ describe('same-line display math (#4904)', () => {
         expect(token.content).toBe('a\nb');
     });
 
-    it('renders double-dollar formulas in display mode and single-dollar formulas inline', () => {
-        const muya = bootMuya('$x$ and $$x$$\n');
-        const previews = muya.domNode.querySelectorAll('.mu-math-render');
-        const wrappers = muya.domNode.querySelectorAll('.mu-math');
+    const renderCases: Array<[markdown: string, display: boolean[]]> = [
+        ['$$a \\ne b$$', [true]],
+        ['   $$a$$   ', [true]],
+        ['$$a$$ $$b$$', [true, true]],
+        ['$$a$$\n$$b$$', [true, true]],
+        ['$$e\nf$$', [true]],
+        ['> $$a$$', [true]],
+        ['> > $$a$$', [true]],
+        ['- $$c$$', [true]],
+        ['- item\n\n  $$c$$', [true]],
+        ['1. $$d$$', [true]],
+        ['- [ ] $$t$$', [true]],
+        ['- > $$x$$', [true]],
+        ['> - $$y$$', [true]],
+        ['text $$a$$ text', [false]],
+        ['$$a$$ text', [false]],
+        ['text $$a$$', [false]],
+        ['line one\n$$a$$\nline three', [false]],
+        ['$x$ and $$x$$', [false, false]],
+        ['**$$a$$**', [false]],
+        ['- see $$c$$', [false]],
+        ['# $$a$$', [false]],
+        ['| h |\n| --- |\n| $$d$$ |', [false]],
+    ];
 
-        expect(previews).toHaveLength(2);
-        expect(previews[0].querySelector('.katex-display')).toBeNull();
-        expect(previews[1].querySelector('.katex-display')).not.toBeNull();
-        expect(wrappers[0].classList.contains('mu-display-math')).toBe(false);
-        expect(wrappers[1].classList.contains('mu-display-math')).toBe(true);
-    });
+    for (const [markdown, display] of renderCases) {
+        it(`renders ${JSON.stringify(markdown)} as ${display.map(d => (d ? 'display' : 'inline')).join(', ')} math`, () => {
+            const muya = bootMuya(`${markdown}\n`);
+            const wrappers = [...muya.domNode.querySelectorAll('.mu-math')];
+
+            expect(wrappers.map(wrapper => wrapper.classList.contains('mu-display-math'))).toEqual(display);
+            expect(wrappers.map(wrapper => wrapper.querySelector('.katex-display') !== null)).toEqual(display);
+        });
+    }
 
     it('uses the full double-dollar marker when mapping preview offsets', () => {
         const muya = bootMuya('$$x$$\n');

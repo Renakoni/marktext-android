@@ -120,6 +120,7 @@ export type StrongEmToken = IBaseToken & {
 
 export type CodeEmojiMathToken = IBaseToken & {
     type: 'inline_code' | 'emoji' | 'inline_math';
+    displayMode?: boolean;
     marker: string;
     // Code uses CommonMark-normalized text; raw and range retain the editable source.
     content: string;

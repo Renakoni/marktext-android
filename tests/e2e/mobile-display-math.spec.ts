@@ -3,17 +3,11 @@ import { openLocalDraft } from './helpers/drafts'
 
 test.describe.configure({ timeout: 60000 })
 
-// Upstream marktext#4935 (issue #4904): `$$...$$` on the same line as other
-// text renders as display math instead of showing raw `$$` markers — markdown
-// pasted from pandoc/GitHub-style sources now displays correctly. The Muya
-// unit specs cover tokenization and serialization in happy-dom; this covers
-// what happy-dom cannot: the shipped CSS renders the hidden preview as a
-// full-width centered block in a real Chromium layout, while single-dollar
-// math stays inline.
+// Keep formulas inside a sentence on its baseline. A formula-only paragraph
+// should still fill the column and center its KaTeX preview.
+const MARKDOWN = 'Energy is $$E=mc^2$$ conserved, inline $x$ stays inline.\n\n$$E=mc^2$$'
 
-const MARKDOWN = 'Energy is $$E=mc^2$$ conserved, inline $x$ stays inline.'
-
-test('renders same-line double-dollar math as a centered display block', async ({ page }) => {
+test('centers standalone formulas without breaking up prose', async ({ page }) => {
   await openLocalDraft(page, {
     id: 'display-math-draft',
     markdown: MARKDOWN,
@@ -43,8 +37,8 @@ test('renders same-line double-dollar math as a centered display block', async (
   expect(layout.widthDelta).toBeLessThanOrEqual(2)
   expect(layout.centerDelta).toBeLessThanOrEqual(2)
 
-  // Single-dollar math is untouched: inline preview, no display block.
-  const inline = page.locator('.mu-math:not(.mu-display-math)').first()
-  await expect(inline).toBeVisible()
+  const inline = page.locator('.mu-math:not(.mu-display-math)')
+  await expect(inline).toHaveCount(2)
+  await expect(inline.first()).toBeVisible()
   await expect(inline.locator('.katex-display')).toHaveCount(0)
 })
