@@ -109,6 +109,8 @@ export const zhTW = {
   'editor.actions.documentActions': '文件操作',
   'editor.actions.document': '文件',
   'editor.actions.share': '分享',
+  'editor.actions.readingMode': '閱讀模式',
+  'editor.actions.exitReadingMode': '退出閱讀模式',
   'editor.actions.sourceMode': '原始碼模式',
   'editor.actions.exitSourceMode': '離開原始碼模式',
   'editor.sourceMode.aria': 'Markdown 原始碼',

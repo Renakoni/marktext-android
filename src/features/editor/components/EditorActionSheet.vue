@@ -13,6 +13,7 @@ defineProps<{
   savingToDevice: boolean
   savingCopy: boolean
   sourceModeActive: boolean
+  readingMode: boolean
 }>()
 
 const emit = defineEmits<{
@@ -22,6 +23,7 @@ const emit = defineEmits<{
   'save-to-device': []
   'save-copy': []
   'toggle-source-mode': []
+  'toggle-reading-mode': []
 }>()
 
 const { t } = useI18n()
@@ -49,6 +51,25 @@ const { onModalKeydown } = useModalFocus({
       <h2 class="editor-action-title">{{ t('editor.actions.document') }}</h2>
       <div class="editor-action-list" role="menu">
         <button
+          v-if="!sourceModeActive"
+          class="editor-action-row"
+          type="button"
+          role="menuitemcheckbox"
+          :aria-checked="readingMode"
+          data-testid="reading-mode-toggle-button"
+          @click="emit('toggle-reading-mode')"
+        >
+          <span class="editor-action-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M12 6C9 4 6 4 2 5v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1ZM12 6v14" />
+            </svg>
+          </span>
+          <span class="editor-action-label">
+            {{ readingMode ? t('editor.actions.exitReadingMode') : t('editor.actions.readingMode') }}
+          </span>
+        </button>
+        <button
+          v-if="!readingMode"
           class="editor-action-row"
           type="button"
           role="menuitemcheckbox"

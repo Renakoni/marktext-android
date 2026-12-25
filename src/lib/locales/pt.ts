@@ -109,6 +109,8 @@ export const pt = {
   'editor.actions.documentActions': 'Ações do documento',
   'editor.actions.document': 'Documento',
   'editor.actions.share': 'Compartilhar',
+  'editor.actions.readingMode': 'Modo de leitura',
+  'editor.actions.exitReadingMode': 'Sair do modo de leitura',
   'editor.actions.sourceMode': 'Modo de código-fonte',
   'editor.actions.exitSourceMode': 'Sair do modo de código-fonte',
   'editor.sourceMode.aria': 'Código-fonte Markdown',

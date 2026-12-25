@@ -109,6 +109,8 @@ export const fr = {
   'editor.actions.documentActions': 'Actions du document',
   'editor.actions.document': 'Document',
   'editor.actions.share': 'Partager',
+  'editor.actions.readingMode': 'Mode lecture',
+  'editor.actions.exitReadingMode': 'Quitter le mode lecture',
   'editor.actions.sourceMode': 'Mode source',
   'editor.actions.exitSourceMode': 'Quitter le mode source',
   'editor.sourceMode.aria': 'Source Markdown',

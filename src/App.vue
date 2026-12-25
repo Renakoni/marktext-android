@@ -618,6 +618,7 @@ const {
     refreshEditorTableCaretState()
   },
   onEditorFocus: () => {
+    if (readingMode.value) return
     status.value =
       documentState.value.autosaveTarget === 'android-document' &&
       !currentAndroidDocumentCanWrite.value
@@ -666,9 +667,24 @@ const sourceModeEntryCaret = sourceMode.entryCaretOffset
 // Menu-driven entry focuses the textarea (the user asked for the mode);
 // setting-driven auto-entry keeps the keyboard closed like the WYSIWYG surface.
 const sourceModeFocusOnEnter = ref(true)
+const readingMode = ref(false)
+
+function toggleReadingMode() {
+  const editor = getEditor()
+  if (!editorReady.value || !editor || sourceModeActive.value) return
+
+  closeEditorMenu()
+  closeEditorSearch({ restoreCursor: false })
+  closeEditorOutline()
+  closeEditorToolbar()
+  endSelectionCaretSession('reading mode changed')
+  dismissEditorKeyboard()
+  editor.setReadOnly(!editor.isReadOnly)
+  readingMode.value = editor.isReadOnly
+}
 
 function enterSourceMode(options: { focus: boolean } = { focus: true }) {
-  if (!editorReady.value || sourceModeActive.value) {
+  if (!editorReady.value || sourceModeActive.value || readingMode.value) {
     return
   }
 
@@ -970,6 +986,7 @@ async function openEditor(markdown: string, focus = false) {
   void persistResumePosition('document replaced')
   resetResumeForNewDocument()
   resetSelectionToolbarLongPress()
+  readingMode.value = false
   resetEditorSearchForNewDocument()
   resetEditorOutlineForNewDocument()
   // The sheets and their pending ranges belong to the outgoing document.
@@ -1293,7 +1310,8 @@ async function insertImageFromAndroidPicker(restoreRange: Range | null = null) {
   const revision = activeEditor.editor.jsonState.revision
   const documentId = documentState.value.id
   const ownsTarget = () =>
-    currentScreen.value === 'editor' && getEditor() === activeEditor && documentState.value.id === documentId
+    currentScreen.value === 'editor' && getEditor() === activeEditor && !activeEditor.isReadOnly &&
+    documentState.value.id === documentId
   const protectImportedImageFromCleanup = Boolean(documentState.value.sourceUri)
   const imageRange = restoreRange?.cloneRange() ?? captureEditorSelection()
   const selectedText = normalizeToolbarSelectionText(imageRange?.toString() ?? '')
@@ -1362,6 +1380,7 @@ function refreshEditorTableCaretState() {
 watch(editorReady, ready => {
   if (!ready) {
     setEditorCaretInTable(false)
+    readingMode.value = false
     // The mode never survives an editor teardown/remount; the document
     // state was already synced from the textarea on every input.
     sourceMode.reset()
@@ -1376,7 +1395,7 @@ watch(editorReady, ready => {
 })
 
 function runEditorTableCommand(commandId: TableCommandId) {
-  if (!editorReady.value) {
+  if (!editorReady.value || readingMode.value) {
     return
   }
 
@@ -1388,6 +1407,7 @@ function runEditorTableCommand(commandId: TableCommandId) {
 }
 
 function runEditorToolbarCommand(commandId: MobileCommandId, restoreRange: Range | null = null) {
+  if (readingMode.value) return
   const activeEditor = editorReady.value ? getEditor() : null
   const commandRange =
     activeEditor && isSelectionDependentMobileCommand(commandId)
@@ -2530,6 +2550,7 @@ async function handleAppBackButton() {
     editorSearchOpen: editorSearchOpen.value,
     editorToolbarExpanded: editorToolbarExpanded.value,
     editorSourceModeActive: sourceModeActive.value,
+    editorReadingModeActive: readingMode.value,
     homeSelectionActive: homeSelection.isActive.value,
     homeSheetOpen: homeDeleteSheetOpen.value || homeRenameSheetOpen.value,
     cloudBrowserAtRoot: cloudBrowserPath.value.length === 0,
@@ -2566,6 +2587,9 @@ async function handleAppBackButton() {
       return
     case 'close-editor-menu':
       closeEditorMenu()
+      return
+    case 'close-editor-reading-mode':
+      toggleReadingMode()
       return
     case 'close-editor-source-mode':
       // Back dismisses the mode like a panel; the controller falls back to
@@ -3043,10 +3067,12 @@ onBeforeUnmount(() => {
     :outline-items="editorOutlineItems"
     :resume-card-visible="resumeCardVisible"
     :resume-card-text="resumeCardText"
+    :reading-mode="readingMode"
     :source-mode-active="sourceModeActive"
     :source-text="sourceModeText"
     :source-entry-caret="sourceModeEntryCaret"
     :source-focus-on-enter="sourceModeFocusOnEnter"
+    @toggle-reading-mode="toggleReadingMode"
     @toggle-source-mode="toggleSourceModeFromScreen"
     @update:source-text="
       (value: string, caret: { start: number, end: number } | null) =>

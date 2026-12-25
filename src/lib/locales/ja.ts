@@ -109,6 +109,8 @@ export const ja = {
   'editor.actions.documentActions': 'ドキュメントの操作',
   'editor.actions.document': 'ドキュメント',
   'editor.actions.share': '共有',
+  'editor.actions.readingMode': '閲覧モード',
+  'editor.actions.exitReadingMode': '閲覧モードを終了',
   'editor.actions.sourceMode': 'ソースコードモード',
   'editor.actions.exitSourceMode': 'ソースコードモードを終了',
   'editor.sourceMode.aria': 'Markdown ソース',

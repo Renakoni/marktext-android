@@ -106,6 +106,8 @@ export const zhCN = {
   'editor.actions.documentActions': '文档操作',
   'editor.actions.document': '文档',
   'editor.actions.share': '分享',
+  'editor.actions.readingMode': '阅读模式',
+  'editor.actions.exitReadingMode': '退出阅读模式',
   'editor.actions.sourceMode': '源代码模式',
   'editor.actions.exitSourceMode': '退出源代码模式',
   'editor.sourceMode.aria': 'Markdown 源码',

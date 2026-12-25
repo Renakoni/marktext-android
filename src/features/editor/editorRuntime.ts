@@ -1,5 +1,6 @@
 import type { AppLocale } from '../../lib/i18n'
 import { copyTextToClipboard } from '../../lib/clipboard'
+import { openExternalUrl } from '../../lib/externalLinks'
 import { createLogger } from '../../lib/logger'
 import {
   resolveEditorFontFamily,
@@ -221,6 +222,12 @@ export async function createMuyaEditor({
     editor.on('content-change', onContentChange)
     editor.on('json-change', onJsonChange)
     const current = editor
+    editor.on('format-click', payload => {
+      const { event, formatType, data } = payload as { event: Event; formatType: string; data?: { href?: string } }
+      if (current.isReadOnly && event.isTrusted && formatType === 'link' && data?.href) {
+        void openExternalUrl(data.href)
+      }
+    })
     editor.on('heading-copy-link', event => {
       const { headingIndex, onCopied } = event as { headingIndex: number; onCopied: (ok: boolean) => void }
       void copyHeadingAnchor(core, current, headingIndex).then(onCopied, () => onCopied(false))
