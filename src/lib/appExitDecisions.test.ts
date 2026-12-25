@@ -23,6 +23,7 @@ const baseBackState: AppBackButtonState = {
   editorSearchOpen: false,
   editorToolbarExpanded: false,
   editorSourceModeActive: false,
+  editorReadingModeActive: false,
   homeSelectionActive: false,
   homeSheetOpen: false,
 }
@@ -143,6 +144,12 @@ describe('appExitDecisions', () => {
       ...baseBackState,
       currentScreen: 'editor',
     })).toBe('show-home')
+  })
+
+  it('dismisses reading after the find bar and before leaving the editor', () => {
+    const reading = { ...baseBackState, currentScreen: 'editor' as const, editorReadingModeActive: true }
+    expect(getAppBackButtonAction({ ...reading, editorSearchOpen: true })).toBe('close-editor-search')
+    expect(getAppBackButtonAction(reading)).toBe('close-editor-reading-mode')
   })
 
   it('dismisses source code mode before leaving the editor, after overlays', () => {

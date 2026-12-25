@@ -167,7 +167,12 @@ export function createDocumentSearch({
     }
 
     searchOpen.value = true
-    if (lastFind) {
+    const editor = getEditor()
+    const selected = editor?.isReadOnly ? editor.getSearchSelection() : ''
+    if (selected && !selected.includes('\n')) {
+      searchQuery.value = selected
+      applyQuery(selected)
+    } else if (lastFind) {
       searchQuery.value = lastFind.query
       caseSensitive.value = lastFind.caseSensitive
       applyQuery(lastFind.query)
@@ -241,6 +246,7 @@ export function createDocumentSearch({
   }
 
   function toggleReplaceOpen() {
+    if (getEditor()?.isReadOnly) return
     replaceOpen.value = !replaceOpen.value
     logger?.debug('document search replace toggled', { open: replaceOpen.value })
   }
@@ -262,7 +268,7 @@ export function createDocumentSearch({
   function runReplace(isSingle: boolean) {
     flushPendingQuery()
     const editor = getEditor()
-    if (!editor || !searchQuery.value || matchCount.value === 0) {
+    if (!editor || editor.isReadOnly || !searchQuery.value || matchCount.value === 0) {
       return
     }
 

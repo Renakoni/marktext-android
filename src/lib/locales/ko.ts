@@ -109,6 +109,8 @@ export const ko = {
   'editor.actions.documentActions': '문서 작업',
   'editor.actions.document': '문서',
   'editor.actions.share': '공유',
+  'editor.actions.readingMode': '읽기 모드',
+  'editor.actions.exitReadingMode': '읽기 모드 종료',
   'editor.actions.sourceMode': '소스 모드',
   'editor.actions.exitSourceMode': '소스 모드 종료',
   'editor.sourceMode.aria': 'Markdown 소스',

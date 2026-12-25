@@ -354,7 +354,7 @@ export function createEditorSelectionLifecycle(
     restoreRange: Range | null,
   ) {
     const activeEditor = options.editorReady.value ? options.getEditor() : null
-    if (!activeEditor) {
+    if (!activeEditor || (activeEditor.isReadOnly && (commandId === 'cut' || commandId === 'paste'))) {
       return
     }
 

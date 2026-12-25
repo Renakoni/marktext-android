@@ -109,6 +109,8 @@ export const tr = {
   'editor.actions.documentActions': 'Belge işlemleri',
   'editor.actions.document': 'Belge',
   'editor.actions.share': 'Paylaş',
+  'editor.actions.readingMode': 'Okuma modu',
+  'editor.actions.exitReadingMode': 'Okuma modundan çık',
   'editor.actions.sourceMode': 'Kaynak modu',
   'editor.actions.exitSourceMode': 'Kaynak modundan çık',
   'editor.sourceMode.aria': 'Markdown kaynağı',

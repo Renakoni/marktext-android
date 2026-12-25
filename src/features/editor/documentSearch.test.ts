@@ -65,6 +65,20 @@ function createSearchHarness(options: FakeEditorOptions & { editorMissing?: bool
 }
 
 describe('createDocumentSearch', () => {
+  it('prefills the reading selection and skips replacement transactions', () => {
+    const { editor, documentSearch } = createSearchHarness({ matchCounts: { apple: 3 } })
+    Object.assign(editor, { isReadOnly: true, getSearchSelection: () => 'apple' })
+    documentSearch.openSearch()
+    expect(documentSearch.searchQuery.value).toBe('apple')
+    expect(documentSearch.matchCount.value).toBe(3)
+    documentSearch.toggleReplaceOpen()
+    expect(documentSearch.replaceOpen.value).toBe(false)
+    documentSearch.replaceCurrent()
+    documentSearch.replaceAll()
+    expect(editor.replace).not.toHaveBeenCalled()
+    expect(editor.editor.history.cutoff).not.toHaveBeenCalled()
+  })
+
   it('updates the result counter after a renderer rebuild without repeating the query', () => {
     const { editor, documentSearch } = createSearchHarness({ matchCounts: { apple: 3 } })
     documentSearch.openSearch()

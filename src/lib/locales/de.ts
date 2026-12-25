@@ -110,6 +110,8 @@ export const de = {
   'editor.actions.documentActions': 'Dokumentaktionen',
   'editor.actions.document': 'Dokument',
   'editor.actions.share': 'Teilen',
+  'editor.actions.readingMode': 'Lesemodus',
+  'editor.actions.exitReadingMode': 'Lesemodus beenden',
   'editor.actions.sourceMode': 'Quelltextmodus',
   'editor.actions.exitSourceMode': 'Quelltextmodus verlassen',
   'editor.sourceMode.aria': 'Markdown-Quelltext',

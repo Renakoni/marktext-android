@@ -26,6 +26,7 @@ export interface AppBackButtonState {
   editorSearchOpen: boolean
   editorToolbarExpanded: boolean
   editorSourceModeActive: boolean
+  editorReadingModeActive: boolean
   homeSelectionActive: boolean
   homeSheetOpen: boolean
   /** True when the cloud browser sits at its root folder. */
@@ -51,6 +52,7 @@ export type AppBackButtonAction =
   | 'close-editor-search'
   | 'close-editor-toolbar'
   | 'close-editor-source-mode'
+  | 'close-editor-reading-mode'
   | 'close-home-sheet'
   | 'clear-home-selection'
   | 'show-home'
@@ -107,6 +109,7 @@ export function getAppBackButtonAction({
   editorSearchOpen,
   editorToolbarExpanded,
   editorSourceModeActive,
+  editorReadingModeActive,
   homeSelectionActive,
   homeSheetOpen,
   cloudBrowserAtRoot,
@@ -178,6 +181,10 @@ export function getAppBackButtonAction({
 
   if (editorToolbarExpanded) {
     return 'close-editor-toolbar'
+  }
+
+  if (currentScreen === 'editor' && editorReadingModeActive) {
+    return 'close-editor-reading-mode'
   }
 
   // Source mode dismisses like a panel: first Back hands the text back to

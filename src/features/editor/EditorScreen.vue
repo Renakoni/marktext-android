@@ -89,6 +89,7 @@ const props = defineProps<{
   outlineItems: OutlineItem[]
   resumeCardVisible: boolean
   resumeCardText: string
+  readingMode: boolean
   sourceModeActive: boolean
   sourceText: string
   sourceEntryCaret: number
@@ -145,6 +146,7 @@ const emit = defineEmits<{
   'keep-incoming': []
   'discard-incoming': []
   'editor-host-change': [element: HTMLElement | null]
+  'toggle-reading-mode': []
   'toggle-source-mode': [caret: { start: number, end: number } | null]
   'update:source-text': [value: string, caret: { start: number, end: number } | null]
 }>()
@@ -460,6 +462,18 @@ onBeforeUnmount(() => {
           </svg>
         </button>
         <button
+          v-if="readingMode"
+          class="search-case-toggle"
+          type="button"
+          :aria-label="t('editor.searchMatchCase')"
+          :aria-pressed="searchCaseSensitive"
+          data-testid="search-case-toggle"
+          @click="emit('toggle-search-case')"
+        >
+          Aa
+        </button>
+        <button
+          v-else
           class="icon-button search-replace-toggle"
           type="button"
           :aria-label="t('editor.searchReplaceToggle')"
@@ -476,7 +490,7 @@ onBeforeUnmount(() => {
         </button>
       </div>
       <div
-        v-if="searchReplaceOpen"
+        v-if="!readingMode && searchReplaceOpen"
         class="search-replace-row"
         data-testid="search-replace-row"
       >
@@ -547,7 +561,7 @@ onBeforeUnmount(() => {
       </button>
       <div class="document-heading">
         <h1>{{ documentTitle }}</h1>
-        <p>{{ status }}</p>
+        <p><span v-if="readingMode">{{ t('editor.actions.readingMode') }} · </span>{{ status }}</p>
       </div>
       <div v-if="editorReady" class="editor-actions">
         <button
@@ -684,12 +698,12 @@ onBeforeUnmount(() => {
       :suspended="selectionToolbarSuspended"
       :caret-session="selectionCaretSession"
       :host="editorShell"
-      :enabled="linkOverlayEnabled && !selectedImage"
+      :enabled="linkOverlayEnabled && !selectedImage && !readingMode"
       @open="href => emit('open-link', href)"
     />
 
     <MobileEditorToolbar
-      v-if="toolbarVisible && !editorFailed && !sourceModeActive"
+      v-if="toolbarVisible && !editorFailed && !sourceModeActive && !readingMode"
       :aria-hidden="linkSheetBackgroundAriaHidden"
       :expanded="toolbarExpanded"
       :active-panel="toolbarPanel"
@@ -720,7 +734,9 @@ onBeforeUnmount(() => {
         :saving-to-device="savingToDevice"
         :saving-copy="savingCopy"
         :source-mode-active="sourceModeActive"
+        :reading-mode="readingMode"
         @close="emit('close-menu')"
+        @toggle-reading-mode="emit('toggle-reading-mode')"
         @toggle-source-mode="onToggleSourceMode"
         @share="emit('share')"
         @export-pdf="emit('export-pdf')"
