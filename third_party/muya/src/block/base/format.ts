@@ -1418,7 +1418,7 @@ class Format extends Content {
             // next Backspace deletes it as a unit (matching muyajs interaction).
             const isImageToken
                 = token.type === 'image'
-                    || (token.type === 'html_tag' && token.tag === 'img');
+                    || (token.type === 'html_tag' && token.tag === 'img' && token.kind !== 'closing-tag');
             if (token.range.end === offset && isImageToken)
                 return { needRender: false, imageToken: token, referenceImageToken: null, offsetDelta: 0 };
 

@@ -50,7 +50,7 @@ function readTail(source: string, opener: IOpener, end: number, labels: Labels):
 }
 
 // Ignore brackets in literal spans and in the extensions enabled in this editor.
-function protectedLength(source: string, index: number, codeSpans: CodeSpanScanner | undefined, options: ITokenizerFacOptions, offset: number) {
+function protectedLength(source: string, index: number, codeSpans: CodeSpanScanner | undefined, options: ITokenizerFacOptions) {
     if (isPunctuationEscape(source, index))
         return 2;
     switch (source[index]) {
@@ -67,7 +67,7 @@ function protectedLength(source: string, index: number, codeSpans: CodeSpanScann
             return math?.[0].length ?? 0;
         }
         case '[':
-            if (options.footnote && index + offset > 0)
+            if (options.footnote && index > 0)
                 return inlineRules.footnote_identifier.exec(source.slice(index))?.[0].length ?? 0;
             break;
         case '^':
@@ -85,10 +85,14 @@ function protectedLength(source: string, index: number, codeSpans: CodeSpanScann
 export class BracketScanner {
     private _matches = new Map<number, BracketMatch>();
 
-    constructor(source: string, labels: Labels, codeSpans: CodeSpanScanner | undefined, options: ITokenizerFacOptions, offset: number) {
+    constructor(private _source: string, labels: Labels, private _codeSpans: CodeSpanScanner | undefined, private _options: ITokenizerFacOptions) {
+        const source = this._source;
+        if (!source.includes('['))
+            return;
+
         const openers: IOpener[] = [];
         for (let i = 0; i < source.length; i++) {
-            const length = protectedLength(source, i, codeSpans, options, offset);
+            const length = protectedLength(source, i, this._codeSpans, this._options);
             if (length) {
                 i += length - 1;
                 continue;
@@ -118,6 +122,17 @@ export class BracketScanner {
     read(index: number, end: number) {
         const match = this._matches.get(index);
         return match && index + match.raw.length <= end ? match : undefined;
+    }
+
+    // HTML pairing must skip an entire link (including its title), a code
+    // span or an escaped punctuation mark, but scan HTML tokens themselves.
+    protectedEnd(index: number) {
+        const bracket = this._matches.get(index);
+        if (bracket)
+            return index + bracket.raw.length;
+        if (this._source[index] === '<')
+            return index + (linkValidateRules.auto_link.exec(this._source.slice(index))?.[0].length ?? 0);
+        return index + protectedLength(this._source, index, this._codeSpans, this._options);
     }
 
     private _deactivateLinks(openers: IOpener[]): void {

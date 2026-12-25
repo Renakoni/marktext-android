@@ -225,6 +225,7 @@ export type AutoLinkToken = IBaseToken & {
 
 export type HTMLTagToken = IBaseToken & {
     type: 'html_tag';
+    kind?: 'tag' | 'closing-tag' | 'comment' | 'processing-instruction' | 'declaration' | 'cdata';
     tag: string;
     openTag: string;
     attrs: Record<string, string | null>;
