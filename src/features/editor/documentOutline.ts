@@ -11,42 +11,28 @@ export interface OutlineItem {
   slug: string
   /** Rendered plain heading text (inline markdown already stripped by Muya). */
   text: string
+  runs?: MuyaTocItem['runs']
   /** Original heading level (1-6). */
   level: number
-  /**
-   * Indentation steps normalized from the lowest level present in the
-   * document and capped so deep hierarchies stay readable on phones.
-   */
+  /** Heading depth relative to the shallowest heading in the document. */
   indent: number
 }
 
-export const MAX_OUTLINE_INDENT = 3
+type MuyaTocItem = Pick<ReturnType<MuyaEditor['getTOC']>[number], 'content' | 'lvl' | 'slug' | 'index' | 'runs'>
 
-interface MuyaTocItem {
-  content: string
-  lvl: number
-  slug: string
-  /** Top-level state index — pre-mount key during a progressive mount. */
-  index: number
-}
-
-/**
- * Project Muya's flat TOC into display rows: indentation is relative to the
- * shallowest heading in the document (a doc that starts at H3 renders flush
- * left) and capped at MAX_OUTLINE_INDENT steps so H4-H6 keep usable width.
- */
 export function projectOutlineItems(toc: readonly MuyaTocItem[]): OutlineItem[] {
   if (toc.length === 0) {
     return []
   }
 
-  const minLevel = Math.min(...toc.map(item => item.lvl))
+  const minLevel = toc.reduce((level, item) => Math.min(level, item.lvl), 6)
 
   return toc.map(item => ({
     slug: item.slug,
     text: item.content,
+    runs: item.runs,
     level: item.lvl,
-    indent: Math.min(item.lvl - minLevel, MAX_OUTLINE_INDENT),
+    indent: item.lvl - minLevel,
   }))
 }
 

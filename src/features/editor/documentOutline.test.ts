@@ -3,7 +3,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   createDocumentOutline,
-  MAX_OUTLINE_INDENT,
   projectOutlineItems,
   resolveOutlineHeadingElement,
   waitForViewportSettle,
@@ -27,15 +26,14 @@ describe('projectOutlineItems', () => {
     expect(items.map(item => item.level)).toEqual([3, 4, 3])
   })
 
-  it('caps deep hierarchies at MAX_OUTLINE_INDENT steps', () => {
+  it('keeps all six hierarchy levels', () => {
     const items = projectOutlineItems([
       { content: 'H1', lvl: 1, slug: 'a', index: 0 },
       { content: 'H5', lvl: 5, slug: 'b', index: 1 },
       { content: 'H6', lvl: 6, slug: 'c', index: 2 },
     ])
 
-    expect(items[1].indent).toBe(MAX_OUTLINE_INDENT)
-    expect(items[2].indent).toBe(MAX_OUTLINE_INDENT)
+    expect(items.map(item => item.indent)).toEqual([0, 4, 5])
   })
 
   it('keeps repeated headings in document order with distinct slugs', () => {

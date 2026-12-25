@@ -1303,7 +1303,7 @@ textarea {
   width: 100%;
   min-height: 48px;
   padding: 8px 12px;
-  padding-inline-start: calc(12px + var(--outline-indent, 0) * 18px);
+  padding-inline-start: calc(12px + var(--outline-indent, 0) * clamp(8px, 3.5vw, 18px));
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -1330,12 +1330,40 @@ textarea {
 }
 
 .outline-row-text {
-  display: -webkit-box;
-  overflow: hidden;
-  line-height: 1.35;
+  min-width: 0;
+  line-height: 1.45;
   overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+}
+
+.outline-row-text .strong {
+  font-weight: 700;
+}
+
+.outline-row-text .em {
+  font-style: italic;
+}
+
+.outline-row-text .del {
+  text-decoration: line-through;
+}
+
+.outline-row-text .code {
+  font-family: monospace;
+  white-space: pre-wrap;
+  background: var(--press);
+  border-radius: 3px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.outline-row-text .sup,
+.outline-row-text .sub {
+  font-size: 0.8em;
+  vertical-align: super;
+}
+
+.outline-row-text .sub {
+  vertical-align: sub;
 }
 
 .outline-empty {

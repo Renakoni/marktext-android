@@ -1,3 +1,4 @@
+import type { IInlineTextRun } from '../inlineRenderer/lexer';
 import type { Muya } from '../muya';
 import type { TState } from './types';
 import { tokenizer, tokensToPlainText } from '../inlineRenderer/lexer';
@@ -8,6 +9,7 @@ import { isAtxHeadingState, isSetextHeadingState } from './types';
 
 export interface ITocItem {
     content: string;
+    runs?: IInlineTextRun[];
     lvl: number;
     slug: string;
     githubSlug: string;
@@ -38,6 +40,7 @@ export function stableSlug(node: object): string {
 export function getTOC(muya: Muya): ITocItem[] {
     const states: readonly TState[] = muya.editor.jsonState.rawState;
     const items: ITocItem[] = [];
+    const labels = muya.editor.inlineRenderer.collectReferenceDefinitions();
 
     for (let index = 0; index < states.length; index++) {
         const state = states[index];
@@ -50,15 +53,17 @@ export function getTOC(muya: Muya): ITocItem[] {
             : atxHeadingBody(text);
 
         const { cjkEmphasis, superSubScript, footnote } = muya.options;
-        const content = tokensToPlainText(
-            tokenizer(source, {
-                hasBeginRules: false,
-                options: { cjkEmphasis, superSubScript, footnote },
-            }),
-        ).trim();
+        const tokens = tokenizer(source, {
+            hasBeginRules: false,
+            labels,
+            options: { cjkEmphasis, superSubScript, footnote },
+        });
+        const runs: IInlineTextRun[] = [];
+        const content = tokensToPlainText(tokens, ' ', runs).trim();
 
         items.push({
             content,
+            runs: runs.some(run => run.styles.length) ? runs : undefined,
             lvl: state.meta.level,
             slug: stableSlug(state),
             githubSlug: generateGithubSlug(content),
