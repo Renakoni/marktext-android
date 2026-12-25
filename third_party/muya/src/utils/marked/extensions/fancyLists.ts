@@ -1,5 +1,6 @@
 import type { Lexer, MarkedExtension, Tokens } from 'marked';
 import type { IListMarker, ListDelimiter, ListStyle } from '../../listMarker';
+import { indentationWidth } from '../../indentation';
 import { minSpacesAfterMarker, parseListMarker } from '../../listMarker';
 import tokenizeListItems from '../tokenizeListItems';
 import { configureListTokenizer, listRulesOf } from './listTokenizerRules';
@@ -24,7 +25,7 @@ const MARKER_LINE = /^( {0,3})(\((?:[A-Z\d]+|#)\)|(?:[A-Z\d]+|#)[.)])(?:([ \t]+)
 const BULLET_OR_DECIMAL_START = /^ {0,3}(?:[*+-]|\d{1,9}[.)])(?:[ \t]|$)/;
 
 function expandLeadingTabs(line: string) {
-    return line.replace(/^[ \t]+/, whitespace => whitespace.replace(/\t/g, '    '));
+    return line.replace(/^[ \t]+/, whitespace => ' '.repeat(indentationWidth(whitespace)));
 }
 
 function readMarkerLine(line: string, continueStyle?: ListStyle): IMarkerLine | null {
@@ -35,7 +36,7 @@ function readMarkerLine(line: string, continueStyle?: ListStyle): IMarkerLine | 
     const marker = parseListMarker(markerText, continueStyle);
     if (!marker)
         return null;
-    const gap = spaces.replace(/\t/g, '    ').length;
+    const gap = indentationWidth(spaces, lead.length + markerText.length);
     if (text && gap < minSpacesAfterMarker(marker, text))
         return null;
     // Like marked: a blank first line or a code-indented text sits one column
@@ -45,7 +46,7 @@ function readMarkerLine(line: string, continueStyle?: ListStyle): IMarkerLine | 
     return {
         marker,
         contentColumn: lead.length + markerText.length + textOffset,
-        text: gap > 4 ? `${spaces.slice(1)}${text}` : text,
+        text: gap > 4 ? ' '.repeat(gap - 1) + text : text,
     };
 }
 
