@@ -195,7 +195,7 @@ describe('single-content text moves', () => {
         muya.flush();
         const before = muya.getMarkdown();
         dropText(muya, source(a, 0, 1), target(b, 0), false);
-        expect(leaves().at(-1)?.text).toBe('ATarget');
+        expect(leaves().pop()?.text).toBe('ATarget');
         expect(selectedText()).toBe('A');
         const after = muya.getMarkdown();
         muya.undo();
