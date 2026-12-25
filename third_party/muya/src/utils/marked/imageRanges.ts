@@ -29,13 +29,15 @@ export function managedImageRanges(markdown: string) {
     walkTokensLinear(tokens, (token) => {
         if (token.type === 'image') {
             add(token.href);
+            // Children describe alt text, including any literal image syntax in it.
+            token.tokens = [];
         }
-        else if (token.type === 'html' && /<img\b/i.test(token.raw)) {
+        else if (token.type === 'html' && !('inRawBlock' in token && token.inRawBlock) && /<img\b/i.test(token.raw)) {
             // An inert template reads attributes without loading any images.
             const template = document.createElement('template');
             template.innerHTML = token.raw;
             for (const image of template.content.querySelectorAll('img[src]')) {
-                if (!image.closest('pre, code'))
+                if (!image.closest('pre, code, kbd'))
                     add(image.getAttribute('src')!);
             }
         }

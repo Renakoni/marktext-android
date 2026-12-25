@@ -35,7 +35,8 @@ export function transformMedia(
   const scale = Math.max(1, current.scale * factor)
   const fit = Math.min(viewport.width / image.naturalWidth, viewport.height / image.naturalHeight)
   function offset(axis: 'x' | 'y', extent: number, available: number) {
-    const bound = Math.max(0, (extent * fit * scale - available) / 2)
+    const bound = (extent * fit * scale - available) / 2
+    if (bound <= 0) return 0
     const moved = to[axis] + (current[axis] - from[axis]) * scale / current.scale
     return Math.min(bound, Math.max(-bound, moved))
   }
