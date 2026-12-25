@@ -380,8 +380,12 @@ describe('editorSession', () => {
       },
     })
 
-    await harness.session.openEditor('# recover')
+    await harness.session.openEditor('# recover', true)
 
+    expect(harness.createMuyaEditor.mock.calls.map(([options]) => options.focus)).toEqual([
+      true,
+      true,
+    ])
     expect(attempts).toBe(2)
     expect(harness.session.editorReady.value).toBe(true)
     expect(harness.session.editorFailed.value).toBe(false)
@@ -530,83 +534,28 @@ describe('editorSession', () => {
     expect(harness.syncMarkdown).not.toHaveBeenCalledWith('Ready')
   })
 
-  it('releases focus inside the live editor root after Muya replaced the template host', async () => {
-    const harness = createHarness({
-      createMuyaEditor: async options => {
-        const fake = createFakeMuyaEditor(options.markdown)
-        // Mirror Muya's getContainer(): replace the handed template host with the
-        // live editor root, leaving editorElement pointing at a detached node.
-        options.element.replaceWith(fake.domNode)
-        return fake as unknown as MuyaEditor
-      },
-    })
-
+  it('keeps existing documents unfocused, even when the file is empty', async () => {
+    const harness = createHarness()
     await harness.session.openEditor('# doc')
+    await harness.session.openEditor('')
 
-    // Muya's init focus lands inside the LIVE root; the stale template host does
-    // not contain it.
-    const liveRoot = harness.session.getEditor()!.domNode
-    const content = document.createElement('div')
-    content.tabIndex = -1
-    liveRoot.appendChild(content)
-    content.focus()
-    expect(document.activeElement).toBe(content)
-    expect(harness.host.contains(content)).toBe(false)
-
-    // Run the rAF-scheduled focus release synchronously.
-    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => {
-      callback(0)
-      return 0
-    })
-    try {
-      harness.session.releaseEditorFocusAfterOpen()
-    } finally {
-      raf.mockRestore()
-    }
-
-    // Focus was released against the live root — the no-keyboard policy holds
-    // even though editorElement is stale.
-    expect(document.activeElement).not.toBe(content)
+    expect(harness.createMuyaEditor.mock.calls.map(([options]) => options.focus)).toEqual([
+      false,
+      false,
+    ])
+    expect(harness.onEditorBlur).not.toHaveBeenCalled()
   })
 
-  it('does not run the user-blur handler while programmatically releasing focus after open', async () => {
-    const harness = createHarness({
-      createMuyaEditor: async options => {
-        const fake = createFakeMuyaEditor(options.markdown)
-        options.element.replaceWith(fake.domNode)
-        // Mirror Muya: a DOM blur on the root emits the app blur (muya.ts:164).
-        fake.domNode.addEventListener('blur', () => options.onBlur())
-        return fake as unknown as MuyaEditor
-      },
-    })
+  it('focuses a new draft on request and forwards subsequent user blurs', async () => {
+    const harness = createHarness()
+    await harness.session.openEditor('', true)
 
-    await harness.session.openEditor('# doc')
-    const liveRoot = harness.session.getEditor()!.domNode as HTMLElement
-    liveRoot.tabIndex = -1
-    liveRoot.focus()
-    expect(document.activeElement).toBe(liveRoot)
-    harness.onEditorBlur.mockClear()
-
-    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => {
-      callback(0)
-      return 0
-    })
-    try {
-      harness.session.releaseEditorFocusAfterOpen()
-    } finally {
-      raf.mockRestore()
-    }
-
-    // Focus was released, but the programmatic blur did NOT run the user-blur
-    // status handler (which would clobber the just-set open notice).
-    expect(document.activeElement).not.toBe(liveRoot)
-    expect(harness.onEditorBlur).not.toHaveBeenCalled()
-
-    // A later, genuine user blur is still delivered — suppression is scoped to
-    // the focus-release only.
-    liveRoot.focus()
-    liveRoot.blur()
+    const [options] = harness.createMuyaEditor.mock.calls[0]!
+    expect(options.focus).toBe(true)
+    options.onBlur()
     expect(harness.onEditorBlur).toHaveBeenCalledTimes(1)
+    await harness.session.openEditor('# existing')
+    expect(harness.createMuyaEditor.mock.calls[1]![0].focus).toBe(false)
   })
 
   it('installs input diagnostics when enabled and removes them on teardown', async () => {
@@ -663,22 +612,6 @@ describe('editorSession', () => {
       'editor input event',
       expect.objectContaining({ inputType: 'deleteContentBackward' }),
     )
-  })
-
-  it('releases focus after opening only when focus sits inside the editor host', async () => {
-    const harness = createHarness()
-    const input = document.createElement('input')
-    harness.host.appendChild(input)
-    input.focus()
-    expect(document.activeElement).toBe(input)
-
-    harness.session.releaseEditorFocusAfterOpen()
-    await new Promise<void>(resolve => {
-      window.requestAnimationFrame(() => resolve())
-    })
-
-    expect(document.activeElement).not.toBe(input)
-    expect(harness.logger.debug).toHaveBeenCalledWith('editor focus released after document open')
   })
 
   it('describes the editor input state for diagnostics collaborators', async () => {

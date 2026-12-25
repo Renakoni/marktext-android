@@ -61,7 +61,6 @@ export interface IncomingDocumentOrchestrationOptions {
   // Collaborators that stay in App: shared open/save paths and editor chrome.
   hasEditor: () => boolean
   openEditor: (markdown: string) => Promise<void>
-  releaseEditorFocusAfterOpen: () => void
   closeEditorMenu: () => void
   closeEditorToolbar: () => void
   openAndroidDocumentResult: (
@@ -121,7 +120,6 @@ export function createIncomingDocumentOrchestration(
     options.documentState.value = openResult.documentState
     await options.openEditor(openResult.markdown)
     options.status.value = openResult.statusAfterOpen
-    options.releaseEditorFocusAfterOpen()
   }
 
   // Non-persistable incoming files land here: the one-shot grant cannot be
@@ -152,7 +150,6 @@ export function createIncomingDocumentOrchestration(
     options.documentState.value = openResult.documentState
     await options.openEditor(openResult.markdown)
     options.status.value = openResult.statusAfterOpen
-    options.releaseEditorFocusAfterOpen()
   }
 
   async function preserveCurrentDocumentBeforeIncomingOpen(): Promise<IncomingPreservationResult> {

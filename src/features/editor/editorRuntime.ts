@@ -24,6 +24,7 @@ interface EditorRuntimeLogger {
 export interface CreateMuyaEditorOptions {
   element: HTMLElement
   markdown: string
+  focus?: boolean
   onContentChange: (...args: unknown[]) => void
   onJsonChange: (...args: unknown[]) => void
   onSelectionChange?: (...args: unknown[]) => void
@@ -177,6 +178,7 @@ async function copyHeadingAnchor(core: MuyaCoreModule, editor: MuyaEditor, headi
 export async function createMuyaEditor({
   element,
   markdown,
+  focus = false,
   onContentChange,
   onJsonChange,
   onSelectionChange,
@@ -211,7 +213,7 @@ export async function createMuyaEditor({
       locale: resolveMuyaLocale(core, appLocale),
     })
 
-    editor.init()
+    editor.init({ focus })
     if (editingSettings) {
       applyMuyaSpellcheckLanguage(editor, editingSettings.spellcheckerLanguage)
     }
