@@ -1,0 +1,15 @@
+{
+  "extends": "./third_party/muya/tsconfig.json",
+  "compilerOptions": {
+    // Extract the API from the same package Vite loads. The Muya job runs
+    // strict type checking with the core's own development dependencies.
+    "rootDir": "./node_modules/@muyajs/core/src",
+    "outDir": "./node_modules/.tmp/muya-types",
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "noEmit": false,
+    "noCheck": true
+  },
+  "include": ["node_modules/@muyajs/core/src/**/*.ts"],
+  "exclude": ["**/__tests__/**"]
+}
