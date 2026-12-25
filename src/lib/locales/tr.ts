@@ -364,6 +364,7 @@ export const tr = {
   'settings.markdown.htmlRendering': 'HTML',
   'settings.markdown.footnotes': 'Dipnotlar',
   'settings.markdown.cjkEmphasis': 'CJK vurgu uyumluluğu',
+  'settings.markdown.texMathDollars': '$ ve $$ ile TeX formülleri',
   'settings.markdown.superSub': 'Üst/alt simge',
   'settings.markdown.gitlab': 'GitLab',
   'settings.markdown.softBreakAsSpace': 'Yumuşak satır sonlarını boşluk olarak göster',

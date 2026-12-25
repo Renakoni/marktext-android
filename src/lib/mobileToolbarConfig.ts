@@ -314,3 +314,14 @@ export function getMobileToolbarPanelCommands(panelId: MobileEditorToolbarPanel)
 export function getMobileToolbarCommandButton(commandId: MobileCommandId) {
   return MOBILE_TOOLBAR_COMMANDS_BY_ID.get(commandId) ?? null
 }
+
+export function availableToolbarCommands(
+  commands: readonly MobileToolbarCommandButton[],
+  texMathDollars: boolean,
+) {
+  if (texMathDollars) return commands
+  return commands.filter(({ commandId }) =>
+    commandId !== MOBILE_COMMANDS.FORMAT_INLINE_MATH &&
+    commandId !== MOBILE_COMMANDS.PARAGRAPH_MATH_FORMULA,
+  )
+}

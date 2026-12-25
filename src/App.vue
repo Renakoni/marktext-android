@@ -2974,6 +2974,7 @@ onBeforeUnmount(() => {
     :selection-custom-commands="selectionToolbarSettings.customCommands"
     :selection-custom-rows="selectionToolbarSettings.rows"
     :link-overlay-enabled="editingSettings.linkPopup"
+    :tex-math-dollars="editingSettings.texMathDollars"
     :search-open="editorSearchOpen"
     :search-query="editorSearchQuery"
     :search-match-count="editorSearchMatchCount"

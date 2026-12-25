@@ -136,7 +136,7 @@ const HEADING_LEVEL_BLOCK_NAMES = new Set(['paragraph', 'atx-heading', 'setext-h
 // document must be re-parsed from markdown. See setOptions below.
 const PARSE_AFFECTING_OPTIONS = new Set<keyof IMuyaOptions>([
     'isGitlabCompatibilityEnabled',
-    'math',
+    'texMathDollars',
     'footnote',
     'frontMatter',
     'trimUnnecessaryCodeBlockEmptyLines',
@@ -432,6 +432,9 @@ export class Muya {
     }
 
     format(type: string) {
+        if (type === 'inline_math' && !this.options.texMathDollars)
+            return;
+
         const { selection } = this.editor;
 
         // Cross-leaf selection: apply to each formattable leaf in range. The

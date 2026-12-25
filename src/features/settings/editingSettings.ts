@@ -23,6 +23,7 @@ export type EditingSettingKey =
   | 'frontmatterType'
   | 'footnote'
   | 'cjkEmphasis'
+  | 'texMathDollars'
   | 'superSubScript'
   | 'renderSoftBreakAsSpace'
   | 'isHtmlEnabled'
@@ -54,6 +55,7 @@ export interface EditingSettings {
   frontmatterType: FrontmatterType
   footnote: boolean
   cjkEmphasis: boolean
+  texMathDollars: boolean
   superSubScript: boolean
   renderSoftBreakAsSpace: boolean
   isHtmlEnabled: boolean
@@ -103,6 +105,7 @@ export const EDITING_SETTING_KEYS = [
   'frontmatterType',
   'footnote',
   'cjkEmphasis',
+  'texMathDollars',
   'superSubScript',
   'renderSoftBreakAsSpace',
   'isHtmlEnabled',
@@ -135,6 +138,7 @@ export const DEFAULT_EDITING_SETTINGS = {
   frontmatterType: '-',
   footnote: false,
   cjkEmphasis: true,
+  texMathDollars: true,
   superSubScript: false,
   renderSoftBreakAsSpace: false,
   isHtmlEnabled: true,
@@ -264,6 +268,7 @@ export function normalizeEditingSettingValue(key: EditingSettingKey, value: Sett
     case 'preferLooseListItem':
     case 'footnote':
     case 'cjkEmphasis':
+    case 'texMathDollars':
     case 'superSubScript':
     case 'renderSoftBreakAsSpace':
     case 'isHtmlEnabled':
@@ -370,6 +375,10 @@ export function getEditingSettings(
       getValue('cjkEmphasis', DEFAULT_EDITING_SETTINGS.cjkEmphasis),
       DEFAULT_EDITING_SETTINGS.cjkEmphasis,
     ),
+    texMathDollars: normalizeBoolean(
+      getValue('texMathDollars', DEFAULT_EDITING_SETTINGS.texMathDollars),
+      DEFAULT_EDITING_SETTINGS.texMathDollars,
+    ),
     superSubScript: normalizeBoolean(
       getValue('superSubScript', DEFAULT_EDITING_SETTINGS.superSubScript),
       DEFAULT_EDITING_SETTINGS.superSubScript,
@@ -452,6 +461,7 @@ export function getMuyaEditingOptions(settings: EditingSettings): MuyaEditingOpt
     listIndentation: settings.listIndentation,
     frontmatterType: settings.frontmatterType,
     cjkEmphasis: settings.cjkEmphasis,
+    texMathDollars: settings.texMathDollars,
     superSubScript: settings.superSubScript,
     footnote: settings.footnote,
     renderSoftBreakAsSpace: settings.renderSoftBreakAsSpace,
@@ -570,6 +580,12 @@ export function getMuyaEditingRuntimeUpdates(
     next.cjkEmphasis !== previous.cjkEmphasis,
     'cjkEmphasis',
     next.cjkEmphasis,
+    true,
+  )
+  setOption(
+    next.texMathDollars !== previous.texMathDollars,
+    'texMathDollars',
+    next.texMathDollars,
     true,
   )
   setOption(

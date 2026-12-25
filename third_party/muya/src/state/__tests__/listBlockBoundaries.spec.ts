@@ -6,7 +6,7 @@ import ExportMarkdown from '../stateToMarkdown';
 function parse(markdown: string, footnote = false) {
     return new MarkdownToState({
         footnote,
-        math: false,
+        texMathDollars: false,
         isGitlabCompatibilityEnabled: false,
         trimUnnecessaryCodeBlockEmptyLines: false,
         frontMatter: false,

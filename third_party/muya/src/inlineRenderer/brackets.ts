@@ -62,6 +62,8 @@ function protectedLength(source: string, index: number, codeSpans: CodeSpanScann
             return token?.[0].length ?? 0;
         }
         case '$': {
+            if (options.texMathDollars === false)
+                return 0;
             const suffix = source.slice(index);
             const math = execInlineDisplayMath(suffix) ?? inlineRules.inline_math.exec(suffix);
             return math?.[0].length ?? 0;

@@ -663,6 +663,14 @@ const SETTINGS_DETAIL_SECTIONS_BASE: Partial<Record<SettingsPage, readonly Setti
         },
         {
           kind: 'toggle',
+          id: 'texMathDollars',
+          implementation: 'runtime',
+          labelKey: 'settings.markdown.texMathDollars',
+          defaultValue: true,
+          testId: 'settings-markdown-tex-dollars',
+        },
+        {
+          kind: 'toggle',
           id: 'superSubScript',
           implementation: 'runtime',
           labelKey: 'settings.markdown.superSub',

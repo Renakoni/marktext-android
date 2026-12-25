@@ -36,7 +36,7 @@ export interface IMuyaOptions {
     // renders as a space (CommonMark/GitHub behavior) instead of MarkText's
     // default visual line break, in both the editor and on export (#142).
     renderSoftBreakAsSpace?: boolean;
-    math: boolean;
+    texMathDollars: boolean;
     isGitlabCompatibilityEnabled: boolean;
     autoMoveCheckedToEnd: boolean;
     disableHtml: boolean;

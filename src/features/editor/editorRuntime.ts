@@ -211,7 +211,6 @@ export async function createMuyaEditor({
       ...(clipboardText ? { clipboardText } : {}),
       clipboardWriteText: copyTextToClipboard,
       frontMatter: true,
-      math: true,
       locale: resolveMuyaLocale(core, appLocale),
     })
 

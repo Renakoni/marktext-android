@@ -35,7 +35,7 @@ describe('lexBlock token walk', () => {
             footnote: false,
             isGitlabCompatibilityEnabled: true,
             frontMatter: false,
-            math: false,
+            texMathDollars: false,
         });
         const m = new Marked();
         m.walkTokens(tokens as never, token => void seen.push(token.type));
@@ -52,7 +52,7 @@ describe('lexBlock token walk', () => {
                 footnote: false,
                 isGitlabCompatibilityEnabled: true,
                 frontMatter: false,
-                math: false,
+                texMathDollars: false,
             },
         );
         const json = JSON.stringify(tokens);

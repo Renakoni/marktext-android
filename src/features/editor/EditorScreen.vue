@@ -19,9 +19,10 @@ import type { SelectionToolbarCommandId } from './selectionToolbar'
 import type { TableCommandId } from './tableCommands'
 import type { SelectionToolbarRows } from './selectionToolbarSettings'
 import type { MobileCommandId } from '../../lib/mobileCommands'
-import type {
-  MobileEditorToolbarPanel,
-  MobileToolbarCommandButton,
+import {
+  availableToolbarCommands,
+  type MobileEditorToolbarPanel,
+  type MobileToolbarCommandButton,
 } from '../../lib/mobileToolbarConfig'
 import { useI18n } from '../../lib/i18n'
 
@@ -74,6 +75,7 @@ const props = defineProps<{
   selectionCustomCommands: readonly MobileToolbarCommandButton[]
   selectionCustomRows: SelectionToolbarRows
   linkOverlayEnabled: boolean
+  texMathDollars: boolean
   searchOpen: boolean
   searchQuery: string
   searchMatchCount: number
@@ -204,6 +206,12 @@ watch(
 
 // Any sheet or prompt above the editor takes over the interaction surface,
 // so the floating selection toolbar must stand down while one is open.
+const visibleSelectionCommands = computed(() =>
+  availableToolbarCommands(props.selectionCustomCommands, props.texMathDollars),
+)
+const visibleQuickCommands = computed(() =>
+  availableToolbarCommands(props.quickToolbarCommands, props.texMathDollars),
+)
 const selectionToolbarSuspended = computed(
   () =>
     props.editorMenuOpen ||
@@ -657,7 +665,7 @@ onBeforeUnmount(() => {
       :can-paste="canPasteSelection"
       :caret-session="selectionCaretSession"
       :selected-image="selectedImage"
-      :custom-commands="selectionCustomCommands"
+      :custom-commands="visibleSelectionCommands"
       :custom-rows="selectionCustomRows"
       @run-command="
         (commandId, restoreRange) => emit('run-selection-command', commandId, restoreRange)
@@ -687,7 +695,8 @@ onBeforeUnmount(() => {
       :editor-ready="editorReady"
       :host="editorShell"
       :compact="toolbarCompact"
-      :quick-commands="quickToolbarCommands"
+      :quick-commands="visibleQuickCommands"
+      :tex-math-dollars="texMathDollars"
       :word-count="wordCount"
       :character-count="characterCount"
       :line-count="lineCount"

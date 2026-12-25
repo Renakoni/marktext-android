@@ -351,8 +351,8 @@ export const MUYA_DEFAULT_OPTIONS = {
     cjkEmphasis: true,
     superSubScript: true,
     footnote: false,
-    // Whether math block is supported.
-    math: true,
+    // pandoc's `tex_math_dollars`: `$…$` and `$$…$$`.
+    texMathDollars: true,
     isGitlabCompatibilityEnabled: true,
     // Move checked task list item to the end of task list.
     autoMoveCheckedToEnd: false,

@@ -1328,11 +1328,11 @@ class Format extends Content {
 
         // fix: #897 in marktext repo
         const { text } = this;
-        const { footnote, cjkEmphasis, superSubScript } = this.muya.options;
+        const { footnote, cjkEmphasis, superSubScript, texMathDollars } = this.muya.options;
         const { labels } = this.inlineRenderer;
         const tokens = tokenizer(text, {
             labels,
-            options: { footnote, cjkEmphasis, superSubScript },
+            options: { footnote, cjkEmphasis, superSubScript, texMathDollars },
         });
         // The caret offset is unreliable when it is parked on a
         // `contenteditable=false` inline image; resolve the real offset from the

@@ -383,7 +383,7 @@ export class MarkdownToHtml {
             superSubScript: this._muya?.options?.superSubScript ?? true,
             footnote: this._muya?.options?.footnote ?? false,
             isGitlabCompatibilityEnabled: this._muya?.options?.isGitlabCompatibilityEnabled ?? true,
-            math: this._muya?.options?.math ?? true,
+            texMathDollars: this._muya?.options?.texMathDollars ?? true,
         }, options);
 
         // getHighlightHtml assembles footnotes first so their content passes
