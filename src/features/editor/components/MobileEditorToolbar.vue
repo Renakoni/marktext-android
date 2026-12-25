@@ -10,6 +10,7 @@ import {
   getMobileToolbarPanelCommands,
   type MobileEditorToolbarPanel,
   type MobileToolbarCommandButton,
+  type ToolbarSyntaxOptions,
 } from '../../../lib/mobileToolbarConfig'
 import type { TableCommandId } from '../tableCommands'
 import { useI18n, type I18nKey } from '../../../lib/i18n'
@@ -28,7 +29,7 @@ const props = defineProps<{
   expanded: boolean
   activePanel: MobileEditorToolbarPanel
   editorReady: boolean
-  texMathDollars: boolean
+  toolbarSyntax: ToolbarSyntaxOptions
   host: HTMLElement | null
   wordCount: number
   characterCount: number
@@ -78,7 +79,7 @@ const activePanelDef = computed(() =>
 const activePanelCommands = computed(() =>
   props.activePanel === 'table'
     ? []
-    : availableToolbarCommands(getMobileToolbarPanelCommands(props.activePanel), props.texMathDollars),
+    : availableToolbarCommands(getMobileToolbarPanelCommands(props.activePanel), props.toolbarSyntax),
 )
 // --- Selection word count (#199, ports upstream marktext#4457): while a
 // selection lives inside the editor host, the stats line appends its

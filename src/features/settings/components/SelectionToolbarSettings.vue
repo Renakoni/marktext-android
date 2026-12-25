@@ -4,6 +4,7 @@ import type { MobileCommandId } from '../../../lib/mobileCommands'
 import { useI18n, type I18nKey } from '../../../lib/i18n'
 import {
   MOBILE_TOOLBAR_PANELS,
+  availableToolbarCommands,
   getMobileToolbarCommandButton,
   type MobileToolbarCommandButton,
 } from '../../../lib/mobileToolbarConfig'
@@ -13,6 +14,7 @@ import {
   normalizeToolbarCustomCommands,
   serializeToolbarCustomCommands,
 } from '../../editor/editorToolbarSettings'
+import { getEditingSettings } from '../editingSettings'
 import { useSettingsState } from '../settingsState'
 import { useQuickBarReorder } from './useQuickBarReorder'
 import ToolbarCommandGlyph from '../../../components/ToolbarCommandGlyph.vue'
@@ -36,11 +38,12 @@ const customCommandIds = computed(() =>
   ),
 )
 const selectedCommandIds = computed(() => new Set(customCommandIds.value))
+const syntax = computed(() => getEditingSettings(getValue))
 const commandGroups = computed(() =>
   MOBILE_TOOLBAR_PANELS.map(panel => ({
     id: panel.id,
     labelKey: panel.labelKey,
-    commands: panel.commands,
+    commands: availableToolbarCommands(panel.commands, syntax.value),
   })),
 )
 
