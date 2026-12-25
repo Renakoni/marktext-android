@@ -730,7 +730,8 @@ class Format extends Content {
                 this._convertToSetextHeading(setextHeading);
                 break;
 
-            case !!blockquote:
+            // Let the user finish typing a GitLab fence before Enter converts it.
+            case !!blockquote && !(this.muya.options.multilineBlockquote && /^ {0,3}>{1,3}$/.test(text)):
                 this._convertToBlockQuote();
                 break;
 

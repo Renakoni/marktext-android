@@ -21,7 +21,7 @@ import type Paragraph from '../../commonMark/paragraph';
 import { HTML_TAGS, VOID_HTML_TAGS } from '../../../config';
 import { tokenizer } from '../../../inlineRenderer/lexer';
 import { tokenEvents } from '../../../inlineRenderer/tokenTraversal';
-import { isListItemState, isTaskListItemState } from '../../../state/types';
+import { isBlockQuoteState, isListItemState, isTaskListItemState } from '../../../state/types';
 import { isKeyboardEvent, isLengthEven } from '../../../utils';
 import { blockFromOpeningFence } from '../../../utils/diagram/fence';
 import logger from '../../../utils/logger';
@@ -45,7 +45,8 @@ function isListBlock(block: Nullable<Parent>): block is Parent {
 const debug = logger('paragraph:content');
 
 const HTML_BLOCK_REG = /^<([a-z\d-]+)(?=\s|>)[^<>]*>$/i;
-const MATH_BLOCK_REG = /^\$\$/;
+const MATH_BLOCK_REG = /^\$\$[ \t]*$/;
+const MULTILINE_BLOCKQUOTE_REG = /^>>>[ \t]*$/;
 // eslint-disable-next-line regexp/no-super-linear-backtracking
 const TABLE_BLOCK_REG = /^\|.*?(\\*)\|.*?(\\*)\|/;
 
@@ -53,13 +54,17 @@ type BlockConversion
     = | { kind: 'math' }
         | { kind: 'code'; state: ICodeBlockState | IDiagramState | IMathBlockState }
         | { kind: 'table' }
-        | { kind: 'html'; tagName: string };
+        | { kind: 'html'; tagName: string }
+        | { kind: 'multiline-blockquote' };
 
 // Single source of truth for "what block, if any, does this paragraph text
 // convert into on Enter". Shared by the enterHandler guard (to decide whether
 // to convert in place) and `_enterConvert` (to perform it), so the match rules
 // can never drift between the two.
 function matchBlockConversion(text: string, options: Muya['options']): BlockConversion | null {
+    if (options.multilineBlockquote && MULTILINE_BLOCKQUOTE_REG.test(text))
+        return { kind: 'multiline-blockquote' };
+
     // A `$$` paragraph only becomes a math block while the dollar syntax is
     // recognised; otherwise the block would serialize to markdown this editor
     // no longer reads back (#5446).
@@ -319,6 +324,21 @@ class ParagraphContent extends Format {
                 htmlBlock.firstContentInDescendant().setCursor(offset, offset);
                 break;
             }
+
+            case 'multiline-blockquote': {
+                const state: IBlockQuoteState = {
+                    name: 'block-quote',
+                    meta: { style: 'fenced' },
+                    children: [{ name: 'paragraph', text: '' }],
+                };
+                const blockQuote = ScrollPage.loadBlock('block-quote').create(
+                    this.muya,
+                    state,
+                );
+                this.parent!.replaceWith(blockQuote);
+                blockQuote.firstContentInDescendant().setCursor(0, 0, true);
+                break;
+            }
         }
     }
 
@@ -350,8 +370,12 @@ class ParagraphContent extends Format {
                 break;
 
             default: {
+                const quoteState = blockQuote!.getState();
+                const fenced = isBlockQuoteState(quoteState)
+                    && quoteState.meta?.style === 'fenced';
                 const newBlockState: IBlockQuoteState = {
                     name: 'block-quote',
+                    ...(fenced ? { meta: { style: 'fenced' as const } } : {}),
                     children: [],
                 };
                 const offset = blockQuote!.offset(parent!);

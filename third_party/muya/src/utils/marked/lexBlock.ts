@@ -5,6 +5,7 @@ import compatibleTaskList from './compatibleTaskList';
 import footnoteExtension from './extensions/footnote';
 import { createLexer } from './extensions/longLines';
 import mathExtension from './extensions/math';
+import multilineBlockquoteExtension from './extensions/multilineBlockquote';
 import fm from './frontMatter';
 import { DEFAULT_OPTIONS } from './options';
 import { restoreCodeTabs } from './restoreCodeTabs';
@@ -60,6 +61,7 @@ export function lexBlock(
     const m = new Marked();
 
     m.use(mathExtension(options));
+    m.use(multilineBlockquoteExtension(options.multilineBlockquote === true));
 
     if (footnote) {
         m.use(footnoteExtension());

@@ -703,6 +703,14 @@ const SETTINGS_DETAIL_SECTIONS_BASE: Partial<Record<SettingsPage, readonly Setti
         },
         {
           kind: 'toggle',
+          id: 'multilineBlockquote',
+          implementation: 'runtime',
+          labelKey: 'settings.markdown.multilineBlockquote',
+          defaultValue: false,
+          testId: 'settings-markdown-multiline-blockquote',
+        },
+        {
+          kind: 'toggle',
           id: 'superSubScript',
           implementation: 'runtime',
           labelKey: 'settings.markdown.superSub',

@@ -7,6 +7,7 @@ import footnoteExtension from './extensions/footnote';
 import inlineDelimitersExtension from './extensions/inlineDelimiters';
 import inlineDiffExtension from './extensions/inlineDiff';
 import mathExtension from './extensions/math';
+import multilineBlockquoteExtension from './extensions/multilineBlockquote';
 import superSubScriptExtension from './extensions/superSubscript';
 import fm, { frontMatterRender } from './frontMatter';
 import { DEFAULT_OPTIONS } from './options';
@@ -29,6 +30,7 @@ export function getClipBoardHtml(src: string, options: ILexOption = {}) {
     });
 
     marked.use(mathExtension(options));
+    marked.use(multilineBlockquoteExtension(options.multilineBlockquote === true));
 
     if (options.inlineDiff)
         marked.use(inlineDiffExtension());

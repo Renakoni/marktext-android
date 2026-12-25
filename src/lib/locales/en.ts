@@ -364,6 +364,7 @@ export const en = {
   'settings.markdown.texMathDoubleBackslash': 'TeX math  \\\\(…\\\\)  \\\\[…\\\\]',
   'settings.markdown.highlightSyntax': 'Highlight with ==text==',
   'settings.markdown.inlineDiff': 'GitLab inline changes',
+  'settings.markdown.multilineBlockquote': 'GitLab multiline quotes (>>>)',
   'settings.markdown.superSub': 'Super/subscript',
   'settings.markdown.gitlab': 'GitHub math (inline and fenced)',
   'settings.markdown.softBreakAsSpace': 'Soft breaks as spaces',
