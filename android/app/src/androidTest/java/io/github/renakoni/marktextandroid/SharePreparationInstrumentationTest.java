@@ -14,6 +14,8 @@ import androidx.test.platform.app.InstrumentationRegistry;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.InputStream;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -64,6 +66,26 @@ public final class SharePreparationInstrumentationTest {
         } finally {
             file.delete();
             file.getParentFile().delete();
+        }
+    }
+
+    @Test
+    public void onlyTheRequestedImageOccurrenceIsEncodedAndAttached() throws Exception {
+        File imports = SharePreparation.createShareDirectory(context);
+        File file = new File(imports, "a #100% (2).png");
+        try {
+            assertTrue(file.createNewFile());
+            String src = "marktext-image://local/" + Uri.encode(file.getName());
+            String prefix = "`" + src + "`\r\n\r\n![real](";
+            String markdown = prefix + src + ")";
+            JSONArray ranges = new JSONArray().put(new JSONObject().put("start", prefix.length()).put("end", markdown.length() - 1));
+            ShareMarkdownPayload result = SharePreparation.buildShareMarkdownPayload(markdown, ranges, imports);
+            assertEquals(prefix + "a%20%23100%25%20%282%29.png)", result.markdown);
+            assertEquals(file, result.images.get(file.getName()));
+            assertEquals(markdown, SharePreparation.buildShareMarkdownPayload(markdown, null, imports).markdown);
+        } finally {
+            file.delete();
+            imports.delete();
         }
     }
 

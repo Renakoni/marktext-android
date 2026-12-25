@@ -20,7 +20,7 @@ import walkTokens from './walkTokens';
  * O(tokens²) on large documents (the dominant parse cost in marktext#4887;
  * our callbacks return nothing, so the accumulation is pure waste).
  */
-function walkTokensLinear(
+export function walkTokensLinear(
     tokens: Token[],
     callback: (token: Token) => void,
 ): void {
