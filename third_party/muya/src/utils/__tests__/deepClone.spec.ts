@@ -1,5 +1,5 @@
 import type { TState } from '../../state/types';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { cloneStateTree } from '../../state/cloneState';
 import { deepClone } from '../index';
 
@@ -65,14 +65,32 @@ describe('deepClone', () => {
 
         const copy = deepClone(state);
 
-        expect(copy).not.toBe(state);
-        expect(copy[0]).not.toBe(state[0]);
+        // Compare identity without asking the assertion library to
+        // recursively examine thousands of containers on a mismatch.
+        expect(copy === state).toBe(false);
+        expect(copy[0] === state[0]).toBe(false);
         const source = innermostLeaf(state);
         const cloned = innermostLeaf(copy);
         expect(cloned.levels).toBe(600);
         expect(cloned.levels).toBe(source.levels);
         expect(cloned.leaf).toEqual({ name: 'paragraph', text: 'leaf' });
         expect(cloned.leaf).not.toBe(source.leaf);
+    });
+
+    it('does not send editor records to the recursive native serializer', () => {
+        const data: { self?: unknown; list: TState[] } = { list: nestedBulletList(600) };
+        data.self = data;
+        const native = vi.spyOn(globalThis, 'structuredClone');
+        try {
+            const copy = deepClone(data);
+            expect(native).not.toHaveBeenCalled();
+            expect(copy.self === copy).toBe(true);
+            expect(copy === data).toBe(false);
+            expect(innermostLeaf(copy.list).levels).toBe(600);
+        }
+        finally {
+            native.mockRestore();
+        }
     });
 
     it('returns a structurally equal copy whose containers are all fresh', () => {
