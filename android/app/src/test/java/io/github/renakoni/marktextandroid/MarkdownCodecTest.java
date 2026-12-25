@@ -78,6 +78,26 @@ public class MarkdownCodecTest {
     }
 
     @Test
+    public void rejectsLossyShiftJisAliasesBeforeWriting() {
+        for (String text : new String[] { "price \u00a5100", "overline \u203e" }) {
+            try {
+                MarkdownCodec.encode(text, new MarkdownWriteOptions("shiftjis", false));
+                fail("expected DOCUMENT_ENCODING_FAILED");
+            } catch (DocumentReadException ex) {
+                assertEquals("DOCUMENT_ENCODING_FAILED", ex.code);
+            }
+        }
+    }
+
+    @Test
+    public void keepsLiteralQuestionMarksAndBackslashesInLegacyText() throws Exception {
+        String text = "日本語 ? \\ ~\r\n";
+        byte[] bytes = MarkdownCodec.encode(text, new MarkdownWriteOptions("shiftjis", false));
+        assertArrayEquals(text.getBytes("Shift_JIS"), bytes);
+        assertEquals(text, MarkdownCodec.decode(bytes, "shiftjis", false).markdown);
+    }
+
+    @Test
     public void reportsUnmappableCharactersInsteadOfCorrupting() {
         try {
             MarkdownCodec.encode("你好", new MarkdownWriteOptions("ascii", false));
