@@ -53,3 +53,18 @@ describe('raw HTML rendering depth and ownership', () => {
         expect(load).not.toHaveBeenCalled();
     });
 });
+
+it('sanitizes the ruby preview while retaining the original editing text and range', () => {
+    const open = '<ruby lang="ja" onclick="noop()">';
+    const annotation = '漢<rt>かん</rt>';
+    const source = open + annotation + '</ruby >';
+    const wrapper = document.createElement('div');
+    wrapper.innerHTML = render(source);
+    const preview = wrapper.querySelector<HTMLElement>('.mu-ruby-render')!;
+    expect(preview.querySelector('ruby')?.getAttribute('lang')).toBe('ja');
+    expect(preview.querySelector('rt')?.textContent).toBe('かん');
+    expect(preview.querySelector('[onclick]')).toBeNull();
+    expect(preview.dataset.start).toBe(String(open.length));
+    expect(preview.dataset.end).toBe(String(open.length + annotation.length));
+    expect(wrapper.querySelector('.mu-ruby-text')?.textContent).toBe(source);
+});
