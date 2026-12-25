@@ -1,3 +1,4 @@
+import { ATX_HEADING_PREFIX } from '../state/headings';
 import { ASCII_PUNCTUATION, CHARACTER_REFERENCE } from '../utils/markdownEscape';
 import { rawHtmlToken } from './rawHtml';
 
@@ -13,7 +14,7 @@ export function matchOpeningFence(line: string) {
 export const beginRules = {
     hr: /^(\*{3,}|-{3,}|_{3,})$/,
     code_fence: { exec: matchOpeningFence },
-    header: /^( {0,3}#{1,6}([ \t]+|(?=\n|$)))/,
+    header: ATX_HEADING_PREFIX,
     reference_definition:
     // eslint-disable-next-line regexp/no-super-linear-backtracking, regexp/no-misleading-capturing-group
     /^( {0,3}\[)([^\]]+?)(\\*)(\]:[ \t]*)(<?)([^\s>]+)(>?)(?:([ \t]+)(["'])((?:\\.|(?!\9)[^\n\\])*)\9)?([ \t]*)$/,
