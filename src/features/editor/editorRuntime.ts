@@ -1,4 +1,5 @@
 import { copyTextToClipboard } from '../../lib/clipboard'
+import { createLogger } from '../../lib/logger'
 import {
   resolveEditorFontFamily,
   type AppearanceTextSettings,
@@ -40,6 +41,14 @@ let muyaCore: MuyaCoreModule | null = null
 async function loadMuyaCore() {
   if (!muyaCore) {
     muyaCore = await import('@muyajs/core')
+    const log = createLogger('muya')
+    muyaCore.logger.setSink((level, component) => {
+      // The namespace is fixed by the module. Later arguments can include
+      // document operations, image URLs or third-party error messages.
+      if ((level === 'warn' || level === 'error') && typeof component === 'string') {
+        log[level]('editor core diagnostic', { component })
+      }
+    })
   }
 
   return muyaCore

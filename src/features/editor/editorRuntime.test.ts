@@ -48,7 +48,14 @@ const { FakeMuya, muyaInstances, muyaGlobalListenerCount } = vi.hoisted(() => {
   return { FakeMuya, muyaInstances, muyaGlobalListenerCount: () => state.listeners }
 })
 
+const { setSink, log } = vi.hoisted(() => ({
+  setSink: vi.fn<(sink: import('@muyajs/core').TLogSink) => void>(),
+  log: { warn: vi.fn(), error: vi.fn() },
+}))
+vi.mock('../../lib/logger', () => ({ createLogger: () => log }))
+
 vi.mock('@muyajs/core', () => ({
+  logger: { setSink },
   Muya: FakeMuya,
   PreviewToolBar: { name: 'PreviewToolBar' },
   CodeBlockLanguageSelector: { name: 'CodeBlockLanguageSelector' },
@@ -135,6 +142,7 @@ describe('editorRuntime editing settings', () => {
 
 describe('createMuyaEditor', () => {
   it('disposes a Muya instance that fails to finish initializing so its globals do not leak', async () => {
+    const previousCount = muyaInstances.length
     await expect(
       createMuyaEditor({
         element: document.createElement('div'),
@@ -150,8 +158,26 @@ describe('createMuyaEditor', () => {
     // The provisional instance was constructed (registering a global listener),
     // then disposed, releasing it — so a persistent failure or repeated Retry
     // cannot accumulate stale editors or document-level handlers.
-    expect(muyaInstances).toHaveLength(1)
-    expect(muyaInstances[0].destroyed).toBe(true)
+    expect(muyaInstances).toHaveLength(previousCount + 1)
+    expect(muyaInstances.at(-1)?.destroyed).toBe(true)
     expect(muyaGlobalListenerCount()).toBe(0)
+  })
+
+  it('persists only the component and severity of Muya diagnostics', async () => {
+    await expect(createMuyaEditor({
+      element: document.createElement('div'),
+      markdown: '',
+      onContentChange: vi.fn(),
+      onJsonChange: vi.fn(),
+      onFocus: vi.fn(),
+      onBlur: vi.fn(),
+    })).rejects.toThrow('Muya init failed')
+
+    const [report] = setSink.mock.calls[0]
+    report('log', 'state:', 'document operation')
+    report('warn', 'editor:', 'content://private/images/1')
+    report('error', 'diagram:', new Error('private text'))
+    expect(log.warn.mock.calls).toEqual([['editor core diagnostic', { component: 'editor:' }]])
+    expect(log.error.mock.calls).toEqual([['editor core diagnostic', { component: 'diagram:' }]])
   })
 })

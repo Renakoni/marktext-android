@@ -4,14 +4,11 @@ import type { IHistorySelection } from '../selection/types';
 import type { TDiff } from '../utils';
 import type { TState } from './types';
 import * as json1 from 'ot-json1';
-import logger from '../utils/logger';
 import { getTOC } from './getTOC';
 import { cloneStateTree } from './cloneState';
 
 import { MarkdownToState } from './markdownToState';
 import StateToMarkdown from './stateToMarkdown';
-
-const debug = logger('jsonState:');
 
 // ot-json1 declares its document type as the opaque `Doc`. Muya treats the
 // document as `TState[]`; bridging the two requires `unknown` casts that
@@ -223,7 +220,6 @@ class JSONState {
     dispatch(op: JSONOp, source = 'user' /* user, api */) {
         const prevDoc = this.getState();
         this._apply(op);
-        debug.log(JSON.stringify(op));
         this._muya.eventCenter.emit('json-change', {
             op,
             source,
