@@ -23,6 +23,7 @@ const props = defineProps<{
   host: HTMLElement | null
   canPaste: boolean
   caretSession: boolean
+  selectedImage?: HTMLElement | null
   customCommands: readonly MobileToolbarCommandButton[]
   customRows: SelectionToolbarRows
 }>()
@@ -78,6 +79,7 @@ function scheduleUpdate() {
 const toolbarCommands = computed(() =>
   getSelectionToolbarCommands({
     hasSelection: hasSelection.value,
+    imageSelected: Boolean(props.selectedImage),
     canPaste: props.canPaste,
     canWrite: canWrite.value,
   }),
@@ -86,7 +88,7 @@ const toolbarCommands = computed(() =>
 // Custom commands attach only to the editable+selection rows of the state
 // table: caret and read-only rows keep the shipped clipboard-only surface.
 const showCustomCommands = computed(
-  () => hasSelection.value && canWrite.value && props.customCommands.length > 0,
+  () => !props.selectedImage && hasSelection.value && canWrite.value && props.customCommands.length > 0,
 )
 
 const customPages = computed(() => {
@@ -211,20 +213,28 @@ function readEditorEditability() {
 }
 
 function updateFromSelection() {
-  const snapshot = getDomSelectionSnapshot(props.host)
-  const nextVisible = shouldShowSelectionToolbar({
-    editorReady: props.editorReady,
-    suspended: props.suspended,
-    snapshot,
-    caretSession: props.caretSession,
-  })
+  const image = props.selectedImage
+  const snapshot = image ? null : getDomSelectionSnapshot(props.host)
+  const rect = image ? (image.querySelector('img') ?? image).getBoundingClientRect() : snapshot?.rect
+  const imageViewport = image ? props.host?.getBoundingClientRect() : undefined
+  const nextVisible = image
+    ? props.editorReady && !props.suspended && props.host?.contains(image) && rect &&
+      rect.width > 0 && rect.height > 0 && imageViewport &&
+      rect.bottom > imageViewport.top && rect.top < imageViewport.bottom &&
+      rect.right > imageViewport.left && rect.left < imageViewport.right
+    : shouldShowSelectionToolbar({
+        editorReady: props.editorReady,
+        suspended: props.suspended,
+        snapshot,
+        caretSession: props.caretSession,
+      })
 
-  if (!nextVisible || !snapshot?.rect) {
+  if (!nextVisible || !rect) {
     visible.value = false
     return
   }
 
-  hasSelection.value = !snapshot.collapsed
+  hasSelection.value = Boolean(image) || !snapshot?.collapsed
   canWrite.value = readEditorEditability()
   pageCapacity.value = computeSelectionToolbarPageCapacity(window.innerWidth)
 
@@ -234,19 +244,17 @@ function updateFromSelection() {
         height: toolbarElement.value.offsetHeight,
       }
     : FALLBACK_TOOLBAR_SIZE
-  const placed = computeSelectionToolbarPlacement(snapshot.rect, box, {
+  const placed = computeSelectionToolbarPlacement(rect, box, {
     width: window.innerWidth,
     height: window.innerHeight,
-  })
+  }, imageViewport)
 
   left.value = placed.left
   top.value = placed.top
   placement.value = placed.placement
 
-  const range = captureNonCollapsedSelectionRange(props.host)
-  if (range) {
-    lastEditorSelectionRange = range
-  }
+  if (image) lastEditorSelectionRange = null
+  else lastEditorSelectionRange = captureNonCollapsedSelectionRange(props.host) ?? lastEditorSelectionRange
 
   if (!visible.value) {
     visible.value = true
@@ -261,7 +269,8 @@ function runCommand(commandId: SelectionToolbarCommandId) {
 
   // Caret rows must not resurrect a stale earlier selection: paste lands at
   // the long-pressed caret, not at whatever was selected minutes ago.
-  emit('runCommand', commandId, hasSelection.value ? lastEditorSelectionRange : null)
+  if (props.selectedImage && !props.host?.contains(props.selectedImage)) return
+  emit('runCommand', commandId, hasSelection.value && !props.selectedImage ? lastEditorSelectionRange : null)
 }
 
 // Custom commands ride the SAME dispatch as the bottom toolbar (range
@@ -402,7 +411,20 @@ function onDocumentMouseDown(event: MouseEvent) {
   dismissSelectionAtPoint(event.clientX, event.clientY)
 }
 
+function onImageShortcut(event: KeyboardEvent) {
+  if (
+    !props.selectedImage || !visible.value || props.suspended || event.defaultPrevented ||
+    !(event.ctrlKey || event.metaKey) || event.isComposing || event.altKey || event.shiftKey ||
+    (event.target !== document.body && !(event.target instanceof Node && props.host?.contains(event.target)))
+  ) return
+  const key = event.key.toLowerCase()
+  if (key !== 'c' && (key !== 'x' || !canWrite.value)) return
+  event.preventDefault()
+  runCommand(key === 'c' ? 'copy' : 'cut')
+}
+
 onMounted(() => {
+  document.addEventListener('keydown', onImageShortcut)
   document.addEventListener('touchstart', onDocumentTouchStart, { capture: true, passive: true })
   document.addEventListener('touchend', onDocumentTouchEnd, { capture: true, passive: true })
   document.addEventListener('mousedown', onDocumentMouseDown, true)
@@ -415,6 +437,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  document.removeEventListener('keydown', onImageShortcut)
   document.removeEventListener('touchstart', onDocumentTouchStart, { capture: true })
   document.removeEventListener('touchend', onDocumentTouchEnd, { capture: true })
   document.removeEventListener('mousedown', onDocumentMouseDown, true)
@@ -437,6 +460,7 @@ watch(
       props.host,
       props.canPaste,
       props.caretSession,
+      props.selectedImage,
     ] as const,
   scheduleUpdate,
 )
@@ -457,6 +481,7 @@ watch(
     data-testid="mobile-selection-toolbar"
     @touchstart.prevent
     @mousedown.prevent
+    @click="selectedImage && $event.stopPropagation()"
   >
     <div v-if="showClipboardRow" class="selection-toolbar-row">
       <button

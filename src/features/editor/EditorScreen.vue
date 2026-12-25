@@ -70,6 +70,7 @@ const props = defineProps<{
   editorStyleVars: CSSProperties
   canPasteSelection: boolean
   selectionCaretSession: boolean
+  selectedImage?: HTMLElement | null
   selectionCustomCommands: readonly MobileToolbarCommandButton[]
   selectionCustomRows: SelectionToolbarRows
   linkOverlayEnabled: boolean
@@ -651,6 +652,7 @@ onBeforeUnmount(() => {
       :host="editorShell"
       :can-paste="canPasteSelection"
       :caret-session="selectionCaretSession"
+      :selected-image="selectedImage"
       :custom-commands="selectionCustomCommands"
       :custom-rows="selectionCustomRows"
       @run-command="
@@ -669,7 +671,7 @@ onBeforeUnmount(() => {
       :suspended="selectionToolbarSuspended"
       :caret-session="selectionCaretSession"
       :host="editorShell"
-      :enabled="linkOverlayEnabled"
+      :enabled="linkOverlayEnabled && !selectedImage"
       @open="href => emit('open-link', href)"
     />
 

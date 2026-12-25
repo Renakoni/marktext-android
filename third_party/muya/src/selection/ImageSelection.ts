@@ -21,11 +21,14 @@ class ImageSelection {
     }
 
     clear(): void {
+        if (!this.selected)
+            return;
         this.selected = null;
+        this._muya.eventCenter.emit('image-selection-change', null);
     }
 
     private _handleDocClick = (): void => {
-        this.selected = null;
+        this.clear();
     };
 
     private _handleClick = (event: Event): void => {
@@ -33,13 +36,14 @@ class ImageSelection {
         if (!isHTMLElement(target))
             return;
         const imageWrapper = target.closest<HTMLElement>(`.${CLASS_NAMES.MU_INLINE_IMAGE}`);
-        this.selected = null;
+        this.clear();
         if (imageWrapper)
             this._handleClickInlineImage(event, imageWrapper);
     };
 
     private _handleKeydown = (event: Event): void => {
-        if (!isKeyboardEvent(event))
+        if (!isKeyboardEvent(event) || event.defaultPrevented || (event.target instanceof HTMLElement
+            && event.target !== document.body && !this._muya.domNode.contains(event.target)))
             return;
 
         const { key } = event;
@@ -48,7 +52,7 @@ class ImageSelection {
             return;
 
         if (!selected.block.outMostBlock || !matchesImageSource(selected.block.text, selected.token)) {
-            this.selected = null;
+            this.clear();
             return;
         }
 
@@ -146,6 +150,7 @@ class ImageSelection {
                 `.${CLASS_NAMES.MU_IMAGE_CONTAINER}`,
             );
             const rect = imageContainer?.getBoundingClientRect();
+            this._muya.eventCenter.emit('image-selection-change', liveWrapper);
 
             eventCenter.emit('muya-image-toolbar', {
                 block: contentBlock,

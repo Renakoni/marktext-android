@@ -931,3 +931,26 @@ test('two-row paging hides inapplicable arrows and reclaims their slots', async 
   // reserves a slot there, but the tail slice is short); nothing was lost.
   expect(firstPageCount).toBeGreaterThan(0)
 })
+
+test('tapping an image offers only copy and cut against its exact source', async ({ page }) => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="94" height="52"><rect width="94" height="52"/></svg>'
+  const source = '![figure](data:image/svg+xml;base64,' + btoa(svg) + ')'
+  await openLocalDraft(page, {
+    id: 'selected-image',
+    markdown: '# Image actions\n\n' + source + '\n\nOther text\n',
+    title: /Image actions/,
+  })
+  const image = page.getByTestId('editor-host').locator('img[alt="figure"]')
+  const toolbar = page.getByTestId('mobile-selection-toolbar')
+  await image.tap()
+  await expect(toolbar).toBeVisible()
+  expect(await toolbarCommandIds(page)).toEqual(['cut', 'copy'])
+  await toolbar.getByTestId('selection-command-copy').tap()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(source)
+  await expect(toolbar).toBeHidden()
+  await expect(image).toBeVisible()
+  await image.tap()
+  await toolbar.getByTestId('selection-command-cut').tap()
+  await expect(image).toHaveCount(0)
+  await expect(page.getByTestId('editor-host')).toContainText('Other text')
+})

@@ -75,6 +75,7 @@ export interface EditorSessionOptions {
 export interface EditorSession {
   editorReady: Ref<boolean>
   editorFailed: Ref<boolean>
+  selectedImage: Ref<HTMLElement | null>
   setEditorElement(element: HTMLElement | null): void
   getEditorElement(): HTMLElement | null
   getEditor(): MuyaEditor | null
@@ -107,6 +108,7 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
   const editorElement = ref<HTMLElement | null>(null)
   const editorReady = ref(false)
   const editorFailed = ref(false)
+  const selectedImage = ref<HTMLElement | null>(null)
   let lastOpenedMarkdown = ''
 
   let editor: MuyaEditor | null = null
@@ -191,6 +193,9 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
         onContentChange: options.syncMarkdown,
         onJsonChange: options.syncMarkdown,
         onSelectionChange: options.onEditorSelectionChange,
+        onImageSelectionChange: element => {
+          if (token === editorInitToken) selectedImage.value = element
+        },
         onFocus: options.onEditorFocus,
         onBlur: options.onEditorBlur,
         appLocale: options.locale.value,
@@ -314,6 +319,7 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
     }
     editorInitToken += 1
     editorReady.value = false
+    selectedImage.value = null
     options.clearDraftSaveTimer()
     options.clearAndroidDocumentSaveTimer()
     uninstallEditorSelectionDiagnostics()
@@ -429,6 +435,7 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
   return {
     editorReady,
     editorFailed,
+    selectedImage,
     retryEditor,
     setEditorElement,
     getEditorElement,

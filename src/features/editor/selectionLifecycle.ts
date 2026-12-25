@@ -387,13 +387,13 @@ export function createEditorSelectionLifecycle(
             : await copyTextToClipboard(payload.text)
           if (
             written &&
-            commandId === 'cut' &&
             options.currentScreen.value === 'editor' &&
             options.editorReady.value &&
             options.getEditor() === activeEditor &&
             isCurrent()
           ) {
-            clipboard.cutSelectionToClipboardData(payload)
+            if (commandId === 'cut') clipboard.cutSelectionToClipboardData(payload)
+            else selection.clearImage()
           }
           return
         }
