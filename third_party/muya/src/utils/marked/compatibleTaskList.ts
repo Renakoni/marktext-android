@@ -158,6 +158,16 @@ function splitIntoRuns(
     const classify = base.ordered ? classifyOrderedItem : classifyBulletItem;
     for (const [index, item] of items.entries()) {
         const listItemType = classify(item);
+        // Marked merges an indented continuation into the preceding text token
+        // after stripping four columns as if it were code. Those columns are
+        // still paragraph content and must not disappear on successive saves.
+        for (const token of item.tokens) {
+            if ((token.type === 'text' || token.type === 'paragraph') && token.raw.includes('\n    ')) {
+                const raw = token.raw.replace(/\n+$/, '');
+                if (raw.replace(/\n {4}/g, '\n') === token.text)
+                    token.text = raw;
+            }
+        }
         const last = runs[runs.length - 1];
         if (last && last.listType === listItemType) {
             last.items.push(item);
