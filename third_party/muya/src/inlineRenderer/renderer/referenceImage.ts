@@ -3,6 +3,7 @@ import type Renderer from './index';
 import { CLASS_NAMES } from '../../config';
 import { getImageSrc } from '../../utils/image';
 import { referenceLabelKey } from '../linkDestination';
+import { renderedObject } from '../readingText';
 
 // reference_image
 export default function referenceImage(
@@ -53,13 +54,14 @@ export default function referenceImage(
     else
         selector += `.${CLASS_NAMES.MU_IMAGE_FAIL}`;
 
+    const placeholder = renderedObject(this.reading, h(selector, tag), token.range);
     return isSuccess
         ? [
-                h(selector, tag),
+                placeholder,
                 // Prefer the resolved URL from the loadImageAsync cache; fall
                 // back to the raw src if the cache hasn't been populated for
                 // some reason.
                 h(`img.${CLASS_NAMES.MU_COPY_REMOVE}`, { props: { alt, src: resolvedSrc ?? src, title } }),
             ]
-        : [h(selector, tag)];
+        : [placeholder];
 }

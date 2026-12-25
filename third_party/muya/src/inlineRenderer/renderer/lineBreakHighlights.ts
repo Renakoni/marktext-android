@@ -1,7 +1,9 @@
 import type { VNode } from 'snabbdom';
 import type { H, Token } from '../types';
 import type Renderer from './index';
+import { CLASS_NAMES } from '../../config';
 import { union } from '../../utils';
+import { renderedText } from '../readingText';
 
 // Empty and out of flow: the `\n` has to stay raw text or the line stops
 // breaking, and a background on a box whose only content is a break paints
@@ -25,4 +27,10 @@ export default function lineBreakHighlights(
     }
 
     return bands;
+}
+
+export function readingBreak(renderer: Renderer, h: H, token: Token, start: number, end: number) {
+    const bands = renderer.lineBreakHighlights(h, token, start, end);
+    const node = h(`span.${CLASS_NAMES.MU_HARD_LINE_BREAK}`, [...bands, h('br')]);
+    return renderedText(renderer.reading, '\n', start, end, node);
 }

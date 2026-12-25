@@ -1,6 +1,8 @@
 import type { HTMLEscapeToken, ISyntaxRenderOptions } from '../types';
 import type Renderer from './index';
 import { CLASS_NAMES } from '../../config';
+import { union } from '../../utils';
+import { renderedText } from '../readingText';
 
 export default function htmlEscape(
     this: Renderer,
@@ -13,20 +15,25 @@ export default function htmlEscape(
     }: ISyntaxRenderOptions & { token: HTMLEscapeToken },
 ) {
     const className = this.getClassName(outerClass, block, token, cursor);
-    const { escapeCharacter } = token;
-    const { start, end } = token.range;
+    return [renderCharacter(this, { h, block, token }, className, token.escapeCharacter, CLASS_NAMES.MU_HTML_ESCAPE)];
+}
 
-    const content = this.highlight(h, block, start, end, token);
-
-    return [
-        h(
-            `span.${className}.${CLASS_NAMES.MU_HTML_ESCAPE}`,
-            {
-                dataset: {
-                    character: escapeCharacter,
-                },
-            },
-            h(`span.${CLASS_NAMES.MU_HTML_ESCAPE_MARKER}`, content),
-        ),
-    ];
+export function renderCharacter(
+    renderer: Renderer,
+    { h, block, token }: Pick<ISyntaxRenderOptions, 'h' | 'block' | 'token'>,
+    className: string,
+    character: string,
+    syntax: string,
+    range = token.range,
+) {
+    const { start, end } = range;
+    const matches = renderer.reading ? token.highlights?.filter(light => union(range, light)) ?? [] : [];
+    const highlight = matches.length
+        ? `.${renderer.getHighlightClassName(matches.some(light => light.active))}`
+        : '';
+    const source = highlight ? block.text.slice(start, end) : renderer.highlight(h, block, start, end, token);
+    const node = h(`span.${className}.${syntax}.mu-rendered-character${highlight}`, {
+        dataset: { character },
+    }, h(`span.${CLASS_NAMES.MU_HTML_ESCAPE_MARKER}`, source));
+    return renderedText(renderer.reading, character, start, end, node);
 }

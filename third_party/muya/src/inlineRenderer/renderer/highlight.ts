@@ -2,6 +2,7 @@ import type Format from '../../block/base/format';
 import type { H, Token } from '../types';
 import type Renderer from './index';
 import { union } from '../../utils';
+import { renderedText } from '../readingText';
 
 // change text to highlight vnode
 export default function highlight(
@@ -32,17 +33,18 @@ export default function highlight(
             const className = this.getHighlightClassName(!!active);
 
             if (pos < start)
-                result.push(text.substring(pos, start));
+                result.push(renderedText(this.reading, text.substring(pos, start), pos));
 
-            result.push(h(`span.${className}`, text.substring(start, end)));
+            const value = text.substring(start, end);
+            result.push(renderedText(this.reading, value, start, end, h(`span.${className}`, value)));
             pos = end;
         }
 
         if (pos < rEnd)
-            result.push(block.text.substring(pos, rEnd));
+            result.push(renderedText(this.reading, text.substring(pos, rEnd), pos));
     }
     else {
-        result = [text.substring(rStart, rEnd)];
+        result = [renderedText(this.reading, text.substring(rStart, rEnd), rStart)];
     }
 
     return result;

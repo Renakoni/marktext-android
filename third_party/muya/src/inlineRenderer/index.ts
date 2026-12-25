@@ -3,6 +3,7 @@ import type ParagraphContent from '../block/content/paragraphContent';
 import type { Muya } from '../muya';
 import type { IRenderCursor } from '../selection/types';
 import type { IParagraphState } from '../state/types';
+import type { IReadingSpan } from './readingText';
 import type { IHighlight, Labels } from './types';
 import { prepareReadingLinks } from '../editor/readOnly';
 import logger from '../utils/logger';
@@ -71,12 +72,11 @@ class InlineRenderer {
             debug.error('Patch can only handle content block');
 
         const tokens = this._tokenizer(block, highlights);
-        const html = this.renderer.output(
-            tokens,
-            block,
-            !this.muya.isReadOnly && cursor && cursor.block === block ? cursor : {},
-        );
+        const spans: IReadingSpan[] | undefined = this.muya.isReadOnly ? [] : undefined;
+        const renderCursor = !spans && cursor?.block === block ? cursor : {};
+        const html = this.renderer.output(tokens, block, renderCursor, spans);
         domNode!.innerHTML = html;
+        block.renderedSpans = spans;
         if (this.muya.isReadOnly)
             prepareReadingLinks(domNode!);
     }
