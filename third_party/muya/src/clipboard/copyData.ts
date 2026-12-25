@@ -222,7 +222,7 @@ function appendPartialState(
     const block = position === 'start' ? startBlock : endBlock;
     const offset = position === 'start' ? startOffset : endOffset;
 
-    if (outBlock && githubAlertBlockType(outBlock)) {
+    if (githubAlertBlockType(outBlock)) {
         const edge = position === 'start' ? firstAlertBodyContent(outBlock) : outBlock.lastContentInDescendant();
         if (edge === block && offset === (position === 'start' ? 0 : block.text.length)) {
             copyState.push(outBlock.getState());
@@ -234,9 +234,11 @@ function appendPartialState(
     // selected side of the container, with the boundary item's own text
     // truncated to the caret, rather than the whole container/item.
     if (/github-alert|block-quote|bullet-list|order-list|task-list/.test(outBlock!.blockName)) {
-        copyState.push(
-            buildPartialContainerState(outBlock as Parent, block, offset, position),
-        );
+        const partial = buildPartialContainerState(outBlock, block, offset, position);
+        if (partial.name === 'github-alert')
+            copyState.push(...partial.children);
+        else
+            copyState.push(partial);
 
         return;
     }
@@ -282,35 +284,16 @@ function appendPartialState(
 
 function collectSameOutMostBlockState(order: ICopyOrder): TState[] {
     const { anchorOutMostBlock, startBlock, endBlock, startOffset, endOffset } = order;
-    const copyState: TState[] = [];
-
     // A table is copied whole (its own cross-cell selection path handles
     // partial rectangles elsewhere).
-    if (anchorOutMostBlock!.blockName === 'table') {
-        copyState.push((anchorOutMostBlock as Parent).getState());
+    if (anchorOutMostBlock.blockName === 'table')
+        return [anchorOutMostBlock.getState()];
 
-        return copyState;
-    }
-
-    if (githubAlertBlockType(anchorOutMostBlock)) {
-        const partial = buildRangeContainerState(anchorOutMostBlock, startBlock, startOffset, endBlock, endOffset);
-        if (partial.name === 'github-alert')
-            return partial.children;
-    }
-
-    // List or block-quote: keep only the selected range, with both boundary
-    // items/paragraphs truncated to the caret.
-    copyState.push(
-        buildRangeContainerState(
-            anchorOutMostBlock as Parent,
-            startBlock,
-            startOffset,
-            endBlock,
-            endOffset,
-        ),
-    );
-
-    return copyState;
+    // A partial alert selection carries only its body, without a new alert title.
+    const partial = buildRangeContainerState(anchorOutMostBlock, startBlock, startOffset, endBlock, endOffset);
+    if (partial.name === 'github-alert')
+        return partial.children;
+    return [partial];
 }
 
 function collectCopyState(order: ICopyOrder): TState[] {

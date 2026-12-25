@@ -328,6 +328,22 @@ describe('gitHub Alert editing', () => {
         );
         expect(muya.editor.clipboard.getClipboardData().text).toBe('pha\n\nBeta\n\nGa\n');
     });
+
+    it.each([false, true])('copies only the selected part of an alert next to a paragraph, reversed=%s', (reversed) => {
+        const muya = boot('> [!TIP]\n> Alpha\n\nBeta');
+        const page = muya.editor.scrollPage!;
+        const a = page.firstContentInDescendant()!;
+        const b = page.lastContentInDescendant()!;
+        const start = { block: a, path: a.path, offset: 2 };
+        const end = { block: b, path: b.path, offset: 4 };
+        const selection = muya.editor.selection;
+        selection.setSelection(reversed ? end : start, reversed ? start : end);
+        expect(muya.editor.clipboard.getClipboardData().text).toBe('pha\n\nBeta\n');
+        start.offset = 0;
+        selection.setSelection(reversed ? end : start, reversed ? start : end);
+        expect(muya.editor.clipboard.getClipboardData().text).toBe('> [!TIP]\n> Alpha\n\nBeta\n');
+    });
+
     it('keeps a reference link named !NOTE as body content when converting a quote', () => {
         const muya = boot('> [!NOTE]\n> Body\n\n[!NOTE]: https://example.com');
         const quote = muya.editor.scrollPage!.firstChild as Parent;
