@@ -17,8 +17,7 @@ import Format from '../format';
 //   - Collapsed selection (toggle-then-type): the caret stays BETWEEN the
 //     markers so the next keystroke is captured INSIDE the format.
 //
-// `_addFormat` only reads/writes `this.text`, so a structurally-typed
-// fake `this` is enough — no Muya bootstrap needed.
+// Use the active highlight syntax setting without bootstrapping Muya.
 
 interface IOffset {
     offset: number;
@@ -29,14 +28,14 @@ interface IOffset {
 // the signature the helper here actually invokes.
 interface IFormatProtoAddFormat {
     _addFormat: (
-        this: { text: string },
+        this: { text: string; muya: { options: { highlightSyntax: boolean } } },
         type: string,
         cursor: { start: IOffset; end: IOffset },
     ) => void;
 }
 
-function applyAddFormat(text: string, start: number, end: number, type: string) {
-    const fakeThis = { text } as { text: string };
+function applyAddFormat(text: string, start: number, end: number, type: string, highlightSyntax = false) {
+    const fakeThis = { text, muya: { options: { highlightSyntax } } };
     const startOffset: IOffset = { offset: start };
     const endOffset: IOffset = { offset: end };
     (Format.prototype as unknown as IFormatProtoAddFormat)._addFormat.call(fakeThis, type, {
@@ -81,6 +80,11 @@ describe('format._addFormat caret/selection placement after wrapping', () => {
             expect(text).toBe('$abc$');
             expect(start).toBe(1);
             expect(end).toBe(4);
+        });
+
+        it('keeps the selected text inside the enabled highlight delimiters', () => {
+            expect(applyAddFormat('abc', 0, 3, 'mark', true)).toEqual({ text: '==abc==', start: 2, end: 5 });
+            expect(applyAddFormat('abc', 1, 1, 'mark', true)).toEqual({ text: 'a====bc', start: 3, end: 3 });
         });
 
         it('mid-text selection: "hello world" select "world" -> "world" still selected', () => {
