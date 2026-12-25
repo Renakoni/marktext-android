@@ -136,6 +136,18 @@ final class SharePreparation {
         return directory;
     }
 
+    static File writeSharePng(Context context, byte[] png) throws IOException {
+        // Only share the rendered image. No caller-supplied path or provider URI.
+        if (png.length == 0) {
+            throw new IOException("Image export was empty");
+        }
+        File image = new File(createShareDirectory(context), "Image.png");
+        try (FileOutputStream output = new FileOutputStream(image)) {
+            output.write(png);
+        }
+        return image;
+    }
+
     static Uri writeShareCacheFile(
         Context context,
         File directory,

@@ -114,6 +114,7 @@ export const ja = {
   'editor.viewer.zoomIn': '拡大',
   'editor.viewer.zoomOut': '縮小',
   'editor.viewer.fit': '画面に合わせる',
+  'editor.viewer.shareFailed': '画像を共有できませんでした',
   'editor.viewer.failed': '画像を表示できません',
   'editor.actions.readingMode': '閲覧モード',
   'editor.actions.exitReadingMode': '閲覧モードを終了',

@@ -114,6 +114,7 @@ export const es = {
   'editor.viewer.zoomIn': 'Acercar',
   'editor.viewer.zoomOut': 'Alejar',
   'editor.viewer.fit': 'Ajustar a la pantalla',
+  'editor.viewer.shareFailed': 'No se pudo compartir la imagen',
   'editor.viewer.failed': 'No se pudo mostrar la imagen',
   'editor.actions.readingMode': 'Modo de lectura',
   'editor.actions.exitReadingMode': 'Salir del modo de lectura',

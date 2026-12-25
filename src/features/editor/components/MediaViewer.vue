@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { AndroidDocuments, isAndroidDocumentAccessAvailable } from '../../../lib/androidDocuments'
 import { useI18n } from '../../../lib/i18n'
 import { useModalFocus } from '../../../lib/modalFocus'
-import { diagramBlob, transformMedia, type EditorMedia, type ViewerPoint } from '../mediaViewer'
+import { diagramBlob, exportMediaPng, transformMedia, type EditorMedia, type ViewerPoint } from '../mediaViewer'
 
-const props = defineProps<{ media: EditorMedia }>()
+const props = defineProps<{ media: EditorMedia; dark: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
 const modal = ref<HTMLElement | null>(null)
@@ -15,6 +16,25 @@ const source = typeof props.media.source === 'string'
   ? props.media.source
   : URL.createObjectURL(diagramBlob(props.media.source))
 const failed = ref(false)
+const sharing = ref(false)
+const shareFailed = ref(false)
+const canShare = isAndroidDocumentAccessAvailable() &&
+  (typeof props.media.source !== 'string' || /^(data:|blob:)/i.test(source) || new URL(source, location.href).origin === location.origin)
+
+async function share() {
+  if (!image.value || sharing.value) return
+  sharing.value = true
+  shareFailed.value = false
+  try {
+    const base64 = await exportMediaPng(props.media, image.value, props.dark)
+    if (modal.value?.isConnected) await AndroidDocuments.sharePng({ base64 })
+  } catch {
+    shareFailed.value = true
+  } finally {
+    sharing.value = false
+  }
+}
+
 const center = { x: 0, y: 0 }
 const view = ref({ ...center, scale: 1 })
 const pointers = new Map<number, ViewerPoint>()
@@ -83,6 +103,22 @@ onBeforeUnmount(() => {
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
       </button>
       <strong>{{ media.label }}</strong>
+      <button
+        v-if="canShare"
+        class="icon-button"
+        type="button"
+        :disabled="sharing || failed"
+        :aria-label="t('editor.actions.share')"
+        data-testid="viewer-share-png"
+        @click="share"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="6" cy="12" r="2.5" />
+          <circle cx="18" cy="6" r="2.5" />
+          <circle cx="18" cy="18" r="2.5" />
+          <path d="M8 11l8-4M8 13l8 4" />
+        </svg>
+      </button>
     </header>
     <div
       ref="stage"
@@ -107,6 +143,7 @@ onBeforeUnmount(() => {
       >
     </div>
     <footer>
+      <p v-if="shareFailed" role="alert">{{ t('editor.viewer.shareFailed') }}</p>
       <button class="icon-button" type="button" :disabled="view.scale <= 1"
         :aria-label="t('editor.viewer.zoomOut')" data-testid="viewer-zoom-out" @click="zoom(1 / 1.5)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
@@ -140,12 +177,14 @@ header, footer {
   padding: 6px 12px;
 }
 strong {
+  flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 15px;
 }
-footer { justify-content: center; }
+footer { justify-content: center; flex-wrap: wrap; }
+footer p { width: 100%; text-align: center; }
 .viewer-fit {
   min-width: 72px;
   height: 40px;

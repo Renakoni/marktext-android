@@ -45,3 +45,52 @@ export function transformMedia(
     y: offset('y', image.naturalHeight, viewport.height),
   }
 }
+
+// Chromium will not paint Mermaid's HTML labels into a readable canvas.
+// Regenerate only these diagrams with SVG text, in the shared render queue.
+async function mermaidTextImage(code: string, dark: boolean) {
+  const { renderDiagramForExport } = await import('@muyajs/core')
+  const target = document.createElement('div')
+  target.setAttribute('aria-hidden', 'true')
+  target.style.cssText = 'position:fixed;left:-100vw;top:0;width:100vw;pointer-events:none;opacity:0'
+  document.body.appendChild(target)
+  try {
+    await renderDiagramForExport({
+      type: 'mermaid', target, code, htmlLabels: false,
+      mermaidTheme: dark ? 'dark' : 'default', vegaTheme: '', plantumlServer: '', sequenceTheme: 'hand',
+    })
+    const svg = target.querySelector('svg')
+    if (!svg) throw new Error('No Mermaid image was rendered')
+    const url = URL.createObjectURL(diagramBlob(svg))
+    try {
+      const image = new Image()
+      image.src = url
+      await image.decode()
+      return image
+    } finally {
+      URL.revokeObjectURL(url)
+    }
+  } finally {
+    target.remove()
+  }
+}
+
+export async function exportMediaPng(media: EditorMedia, preview: HTMLImageElement, dark: boolean) {
+  const redraw = media.diagram?.type === 'mermaid' && typeof media.source !== 'string'
+    && media.source.querySelector('foreignObject')
+  const image = redraw ? await mermaidTextImage(media.diagram!.code, dark) : preview
+  if (!image.naturalWidth) await image.decode()
+
+  const canvas = document.createElement('canvas')
+  canvas.width = image.naturalWidth
+  canvas.height = image.naturalHeight
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('Image export failed')
+  if (media.diagram) {
+    const themed = media.diagram.type === 'mermaid' || media.diagram.type === 'vega-lite'
+    context.fillStyle = dark && themed ? '#1e1e1e' : '#fff'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+  }
+  context.drawImage(image, 0, 0)
+  return canvas.toDataURL('image/png').split(',')[1]
+}

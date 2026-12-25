@@ -115,6 +115,7 @@ export const de = {
   'editor.viewer.zoomIn': 'Vergrößern',
   'editor.viewer.zoomOut': 'Verkleinern',
   'editor.viewer.fit': 'An Bildschirm anpassen',
+  'editor.viewer.shareFailed': 'Dieses Bild konnte nicht geteilt werden',
   'editor.viewer.failed': 'Bild kann nicht angezeigt werden',
   'editor.actions.readingMode': 'Lesemodus',
   'editor.actions.exitReadingMode': 'Lesemodus beenden',

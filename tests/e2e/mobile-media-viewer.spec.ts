@@ -33,3 +33,30 @@ test('diagram preview zooms without duplicating live SVG ids or leaving the docu
   await expect(dialog).toBeHidden()
   await expect(page.locator('.mu-editor')).toHaveAttribute('contenteditable', 'false')
 })
+
+test('Android receives a standalone PNG for a diagram with text labels', async ({ page }) => {
+  await installAndroidAppMock(page)
+  await openLocalDraft(page, {
+    id: 'diagram-export',
+    title: /Image export/,
+    markdown: '# Image export\n\n```mermaid\ngraph LR\n  A[First stage] --> B[Second stage]\n```\n',
+  })
+  await page.locator('.mu-diagram-view').click({ timeout: 30000 })
+  await page.getByTestId('viewer-share-png').click()
+  await expect.poll(() => page.evaluate(() => (window as MockCapacitorWindow).__sharedPng?.slice(0, 8)))
+    .toBe('iVBORw0K')
+  const hasDrawing = await page.evaluate(async () => {
+    const image = new Image()
+    image.src = 'data:image/png;base64,' + (window as MockCapacitorWindow).__sharedPng
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = image.naturalWidth
+    canvas.height = image.naturalHeight
+    const context = canvas.getContext('2d')!
+    context.drawImage(image, 0, 0)
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data
+    return pixels.some((channel, i) => channel !== pixels[i % 4])
+  })
+  expect(hasDrawing).toBe(true)
+  await expect(page.getByTestId('viewer-close')).toBeVisible()
+})
