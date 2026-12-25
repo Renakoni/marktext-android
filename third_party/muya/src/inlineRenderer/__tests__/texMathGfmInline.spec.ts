@@ -94,5 +94,7 @@ it('renders GFM fences with dollar math off, including on the clipboard', () => 
 it('preserves GitHub math through sanitized HTML clipboard input', () => {
     const markdown = '```math\nx < y\n```';
     const html = getSanitizeClipboardHtml(markdown, { texMathDollars: false, texMathGfm: true });
+    expect(html).toContain('class="multiple-math"');
+    expect(html).toContain('data-math-style="gfm"');
     expect(new HtmlToMarkdown().generate(html).trim()).toBe(markdown);
 });

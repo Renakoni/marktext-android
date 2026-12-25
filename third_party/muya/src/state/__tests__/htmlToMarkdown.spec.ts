@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { describe, expect, it } from 'vitest';
+import { getSanitizeClipboardHtml } from '../../utils/marked/getClipboardHtml';
 import HtmlToMarkdown from '../htmlToMarkdown';
 
 function convert(html: string): string {
@@ -135,4 +136,9 @@ describe('htmlToMarkdown - Google Docs style inline formatting', () => {
             convert('<p>Plain <strong>boldword</strong> and <em>italicword</em> end.</p>'),
         ).toBe('Plain **boldword** and *italicword* end.');
     });
+});
+
+it.each(['```math\nx < y\n```', '$$\nx < y\n$$'])('preserves clipboard math when pasted between paragraphs: %s', (markdown) => {
+    const html = getSanitizeClipboardHtml(markdown, { texMathGfm: true });
+    expect(convert(`<p>Before</p>${html}<p>After</p>`)).toBe(`Before\n\n${markdown}\n\nAfter`);
 });

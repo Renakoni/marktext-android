@@ -262,21 +262,18 @@ export function usePluginsAddRules(turndownService: TurndownService) {
         },
     });
 
-    // Handle multiple math lines
+    // Turndown can parse in a different document. Match the element rather
+    // than its realm's HTMLElement constructor.
     turndownService.addRule('multiplemath', {
         filter(node: Node) {
-            return (
-                node instanceof HTMLElement
-                && node.nodeName === 'PRE'
-                && node.classList.contains('multiple-math')
-            );
+            return node.nodeName === 'PRE' && 'classList' in node && node.classList.contains('multiple-math');
         },
         replacement(content: string, node: Node) {
-            if (isHTMLElement(node) && node.dataset.mathStyle === 'gfm') {
+            if ('getAttribute' in node && node.getAttribute('data-math-style') === 'gfm') {
                 const fence = '`'.repeat(codeFenceLength(content.split('\n'), '`'));
-                return `${fence}math\n${content}\n${fence}`;
+                return `\n\n${fence}math\n${content}\n${fence}\n\n`;
             }
-            return `$$\n${content}\n$$`;
+            return `\n\n$$\n${content}\n$$\n\n`;
         },
     });
 
