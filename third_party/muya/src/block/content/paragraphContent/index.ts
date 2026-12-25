@@ -26,37 +26,9 @@ import logger from '../../../utils/logger';
 import Format from '../../base/format';
 import OrderList from '../../commonMark/orderList';
 import TaskList from '../../gfm/taskList';
+import { moveListItems } from '../../listOperations';
+import { convertIndentedParagraphs } from '../../paragraphIndentation';
 import { ScrollPage } from '../../scrollPage';
-
-// `_unindentListItem` / `_indentListItem` walk parents typed as the loose
-// `Parent` super-class; at runtime the relevant nodes are always one of
-// these three list kinds, which carry a `meta` field with the bullet/order
-// shape. Narrow once instead of casting per access.
-type TListBlock = BulletList | OrderList | TaskList;
-
-// Markdown continues a list only while items keep the same bullet or ordered
-// delimiter.
-function listMarker(list: TListBlock): string {
-    return 'delimiter' in list.meta ? list.meta.delimiter : list.meta.marker;
-}
-
-// The number an ordered list numbers from, or `undefined` for the unordered
-// kinds; the split paths below have to rebase it for task lists as well.
-function orderedListStart(list: TListBlock): number | undefined {
-    if (list instanceof OrderList)
-        return list.meta.start;
-
-    if (list.blockName !== 'task-list')
-        return undefined;
-
-    const { meta } = list as TaskList;
-    return meta.ordered ? meta.start : undefined;
-}
-
-enum UnindentType {
-    INDENT,
-    REPLACEMENT,
-}
 
 function isListItemBlock(block: Nullable<Parent>): block is Parent {
     return block?.blockName === 'list-item' || block?.blockName === 'task-list-item';
@@ -66,11 +38,6 @@ function isListBlock(block: Nullable<Parent>): block is Parent {
     return block?.blockName === 'bullet-list'
         || block?.blockName === 'order-list'
         || block?.blockName === 'task-list';
-}
-
-// Task lists hold task items; bullet and ordered lists hold plain items.
-function holdsItemKind(list: Parent, listItem: Parent) {
-    return (list.blockName === 'task-list') === (listItem.blockName === 'task-list-item');
 }
 
 const debug = logger('paragraph:content');
@@ -688,271 +655,24 @@ class ParagraphContent extends Format {
         }
     }
 
-    private _getUnindentType(): Nullable<UnindentType> {
-        if (!this.isCollapsed)
-            return null;
-
-        const { parent } = this;
-        const listItem = parent!.parent;
-        const list = listItem?.parent;
-        const listParent = list?.parent;
-
-        // Only a paragraph of a nested list item can be outdented. Checking the
-        // great-grandparent alone also matched `list item > quote > quote`,
-        // and "outdenting" that moved the inner quote into the outer list
-        // (#5342).
-        if (!isListItemBlock(listItem) || !isListBlock(list) || !isListItemBlock(listParent))
-            return null;
-
-        return list.prev || listItem.prev ? UnindentType.INDENT : UnindentType.REPLACEMENT;
+    private _canUnindentListItem() {
+        const item = this.parent?.parent;
+        const list = item?.parent;
+        return this.isCollapsed && isListItemBlock(item) && isListBlock(list) && isListItemBlock(list.parent);
     }
 
     private _canIndentListItem() {
-        const { parent } = this;
-        if (parent!.blockName !== 'paragraph' || !parent!.parent)
-            return false;
-
-        const listItem = parent?.parent;
-        // Now we know it's a list item. Check whether we can indent the list item.
-        const list = listItem?.parent;
-
-        if (listItem == null || list == null)
-            return false;
-
-        if (
-            (listItem.blockName !== 'list-item'
-                && listItem.blockName !== 'task-list-item')
-            || !this.isCollapsed
-        ) {
-            return false;
-        }
-
-        return list && /ol|ul/.test(list.tagName) && listItem.prev;
+        const item = this.parent?.parent;
+        return this.isCollapsed && isListItemBlock(item) && !!item.prev;
     }
 
-    private _placeCursorIn(block: Nullable<Parent>, startOffset: number, endOffset: number) {
-        block?.firstContentInDescendant()?.setCursor(startOffset, endOffset, true);
-    }
-
-    private _unindentListItem(type: UnindentType) {
-        const { parent } = this;
-        const listItem = parent?.parent;
-        const list = listItem?.parent;
-        const listParent = list?.parent;
+    private _moveListItem(direction: 'indent' | 'outdent') {
+        const item = this.parent?.parent;
         const cursor = this.getCursor();
-
-        if (
-            parent == null
-            || listItem == null
-            || list == null
-            || listParent == null
-            || cursor == null
-        ) {
+        if (!item || !cursor)
             return;
-        }
-
-        const { start, end } = cursor;
-
-        const cursorParagraphOffset = listItem.offset(parent);
-
-        // At runtime, when unindentListItem runs, the surrounding `list`
-        // is always one of the three list block kinds — narrow once
-        // so `meta` resolves without `as any`.
-        const listAsList = list as TListBlock;
-        const newListItem = this._insertOutdentedListItem(listItem, listParent, listAsList);
-
-        // The nested child list only exists to carry the SIBLING LIST
-        // ITEMS that stay indented below the outdented item.
-        if (
-            listItem.next
-            && newListItem.lastChild!.blockName !== list.blockName
-        ) {
-            const state = {
-                name: list.blockName,
-                meta: { ...listAsList.meta },
-                children: [],
-            };
-            const childList = ScrollPage.loadBlock(state.name).create(
-                this.muya,
-                state,
-            );
-            newListItem.append(childList, 'user');
-        }
-
-        if (listItem.next) {
-            const offset = list.offset(listItem);
-
-            list.forEachAt(offset + 1, undefined, (node) => {
-                if (node.isParent()) {
-                    (newListItem.lastChild as Parent).append(
-                        node.clone() as Parent,
-                        'user',
-                    );
-                }
-                node.remove();
-            });
-        }
-
-        if (list.next) {
-            const offset = listParent.offset(list);
-            listParent.forEachAt(offset + 1, undefined, (node) => {
-                if (node.isParent()) {
-                    // Blocks that followed the nested list are the list
-                    // item's own trailing content (paragraphs etc.), not
-                    // list items — putting them inside a list block
-                    // corrupts the state and the next composed op crashes
-                    // ot-json1 (#4899). Append them to the item itself.
-                    newListItem.append(node.clone() as Parent, 'user');
-                }
-                node.remove();
-            });
-        }
-
-        // When the outer item started directly with this first nested item,
-        // its entire content is now part of the promoted copy.
-        if (type === UnindentType.REPLACEMENT) {
-            const emptyParent = listParent.isOnlyChild() ? listParent.parent! : listParent;
-            emptyParent.remove();
-        }
-        else if (listItem.isOnlyChild()) {
-            list.remove();
-        }
-        else {
-            listItem.remove();
-        }
-
-        this._placeCursorIn(
-            newListItem.find(cursorParagraphOffset) as Parent,
-            start.offset,
-            end.offset,
-        );
-    }
-
-    // Puts a copy of `listItem` into the list around `parentItem`, right after
-    // it, and returns the copy. A list holds one item kind (plain items in
-    // bullet and ordered lists, task items in task lists), so when the kinds
-    // differ the outer list is split after `parentItem` and the item gets a
-    // list of its own kind, with the items that followed `parentItem` in a
-    // list of the outer kind after it. That is the structure the parser builds
-    // for such a list, so the document stays the same across a reopen (#5341).
-    private _insertOutdentedListItem(listItem: Parent, parentItem: Parent, nestedList: TListBlock): Parent {
-        const outerList = parentItem.parent as TListBlock;
-
-        if (listItem.blockName === parentItem.blockName) {
-            const newListItem = listItem.clone() as Parent;
-            outerList.insertAfter(newListItem, parentItem);
-
-            return newListItem;
-        }
-
-        const { muya } = this;
-        const container = outerList.parent!;
-
-        let tailList: Parent | null = null;
-        if (parentItem.next) {
-            const offset = outerList.offset(parentItem);
-            const tailItems: Parent[] = [];
-            outerList.forEachAt(offset + 1, undefined, node => tailItems.push(node as Parent));
-            const outerStart = orderedListStart(outerList);
-            const meta = outerStart !== undefined
-                ? { ...outerList.meta, start: outerStart + offset + 1 }
-                : { ...outerList.meta };
-            tailList = ScrollPage.loadBlock(outerList.blockName).create(muya, {
-                name: outerList.blockName,
-                meta,
-                children: tailItems.map(node => node.getState()),
-            });
-            tailItems.forEach(node => node.remove());
-        }
-
-        const following = outerList.next as Nullable<TListBlock>;
-        if (
-            !tailList
-            && following?.blockName === nestedList.blockName
-            && orderedListStart(nestedList) === undefined
-            && listMarker(following) === listMarker(nestedList)
-        ) {
-            const newListItem = listItem.clone() as Parent;
-            following.insertBefore(newListItem, following.firstChild as Parent);
-
-            return newListItem;
-        }
-
-        // With the same marker the new list is still part of the outer
-        // markdown list, so it shares that list's looseness.
-        const loose = listMarker(outerList) === listMarker(nestedList)
-            ? outerList.meta.loose
-            : nestedList.meta.loose;
-        const nestedStart = orderedListStart(nestedList);
-        const meta = nestedStart !== undefined
-            ? { ...nestedList.meta, loose, start: nestedStart + nestedList.offset(listItem) }
-            : { ...nestedList.meta, loose };
-        const newList: Parent = ScrollPage.loadBlock(nestedList.blockName).create(muya, {
-            name: nestedList.blockName,
-            meta,
-            children: [listItem.getState()],
-        });
-        container.insertAfter(newList, outerList);
-        if (tailList)
-            container.insertAfter(tailList, newList);
-
-        return newList.firstChild as Parent;
-    }
-
-    // A sublist of the other item kind that shares the marker is still the same
-    // markdown list, so a new list placed after it must share its looseness to
-    // reopen unchanged.
-    private _indentedListMeta(list: TListBlock, previousChild: Nullable<Parent>) {
-        const meta = { ...list.meta };
-        if (isListBlock(previousChild)) {
-            const sublist = previousChild as TListBlock;
-            if (listMarker(sublist) === listMarker(list))
-                meta.loose = sublist.meta.loose;
-        }
-
-        return meta;
-    }
-
-    private _indentListItem() {
-        const { parent, muya } = this;
-        const listItem = parent?.parent;
-        const list = listItem?.parent;
-        const prevListItem = listItem?.prev;
-        const { start, end } = this.getCursor()!;
-
-        if (parent == null || listItem == null || list == null)
-            return;
-
-        // Remember the offset of cursor paragraph in listItem
-        const offset = listItem.offset(parent);
-
-        // Join the previous item's trailing sublist only when it holds this
-        // item's kind; a task item never goes into a bullet list or the other
-        // way round (#5349).
-        let newList = prevListItem?.lastChild as Nullable<Parent>;
-
-        if (!isListBlock(newList) || !holdsItemKind(newList, listItem)) {
-            const state = {
-                name: list.blockName,
-                meta: this._indentedListMeta(list as TListBlock, newList),
-                children: [listItem.getState()],
-            };
-            newList = ScrollPage.loadBlock(state.name).create(muya, state);
-            prevListItem!.append(newList as Parent, 'user');
-        }
-        else {
-            (newList as Parent).append(listItem.clone() as Parent, 'user');
-        }
-
-        listItem.remove();
-
-        // newList.lastChild is the just-appended list-item (a Parent) at
-        // runtime; find/firstContentInDescendant live on Parent. find()
-        // returns the matched TreeNode (which is itself a Parent at runtime
-        // for nested-list cases).
-        const matched = ((newList as Parent).lastChild as Parent).find(offset) as Parent | undefined;
-        const cursorBlock = matched?.firstContentInDescendant();
-        cursorBlock?.setCursor(start.offset, end.offset, true);
+        const replacements = moveListItems([item], direction);
+        replacements?.get(this)?.setCursor(cursor.anchor.offset, cursor.focus.offset, true);
     }
 
     private _checkCursorAtEndFormat(): Nullable<{ offset: number }> {
@@ -1006,11 +726,16 @@ class ParagraphContent extends Format {
             return;
 
         if (event.shiftKey) {
-            const unindentType = this._getUnindentType();
+            if (this._canUnindentListItem()) {
+                this._moveListItem('outdent');
+                return;
+            }
 
-            if (unindentType != null)
-                this._unindentListItem(unindentType);
-
+            const lineStart = start.offset === 0 ? 0 : this.text.lastIndexOf('\n', start.offset - 1) + 1;
+            if (!this.isCollapsed || /^[ \t]+$/.test(this.text.slice(lineStart, Math.max(lineStart + 1, start.offset)))) {
+                this.insertTab(true);
+                convertIndentedParagraphs([this], this.getCursor()!);
+            }
             return;
         }
 
@@ -1027,7 +752,7 @@ class ParagraphContent extends Format {
         }
 
         if (start.offset === 0 && this._canIndentListItem()) {
-            this._indentListItem();
+            this._moveListItem('indent');
             return;
         }
 
@@ -1035,6 +760,7 @@ class ParagraphContent extends Format {
             return;
 
         this.insertTab();
+        convertIndentedParagraphs([this], this.getCursor()!);
     }
 }
 
