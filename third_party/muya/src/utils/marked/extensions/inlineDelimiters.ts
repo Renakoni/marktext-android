@@ -2,6 +2,7 @@ import type { Lexer, MarkedExtension, Token, Tokens } from 'marked';
 import type { IDelimiterRun, IDelimiterSpan } from '../../delimiters';
 import { Tokenizer } from 'marked';
 import { codePointBefore, codePointCharAt, delimiterFlanking, delimiterType, isCjkLabelCloser, pairDelimiters } from '../../delimiters';
+import { endListItemsAtFancyMarkers } from './fancyLists';
 import { createLexer } from './longLines';
 
 interface IBoundaryChars {
@@ -146,7 +147,7 @@ function applyDelimiters<ParserOutput, RendererOutput>(tokens: Token[], lexer: L
         tokens.push(token);
 }
 
-export default function inlineDelimitersExtension(cjkEmphasis = true, highlightSyntax = false): MarkedExtension {
+export default function inlineDelimitersExtension(cjkEmphasis = true, highlightSyntax = false, fancyLists = false): MarkedExtension {
     const boundaries = new WeakMap<Lexer<unknown, unknown>, IBoundaryChars>();
     const processed = new WeakSet<Token[]>();
     const withLabelEdges = <T, ParserOutput, RendererOutput>(lexer: Lexer<ParserOutput, RendererOutput>, tokenize: () => T): T => {
@@ -222,6 +223,8 @@ export default function inlineDelimitersExtension(cjkEmphasis = true, highlightS
                 const block = this.block;
                 return (source, options) => {
                     const lexer = createLexer(options);
+                    if (fancyLists)
+                        endListItemsAtFancyMarkers(lexer);
                     const inlineTokens = lexer.inlineTokens.bind(lexer);
                     lexer.inlineTokens = (source, tokens = []) => {
                         const edges = boundaries.get(lexer) ?? { before: '\n', after: '\n' };

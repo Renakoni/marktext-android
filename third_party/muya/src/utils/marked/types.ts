@@ -1,5 +1,6 @@
 import type { MarkedToken, Tokens } from 'marked';
 import type { IMathOptions } from '../../inlineRenderer/types';
+import type { ListDelimiter, ListStyle } from '../listMarker';
 import type { IGithubAlertToken } from './extensions/githubAlerts';
 import type { IMultilineBlockquoteToken } from './extensions/multilineBlockquote';
 
@@ -9,6 +10,7 @@ export interface ILexOption extends IMathOptions {
     cjkEmphasis?: boolean;
     superSubScript?: boolean;
     highlightSyntax?: boolean;
+    fancyLists?: boolean;
     multilineBlockquote?: boolean;
     inlineDiff?: boolean;
     githubAlerts?: boolean;
@@ -28,6 +30,8 @@ export type ListItemToken = Tokens.ListItem & {
 export type ListToken = Tokens.List & {
     listType: 'order' | 'bullet' | 'task';
     items: ListItemToken[];
+    style?: ListStyle;
+    delimiter?: ListDelimiter;
 };
 
 // Block-level tokens emitted by extensions (footnote, math, frontmatter)
