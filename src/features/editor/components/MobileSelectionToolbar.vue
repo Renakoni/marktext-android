@@ -215,10 +215,13 @@ function readEditorEditability() {
 function updateFromSelection() {
   const image = props.selectedImage
   const snapshot = image ? null : getDomSelectionSnapshot(props.host)
-  const rect = image?.getBoundingClientRect() ?? snapshot?.rect
+  const rect = image ? (image.querySelector('img') ?? image).getBoundingClientRect() : snapshot?.rect
+  const imageViewport = image ? props.host?.getBoundingClientRect() : undefined
   const nextVisible = image
     ? props.editorReady && !props.suspended && props.host?.contains(image) && rect &&
-      rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight
+      rect.width > 0 && rect.height > 0 && imageViewport &&
+      rect.bottom > imageViewport.top && rect.top < imageViewport.bottom &&
+      rect.right > imageViewport.left && rect.left < imageViewport.right
     : shouldShowSelectionToolbar({
         editorReady: props.editorReady,
         suspended: props.suspended,
@@ -244,7 +247,7 @@ function updateFromSelection() {
   const placed = computeSelectionToolbarPlacement(rect, box, {
     width: window.innerWidth,
     height: window.innerHeight,
-  })
+  }, imageViewport)
 
   left.value = placed.left
   top.value = placed.top
@@ -478,6 +481,7 @@ watch(
     data-testid="mobile-selection-toolbar"
     @touchstart.prevent
     @mousedown.prevent
+    @click="selectedImage && $event.stopPropagation()"
   >
     <div v-if="showClipboardRow" class="selection-toolbar-row">
       <button
@@ -493,7 +497,7 @@ watch(
         @touchstart="pressedCommandId = command.commandId"
         @touchcancel="pressedCommandId = null"
         @touchend.prevent="runCommandFromTouch(command.commandId, $event)"
-        @click.stop="runCommand(command.commandId)"
+        @click="runCommand(command.commandId)"
       >
         <svg
           v-if="command.iconName === 'copy'"

@@ -133,6 +133,7 @@ export function computeSelectionToolbarPlacement(
   rect: SelectionRect,
   toolbar: SelectionToolbarBox,
   viewport: { width: number; height: number },
+  imageViewport?: Pick<SelectionRect, 'top' | 'bottom'>,
 ): SelectionToolbarPlacement {
   const margin = SELECTION_TOOLBAR_VIEWPORT_MARGIN
   const gap = SELECTION_TOOLBAR_SELECTION_GAP
@@ -140,6 +141,17 @@ export function computeSelectionToolbarPlacement(
   const centerX = (rect.left + rect.right) / 2
   const maxLeft = Math.max(margin, viewport.width - margin - toolbar.width)
   const left = clamp(centerX - toolbar.width / 2, margin, maxLeft)
+
+  if (imageViewport) {
+    // Keep the controls at the lower edge of the selected picture. Placing
+    // them above it would cover the previous paragraph or the app header.
+    const minTop = Math.max(margin, imageViewport.top + margin)
+    const maxTop = Math.max(minTop, Math.min(viewport.height, imageViewport.bottom) - toolbar.height - margin)
+    const top = rect.height >= toolbar.height + 2 * gap
+      ? rect.bottom - gap - toolbar.height
+      : rect.bottom + gap
+    return { left, top: clamp(top, minTop, maxTop), placement: 'below' }
+  }
 
   const aboveTop = rect.top - gap - toolbar.height
   if (aboveTop >= margin) {

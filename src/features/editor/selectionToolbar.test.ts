@@ -208,6 +208,17 @@ describe('selection toolbar visibility', () => {
 })
 
 describe('selection toolbar placement', () => {
+  it('anchors inside a tall selected image, clear of the preceding heading and editor chrome', () => {
+    const editor = { top: 100, bottom: 600 }
+    const rect = createRect({ top: 170, height: 180, bottom: 350 })
+    const placed = computeSelectionToolbarPlacement(rect, TOOLBAR, VIEWPORT, editor)
+    expect(placed.top).toBeGreaterThan(rect.top)
+    expect(placed.top + TOOLBAR.height).toBeLessThan(rect.bottom)
+    const tall = createRect({ top: -200, bottom: 1200, height: 1400 })
+    const clipped = computeSelectionToolbarPlacement(tall, TOOLBAR, VIEWPORT, editor)
+    expect(clipped.top + TOOLBAR.height).toBeLessThan(editor.bottom)
+  })
+
   it('centers above the selection when there is room', () => {
     const placed = computeSelectionToolbarPlacement(createRect(), TOOLBAR, VIEWPORT)
 
