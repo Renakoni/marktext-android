@@ -16,7 +16,7 @@
     "test:muya": "pnpm --dir third_party/muya run test",
     "test:e2e": "playwright test",
     "types:muya": "tsc -p tsconfig.muya.json",
-    "typecheck": "pnpm types:muya && vue-tsc -b",
+    "typecheck": "pnpm types:muya && vue-tsc -b --explainFiles",
     "lint": "eslint . --max-warnings 0",
     "build": "pnpm typecheck && vite build",
     "preview": "vite preview",
