@@ -16,7 +16,7 @@ import { MarkdownToState } from '../state/markdownToState';
 import { isAnyListState, isParagraphState } from '../state/types';
 import { getClipboardImageFile, getCopyTextType, isStandaloneTableHtml, normalizePastedHTML } from '../utils/paste';
 import { mergePasteIntoHeading } from './mergePasteIntoHeading';
-import { insertImageSrc, resolveImageSrc, tryReplaceSelectedImage } from './pasteImage';
+import { insertImageSrc, isClipboardImage, replaceSelectedImageSource, resolveImageSrc, tryReplaceSelectedImage } from './pasteImage';
 import { tryPasteUrl } from './pasteUrl';
 import { PasteType } from './types';
 
@@ -632,6 +632,11 @@ async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void>
     if (!data.text && !data.html && !data.imageFile && !muya.options.clipboardFilePath)
         return;
 
+    const copiedImage = data.pasteType === PasteType.NORMAL
+        && isClipboardImage(data.text, data.html, !!clipboard.selection.image);
+    if (copiedImage && clipboard.selection.image)
+        return replaceSelectedImageSource(clipboard, data.text);
+
     // A selected inline image collapses the text selection, so handle the
     // "paste an image over a selected image" replace before reading the
     // (now absent) text selection.
@@ -642,16 +647,17 @@ async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void>
     if (!target)
         return;
     const { selection } = target;
-    const { imageFile, pasteType } = data;
+    const { pasteType } = data;
+    const imageFile = copiedImage ? null : data.imageFile;
     const text = data.text.replace(/\r\n?/g, '\n');
-    let { html } = data;
+    let html = copiedImage ? '' : data.html;
 
     if (target.cursor && !imageFile && !clipboard.selection.image
         && tryPasteUrl(clipboard, selection.anchor.block, text, pasteType))
         return;
 
     let src: Nullable<string> = null;
-    if (imageFile || muya.options.clipboardFilePath) {
+    if (!copiedImage && (imageFile || muya.options.clipboardFilePath)) {
         src = await resolveImageSrc(clipboard, imageFile);
         if (!target.isCurrent())
             return;

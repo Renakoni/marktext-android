@@ -3,6 +3,7 @@ import type Format from '../block/base/format';
 import type { Nullable } from '../types';
 import type Clipboard from './index';
 import { CLASS_NAMES } from '../config';
+import { tokenizer } from '../inlineRenderer/lexer';
 import { SelectionType } from '../selection/types';
 import { getUniqueId } from '../utils';
 import { encodeImageSrc, getImageInfo } from '../utils/image';
@@ -50,7 +51,7 @@ function replacePlaceholderImage(
     src: string,
 ): void {
     const index = anchorBlock.text.indexOf(placeholderText);
-    if (index === -1)
+    if (index === -1 || (anchorBlock.domNode && !anchorBlock.domNode.isConnected))
         return;
 
     const escapedSrc = encodeImageSrc(src);
@@ -94,6 +95,8 @@ export async function insertImageSrc(
 
     const id = `loading-${getUniqueId()}`;
     const placeholderText = insertImageText(anchorBlock, src, id);
+    if (!placeholderText)
+        return;
 
     let finalSrc = src;
     const resolved = await imageAction({ src, alt: '', title: '' });
@@ -149,54 +152,21 @@ export async function pasteImageSrc(
     await insertImageSrc(clipboard, anchorBlock, src);
 }
 
-/**
- * Splice `![alt](src)` over the character range `[start, end)` of `block`,
- * replacing whatever inline image text lived there — a markdown `![]()` OR a
- * resized html `<img ...>`. Splicing by the token's range directly (instead of
- * selecting the image and reading the DOM cursor back) is what muyajs does: a
- * DOM text-selection spanning the atomic `contenteditable=false` image clamps
- * to a single position, which would replace only the leading `<` and orphan the
- * rest of the tag.
- */
-function spliceImageText(
-    block: Content,
-    range: { start: number; end: number },
-    src: string,
-    alt = '',
-): string {
-    const escapedSrc = encodeImageSrc(src);
-    const imageText = `![${alt}](${escapedSrc})`;
-
-    block.text
-        = block.text.substring(0, range.start)
-            + imageText
-            + block.text.substring(range.end);
-
-    const offset = range.start + imageText.length;
-    block.setCursor(offset, offset, true);
-
-    return imageText;
-}
-
 // Find the rendered wrapper of the image whose token starts at `startOffset`
-// (same lookup the inline-image click path uses). The block was re-rendered
-// synchronously by the `setCursor(..., true)` in `spliceImageText` /
-// `replacePlaceholderImage`, so the wrapper is already in the DOM.
+// (same lookup the inline-image click path uses).
 function findImageWrapper(block: Format, startOffset: number): Nullable<HTMLElement> {
     const { domNode } = block;
     if (domNode == null)
         return null;
 
     const images = domNode.querySelectorAll<HTMLElement>(`.${CLASS_NAMES.MU_INLINE_IMAGE}`);
-    let wrapper: Nullable<HTMLElement> = images[images.length - 1] ?? null;
     for (const image of images) {
         if (getImageInfo(image).token.range.start === startOffset) {
-            wrapper = image;
-            break;
+            return image;
         }
     }
 
-    return wrapper;
+    return null;
 }
 
 // Float the image toolbar + resize bar over `wrapper`, mirroring the loaded-image
@@ -234,52 +204,20 @@ function reselectImageAt(clipboard: Clipboard, block: Format, startOffset: numbe
     );
     block.update();
 
-    if (typeof requestAnimationFrame !== 'function')
+    const current = findImageWrapper(block, startOffset);
+    if (!current)
         return;
-
-    let attempts = 60;
-    const positionWhenLoaded = (): void => {
-        const current = findImageWrapper(block, startOffset);
-        if (current?.querySelector('img')) {
+    const selected = clipboard.selection.image;
+    const position = () => {
+        if (clipboard.selection.image === selected && current.isConnected && current.querySelector('img'))
             positionImageControls(clipboard, block, current);
-
-            return;
-        }
-        if (--attempts > 0)
-            requestAnimationFrame(positionWhenLoaded);
     };
-    requestAnimationFrame(positionWhenLoaded);
-}
-
-// Replace the image spanning `range` with the pasted `src`, routing through the
-// embedder's `imageAction` (with a `loading-<id>` placeholder) the same way
-// {@link insertImageSrc} does for a fresh insert. The new image is left selected
-// so the floating image controls follow it.
-async function replaceImageAt(
-    clipboard: Clipboard,
-    block: Format,
-    range: { start: number; end: number },
-    src: string,
-): Promise<void> {
-    const { imageAction } = clipboard.muya.options;
-
-    if (!imageAction) {
-        spliceImageText(block, range, src);
-        reselectImageAt(clipboard, block, range.start);
-
-        return;
-    }
-
-    const id = `loading-${getUniqueId()}`;
-    const placeholderText = spliceImageText(block, range, src, id);
-
-    let finalSrc = src;
-    const resolved = await imageAction({ src, alt: '', title: '' });
-    if (resolved)
-        finalSrc = resolved;
-
-    replacePlaceholderImage(block, placeholderText, finalSrc);
-    reselectImageAt(clipboard, block, range.start);
+    // The image element may be inserted asynchronously. Handle slow loads
+    // without polling, and handle a cached image that has already loaded.
+    if (current.querySelector('img')?.complete)
+        position();
+    else
+        current.addEventListener('load', position, { capture: true, once: true });
 }
 
 /**
@@ -302,11 +240,35 @@ export async function tryReplaceSelectedImage(
     if (src == null)
         return false;
 
-    // Replace by the image token's character range directly — never via a DOM
-    // text selection, which clamps across the atomic image and mangles the tag.
-    const { block, token } = selectedImage;
-    clipboard.selection.activate(SelectionType.TEXT);
-    await replaceImageAt(clipboard, block, token.range, src);
-
+    // Keep the original intact until persistence succeeds. Recheck the
+    // target after the host yields, including document and selection changes.
+    const { imageAction } = clipboard.muya.options;
+    const resolved = imageAction ? await imageAction({ src, alt: '', title: '' }) : src;
+    if (clipboard.selection.image === selectedImage && selectedImage.block.text === before)
+        replaceSelectedImageSource(clipboard, '![](' + encodeImageSrc(resolved || src) + ')');
     return true;
+}
+
+// Android may expose only the plain-text slot. Treat a rich copy as our own
+// only when the text independently parses as exactly one image.
+export function isClipboardImage(text: string, html: string, selected: boolean): boolean {
+    if (html ? !html.includes('data-marktext-image') : !selected)
+        return false;
+    if (!text.startsWith('![') && !/^<img\s/i.test(text))
+        return false;
+    const tokens = tokenizer(text);
+    const token = tokens[0];
+    return tokens.length === 1 && token.raw === text
+        && (token.type === 'image' || (token.type === 'html_tag' && token.tag.toLowerCase() === 'img'));
+}
+
+export function replaceSelectedImageSource(clipboard: Clipboard, source: string): void {
+    const { block, token } = clipboard.selection.image!;
+    const { start, end } = token.range;
+    if (!block.outMostBlock || block.text.slice(start, end) !== token.raw)
+        return;
+    clipboard.selection.activate(SelectionType.TEXT);
+    block.text = block.text.slice(0, start) + source + block.text.slice(end);
+    block.setCursor(start + source.length, start + source.length, true);
+    reselectImageAt(clipboard, block, start);
 }

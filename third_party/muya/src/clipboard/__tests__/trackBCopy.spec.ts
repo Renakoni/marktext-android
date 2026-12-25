@@ -160,10 +160,13 @@ describe('track B — copyAsHtml is sanitized and text-guarded', () => {
 
 describe('track B — selected inline image copies its raw markdown', () => {
     function imageToken(raw: string): ImageToken {
-        return { type: 'image', raw } as unknown as ImageToken;
+        return {
+            type: 'image', raw,
+            attrs: { src: 'https://e.com/x.png', alt: 'A "quote" & <b>', width: '24', onerror: 'bad()' },
+        } as unknown as ImageToken;
     }
 
-    it('writes `![alt](src)` to both slots and short-circuits', () => {
+    it('provides Markdown and an escaped image to browser and bridge callers', () => {
         const raw = '![alt](https://e.com/x.png)';
         const muya = fakeMuya({
             editor: {
@@ -171,15 +174,16 @@ describe('track B — selected inline image copies its raw markdown', () => {
             },
         } as unknown as Partial<Muya>);
         const clipboard = new Clipboard(muya);
-        const getData = vi.fn(() => ({ html: 'SHOULD_NOT_RUN', text: 'SHOULD_NOT_RUN' }));
-        clipboard.getClipboardData = getData;
         const { event, setData } = makeEvent();
-
         clipboard.copyHandler(event);
-
-        expect(dataFor(setData, 'text/html')).toBe(raw);
+        const html = dataFor(setData, 'text/html');
         expect(dataFor(setData, 'text/plain')).toBe(raw);
-        expect(getData).not.toHaveBeenCalled();
+        expect(clipboard.getClipboardData()).toEqual({ text: raw, html });
+        expect(html).toContain('src="https://e.com/x.png"');
+        expect(html).toContain('alt="A &quot;quote&quot; &amp; &lt;b&gt;"');
+        expect(html).toContain('width="24"');
+        expect(html).not.toContain('onerror');
+        expect(html).toContain('data-marktext-image');
     });
 
     it('does nothing for an image with empty raw', () => {
