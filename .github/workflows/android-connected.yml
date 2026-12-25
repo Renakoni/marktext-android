@@ -39,7 +39,7 @@ jobs:
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "22"
+          java-version: "21"
           cache: gradle
 
       # The debug APK bundles the built web assets, so produce and sync them
