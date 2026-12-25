@@ -81,10 +81,9 @@ export interface EditorSession {
   hasEditor(): boolean
   getEditorMarkdownSnapshot(flushPending?: boolean): string
   syncDocumentFromEditor(markDirty?: boolean, flushPending?: boolean): MarkdownDocumentState
-  openEditor(markdown: string): Promise<void>
+  openEditor(markdown: string, focus?: boolean): Promise<void>
   retryEditor(): Promise<void>
   destroyEditor(options?: { updateSelectionMenuSuppression?: boolean }): void
-  releaseEditorFocusAfterOpen(): void
   installEditorInputDiagnostics(): void
   uninstallEditorInputDiagnostics(): void
   describeEditorInputState(): Record<string, unknown>
@@ -99,8 +98,8 @@ export function normalizeEditorMarkdown(markdown: string) {
 /**
  * Owns the Muya editor instance and its runtime lifecycle: initialization with
  * stale-init token protection, the destroy/remount cycle behind opening a
- * document, Markdown snapshots and document-state sync, post-open focus
- * release, and the input/selection diagnostic hooks. Status text, autosave
+ * document, Markdown snapshots and document-state sync,
+ * and the input/selection diagnostic hooks. Status text, autosave
  * scheduling, toolbar behavior, and navigation policy stay with App and are
  * reached only through the injected collaborators.
  */
@@ -112,9 +111,6 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
 
   let editor: MuyaEditor | null = null
   let editorInitToken = 0
-  // Set only while releaseEditorFocusAfterOpen() programmatically blurs the
-  // editor, so that focus release does not run the app's user-blur handler.
-  let suppressProgrammaticBlur = false
   // Bumped per openEditor() call so a superseded open (or its retry loop) bails
   // instead of racing a newer one — a coarser guard than editorInitToken that
   // also survives the destroy/remount each attempt performs.
@@ -174,6 +170,7 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
   async function initEditorAttempt(
     initialMarkdown: string,
     attempt: number,
+    focus: boolean,
   ): Promise<'ready' | 'failed' | 'superseded'> {
     const element = editorElement.value
     if (!element) {
@@ -190,11 +187,12 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
       const nextEditor = await options.createMuyaEditor({
         element,
         markdown: initialMarkdown,
+        focus,
         onContentChange: options.syncMarkdown,
         onJsonChange: options.syncMarkdown,
         onSelectionChange: options.onEditorSelectionChange,
         onFocus: options.onEditorFocus,
-        onBlur: handleEditorBlur,
+        onBlur: options.onEditorBlur,
         appLocale: options.locale.value,
         appearanceTextSettings: options.appearanceTextSettings.value,
         editingSettings: options.editingSettings.value,
@@ -262,7 +260,7 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
     await nextTick()
   }
 
-  async function openEditor(markdown: string) {
+  async function openEditor(markdown: string, focus = false) {
     const generation = ++openGeneration
     lastOpenedMarkdown = markdown
     editorFailed.value = false
@@ -275,7 +273,7 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
         return
       }
 
-      const result = await initEditorAttempt(markdown, attempt)
+      const result = await initEditorAttempt(markdown, attempt, focus)
       if (result === 'ready' || result === 'superseded') {
         return
       }
@@ -326,38 +324,6 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
     if (destroyOptions.updateSelectionMenuSuppression !== false) {
       void options.setEditorSelectionMenuSuppression(false, 'editor-destroy')
     }
-  }
-
-  // Muya reports its own blur through this. A programmatic focus release after
-  // open must NOT run the app's user-blur handler, or it clobbers the just-set
-  // open notice (e.g. "Opened temporarily" -> "Read only").
-  function handleEditorBlur() {
-    if (suppressProgrammaticBlur) {
-      return
-    }
-    options.onEditorBlur()
-  }
-
-  function releaseEditorFocusAfterOpen() {
-    window.requestAnimationFrame(() => {
-      const activeElement = document.activeElement
-      // Muya's getContainer() replaces the template host with its own root, so
-      // the template ref (editorElement) is stale the moment init finishes. Test
-      // containment against the LIVE editor root, or focus landing inside it is
-      // missed and the keyboard springs up against the no-keyboard policy.
-      const editorRoot = resolveEditorDomNode(editor, editorElement.value)
-      if (activeElement instanceof HTMLElement && editorRoot?.contains(activeElement)) {
-        // Muya emits 'blur' synchronously from the DOM blur listener, so the
-        // flag is active for exactly the handler this blur triggers.
-        suppressProgrammaticBlur = true
-        try {
-          activeElement.blur()
-        } finally {
-          suppressProgrammaticBlur = false
-        }
-        options.logger.debug('editor focus released after document open')
-      }
-    })
   }
 
   function installEditorSelectionDiagnostics() {
@@ -472,7 +438,6 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
     syncDocumentFromEditor,
     openEditor,
     destroyEditor,
-    releaseEditorFocusAfterOpen,
     installEditorInputDiagnostics,
     uninstallEditorInputDiagnostics,
     describeEditorInputState,

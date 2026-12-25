@@ -41,6 +41,27 @@ function bootMuya(markdown: string): Muya {
 }
 
 describe('editor.focus()', () => {
+    it('can open without stealing focus and still focus the first block on request', () => {
+        const input = document.createElement('input');
+        document.body.appendChild(input);
+        bootedHosts.push(input);
+        input.focus();
+        const host = document.createElement('div');
+        document.body.appendChild(host);
+        const muya = new Muya(host, { markdown: 'existing' });
+        try {
+            muya.init({ focus: false });
+            expect(document.activeElement).toBe(input);
+            expect(muya.editor.activeContentBlock).toBeNull();
+            expect(muya.getMarkdown()).toBe('existing\n');
+            muya.focus();
+            expect(muya.editor.activeContentBlock).toBe(muya.editor.scrollPage!.firstContentInDescendant());
+        }
+        finally {
+            muya.destroy();
+        }
+    });
+
     it('restores the last cursor block after a blur instead of jumping to the first block', () => {
         const muya = bootMuya('first\n\nsecond\n\nthird\n');
         const last = muya.editor.scrollPage!.lastContentInDescendant() as Content;

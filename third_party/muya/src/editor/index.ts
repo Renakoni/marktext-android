@@ -289,7 +289,7 @@ export class Editor {
         }
     }
 
-    init() {
+    init(options: { focus?: boolean } = {}) {
         registerBlocks();
 
         const muya = this._muya;
@@ -308,7 +308,8 @@ export class Editor {
         // `detachAllDomEvents`.
         attachDragDropImageHandlers(muya);
         this.textDrag = new TextDrag(muya);
-        this.focus();
+        if (options.focus !== false)
+            this.focus();
     }
 
     private _dispatchEvents() {

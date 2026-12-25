@@ -594,7 +594,6 @@ const {
   syncDocumentFromEditor,
   openEditor: openEditorSessionDocument,
   destroyEditor,
-  releaseEditorFocusAfterOpen,
   installEditorInputDiagnostics,
   uninstallEditorInputDiagnostics,
   describeEditorInputState,
@@ -661,8 +660,7 @@ const sourceModeActive = sourceMode.active
 const sourceModeText = sourceMode.text
 const sourceModeEntryCaret = sourceMode.entryCaretOffset
 // Menu-driven entry focuses the textarea (the user asked for the mode);
-// setting-driven auto-entry must not pop the keyboard on open, matching
-// releaseEditorFocusAfterOpen's contract for the WYSIWYG surface.
+// setting-driven auto-entry keeps the keyboard closed like the WYSIWYG surface.
 const sourceModeFocusOnEnter = ref(true)
 
 function enterSourceMode(options: { focus: boolean } = { focus: true }) {
@@ -911,7 +909,7 @@ function toggleEditorToolbarExclusive() {
 
 // Every document open lands here (including incoming share/open-with intents),
 // so stale find-bar, outline, and resume state never carries across documents.
-async function openEditor(markdown: string) {
+async function openEditor(markdown: string, focus = false) {
   // The outgoing document's position is written under the resume session's
   // cached key (documentState already points at the incoming document here).
   void persistResumePosition('document replaced')
@@ -922,7 +920,7 @@ async function openEditor(markdown: string) {
   // The sheets and their pending ranges belong to the outgoing document.
   closeLinkSheet()
   closeTableSheet()
-  await openEditorSessionDocument(markdown)
+  await openEditorSessionDocument(markdown, focus)
   void startResumeForOpenedDocument()
   // Long-press entry: Android uses the native suppressed-ActionMode signal;
   // web dev/e2e fall back to in-page contextmenu + selection watching.
@@ -933,10 +931,7 @@ async function openEditor(markdown: string) {
 
 // The recovery panel's Retry drives the session-level retry, which reopens the
 // SAME document and so must not repeat the destructive "new document is opening"
-// resets. But a bare session retry skips the common post-open lifecycle, so on
-// a successful recovery restore it here: restart resume-position tracking and
-// re-apply the focus-release policy (Muya init calls focus(); a normal open
-// releases it so the keyboard does not spring up unprompted).
+// resets. Resume position tracking once the retry succeeds.
 async function retryEditorFromRecovery() {
   const statusAfterRecovery =
     status.value === 'Editor failed'
@@ -948,7 +943,6 @@ async function retryEditorFromRecovery() {
   if (editorReady.value) {
     status.value = statusAfterRecovery
     void startResumeForOpenedDocument()
-    releaseEditorFocusAfterOpen()
     return
   }
   // The in-app retry could not recover in this page — e.g. a rejected Muya
@@ -1543,7 +1537,6 @@ async function openAndroidDocumentResult(
   documentState.value = openResult.documentState
   await openEditor(openResult.markdown)
   status.value = openResult.statusAfterOpen
-  releaseEditorFocusAfterOpen()
 }
 
 async function openFileFromAndroid() {
@@ -2169,7 +2162,6 @@ async function openDocument(id: string) {
     documentState.value = createDocumentStateFromLocalDraft(draft)
     appLog.info('open recent local document', { id })
     await openEditor(draft.markdown)
-    releaseEditorFocusAfterOpen()
     return
   }
 
@@ -2237,7 +2229,7 @@ function applyDocumentStartupAction() {
 }
 
 // Reopen the exact document a recovery reload carried across the page restart.
-// Mirrors a normal incoming open (state, editor, status, focus release) but from
+// Mirrors a normal incoming open (state, editor, status) but from
 // the persisted handoff — the only path back to a temporary Open With / shared
 // session that never reached Recents.
 async function restoreEditorRecoveryHandoff(handoff: EditorRecoveryHandoff) {
@@ -2254,7 +2246,6 @@ async function restoreEditorRecoveryHandoff(handoff: EditorRecoveryHandoff) {
     return
   }
   status.value = handoff.status
-  releaseEditorFocusAfterOpen()
 }
 
 function newDocument() {
@@ -2264,7 +2255,7 @@ function newDocument() {
   currentAndroidDocumentCanWrite.value = false
   promptLocalDraftSaveOnExit.value = true
   documentState.value = createUntitledDocument({ autosaveTarget: 'local-draft' })
-  void openEditor('')
+  void openEditor('', true)
 }
 
 function openEditorSearch() {
@@ -2603,7 +2594,6 @@ const incomingDocuments = createIncomingDocumentOrchestration({
   shareTemporaryAccessMessage: SHARE_TEMPORARY_ACCESS_MESSAGE,
   hasEditor,
   openEditor,
-  releaseEditorFocusAfterOpen,
   closeEditorMenu,
   closeEditorToolbar,
   openAndroidDocumentResult,

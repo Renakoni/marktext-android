@@ -67,7 +67,6 @@ function createOrchestration(overrides: {
     shareTemporaryAccessMessage: 'share temporary access',
     hasEditor: () => overrides.hasEditor ?? false,
     openEditor: vi.fn().mockResolvedValue(undefined),
-    releaseEditorFocusAfterOpen: vi.fn(),
     closeEditorMenu: vi.fn(),
     closeEditorToolbar: vi.fn(),
     openAndroidDocumentResult: vi.fn().mockResolvedValue(undefined),
@@ -437,7 +436,6 @@ describe('incomingDocumentOrchestration', () => {
     expect(options.currentAndroidDocumentCanWrite.value).toBe(false)
     expect(options.openEditor).toHaveBeenCalledWith('# Incoming')
     expect(options.status.value).toBe('Imported this file as a local draft.')
-    expect(options.releaseEditorFocusAfterOpen).toHaveBeenCalled()
   })
 
   it('keeps the temporary-access notice for open-with when local drafts are disabled', async () => {
@@ -523,7 +521,6 @@ describe('incomingDocumentOrchestration', () => {
     expect(options.promptLocalDraftSaveOnExit.value).toBe(true)
     expect(options.openEditor).toHaveBeenCalledWith('# Shared note')
     expect(options.status.value).toBe('Imported shared text as a local draft.')
-    expect(options.releaseEditorFocusAfterOpen).toHaveBeenCalled()
   })
 
   it('still opens shared text when local drafts are disabled', async () => {
