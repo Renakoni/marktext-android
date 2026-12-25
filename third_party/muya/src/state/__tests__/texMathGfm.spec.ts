@@ -150,12 +150,13 @@ describe('tex_math_gfm — consistency with legacy muyajs', () => {
 
     it('diverge — a tilde ~~~math fence IS promoted by muya, but muyajs (backtick-only regex) left it a code block', () => {
         const [block] = parse('~~~math\nx^2\n~~~\n');
-        // muya keys on marked\'s generic fenced-code parser, which accepts both
-        // ``` and ~~~ fences, so the math language tag promotes either way and
-        // the block re-serializes with a backtick fence. The legacy regex never
-        // matched ~~~, so the same source stayed a plain code block there.
         expect(block.name).toBe('math-block');
         expect(block.meta?.mathStyle).toBe('gfm');
-        expect(serialize(parse('~~~math\nx^2\n~~~\n'))).toBe('```math\nx^2\n```\n');
+        expect(serialize(parse('~~~math\nx^2\n~~~\n'))).toBe('~~~math\nx^2\n~~~\n');
     });
+});
+
+it('retains long fences and never closes the block at an interior backtick line', () => {
+    for (const markdown of ['````math\nx\n```\ny\n````\n', '~~~~~math\nx\n~~~~~\n'])
+        expect(serialize(parse(markdown))).toBe(markdown);
 });

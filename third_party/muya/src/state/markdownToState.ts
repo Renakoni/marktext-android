@@ -364,10 +364,11 @@ export class MarkdownToState {
             case 'multiplemath': {
                 const text = token.text.trim();
                 const { mathStyle = '' } = token;
+                const marker = mathStyle === 'gfm' ? /^ {0,3}(`{3,}|~{3,})/.exec(token.raw)?.[1] : undefined;
                 const state = {
                     name: 'math-block' as const,
                     text,
-                    meta: { mathStyle },
+                    meta: { mathStyle, ...fenceMeta(marker?.length, marker?.[0]) },
                 };
                 parentList[0].push(state);
                 break;
