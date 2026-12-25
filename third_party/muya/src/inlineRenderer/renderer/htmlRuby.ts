@@ -1,7 +1,7 @@
 import type { HTMLTagToken, ISyntaxRenderOptions } from '../types';
 import type Renderer from './index';
-import { CLASS_NAMES } from '../../config';
-import { htmlToVNode } from '../../utils/snabbdom';
+import { CLASS_NAMES, PREVIEW_DOMPURIFY_CONFIG } from '../../config';
+import sanitize from '../../utils/dompurify';
 
 export default function htmlRuby(
     this: Renderer,
@@ -17,7 +17,6 @@ export default function htmlRuby(
     const { children } = token;
     const { start, end } = token.range;
     const content = this.highlight(h, block, start, end, token);
-    const vNode = htmlToVNode(token.raw);
     const previewSelector = `span.${CLASS_NAMES.MU_RUBY_RENDER}`;
 
     return children?.length
@@ -35,11 +34,11 @@ export default function htmlRuby(
                                 spellcheck: 'false',
                             },
                             dataset: {
-                                start: String(start + 6), // '<ruby>'.length
-                                end: String(end - 7), // '</ruby>'.length
+                                start: String(start + token.openTag.length),
+                                end: String(end - (token.closeTag?.length ?? 0)),
                             },
+                            props: { innerHTML: sanitize(token.raw, PREVIEW_DOMPURIFY_CONFIG) },
                         },
-                        vNode,
                     ),
                 ]),
                 // if children is empty string, no need to render ruby characters...
