@@ -95,6 +95,7 @@ describe('real tab input', () => {
         const block = content(muya, '\t{}');
         select(muya, block, 2);
         block.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        muya.flush();
         expect(muya.getMarkdown()).toBe('```text\n\t{\n\t\t\n\t}\n```\n');
     });
 
