@@ -100,8 +100,13 @@ onBeforeUnmount(() => {
     @keydown="onModalKeydown"
   >
     <header>
-      <button class="icon-button" type="button" :aria-label="t('editor.viewer.close')"
-        data-testid="viewer-close" @click="emit('close')">
+      <button
+        class="icon-button"
+        type="button"
+        :aria-label="t('editor.viewer.close')"
+        data-testid="viewer-close"
+        @click="emit('close')"
+      >
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
       </button>
       <strong>{{ media.label }}</strong>
@@ -146,15 +151,27 @@ onBeforeUnmount(() => {
     </div>
     <footer>
       <p v-if="shareFailed" role="alert">{{ t('editor.viewer.shareFailed') }}</p>
-      <button class="icon-button" type="button" :disabled="view.scale <= 1"
-        :aria-label="t('editor.viewer.zoomOut')" data-testid="viewer-zoom-out" @click="zoom(1 / 1.5)">
+      <button
+        class="icon-button"
+        type="button"
+        :disabled="view.scale <= 1"
+        :aria-label="t('editor.viewer.zoomOut')"
+        data-testid="viewer-zoom-out"
+        @click="zoom(1 / 1.5)"
+      >
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
       </button>
       <button class="viewer-fit" type="button" :aria-label="t('editor.viewer.fit')" data-testid="viewer-fit" @click="reset">
         {{ Math.round(view.scale * 100) }}%
       </button>
-      <button class="icon-button" type="button" :disabled="failed"
-        :aria-label="t('editor.viewer.zoomIn')" data-testid="viewer-zoom-in" @click="zoom(1.5)">
+      <button
+        class="icon-button"
+        type="button"
+        :disabled="failed"
+        :aria-label="t('editor.viewer.zoomIn')"
+        data-testid="viewer-zoom-in"
+        @click="zoom(1.5)"
+      >
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" /></svg>
       </button>
     </footer>

@@ -710,7 +710,7 @@ export class Editor {
         // Disabling contenteditable can discard the final IME event on Android.
         const block = this._pendingInput?.selection?.anchor.block;
         if (this.isComposing && block && this._muya.isBlockInDocument(block))
-            block.composeHandler(new Event('compositionend'));
+            block.finishComposition();
         this._pendingInput = null;
         this._lastInputEnd = null;
     }

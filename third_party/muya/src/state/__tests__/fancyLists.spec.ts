@@ -306,6 +306,14 @@ describe('fancy lists: parsing', () => {
         expect(outline(toState(markdown))).toEqual(expected);
     });
 
+    it('counts tabs from the marker column for nested items and continuations', () => {
+        const source = 'a.\tfirst\n \t- child\nb.\tsecond\n';
+        const expected = toState('a.  first\n    - child\nb.  second\n');
+        const actual = toState(source);
+        expect(outline(actual)).toEqual(outline(expected));
+        expect(outline(toState(toMarkdown(actual)))).toEqual(outline(expected));
+    });
+
     it('reads task items in a fancy list', () => {
         const states = toState('(a) [ ] foo\n(b) [x] bar\n');
         expect(outline(states)).toEqual([{ list: 'task lower-alpha ()', start: 1, items: [['foo'], ['bar']] }]);

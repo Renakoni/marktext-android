@@ -36,6 +36,7 @@ function press(muya: Muya, text: string, key: 'Tab' | 'Enter', { shiftKey = fals
     muya.editor.activeContentBlock = block;
     block.setCursor(offset, offset, true);
     block.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true }));
+    muya.flush();
 }
 
 // List Tab and Shift+Tab move an item only from the start of its text.
@@ -122,7 +123,11 @@ describe('outline lists: Tab and Shift+Tab', () => {
     it('starts a decimal sublist at one only with the option on', () => {
         const off = bootMuya('3. a\n4. b\n', false);
         tab(off, 'b');
-        expect(off.getMarkdown()).toBe('3. a\n   3. b\n');
+        // Without a blank line a non-1 child is plain paragraph text on Android.
+        expect(off.getMarkdown()).toBe('3. a\n\n   3. b\n');
+        expect(bootMuya(off.getMarkdown(), false).getState()).toMatchObject([
+            { children: [{ children: [{ name: 'paragraph' }, { name: 'order-list', meta: { start: 3 } }] }] },
+        ]);
 
         const on = bootMuya('3. a\n4. b\n');
         tab(on, 'b');
