@@ -87,7 +87,7 @@ describe('shareRecentDocumentsWorkflow', () => {
         { markdown: '# Shopping\n\n- milk', suggestedName: 'Trip plan.md' },
         { markdown: '# Android note', suggestedName: 'notes.md' },
       ],
-      { encoding: 'utf8' },
+      { attachImages: true, encoding: 'utf8' },
     )
     expect(options.shareAndroidMarkdownDocument).not.toHaveBeenCalled()
   })
@@ -125,6 +125,21 @@ describe('shareRecentDocumentsWorkflow', () => {
     expect(options.shareAndroidMarkdownDocument).toHaveBeenCalledWith(
       expect.any(String),
       expect.any(String),
+      { attachImages: false, encoding: 'utf8' },
+    )
+  })
+
+  it('keeps references intact for a link-only batch', async () => {
+    const options = createWorkflowOptions()
+
+    await shareRecentDocumentsWorkflow({
+      ...options,
+      documents: [draftRecord, androidRecord],
+      imageSharingSettings: { shareImages: 'link-only' },
+    })
+
+    expect(options.shareAndroidMarkdownDocuments).toHaveBeenCalledWith(
+      expect.any(Array),
       { attachImages: false, encoding: 'utf8' },
     )
   })

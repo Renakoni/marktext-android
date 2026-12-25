@@ -7,6 +7,7 @@ import type { ImageSharingSettings } from '../android-documents/imageSharingSett
 import type { MarkdownSaveSettings } from '../settings/advancedSettings'
 import type {
   AndroidShareDocumentPayload,
+  AndroidShareOptions,
   AndroidShareResult,
   RenamedAndroidDocument,
 } from '../../lib/androidDocuments'
@@ -44,11 +45,11 @@ export interface HomeDocumentActionsOptions {
   shareAndroidMarkdownDocument: (
     markdown: string,
     suggestedName: string,
-    options: { attachImages: boolean, encoding: MarkdownSaveSettings['encoding'] },
+    options: AndroidShareOptions,
   ) => Promise<AndroidShareResult>
   shareAndroidMarkdownDocuments: (
     documents: AndroidShareDocumentPayload[],
-    options: { encoding: MarkdownSaveSettings['encoding'] },
+    options: AndroidShareOptions,
   ) => Promise<AndroidShareResult>
   renameAndroidMarkdownDocument: (
     sourceUri: string,

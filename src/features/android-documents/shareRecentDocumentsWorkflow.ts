@@ -1,6 +1,7 @@
 import { getSuggestedMarkdownFileName } from '../../lib/documentState'
 import type {
   AndroidShareDocumentPayload,
+  AndroidShareOptions,
   AndroidShareResult,
 } from '../../lib/androidDocuments'
 import type { RecentDocumentRecord } from '../../lib/recentDocuments'
@@ -10,7 +11,6 @@ import {
 } from './imageSharingSettings'
 import {
   DEFAULT_MARKDOWN_SAVE_SETTINGS,
-  type MarkdownEncoding,
   type MarkdownSaveSettings,
 } from '../settings/advancedSettings'
 
@@ -37,11 +37,11 @@ interface ShareRecentDocumentsWorkflowOptions {
   shareAndroidMarkdownDocument: (
     markdown: string,
     suggestedName: string,
-    options: { attachImages: boolean; encoding: MarkdownEncoding },
+    options: AndroidShareOptions,
   ) => Promise<AndroidShareResult>
   shareAndroidMarkdownDocuments: (
     documents: AndroidShareDocumentPayload[],
-    options: { encoding: MarkdownEncoding },
+    options: AndroidShareOptions,
   ) => Promise<AndroidShareResult>
   getAndroidDocumentUserMessage: (error: unknown) => string
   imageSharingSettings: Pick<ImageSharingSettings, 'shareImages'>
@@ -86,17 +86,14 @@ export async function shareRecentDocumentsWorkflow({
       payloads.push({ markdown, suggestedName: getShareFileName(record) })
     }
 
-    // The single-document path keeps image attachments; a multi-file share
-    // sends the Markdown files themselves.
+    const shareOptions = {
+      attachImages: shouldAttachImagesWhenSharing(imageSharingSettings),
+      encoding: markdownSaveSettings.encoding,
+    }
     const shareResult =
       payloads.length === 1
-        ? await shareAndroidMarkdownDocument(payloads[0].markdown, payloads[0].suggestedName, {
-            attachImages: shouldAttachImagesWhenSharing(imageSharingSettings),
-            encoding: markdownSaveSettings.encoding,
-          })
-        : await shareAndroidMarkdownDocuments(payloads, {
-            encoding: markdownSaveSettings.encoding,
-          })
+        ? await shareAndroidMarkdownDocument(payloads[0].markdown, payloads[0].suggestedName, shareOptions)
+        : await shareAndroidMarkdownDocuments(payloads, shareOptions)
 
     logger?.info('Android share sheet opened for recent documents', {
       documentCount: documents.length,

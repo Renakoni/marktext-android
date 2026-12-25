@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -39,7 +40,15 @@ final class SharePreparation {
         Pattern.CASE_INSENSITIVE
     );
 
-    private SharePreparation() {}
+    private final File directory;
+    private final File importedImageDirectory;
+    private final Set<String> usedImageNames = new HashSet<>();
+    final Map<String, File> images = new LinkedHashMap<>();
+
+    SharePreparation(File directory, File importedImageDirectory) {
+        this.directory = directory;
+        this.importedImageDirectory = importedImageDirectory;
+    }
 
     static String normalizeSuggestedMarkdownName(String suggestedName) {
         String cleaned = suggestedName == null ? "" : suggestedName.trim();
@@ -92,10 +101,9 @@ final class SharePreparation {
         }
     }
 
-    static ShareMarkdownPayload buildShareMarkdownPayload(String markdown, JSONArray ranges, File importedImageDirectory) {
-        Map<String, File> images = new LinkedHashMap<>();
+    String prepareMarkdown(String markdown, JSONArray ranges) {
         if (ranges == null || ranges.length() == 0) {
-            return new ShareMarkdownPayload(markdown, images);
+            return markdown;
         }
 
         StringBuilder rewritten = new StringBuilder();
@@ -114,16 +122,34 @@ final class SharePreparation {
             if (!matcher.matches()) {
                 continue;
             }
-            File image = importedImageFile(importedImageDirectory, matcher.group(1));
+            File image;
+            try {
+                image = stageImport(matcher.group(1));
+            } catch (IOException | SecurityException ex) {
+                // A missing attachment must not block sharing the remaining files.
+                continue;
+            }
             if (image == null) {
                 continue;
             }
-            String name = image.getName();
-            images.put(name, image);
-            rewritten.append(markdown, cursor, start).append(relativeImageUrl(name));
+            rewritten.append(markdown, cursor, start).append(relativeImageUrl(image.getName()));
             cursor = end;
         }
-        return new ShareMarkdownPayload(rewritten.append(markdown, cursor, markdown.length()).toString(), images);
+        return cursor == 0 ? markdown : rewritten.append(markdown, cursor, markdown.length()).toString();
+    }
+
+    private File stageImport(String encodedName) throws IOException {
+        File source = importedImageFile(importedImageDirectory, encodedName);
+        if (source == null) {
+            return null;
+        }
+        String key = source.getName();
+        File staged = images.get(key);
+        if (staged == null) {
+            staged = copyShareImageFile(directory, uniqueShareFileName(key, usedImageNames), source);
+            images.put(key, staged);
+        }
+        return staged;
     }
 
     static String relativeImageUrl(String fileName) {
