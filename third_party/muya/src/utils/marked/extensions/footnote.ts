@@ -85,16 +85,12 @@ export default function footnoteExtension(definitions?: Map<string, string>): Ma
                     // Strip leading whitespace after the `:` marker (so both
                     // `[^id]: text` and `[^id]:\n    text` start clean) and
                     // de-indent the 4-space continuation indent on every
-                    // line. The first line needs an explicit `^ {4}` strip
-                    // because the per-line de-indent rule below is anchored
-                    // to a preceding `\n`; without that strip an indented-
-                    // continuation body (`[^id]:\n    text`) lexes as an
-                    // indented code block instead of a paragraph.
+                    // line, leaving any further indentation for nested lists
+                    // or code blocks inside the note.
                     const cleaned = rest
                         .replace(/^[ \t]*/, '')
                         .replace(/^\n+/, '')
-                        .replace(/^ {4}/, '')
-                        .replace(/\n {4}(?=\S)/g, '\n')
+                        .replace(/^ {4}/gm, '')
                         .replace(/\n+$/, '');
 
                     // Use the bound lexer so nested content is parsed with the
