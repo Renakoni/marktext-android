@@ -2,6 +2,7 @@ import type { VNode } from 'snabbdom';
 import type HTMLBlock from '../../block/commonMark/html';
 import type MathBlock from '../../block/extra/math';
 import type { Muya } from '../../index';
+import { hide } from '@floating-ui/dom';
 import { ScrollPage } from '../../block/scrollPage';
 import { BLOCK_DOM_PROPERTY } from '../../config';
 import { isMouseEvent, throttle } from '../../utils';
@@ -23,6 +24,8 @@ const defaultOptions = {
 
 export class PreviewToolBar extends BaseFloat {
     static pluginName = 'previewTools';
+    private _cancelHover?: () => void;
+    private _hoverId = '';
     private _oldVNode: VNode | null = null;
     private _block: HTMLBlock | MathBlock | null = null;
     private _iconContainer: HTMLDivElement = document.createElement('div');
@@ -45,28 +48,42 @@ export class PreviewToolBar extends BaseFloat {
             if (!isMouseEvent(event))
                 return;
 
-            const { x, y } = event;
-            const eles = [...document.elementsFromPoint(x, y)];
-            const container = [...eles].find(
-                ele =>
-                    ele[BLOCK_DOM_PROPERTY]
-                    && /html-block|math-block/.test((ele[BLOCK_DOM_PROPERTY] as HTMLBlock).blockName),
-            );
-            if (container && !(container[BLOCK_DOM_PROPERTY] as HTMLBlock).active) {
-                const block = container[BLOCK_DOM_PROPERTY] as HTMLBlock;
-                if (block.blockName === 'html-block' && this.muya.options.disableHtml)
-                    return this.hide();
+            const { domNode } = this.muya;
+            const container = document.elementsFromPoint(event.x, event.y).find((ele) => {
+                const block = ele[BLOCK_DOM_PROPERTY] as HTMLBlock | MathBlock | undefined;
+                return domNode.contains(ele) && (block?.blockName === 'html-block' || block?.blockName === 'math-block');
+            });
+            const block = container?.[BLOCK_DOM_PROPERTY] as HTMLBlock | MathBlock | undefined;
+            if (!container || !block || block.active || domNode.dataset.textDragging
+                || (block.blockName === 'html-block' && this.muya.options.disableHtml)) {
+                if (this.status)
+                    this.hide();
+                return;
+            }
 
-                this._block = block;
-                this.show(container);
-                this.render();
-            }
-            else {
-                this.hide();
-            }
+            this._block = block;
+            this.show(container);
+            this.render();
         }, 300);
 
-        eventCenter.attachDOMEvent(document.body, 'mousemove', handler);
+        this._hoverId = eventCenter.attachDOMEvent(document.body, 'mousemove', handler);
+        this._cancelHover = handler.cancel;
+    }
+
+    protected override getPositionMiddleware() {
+        return [...super.getPositionMiddleware(), hide()];
+    }
+
+    override hide() {
+        this._cancelHover?.();
+        this._block = null;
+        super.hide();
+    }
+
+    override destroy() {
+        this.muya.eventCenter.detachDOMEvent(this._hoverId);
+        this.hide();
+        super.destroy();
     }
 
     render() {
@@ -119,10 +136,16 @@ export class PreviewToolBar extends BaseFloat {
     selectItem(event: Event, i: typeof ICONS[number]) {
         event.preventDefault();
         const { _block: block } = this;
+        // The preview may have been removed or re-rendered since hover.
+        if (!block?.parent || block.active || !block.domNode?.isConnected
+            || !this.muya.domNode.contains(block.domNode) || block.domNode[BLOCK_DOM_PROPERTY] !== block) {
+            this.hide();
+            return;
+        }
         let cursorBlock = null;
         switch (i.type) {
             case 'edit': {
-                cursorBlock = block!.firstContentInDescendant();
+                cursorBlock = block.firstContentInDescendant();
                 break;
             }
 
@@ -136,7 +159,7 @@ export class PreviewToolBar extends BaseFloat {
                     this.muya,
                     state,
                 );
-                block!.replaceWith(newBlock);
+                block.replaceWith(newBlock);
                 cursorBlock = newBlock.firstContentInDescendant();
                 break;
             }
