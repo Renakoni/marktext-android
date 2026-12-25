@@ -377,6 +377,7 @@ export function createEditorSelectionLifecycle(
           const { block, token } = image
           const isCurrent = () =>
             selection.image === image &&
+            !!block.domNode &&
             activeEditor.domNode.contains(block.domNode) &&
             block.text.slice(token.range.start, token.range.end) === token.raw
           if (!isCurrent() || !token.raw) return
