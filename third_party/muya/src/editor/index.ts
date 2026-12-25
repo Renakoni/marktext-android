@@ -15,12 +15,15 @@ import History from '../history';
 import InlineRenderer from '../inlineRenderer';
 import { Search } from '../search';
 import Selection from '../selection';
+import { SelectionType } from '../selection/types';
 import JSONState from '../state';
 import { hasPick, isHTMLElement, isHTMLInputElement } from '../utils';
 import { getBlock } from '../utils/dom';
 import logger from '../utils/logger';
+import { isIndentShortcut } from '../utils/tab';
 import { attachDragDropImageHandlers } from './dragDropImage';
 import { attachLinkMouseHandlers } from './linkMouseEvents';
+import { handleIndentShortcut, handleTabSelection, shouldHandleTabSelection } from './tab';
 
 const debug = logger('editor:');
 
@@ -375,16 +378,27 @@ export class Editor {
             if (isHTMLInputElement(event.target) && event.target.type === 'checkbox')
                 return;
 
-            if (event instanceof KeyboardEvent && event.type === 'keydown' && event.key === 'Tab') {
-                if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey
-                    || this._pendingInput?.event.type === 'compositionstart')
+            if (event instanceof KeyboardEvent && event.type === 'keydown'
+                && (event.key === 'Tab' || isIndentShortcut(event))) {
+                const indentShortcut = event.key !== 'Tab';
+                if (event.defaultPrevented || event.isComposing || this._pendingInput?.event.type === 'compositionstart'
+                    || (!indentShortcut && (event.ctrlKey || event.altKey || event.metaKey))
+                    || this.selection.type !== SelectionType.TEXT)
                     return;
 
+                const selection = this.selection.getSelection();
+                if (!selection)
+                    return;
                 this.jsonState.flush();
                 this.history.cutoff();
-                this._inputSelection = this.selection.getSelection();
+                this._inputSelection = selection;
                 try {
-                    eventHandler(event);
+                    if (indentShortcut)
+                        handleIndentShortcut(this._muya, event, selection);
+                    else if (shouldHandleTabSelection(selection))
+                        handleTabSelection(this._muya, event, selection);
+                    else
+                        eventHandler(event);
                     this.jsonState.flush();
                 }
                 finally {

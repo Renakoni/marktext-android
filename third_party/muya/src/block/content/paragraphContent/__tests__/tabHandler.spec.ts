@@ -4,7 +4,7 @@ import ParagraphContent from '../index';
 // Regression: Shift+Tab on a list-item paragraph must unindent and then
 // STOP. The legacy engine (muyajs tabCtrl.js) returned immediately after
 // `unindentListItem`. The TS rewrite was missing that early return, so the
-// handler fell through to `insertTab()`. By then `_unindentListItem` had
+// handler fell through to `insertTab()`. By then `_moveListItem` had
 // cloned the paragraph and removed the original block from the tree, leaving
 // `this` detached — `this.getCursor()` returned null and `insertTab`'s
 // `const { start, end } = this.getCursor()!` threw
@@ -25,26 +25,26 @@ function makeKeyEvent(shiftKey: boolean) {
 }
 
 interface IFakeParagraph {
+    text: string;
     getCursor: ReturnType<typeof vi.fn>;
     isCollapsed: boolean;
-    _getUnindentType: ReturnType<typeof vi.fn>;
-    _unindentListItem: ReturnType<typeof vi.fn>;
+    _canUnindentListItem: ReturnType<typeof vi.fn>;
+    _moveListItem: ReturnType<typeof vi.fn>;
     _canIndentListItem: ReturnType<typeof vi.fn>;
     _checkCursorAtEndFormat: ReturnType<typeof vi.fn>;
-    _indentListItem: ReturnType<typeof vi.fn>;
     insertTab: ReturnType<typeof vi.fn>;
     setCursor: ReturnType<typeof vi.fn>;
 }
 
 function makeFakeParagraph(overrides: Partial<IFakeParagraph> = {}): IFakeParagraph {
     return {
+        text: 'body',
         getCursor: vi.fn(() => ({ start: { offset: 0 }, end: { offset: 0 } })),
         isCollapsed: true,
-        _getUnindentType: vi.fn(() => null),
-        _unindentListItem: vi.fn(),
+        _canUnindentListItem: vi.fn(() => false),
+        _moveListItem: vi.fn(),
         _canIndentListItem: vi.fn(() => false),
         _checkCursorAtEndFormat: vi.fn(() => null),
-        _indentListItem: vi.fn(),
         insertTab: vi.fn(),
         setCursor: vi.fn(),
         ...overrides,
@@ -62,12 +62,12 @@ describe('paragraphContent.tabHandler — Shift+Tab unindent must not fall throu
     it('unindents and returns early on Shift+Tab in a list item (no insertTab)', () => {
         const fakeThis = makeFakeParagraph({
             // unindentable list item
-            _getUnindentType: vi.fn(() => 'INDENT' as never),
+            _canUnindentListItem: vi.fn(() => true),
         });
 
         expect(() => callTabHandler(fakeThis, makeKeyEvent(true))).not.toThrow();
 
-        expect(fakeThis._unindentListItem).toHaveBeenCalledTimes(1);
+        expect(fakeThis._moveListItem).toHaveBeenCalledWith('outdent');
         // Must NOT fall through after unindent.
         expect(fakeThis.insertTab).not.toHaveBeenCalled();
         expect(fakeThis._canIndentListItem).not.toHaveBeenCalled();
@@ -76,12 +76,12 @@ describe('paragraphContent.tabHandler — Shift+Tab unindent must not fall throu
 
     it('no-ops on Shift+Tab when the paragraph is not an unindentable list item', () => {
         const fakeThis = makeFakeParagraph({
-            _getUnindentType: vi.fn(() => null),
+            _canUnindentListItem: vi.fn(() => false),
         });
 
         expect(() => callTabHandler(fakeThis, makeKeyEvent(true))).not.toThrow();
 
-        expect(fakeThis._unindentListItem).not.toHaveBeenCalled();
+        expect(fakeThis._moveListItem).not.toHaveBeenCalled();
         expect(fakeThis.insertTab).not.toHaveBeenCalled();
     });
 
@@ -91,7 +91,7 @@ describe('paragraphContent.tabHandler — Shift+Tab unindent must not fall throu
         callTabHandler(fakeThis, makeKeyEvent(false));
 
         expect(fakeThis.insertTab).toHaveBeenCalledTimes(1);
-        expect(fakeThis._unindentListItem).not.toHaveBeenCalled();
+        expect(fakeThis._moveListItem).not.toHaveBeenCalled();
     });
 
     it('plain Tab indents an indentable list item instead of inserting a tab', () => {
@@ -101,7 +101,7 @@ describe('paragraphContent.tabHandler — Shift+Tab unindent must not fall throu
 
         callTabHandler(fakeThis, makeKeyEvent(false));
 
-        expect(fakeThis._indentListItem).toHaveBeenCalledTimes(1);
+        expect(fakeThis._moveListItem).toHaveBeenCalledWith('indent');
         expect(fakeThis.insertTab).not.toHaveBeenCalled();
     });
 });
