@@ -1,5 +1,6 @@
 import type { MarkedToken, Tokens } from 'marked';
 import type { IMathOptions } from '../../inlineRenderer/types';
+import type { IMultilineBlockquoteToken } from './extensions/multilineBlockquote';
 
 export interface ILexOption extends IMathOptions {
     footnote?: boolean;
@@ -7,6 +8,7 @@ export interface ILexOption extends IMathOptions {
     cjkEmphasis?: boolean;
     superSubScript?: boolean;
     highlightSyntax?: boolean;
+    multilineBlockquote?: boolean;
     inlineDiff?: boolean;
 }
 
@@ -54,7 +56,7 @@ export interface IFrontmatterToken {
 
 export interface IBlockEndToken {
     type: 'block-end';
-    tokenType: 'blockquote' | 'list' | 'list-item' | 'footnote';
+    tokenType: 'blockquote' | 'multilineBlockquote' | 'list' | 'list-item' | 'footnote';
 }
 
 // Tokens the lexer (lexBlock) emits. Replace marked's default
@@ -71,7 +73,8 @@ export type TLexedToken
         | ListItemToken
         | IFootnoteToken
         | IMultipleMathToken
-        | IFrontmatterToken;
+        | IFrontmatterToken
+        | IMultilineBlockquoteToken;
 
 // The working token stream `markdownToState` walks: lexer output plus the
 // synthetic `block-end` markers it injects to pop the parent stack.

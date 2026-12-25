@@ -369,6 +369,7 @@ export const tr = {
   'settings.markdown.texMathDoubleBackslash': 'TeX formülleri  \\\\(…\\\\)  \\\\[…\\\\]',
   'settings.markdown.highlightSyntax': '==metin== ile vurgula',
   'settings.markdown.inlineDiff': 'GitLab satır içi değişiklikleri',
+  'settings.markdown.multilineBlockquote': 'GitLab çok satırlı alıntıları (>>>)',
   'settings.markdown.superSub': 'Üst/alt simge',
   'settings.markdown.gitlab': 'GitHub formülleri (satır içi ve blok)',
   'settings.markdown.softBreakAsSpace': 'Yumuşak satır sonlarını boşluk olarak göster',

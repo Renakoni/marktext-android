@@ -27,6 +27,7 @@ interface IMarkdownToStateOptions extends ILexOption {
 const CONTAINER_TOKEN_TYPES = new Set([
     'block-end',
     'blockquote',
+    'multilineBlockquote',
     'list',
     'list_item',
     'footnote',
@@ -79,7 +80,9 @@ export class MarkdownToState {
                 // bar
                 if (
                     parentList[0].length === 0
-                    && (token.tokenType === 'blockquote' || token.tokenType === 'list-item')
+                    && (token.tokenType === 'blockquote'
+                        || token.tokenType === 'multilineBlockquote'
+                        || token.tokenType === 'list-item')
                 ) {
                     state = {
                         name: 'paragraph' as const,
@@ -91,14 +94,16 @@ export class MarkdownToState {
                 break;
             }
 
-            case 'blockquote': {
+            case 'blockquote':
+            case 'multilineBlockquote': {
                 state = {
                     name: 'block-quote' as const,
+                    ...(token.type === 'multilineBlockquote' ? { meta: { style: 'fenced' as const } } : {}),
                     children: [],
                 };
                 parentList[0].push(state);
                 parentList.unshift(state.children);
-                tokens.unshift({ type: 'block-end', tokenType: 'blockquote' });
+                tokens.unshift({ type: 'block-end', tokenType: token.type });
                 tokens.unshift(...(token.tokens as TBlockToken[]));
                 break;
             }

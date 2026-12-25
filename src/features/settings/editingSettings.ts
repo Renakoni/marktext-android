@@ -28,6 +28,7 @@ export type EditingSettingKey =
   | 'texMathDoubleBackslash'
   | 'highlightSyntax'
   | 'inlineDiff'
+  | 'multilineBlockquote'
   | 'superSubScript'
   | 'renderSoftBreakAsSpace'
   | 'isHtmlEnabled'
@@ -64,6 +65,7 @@ export interface EditingSettings {
   texMathDoubleBackslash: boolean
   highlightSyntax: boolean
   inlineDiff: boolean
+  multilineBlockquote: boolean
   superSubScript: boolean
   renderSoftBreakAsSpace: boolean
   isHtmlEnabled: boolean
@@ -118,6 +120,7 @@ export const EDITING_SETTING_KEYS = [
   'texMathDoubleBackslash',
   'highlightSyntax',
   'inlineDiff',
+  'multilineBlockquote',
   'superSubScript',
   'renderSoftBreakAsSpace',
   'isHtmlEnabled',
@@ -155,6 +158,7 @@ export const DEFAULT_EDITING_SETTINGS = {
   texMathDoubleBackslash: false,
   highlightSyntax: false,
   inlineDiff: false,
+  multilineBlockquote: false,
   superSubScript: false,
   renderSoftBreakAsSpace: false,
   isHtmlEnabled: true,
@@ -289,6 +293,7 @@ export function normalizeEditingSettingValue(key: EditingSettingKey, value: Sett
     case 'texMathDoubleBackslash':
     case 'highlightSyntax':
     case 'inlineDiff':
+    case 'multilineBlockquote':
     case 'superSubScript':
     case 'renderSoftBreakAsSpace':
     case 'isHtmlEnabled':
@@ -415,6 +420,10 @@ export function getEditingSettings(
       getValue('inlineDiff', DEFAULT_EDITING_SETTINGS.inlineDiff),
       DEFAULT_EDITING_SETTINGS.inlineDiff,
     ),
+    multilineBlockquote: normalizeBoolean(
+      getValue('multilineBlockquote', DEFAULT_EDITING_SETTINGS.multilineBlockquote),
+      DEFAULT_EDITING_SETTINGS.multilineBlockquote,
+    ),
     superSubScript: normalizeBoolean(
       getValue('superSubScript', DEFAULT_EDITING_SETTINGS.superSubScript),
       DEFAULT_EDITING_SETTINGS.superSubScript,
@@ -502,6 +511,7 @@ export function getMuyaEditingOptions(settings: EditingSettings): MuyaEditingOpt
     texMathDoubleBackslash: settings.texMathDoubleBackslash,
     highlightSyntax: settings.highlightSyntax,
     inlineDiff: settings.inlineDiff,
+    multilineBlockquote: settings.multilineBlockquote,
     superSubScript: settings.superSubScript,
     footnote: settings.footnote,
     renderSoftBreakAsSpace: settings.renderSoftBreakAsSpace,
@@ -651,6 +661,12 @@ export function getMuyaEditingRuntimeUpdates(
     next.inlineDiff !== previous.inlineDiff,
     'inlineDiff',
     next.inlineDiff,
+    true,
+  )
+  setOption(
+    next.multilineBlockquote !== previous.multilineBlockquote,
+    'multilineBlockquote',
+    next.multilineBlockquote,
     true,
   )
   setOption(

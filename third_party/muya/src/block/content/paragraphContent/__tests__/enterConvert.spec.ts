@@ -105,6 +105,15 @@ describe('enter on `$$` — converts to a math-block', () => {
         expect(state[0].name).toBe('math-block');
     });
 
+    it('keeps a complete double-dollar formula when Enter follows it', async () => {
+        const muya = bootMuya('seed\n');
+        enterWithText(muya, contentByText(muya, 'seed'), '$$E=mc^2$$');
+        await flush();
+
+        expect(muya.getState()[0].name).toBe('paragraph');
+        expect(muya.getMarkdown()).toContain('$$E=mc^2$$');
+    });
+
     it('seeds the math-block with empty text', async () => {
         const muya = bootMuya('seed\n');
         const content = contentByText(muya, 'seed');

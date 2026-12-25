@@ -41,6 +41,7 @@ export interface IMuyaOptions {
     texMathSingleBackslash: boolean;
     texMathDoubleBackslash: boolean;
     highlightSyntax: boolean;
+    multilineBlockquote: boolean;
     inlineDiff: boolean;
     autoMoveCheckedToEnd: boolean;
     disableHtml: boolean;

@@ -369,6 +369,7 @@ export const pt = {
   'settings.markdown.texMathDoubleBackslash': 'Fórmulas TeX  \\\\(…\\\\)  \\\\[…\\\\]',
   'settings.markdown.highlightSyntax': 'Realçar com ==texto==',
   'settings.markdown.inlineDiff': 'Alterações em linha do GitLab',
+  'settings.markdown.multilineBlockquote': 'Citações multilinha do GitLab (>>>)',
   'settings.markdown.superSub': 'Sobrescrito/subscrito',
   'settings.markdown.gitlab': 'Fórmulas do GitHub (em linha e em bloco)',
   'settings.markdown.softBreakAsSpace': 'Quebras suaves como espaços',
