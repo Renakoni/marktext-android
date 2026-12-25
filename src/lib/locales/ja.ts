@@ -95,6 +95,10 @@ export const ja = {
   'editor.searchReplacedCount': '{count} 件を置換しました',
   'editor.outline.title': 'アウトライン',
   'editor.outline.close': 'アウトラインを閉じる',
+  'editor.outline.expand': '「{name}」を展開',
+  'editor.outline.collapse': '「{name}」を折りたたむ',
+  'editor.outline.expandAll': 'すべての節を展開',
+  'editor.outline.collapseAll': 'すべての節を折りたたむ',
   'editor.outline.empty':
     '見出しがまだありません。見出しを追加するとアウトラインが作成されます。',
   'editor.resume.title': 'おかえりなさい',

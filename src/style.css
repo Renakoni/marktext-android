@@ -1281,6 +1281,8 @@ textarea {
 }
 
 .outline-title {
+  flex: 1;
+  min-width: 0;
   margin: 0 6px;
 }
 
@@ -1298,13 +1300,29 @@ textarea {
   -webkit-overflow-scrolling: touch;
 }
 
+.outline-entry {
+  display: flex;
+  align-items: center;
+  padding-inline-start: calc(var(--outline-indent, 0) * clamp(8px, 3.5vw, 18px));
+}
+
+.outline-toggle {
+  flex: 0 0 44px;
+  min-height: 44px;
+}
+
+.outline-row:only-child {
+  margin-inline-start: 44px;
+}
+
 .outline-row {
   display: flex;
+  flex: 1;
+  min-width: 0;
   align-items: center;
   width: 100%;
   min-height: 48px;
   padding: 8px 12px;
-  padding-inline-start: calc(12px + var(--outline-indent, 0) * clamp(8px, 3.5vw, 18px));
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;

@@ -95,6 +95,10 @@ export const fr = {
   'editor.searchReplacedCount': 'Remplacements : {count}',
   'editor.outline.title': 'Plan',
   'editor.outline.close': 'Fermer le plan',
+  'editor.outline.expand': 'Développer {name}',
+  'editor.outline.collapse': 'Réduire {name}',
+  'editor.outline.expandAll': 'Développer toutes les sections',
+  'editor.outline.collapseAll': 'Réduire toutes les sections',
   'editor.outline.empty':
     'Aucun titre pour l’instant. Ajoutez des titres pour construire un plan.',
   'editor.resume.title': 'Bon retour',

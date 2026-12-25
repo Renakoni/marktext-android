@@ -96,6 +96,10 @@ export const de = {
   'editor.searchReplacedCount': '{count} ersetzt',
   'editor.outline.title': 'Gliederung',
   'editor.outline.close': 'Gliederung schließen',
+  'editor.outline.expand': '{name} aufklappen',
+  'editor.outline.collapse': '{name} zuklappen',
+  'editor.outline.expandAll': 'Alle Abschnitte aufklappen',
+  'editor.outline.collapseAll': 'Alle Abschnitte zuklappen',
   'editor.outline.empty':
     'Noch keine Überschriften. Füge Überschriften hinzu, um eine Gliederung zu erstellen.',
   'editor.resume.title': 'Willkommen zurück',

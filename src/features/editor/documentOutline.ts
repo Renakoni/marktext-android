@@ -15,6 +15,8 @@ export interface OutlineItem {
   /** Original heading level (1-6). */
   level: number
   current?: boolean
+  /** Only headings with child sections have a disclosure control. */
+  collapsed?: boolean
   /** Heading depth relative to the shallowest heading in the document. */
   indent: number
 }
@@ -28,13 +30,28 @@ export function projectOutlineItems(toc: readonly MuyaTocItem[]): OutlineItem[] 
 
   const minLevel = toc.reduce((level, item) => Math.min(level, item.lvl), 6)
 
-  return toc.map(item => ({
+  return toc.map((item, index) => ({
     slug: item.slug,
     text: item.content,
     runs: item.runs,
     level: item.lvl,
+    collapsed: toc[index + 1]?.lvl > item.lvl ? false : undefined,
     indent: item.lvl - minLevel,
   }))
+}
+
+export function visibleOutlineItems(items: readonly OutlineItem[]): OutlineItem[] {
+  const visible: OutlineItem[] = []
+  let hiddenUnder: OutlineItem | undefined
+  for (const item of items) {
+    if (hiddenUnder && item.level > hiddenUnder.level) {
+      if (item.current) visible[visible.length - 1] = { ...hiddenUnder, current: true }
+      continue
+    }
+    hiddenUnder = item.collapsed ? item : undefined
+    visible.push(item)
+  }
+  return visible
 }
 
 /**
@@ -160,6 +177,7 @@ export interface DocumentOutline {
   closeOutline(): void
   /** Navigate to a heading; closes the sheet, fails safe on stale slugs. */
   selectHeading(slug: string): void
+  setCollapsed(slug: string | null, collapsed: boolean): void
   /** Drop all outline state without touching the (gone) editor instance. */
   resetForNewDocument(): void
 }
@@ -183,6 +201,7 @@ export function createDocumentOutline({
 
   let tocSnapshot: MuyaTocItem[] = []
   let owner: MuyaEditor | null = null
+  const collapsedHeadings = new Set<string>()
   let revision = -1
   // The open sequence is asynchronous (viewport settling). The generation
   // token cancels an unfinished open whenever a competing surface closes or
@@ -225,6 +244,9 @@ export function createDocumentOutline({
       revision = liveEditor.editor.jsonState.revision
       tocSnapshot = liveEditor.getTOC()
       const items = projectOutlineItems(tocSnapshot)
+      for (const item of items) {
+        if (item.collapsed !== undefined) item.collapsed = collapsedHeadings.has(item.slug)
+      }
       const caret = liveEditor.editor.selection.focusBlock?.domNode ?? null
       const current = items[currentOutlineIndex(liveEditor.domNode, caret)]
       if (current) current.current = true
@@ -236,6 +258,14 @@ export function createDocumentOutline({
     }
   }
 
+  function setCollapsed(slug: string | null, collapsed: boolean) {
+    for (const item of outlineItems.value) {
+      if (item.collapsed !== undefined && (slug === null || item.slug === slug)) {
+        item.collapsed = collapsed
+      }
+    }
+  }
+
   function closeOutline() {
     cancelPendingOpen()
 
@@ -243,6 +273,10 @@ export function createDocumentOutline({
       return
     }
 
+    collapsedHeadings.clear()
+    for (const item of outlineItems.value) {
+      if (item.collapsed) collapsedHeadings.add(item.slug)
+    }
     outlineOpen.value = false
     outlineItems.value = []
     tocSnapshot = []
@@ -281,6 +315,7 @@ export function createDocumentOutline({
 
   function resetForNewDocument() {
     cancelPendingOpen()
+    collapsedHeadings.clear()
 
     if (!outlineOpen.value && outlineItems.value.length === 0) {
       return
@@ -298,6 +333,7 @@ export function createDocumentOutline({
     outlineItems,
     openOutline,
     closeOutline,
+    setCollapsed,
     selectHeading,
     resetForNewDocument,
   }

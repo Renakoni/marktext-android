@@ -737,6 +737,7 @@ const {
   openOutline: openEditorOutlineSheet,
   closeOutline: closeEditorOutline,
   selectHeading: selectEditorOutlineHeading,
+  setCollapsed: setEditorOutlineCollapsed,
   resetForNewDocument: resetEditorOutlineForNewDocument,
 } = createDocumentOutline({
   getEditor,
@@ -3009,6 +3010,7 @@ onBeforeUnmount(() => {
     @open-outline="openEditorOutline"
     @close-outline="closeEditorOutline"
     @select-outline-heading="selectEditorOutlineHeading"
+    @fold-outline="setEditorOutlineCollapsed"
     @resume-activate="activateEditorResume"
     @resume-dismiss="dismissResumeCard('dismiss button')"
     @toggle-menu="toggleEditorMenuExclusive"

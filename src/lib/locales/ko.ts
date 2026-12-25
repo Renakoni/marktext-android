@@ -95,6 +95,10 @@ export const ko = {
   'editor.searchReplacedCount': '{count}개 바꿈',
   'editor.outline.title': '개요',
   'editor.outline.close': '개요 닫기',
+  'editor.outline.expand': '{name} 펼치기',
+  'editor.outline.collapse': '{name} 접기',
+  'editor.outline.expandAll': '모든 섹션 펼치기',
+  'editor.outline.collapseAll': '모든 섹션 접기',
   'editor.outline.empty':
     '아직 제목이 없습니다. 제목을 추가하면 개요가 만들어집니다.',
   'editor.resume.title': '이어서 작성할까요?',
