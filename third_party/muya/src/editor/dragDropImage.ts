@@ -2,12 +2,14 @@ import type Format from '../block/base/format';
 import type Parent from '../block/base/parent';
 import type { Muya } from '../muya';
 import { ScrollPage } from '../block/scrollPage';
-import { IMAGE_EXT_REG, URL_REG } from '../config';
+import { DATA_URL_REG, IMAGE_EXT_REG, URL_REG } from '../config';
 import { findContentDOM } from '../selection/dom';
 import { getUniqueId } from '../utils';
 import { getBlock, query } from '../utils/dom';
-import { checkImageContentType, getImageInfo, getImageSrc } from '../utils/image';
+import { checkImageContentType, encodeImageSrc, getImageInfo, getImageSrc } from '../utils/image';
 import logger from '../utils/logger';
+import { escapeLinkAttribute } from '../utils/markdownEscape';
+import { readFileAsDataURL } from '../utils/paste';
 
 const debug = logger('editor:dragDropImage:');
 
@@ -15,13 +17,9 @@ const debug = logger('editor:dragDropImage:');
 // (`text/uri-list`) or a local image FILE — is inserted as a new `![](src)`
 // paragraph block.
 //
-// Two drop paths:
-//   - web-link image (`text/uri-list`)  → verify it is an image, then insert
-//                                          `![](url)` verbatim.
-//   - local image FILE (`dataTransfer.files`) → resolve the file to a path via
-//     the embedder `getPathForFile` hook, insert a `![loading-id](path)`
-//     placeholder, persist it through the `imageAction` option (copy-to-assets
-//     / upload), then swap in the returned src.
+// Web images use the dragged URL. WebViews without a native path hook
+// embed image files like clipboard images. Hosts with a path hook can
+// optionally persist the image through imageAction.
 //
 // Cleanup: every listener is attached via `eventCenter.attachDOMEvent`, so
 // `muya.destroy()` → `eventCenter.detachAllDomEvents()` removes them.
@@ -48,7 +46,7 @@ function verticalPosition(event: DragEvent, rect: DOMRect): 'up' | 'down' {
 function isImageFileDrag(dataTransfer: DataTransfer): boolean {
     return (
         dataTransfer.items.length === 1
-        && dataTransfer.items[0].type.includes('image')
+        && dataTransfer.items[0].type.startsWith('image/')
     );
 }
 
@@ -102,25 +100,26 @@ function drawGhost(target: IDropTarget): void {
     });
 }
 
-// Insert a `![alt](src)` image as a new paragraph block above/below the
-// target anchor, place the cursor inside it, and return the new block.
-function insertImageParagraph(
-    muya: Muya,
-    target: IDropTarget,
-    text: string,
-): Parent {
-    const state = { name: 'paragraph', text };
-    const imageBlock = ScrollPage.loadBlock('paragraph').create(muya, state);
-    const { anchor, position } = target;
+function imageAlt(name: string): string {
+    return escapeLinkAttribute(name).replace(/[[\]]/g, '\\$&');
+}
 
+function insertImageParagraph(muya: Muya, target: IDropTarget, src: string, alt = ''): void {
+    const { anchor, position } = target;
+    const parent = anchor.parent;
+    // A file read, URI callback or HEAD request may outlive the page it targeted.
+    if (!parent || parent !== muya.editor.scrollPage || !anchor.domNode?.isConnected
+        || !muya.domNode.contains(anchor.domNode))
+        return;
+
+    const text = `![${imageAlt(alt)}](${encodeImageSrc(src)})`;
+    const imageBlock = ScrollPage.loadBlock('paragraph').create(muya, { name: 'paragraph', text });
     if (position === 'up')
-        anchor.parent!.insertBefore(imageBlock, anchor);
+        parent.insertBefore(imageBlock, anchor);
     else
-        anchor.parent!.insertAfter(imageBlock, anchor);
+        parent.insertAfter(imageBlock, anchor);
 
     imageBlock.firstContentInDescendant()?.setCursor(0, 0, true);
-
-    return imageBlock;
 }
 
 // `text/uri-list` is a CRLF-delimited format whose lines may include `#`
@@ -184,7 +183,7 @@ function handleWebLinkImage(
         if (!isImage)
             return;
 
-        insertImageParagraph(muya, target, `![](${url})`);
+        insertImageParagraph(muya, target, url);
     })();
 
     return true;
@@ -204,60 +203,60 @@ async function persistDroppedImage(
 
     try {
         const newSrc = await imageAction({ src: path, alt: name, title: '' });
-        const { src } = getImageSrc(path);
-        if (src)
-            muya.editor.inlineRenderer.renderer.urlMap.set(newSrc, src);
+        if (!newSrc || !muya.domNode.isConnected)
+            return;
 
         const imageWrapper = query<HTMLElement>(
             `span[data-id=${loadingId}]`,
             muya.domNode,
         );
         if (imageWrapper) {
+            const { src } = getImageSrc(path);
+            if (src)
+                muya.editor.inlineRenderer.renderer.urlMap.set(newSrc, src);
             const imageInfo = getImageInfo(imageWrapper);
             const block = getBlock(
                 findContentDOM(imageWrapper),
             ) as Format | undefined;
-            block?.replaceImage(imageInfo, { alt: name, src: newSrc });
+            block?.replaceImage(imageInfo, { alt: imageAlt(name), src: newSrc });
         }
     }
-    catch (error) {
-        debug.warn(`Unexpected error on image action: ${String(error)}`);
+    catch {
+        debug.warn('Unexpected error on image action');
     }
 }
 
-// Drop path 2 — a local image FILE. Resolve it to a path via the embedder
-// `getPathForFile` hook, then insert it.
-//
-// When an `imageAction` hook is configured we insert a `![loading-id](path)`
-// placeholder and let `persistDroppedImage` swap in the persisted src once the
-// hook resolves (copy-to-assets / upload). Without the hook there is nothing to
-// persist to, so we insert a clean `![name](path)` with the raw path verbatim —
-// matching the documented `imageAction` contract and the imageEditTool's
-// direct-replacement behaviour (a permanent `loading-*` alt would otherwise be
-// left behind).
 function handleFileImage(
     muya: Muya,
     event: DragEvent,
     target: IDropTarget,
 ): boolean {
-    const files = Array.from(event.dataTransfer?.files ?? []);
-    const image = files.find(file => /image/.test(file.type));
-    if (!image)
-        return false;
-
-    const path = muya.options.getPathForFile?.(image);
-    if (!path)
+    const files = event.dataTransfer?.files;
+    const image = files?.length === 1 ? files[0] : undefined;
+    if (!image?.type.startsWith('image/'))
         return false;
 
     const { name } = image;
+    const { getPathForFile } = muya.options;
+    if (!getPathForFile) {
+        void readFileAsDataURL(image).then((src) => {
+            if (DATA_URL_REG.test(src))
+                insertImageParagraph(muya, target, src, name);
+        });
+        return true;
+    }
+
+    const path = getPathForFile(image);
+    if (!path)
+        return false;
 
     if (!muya.options.imageAction) {
-        insertImageParagraph(muya, target, `![${name}](${path})`);
+        insertImageParagraph(muya, target, path, name);
         return true;
     }
 
     const loadingId = `loading-${getUniqueId()}`;
-    insertImageParagraph(muya, target, `![${loadingId}](${path})`);
+    insertImageParagraph(muya, target, path, loadingId);
 
     void persistDroppedImage(muya, path, name, loadingId);
 
@@ -305,8 +304,12 @@ export function attachDragDropImageHandlers(muya: Muya): void {
 
         hideGhost();
         const target = resolveDropTarget(dragEvent);
-        if (!target)
+        if (!target) {
+            // Do not let the WebView navigate to a dropped image outside a block.
+            if (isImageFileDrag(dataTransfer))
+                event.preventDefault();
             return;
+        }
 
         // Try the file path first (a dropped image file also exposes a
         // synthetic `text/uri-list`, but the file branch is the intended one).
@@ -317,7 +320,7 @@ export function attachDragDropImageHandlers(muya: Muya): void {
         if (!inserted && isWebImageDrag(dataTransfer))
             inserted = handleWebLinkImage(muya, dragEvent, target);
 
-        if (inserted)
+        if (inserted || isImageFileDrag(dataTransfer))
             event.preventDefault();
     };
 

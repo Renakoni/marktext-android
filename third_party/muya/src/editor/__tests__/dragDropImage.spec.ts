@@ -53,7 +53,7 @@ interface IMockMuya {
         imageAction?: (state: { src: string; alt: string; title: string }) => Promise<string>;
         getPathForFile?: (file: File) => string;
     };
-    editor: { inlineRenderer: { renderer: { urlMap: Map<string, string> } } };
+    editor: { scrollPage?: Parent['parent']; inlineRenderer: { renderer: { urlMap: Map<string, string> } } };
 }
 
 // Build a fake outermost anchor block whose `parent.insertBefore/insertAfter`
@@ -87,6 +87,9 @@ function makeDropTarget(muya: IMockMuya): HTMLElement {
     anchorDom.getBoundingClientRect = () =>
         ({ top: 0, left: 0, width: 100, height: 40 }) as DOMRect;
     const anchor = makeAnchor(anchorDom);
+    muya.domNode.append(anchorDom);
+    anchorDom.append(contentDom);
+    muya.editor.scrollPage = anchor.parent;
 
     (contentDom as unknown as Record<string, unknown>)[BLOCK_DOM_PROPERTY] = {
         outMostBlock: anchor,
@@ -107,7 +110,7 @@ function makeMuya(options: IMockMuya['options'] = {}): IMockMuya {
 }
 
 function dropEvent(target: HTMLElement, dataTransfer: DataTransfer): DragEvent {
-    const event = new DragEvent('drop', { bubbles: true });
+    const event = new DragEvent('drop', { bubbles: true, cancelable: true });
     Object.defineProperty(event, 'dataTransfer', { value: dataTransfer });
     Object.defineProperty(event, 'target', { value: target });
     Object.defineProperty(event, 'clientY', { value: 5 }); // top half → insert above
@@ -167,6 +170,29 @@ describe('attachDragDropImageHandlers — local image FILE', () => {
         expect(createdBlocks[0].text).toBe('![shot.png](/abs/shot.png)');
     });
 
+    it('embeds a dropped image in a WebView without a path hook', async () => {
+        const muya = makeMuya();
+        const target = makeDropTarget(muya);
+        attachDragDropImageHandlers(muya as unknown as Muya);
+        const dt = new DataTransfer();
+        dt.items.add(new File(['x'], 'a]b.png', { type: 'image/png' }));
+        const event = dropEvent(target, dt);
+        muya.domNode.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(true);
+        await vi.waitFor(() => expect(createdBlocks).toHaveLength(1));
+        expect(createdBlocks[0].text).toBe('![a\\]b.png](data:image/png;base64,eA==)');
+    });
+
+    it('escapes filenames and path punctuation without changing the destination', () => {
+        const muya = makeMuya({ getPathForFile: () => '/test a/#(b).png' });
+        const target = makeDropTarget(muya);
+        attachDragDropImageHandlers(muya as unknown as Muya);
+        const dt = new DataTransfer();
+        dt.items.add(new File(['x'], 'a[1].png', { type: 'image/png' }));
+        muya.domNode.dispatchEvent(dropEvent(target, dt));
+        expect(createdBlocks[0].text).toBe('![a\\[1\\].png](/test%20a/%23%28b%29.png)');
+    });
+
     it('does nothing when getPathForFile yields no path', () => {
         const imageAction = vi.fn().mockResolvedValue('x');
         const getPathForFile = vi.fn().mockReturnValue('');
@@ -219,6 +245,31 @@ describe('attachDragDropImageHandlers — web-link image', () => {
         expect(createdBlocks).toHaveLength(1);
         expect(createdBlocks[0].text).toBe('![](https://example.com/pic.png)');
         expect(createdBlocks[0].insertedBefore).toBe(true);
+    });
+
+    it('does not let an image URL close its own destination', async () => {
+        const muya = makeMuya();
+        const content = makeDropTarget(muya);
+        attachDragDropImageHandlers(muya as unknown as Muya);
+        const dt = webImageDataTransfer('https://example.com/a).png?x=1&copy;#fragment');
+        muya.domNode.dispatchEvent(dropEvent(content, dt));
+        await flushMicrotasks();
+        expect(createdBlocks[0].text).toBe('![](https://example.com/a%29.png?x=1\\&copy;#fragment)');
+    });
+
+    it.each(['destroy', 'replace', 'remove'])('drops stale completions on %s', async (action) => {
+        const muya = makeMuya();
+        const content = makeDropTarget(muya);
+        attachDragDropImageHandlers(muya as unknown as Muya);
+        muya.domNode.dispatchEvent(dropEvent(content, webImageDataTransfer('https://example.com/a.png')));
+        if (action === 'destroy')
+            muya.domNode.remove();
+        else if (action === 'replace')
+            muya.editor.scrollPage = null;
+        else
+            content.parentElement!.remove();
+        await flushMicrotasks();
+        expect(createdBlocks).toHaveLength(0);
     });
 
     it('inserts an extension-less image URL using the dragged `<img>` html signal', async () => {
