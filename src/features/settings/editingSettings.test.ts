@@ -28,6 +28,8 @@ describe('editingSettings', () => {
       footnote: false,
       cjkEmphasis: true,
       texMathDollars: true,
+      texMathSingleBackslash: false,
+      texMathDoubleBackslash: false,
       superSubScript: false,
       disableHtml: false,
       texMathGfm: false,
@@ -206,6 +208,17 @@ describe('editingSettings', () => {
       { kind: 'setOptions', options: { cjkEmphasis: false }, forceRender: true },
     ])
   })
+
+  it.each(['texMathSingleBackslash', 'texMathDoubleBackslash'] as const)(
+    'opts into %s independently at runtime',
+    key => {
+      const settings = getEditingSettings((id, value) => id === key ? (true as typeof value) : value)
+      expect(getMuyaEditingOptions(settings)[key]).toBe(true)
+      expect(getMuyaEditingRuntimeUpdates(settings, DEFAULT_EDITING_SETTINGS)).toEqual([
+        { kind: 'setOptions', options: { [key]: true }, forceRender: true },
+      ])
+    },
+  )
 
   it('preserves the previous math fence setting independently of dollar math', () => {
     const settings = getEditingSettings((key, value) =>

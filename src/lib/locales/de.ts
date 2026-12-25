@@ -366,6 +366,8 @@ export const de = {
   'settings.markdown.footnotes': 'Fußnoten',
   'settings.markdown.cjkEmphasis': 'CJK-Kompatibilität bei Hervorhebungen',
   'settings.markdown.texMathDollars': 'TeX-Formeln mit $ und $$',
+  'settings.markdown.texMathSingleBackslash': 'TeX-Formeln  \\(…\\)  \\[…\\]',
+  'settings.markdown.texMathDoubleBackslash': 'TeX-Formeln  \\\\(…\\\\)  \\\\[…\\\\]',
   'settings.markdown.superSub': 'Hoch-/Tiefgestellt',
   'settings.markdown.gitlab': 'GitHub-Formeln (inline und als Block)',
   'settings.markdown.softBreakAsSpace': 'Weiche Umbrüche als Leerzeichen',

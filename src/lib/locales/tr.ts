@@ -365,6 +365,8 @@ export const tr = {
   'settings.markdown.footnotes': 'Dipnotlar',
   'settings.markdown.cjkEmphasis': 'CJK vurgu uyumluluğu',
   'settings.markdown.texMathDollars': '$ ve $$ ile TeX formülleri',
+  'settings.markdown.texMathSingleBackslash': 'TeX formülleri  \\(…\\)  \\[…\\]',
+  'settings.markdown.texMathDoubleBackslash': 'TeX formülleri  \\\\(…\\\\)  \\\\[…\\\\]',
   'settings.markdown.superSub': 'Üst/alt simge',
   'settings.markdown.gitlab': 'GitHub formülleri (satır içi ve blok)',
   'settings.markdown.softBreakAsSpace': 'Yumuşak satır sonlarını boşluk olarak göster',

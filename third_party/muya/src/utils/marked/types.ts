@@ -1,9 +1,8 @@
 import type { MarkedToken, Tokens } from 'marked';
+import type { IMathOptions } from '../../inlineRenderer/types';
 
-export interface ILexOption {
+export interface ILexOption extends IMathOptions {
     footnote?: boolean;
-    texMathDollars?: boolean;
-    texMathGfm?: boolean;
     frontMatter?: boolean;
     cjkEmphasis?: boolean;
     superSubScript?: boolean;

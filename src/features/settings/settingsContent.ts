@@ -671,6 +671,22 @@ const SETTINGS_DETAIL_SECTIONS_BASE: Partial<Record<SettingsPage, readonly Setti
         },
         {
           kind: 'toggle',
+          id: 'texMathSingleBackslash',
+          implementation: 'runtime',
+          labelKey: 'settings.markdown.texMathSingleBackslash',
+          defaultValue: false,
+          testId: 'settings-markdown-tex-single-backslash',
+        },
+        {
+          kind: 'toggle',
+          id: 'texMathDoubleBackslash',
+          implementation: 'runtime',
+          labelKey: 'settings.markdown.texMathDoubleBackslash',
+          defaultValue: false,
+          testId: 'settings-markdown-tex-double-backslash',
+        },
+        {
+          kind: 'toggle',
           id: 'superSubScript',
           implementation: 'runtime',
           labelKey: 'settings.markdown.superSub',

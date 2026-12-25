@@ -24,6 +24,8 @@ export type EditingSettingKey =
   | 'footnote'
   | 'cjkEmphasis'
   | 'texMathDollars'
+  | 'texMathSingleBackslash'
+  | 'texMathDoubleBackslash'
   | 'superSubScript'
   | 'renderSoftBreakAsSpace'
   | 'isHtmlEnabled'
@@ -56,6 +58,8 @@ export interface EditingSettings {
   footnote: boolean
   cjkEmphasis: boolean
   texMathDollars: boolean
+  texMathSingleBackslash: boolean
+  texMathDoubleBackslash: boolean
   superSubScript: boolean
   renderSoftBreakAsSpace: boolean
   isHtmlEnabled: boolean
@@ -106,6 +110,8 @@ export const EDITING_SETTING_KEYS = [
   'footnote',
   'cjkEmphasis',
   'texMathDollars',
+  'texMathSingleBackslash',
+  'texMathDoubleBackslash',
   'superSubScript',
   'renderSoftBreakAsSpace',
   'isHtmlEnabled',
@@ -139,6 +145,8 @@ export const DEFAULT_EDITING_SETTINGS = {
   footnote: false,
   cjkEmphasis: true,
   texMathDollars: true,
+  texMathSingleBackslash: false,
+  texMathDoubleBackslash: false,
   superSubScript: false,
   renderSoftBreakAsSpace: false,
   isHtmlEnabled: true,
@@ -269,6 +277,8 @@ export function normalizeEditingSettingValue(key: EditingSettingKey, value: Sett
     case 'footnote':
     case 'cjkEmphasis':
     case 'texMathDollars':
+    case 'texMathSingleBackslash':
+    case 'texMathDoubleBackslash':
     case 'superSubScript':
     case 'renderSoftBreakAsSpace':
     case 'isHtmlEnabled':
@@ -379,6 +389,14 @@ export function getEditingSettings(
       getValue('texMathDollars', DEFAULT_EDITING_SETTINGS.texMathDollars),
       DEFAULT_EDITING_SETTINGS.texMathDollars,
     ),
+    texMathSingleBackslash: normalizeBoolean(
+      getValue('texMathSingleBackslash', DEFAULT_EDITING_SETTINGS.texMathSingleBackslash),
+      DEFAULT_EDITING_SETTINGS.texMathSingleBackslash,
+    ),
+    texMathDoubleBackslash: normalizeBoolean(
+      getValue('texMathDoubleBackslash', DEFAULT_EDITING_SETTINGS.texMathDoubleBackslash),
+      DEFAULT_EDITING_SETTINGS.texMathDoubleBackslash,
+    ),
     superSubScript: normalizeBoolean(
       getValue('superSubScript', DEFAULT_EDITING_SETTINGS.superSubScript),
       DEFAULT_EDITING_SETTINGS.superSubScript,
@@ -462,6 +480,8 @@ export function getMuyaEditingOptions(settings: EditingSettings): MuyaEditingOpt
     frontmatterType: settings.frontmatterType,
     cjkEmphasis: settings.cjkEmphasis,
     texMathDollars: settings.texMathDollars,
+    texMathSingleBackslash: settings.texMathSingleBackslash,
+    texMathDoubleBackslash: settings.texMathDoubleBackslash,
     superSubScript: settings.superSubScript,
     footnote: settings.footnote,
     renderSoftBreakAsSpace: settings.renderSoftBreakAsSpace,
@@ -587,6 +607,18 @@ export function getMuyaEditingRuntimeUpdates(
     next.texMathDollars !== previous.texMathDollars,
     'texMathDollars',
     next.texMathDollars,
+    true,
+  )
+  setOption(
+    next.texMathSingleBackslash !== previous.texMathSingleBackslash,
+    'texMathSingleBackslash',
+    next.texMathSingleBackslash,
+    true,
+  )
+  setOption(
+    next.texMathDoubleBackslash !== previous.texMathDoubleBackslash,
+    'texMathDoubleBackslash',
+    next.texMathDoubleBackslash,
     true,
   )
   setOption(

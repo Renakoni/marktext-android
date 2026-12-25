@@ -38,6 +38,8 @@ export interface IMuyaOptions {
     renderSoftBreakAsSpace?: boolean;
     texMathDollars: boolean;
     texMathGfm: boolean;
+    texMathSingleBackslash: boolean;
+    texMathDoubleBackslash: boolean;
     autoMoveCheckedToEnd: boolean;
     disableHtml: boolean;
     locale: {

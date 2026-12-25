@@ -103,21 +103,7 @@ class JSONState {
     // render-affecting options, WITHOUT mutating `this._state`. Used by
     // `buildReplaceOp` to compute the target state for a bulk replacement.
     markdownToState(markdown: string): TState[] {
-        const {
-            footnote,
-            texMathGfm,
-            trimUnnecessaryCodeBlockEmptyLines,
-            frontMatter,
-            texMathDollars,
-        } = this._muya.options;
-
-        return new MarkdownToState({
-            footnote,
-            texMathGfm,
-            trimUnnecessaryCodeBlockEmptyLines,
-            frontMatter,
-            texMathDollars,
-        }).generate(markdown);
+        return new MarkdownToState(this._muya.options).generate(markdown);
     }
 
     /**

@@ -378,13 +378,7 @@ export class MarkdownToHtml {
     }
 
     private _renderSource(options: IHighlightHtmlOptions, resolveImageSource?: ImageSourceResolver) {
-        const html = getHighlightHtml(this.markdown, {
-            cjkEmphasis: this._muya?.options?.cjkEmphasis ?? true,
-            superSubScript: this._muya?.options?.superSubScript ?? true,
-            footnote: this._muya?.options?.footnote ?? false,
-            texMathGfm: this._muya?.options?.texMathGfm ?? false,
-            texMathDollars: this._muya?.options?.texMathDollars ?? true,
-        }, options);
+        const html = getHighlightHtml(this.markdown, this._muya?.options, options);
 
         // getHighlightHtml assembles footnotes first so their content passes
         // through the same sanitizer as the rest of the document.

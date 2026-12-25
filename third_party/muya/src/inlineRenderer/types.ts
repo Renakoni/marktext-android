@@ -28,12 +28,17 @@ export type Labels = Map<
 
 export type Rules = Record<string, RegExp>;
 
-export interface ITokenizerFacOptions {
+export interface IMathOptions {
+    texMathDollars?: boolean;
+    texMathGfm?: boolean;
+    texMathSingleBackslash?: boolean;
+    texMathDoubleBackslash?: boolean;
+}
+
+export interface ITokenizerFacOptions extends IMathOptions {
     cjkEmphasis?: boolean;
     superSubScript: boolean;
     footnote: boolean;
-    texMathDollars?: boolean;
-    texMathGfm?: boolean;
 }
 
 export interface ITokenizerOptions {

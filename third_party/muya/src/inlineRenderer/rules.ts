@@ -1,3 +1,4 @@
+import type { IMathOptions } from './types';
 import { ATX_HEADING_PREFIX } from '../state/headings';
 import { ASCII_PUNCTUATION, CHARACTER_REFERENCE } from '../utils/markdownEscape';
 import { rawHtmlToken } from './rawHtml';
@@ -98,13 +99,27 @@ export function execInlineDisplayMath(src: string): RegExpExecArray | null {
 }
 
 export function isDisplayMarker(marker: string) {
-    return marker === '$$';
+    return marker === '$$' || marker === '\\[' || marker === '\\\\[';
 }
 
 // The backticks are part of the GFM delimiters, not the formula.
 const gfmMath = /^(\$`)((?:[^`\\\n]|\\.)+)`\$/;
 
-export function matchDollarMath(src: string, options: { texMathDollars?: boolean; texMathGfm?: boolean }) {
+const singleInline = /^(\\\()((?:[^\\]|\\[^)])+)\\\)/;
+const singleDisplay = /^(\\\[)((?:[^\\]|\\[^\]])+)\\\]/;
+const doubleInline = /^(\\\\\()((?:(?!\\\\\))[\s\S])+)\\\\\)/;
+const doubleDisplay = /^(\\\\\[)((?:(?!\\\\\])[\s\S])+)\\\\\]/;
+
+// Check backslash delimiters before CommonMark consumes their punctuation
+// escapes. A disabled or unmatched opener keeps its ordinary meaning.
+export function matchInlineMath(src: string, options: IMathOptions) {
+    if (src[0] === '\\') {
+        if (options.texMathDoubleBackslash && src[1] === '\\')
+            return doubleInline.exec(src) ?? doubleDisplay.exec(src);
+        if (options.texMathSingleBackslash)
+            return singleInline.exec(src) ?? singleDisplay.exec(src);
+        return null;
+    }
     if (src[0] !== '$')
         return null;
     if (options.texMathGfm) {

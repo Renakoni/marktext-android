@@ -52,11 +52,10 @@ export function getTOC(muya: Muya): ITocItem[] {
             ? text.trim()
             : atxHeadingBody(text);
 
-        const { cjkEmphasis, superSubScript, footnote, texMathDollars, texMathGfm } = muya.options;
         const tokens = tokenizer(source, {
             hasBeginRules: false,
             labels,
-            options: { cjkEmphasis, superSubScript, footnote, texMathDollars, texMathGfm },
+            options: muya.options,
         });
         const runs: IInlineTextRun[] = [];
         const content = tokensToPlainText(tokens, ' ', runs).trim();

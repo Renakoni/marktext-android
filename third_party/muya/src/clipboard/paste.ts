@@ -395,21 +395,7 @@ function applyParsedPaste(
     if (markdown.trim().length === 0)
         return;
 
-    const {
-        footnote,
-        texMathDollars,
-        texMathGfm,
-        trimUnnecessaryCodeBlockEmptyLines,
-        frontMatter,
-    } = muya.options;
-
-    const states = new MarkdownToState({
-        footnote,
-        texMathDollars,
-        texMathGfm,
-        trimUnnecessaryCodeBlockEmptyLines,
-        frontMatter,
-    }).generate(markdown);
+    const states = new MarkdownToState(muya.options).generate(markdown);
 
     if (states.length === 0)
         return;
