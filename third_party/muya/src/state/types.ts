@@ -1,3 +1,5 @@
+import type { GithubAlertType } from '../utils/githubAlerts';
+
 export interface IParagraphState {
     name: 'paragraph';
     text: string;
@@ -67,6 +69,17 @@ export interface IBlockQuoteState {
 
 export interface IListItemMeta {
     orderMarker?: string;
+}
+
+export interface IGithubAlertState {
+    name: 'github-alert';
+    meta: {
+        type: GithubAlertType;
+        // Preserve non-canonical marker spelling on round-trip.
+        marker?: string;
+        blankLineAfterMarker?: boolean;
+    };
+    children: TState[];
 }
 
 export interface IListItemState {
@@ -198,6 +211,7 @@ export type TLeafState
 
 export type TContainerState
     = | IBlockQuoteState
+        | IGithubAlertState
         | IOrderListState
         | IBulletListState
         | ITableState
@@ -234,6 +248,7 @@ export const isDiagramState = (s: TState): s is IDiagramState => s.name === 'dia
 export const isTableCellState = (s: TState): s is ITableCellState => s.name === 'table.cell';
 
 export const isBlockQuoteState = (s: TState): s is IBlockQuoteState => s.name === 'block-quote';
+export const isGithubAlertState = (s: TState): s is IGithubAlertState => s.name === 'github-alert';
 export const isOrderListState = (s: TState): s is IOrderListState => s.name === 'order-list';
 export const isBulletListState = (s: TState): s is IBulletListState => s.name === 'bullet-list';
 export const isTableState = (s: TState): s is ITableState => s.name === 'table';

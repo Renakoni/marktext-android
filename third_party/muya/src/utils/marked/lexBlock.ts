@@ -3,6 +3,7 @@ import type { IFrontmatterToken, ILexOption, TLexedToken } from './types';
 import { Marked } from 'marked';
 import compatibleTaskList from './compatibleTaskList';
 import footnoteExtension from './extensions/footnote';
+import { normalizeGithubAlertTokens } from './extensions/githubAlerts';
 import { createLexer } from './extensions/longLines';
 import mathExtension from './extensions/math';
 import multilineBlockquoteExtension from './extensions/multilineBlockquote';
@@ -77,11 +78,14 @@ export function lexBlock(
 
     // Pass `m.defaults` to the Lexer so the extensions registered via m.use()
     // are picked up; the no-arg constructor would fall back to global defaults.
-    const parsed = createLexer(m.defaults).blockTokens(src);
+    const lexer = createLexer(m.defaults);
+    const parsed = lexer.blockTokens(src);
     if (src.includes('\t'))
         restoreCodeTabs(parsed, src);
     tokens = tokens.concat(parsed);
     tokens = compatibleTaskList(tokens as Token[]);
+    if (options.githubAlerts)
+        normalizeGithubAlertTokens(tokens as Token[], lexer);
     walkTokensLinear(tokens as Token[], walkTokens(options));
 
     // After walkTokens / compatibleTaskList run, marked's Heading/List/ListItem

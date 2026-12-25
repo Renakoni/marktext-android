@@ -4,6 +4,7 @@ import { EXPORT_DOMPURIFY_CONFIG } from '../../config';
 import { unmarkReferences } from '../../state/transformFootnotes';
 import { sanitize } from '../index';
 import footnoteExtension from './extensions/footnote';
+import githubAlertsExtension from './extensions/githubAlerts';
 import inlineDelimitersExtension from './extensions/inlineDelimiters';
 import inlineDiffExtension from './extensions/inlineDiff';
 import mathExtension from './extensions/math';
@@ -31,6 +32,8 @@ export function getClipBoardHtml(src: string, options: ILexOption = {}) {
 
     marked.use(mathExtension(options));
     marked.use(multilineBlockquoteExtension(options.multilineBlockquote === true));
+    if (options.githubAlerts)
+        marked.use(githubAlertsExtension());
 
     if (options.inlineDiff)
         marked.use(inlineDiffExtension());

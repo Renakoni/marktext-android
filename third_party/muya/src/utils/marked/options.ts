@@ -10,4 +10,5 @@ export const DEFAULT_OPTIONS = {
     highlightSyntax: false,
     multilineBlockquote: false,
     inlineDiff: false,
+    githubAlerts: false,
 };
