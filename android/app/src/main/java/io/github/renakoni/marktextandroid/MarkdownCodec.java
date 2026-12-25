@@ -6,7 +6,6 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -41,11 +40,16 @@ final class MarkdownCodec {
     static byte[] encode(String markdown, MarkdownWriteOptions writeOptions) throws DocumentReadException {
         Charset charset = getCharset(writeOptions.encoding);
         try {
-            ByteBuffer buffer = charset
-                .newEncoder()
-                .onMalformedInput(CodingErrorAction.REPORT)
-                .onUnmappableCharacter(CodingErrorAction.REPORT)
-                .encode(CharBuffer.wrap(markdown));
+            ByteBuffer buffer = strictEncode(markdown, charset);
+            // Some legacy encoders accept more than one character for a byte
+            // (e.g. Shift_JIS yen and backslash). REPORT alone cannot catch it.
+            if (!charset.name().startsWith("UTF-") && !charset.equals(StandardCharsets.US_ASCII)
+                && !markdown.contentEquals(charset.newDecoder().decode(buffer.asReadOnlyBuffer()))) {
+                throw new DocumentReadException(
+                    "DOCUMENT_ENCODING_FAILED",
+                    "The selected encoding would change the Markdown text"
+                );
+            }
             byte[] bom = encodingBom(writeOptions);
             byte[] bytes = new byte[bom.length + buffer.remaining()];
             System.arraycopy(bom, 0, bytes, 0, bom.length);
@@ -57,6 +61,14 @@ final class MarkdownCodec {
                 "Could not encode Markdown with the selected encoding"
             );
         }
+    }
+
+    private static ByteBuffer strictEncode(String text, Charset charset) throws CharacterCodingException {
+        return charset
+            .newEncoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+            .encode(CharBuffer.wrap(text));
     }
 
     static DecodedMarkdown decode(
@@ -206,8 +218,8 @@ final class MarkdownCodec {
     private static boolean roundTrips(byte[] bytes, String encoding) {
         try {
             String text = strictDecode(bytes, 0, encoding);
-            return Arrays.equals(bytes, encode(text, new MarkdownWriteOptions(encoding, false)));
-        } catch (DocumentReadException ex) {
+            return ByteBuffer.wrap(bytes).equals(strictEncode(text, getCharset(encoding)));
+        } catch (DocumentReadException | CharacterCodingException ex) {
             return false;
         }
     }
