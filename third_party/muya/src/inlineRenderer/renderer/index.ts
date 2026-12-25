@@ -26,7 +26,7 @@ import highlight from './highlight';
 import hr from './hr';
 import htmlEscape from './htmlEscape';
 import htmlRuby from './htmlRuby';
-import htmlTag from './htmlTag';
+import htmlTag, { isLiteralHtml } from './htmlTag';
 import image from './image';
 import inlineCode from './inlineCode';
 import inlineMath from './inlineMath';
@@ -167,7 +167,7 @@ class Renderer {
             // Parents reuse completed child nodes instead of recursively invoking their renderers.
             for (const { token, exiting } of tokenEvents(tokens, token =>
                 token.type !== 'image' && token.type !== 'reference_image'
-                && (token.type !== 'html_tag' || token.tag !== 'ruby'))) {
+                && (token.type !== 'html_tag' || (!isLiteralHtml(token) && token.tag !== 'ruby')))) {
                 if (!exiting)
                     continue;
                 const nodes = this.dispatch(snakeToCamel(token.type), { h, cursor, block, token });

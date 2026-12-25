@@ -74,3 +74,15 @@ describe('nested image labels', () => {
         expect(generator(tokens)).toBe(source);
     });
 });
+
+it('keeps HTML attribute brackets atomic inside a decoded link', () => {
+    const source = '[<span title="] &Dcaron;">x</span>](/f&ouml;&ouml; "ti\\*tle")';
+    const tokens = tokenizer(source, options);
+    expect(tokens[0]).toMatchObject({
+        type: 'link',
+        href: '/föö',
+        title: 'ti*tle',
+        children: [{ type: 'html_tag', attrs: { title: '] Ď' }, content: 'x' }],
+    });
+    expect(generator(tokens)).toBe(source);
+});

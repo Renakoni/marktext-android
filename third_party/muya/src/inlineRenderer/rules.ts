@@ -1,4 +1,6 @@
+import { ATX_HEADING_PREFIX } from '../state/headings';
 import { ASCII_PUNCTUATION, CHARACTER_REFERENCE } from '../utils/markdownEscape';
+import { rawHtmlToken } from './rawHtml';
 
 // The whole paragraph must be one opening line. Backticks in the info
 // string are allowed only with a tilde fence (CommonMark §4.5).
@@ -12,7 +14,7 @@ export function matchOpeningFence(line: string) {
 export const beginRules = {
     hr: /^(\*{3,}|-{3,}|_{3,})$/,
     code_fence: { exec: matchOpeningFence },
-    header: /^( {0,3}#{1,6}([ \t]+|(?=\n|$)))/,
+    header: ATX_HEADING_PREFIX,
     reference_definition:
     // eslint-disable-next-line regexp/no-super-linear-backtracking, regexp/no-misleading-capturing-group
     /^( {0,3}\[)([^\]]+?)(\\*)(\]:[ \t]*)(<?)([^\s>]+)(>?)(?:([ \t]+)(["'])((?:\\.|(?!\9)[^\n\\])*)\9)?([ \t]*)$/,
@@ -28,10 +30,7 @@ export const endRules = {
 export type BeginRules = typeof beginRules;
 
 export const commonMarkRules = {
-    // Consume multiline tags before considering hard breaks in their attributes (§6.7).
-    html_tag:
-    // eslint-disable-next-line regexp/no-super-linear-backtracking, regexp/optimal-quantifier-concatenation
-    /^(<!--[\s\S]*?-->|(<([a-z][a-z\d-]*)(?=[\s/>])[^<>]*>)(?:([\s\S]*?)(<\/\3 *>))?)/i,
+    html_tag: rawHtmlToken,
     html_escape: new RegExp(`^${CHARACTER_REFERENCE.source}`, 'i'),
     soft_line_break: /^(\n)(?!\n)/,
     hard_line_break: /^( {2,}|\\)(\n)(?!\n)( *)/,
@@ -149,23 +148,6 @@ export const validateRules: ValidateRules = (Object.keys(inlineRules) as InlineR
         };
     }
 }, {} as ValidateRules);
-
-// Raw HTML and autolinks hide their brackets from the link scanner.
-// CommonMark §6.6 makes each raw HTML token atomic, not the paired elements
-// grouped by the renderer's html_tag rule; a closing tag may be in a link's URL.
-const htmlSpace = /[ \t]*(?:(?:\r\n?|\n)[ \t]*)?/.source;
-const htmlTagName = /[A-Za-z][A-Za-z\d-]*/.source;
-const htmlAttributeName = /[A-Za-z_:][\w.:-]*/.source;
-const htmlAttributeValue = /(?:"[^"]*"|'[^']*'|[^ \t\r\n"'=<>`]+)/.source;
-const htmlAttribute = `(?=[ \\t\\r\\n])${htmlSpace}${htmlAttributeName}(?:${htmlSpace}=${htmlSpace}${htmlAttributeValue})?`;
-const rawHtmlToken = new RegExp(`^(?:${[
-    `<${htmlTagName}(?:${htmlAttribute})*${htmlSpace}/?>`,
-    `</${htmlTagName}${htmlSpace}>`,
-    /<!--(?:>|->|[\s\S]*?-->)/.source,
-    /<\?[\s\S]*?\?>/.source,
-    /<![A-Za-z][^>]*>/.source,
-    /<!\[CDATA\[[\s\S]*?\]\]>/.source,
-].join('|')})`);
 
 export const linkValidateRules: Pick<InlineRules, 'html_tag' | 'auto_link'> = {
     html_tag: rawHtmlToken,

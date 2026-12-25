@@ -259,7 +259,7 @@ export function isClipboardImage(text: string, html: string, selected: boolean):
     const tokens = tokenizer(text);
     const token = tokens[0];
     return tokens.length === 1 && token.raw === text
-        && (token.type === 'image' || (token.type === 'html_tag' && token.tag.toLowerCase() === 'img'));
+        && (token.type === 'image' || (token.type === 'html_tag' && token.tag === 'img' && token.kind !== 'closing-tag'));
 }
 
 export function replaceSelectedImageSource(clipboard: Clipboard, source: string): void {

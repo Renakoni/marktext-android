@@ -15,15 +15,11 @@ import { decodeCharacterReference } from '../utils/markdownEscape';
 import { BracketScanner } from './brackets';
 import { codeSpanContent, CodeSpanScanner } from './codeSpan';
 import { applyDelimiters } from './delimiters';
+import { HtmlTagScanner } from './rawHtml';
 import { beginRules, execInlineDisplayMath, inlineRules, validateRules } from './rules';
 import { applySearchHighlights } from './searchHighlights';
 import { tokenEvents } from './tokenTraversal';
 import { getAttributes, lowerPriority } from './utils';
-
-// const CAN_NEST_RULES = ['strong', 'em', 'link', 'del', 'a_link', 'reference_link', 'html_tag']
-// disallowed html tags in https://github.github.com/gfm/#raw-html
-const disallowedHtmlTag
-    = /title|textarea|style|xmp|iframe|noembed|noframes|script|plaintext/i;
 
 interface IInlineContent {
     token: LinkToken | ReferenceLinkToken | ImageToken | ReferenceImageToken | HTMLTagToken;
@@ -36,6 +32,7 @@ interface ILexContext {
     source: string;
     codeSpans?: CodeSpanScanner;
     brackets?: BracketScanner;
+    htmlTags?: HtmlTagScanner;
     contents: IInlineContent[];
 }
 
@@ -523,65 +520,28 @@ function tryAutoLink(state: ILexState): boolean {
     return true;
 }
 
-// html-tag
 function tryHtmlTag(state: ILexState): boolean {
-    const htmlTo = state.inlineRules.html_tag.exec(state.src);
-    let attrs;
-    // handle comment
-    if (htmlTo && htmlTo[1] && !htmlTo[3]) {
-        const len = htmlTo[0].length;
-        pushPending(state);
-        state.tokens.push({
-            type: 'html_tag',
-            raw: htmlTo[0],
-            tag: '<!---->',
-            openTag: htmlTo[1],
-            parent: state.tokens,
-            attrs: {},
-            range: {
-                start: state.pos,
-                end: state.pos + len,
-            },
-        });
-        state.src = state.src.substring(len);
-        state.pos = state.pos + len;
+    if (state.src[0] !== '<')
+        return false;
+    const html = state.context.htmlTags!.read(state.pos, state.pos + state.src.length);
+    if (!html)
+        return false;
 
-        return true;
-    }
-
-    if (
-        htmlTo
-        && !disallowedHtmlTag.test(htmlTo[3])
-        // eslint-disable-next-line no-cond-assign
-        && (attrs = getAttributes(htmlTo[0]))
-    ) {
-        const tag = htmlTo[3];
-        const html = htmlTo[0];
-        const len = htmlTo[0].length;
-
-        pushPending(state);
-        const token: HTMLTagToken = {
-            type: 'html_tag',
-            raw: html,
-            tag,
-            openTag: htmlTo[2],
-            closeTag: htmlTo[5],
-            parent: state.tokens,
-            attrs,
-            content: htmlTo[4],
-            children: [],
-            range: { start: state.pos, end: state.pos + len },
-        };
-        state.tokens.push(token);
-        if (token.content)
-            state.context.contents.push({ token, source: token.content, position: state.pos + token.openTag.length, tokens: [] });
-        state.src = state.src.substring(len);
-        state.pos = state.pos + len;
-
-        return true;
-    }
-
-    return false;
+    pushPending(state);
+    const token: HTMLTagToken = {
+        type: 'html_tag',
+        ...html,
+        parent: state.tokens,
+        attrs: html.kind === 'tag' ? getAttributes(html.openTag) : {},
+        children: [],
+        range: { start: state.pos, end: state.pos + html.raw.length },
+    };
+    state.tokens.push(token);
+    if (html.content)
+        state.context.contents.push({ token, source: html.content, position: state.pos + html.openTag.length, tokens: [] });
+    state.src = state.src.substring(html.raw.length);
+    state.pos += html.raw.length;
+    return true;
 }
 
 function trySoftLineBreak(state: ILexState): boolean {
@@ -733,10 +693,12 @@ export function tokenizer(src: string, {
     },
 }: ITokenizerOptions = {} as ITokenizerOptions) {
     const codeSpans = src.includes('`') ? new CodeSpanScanner(src) : undefined;
+    const brackets = src.includes('[') || src.includes('<') ? new BracketScanner(src, labels, codeSpans, options) : undefined;
     const context: ILexContext = {
         source: src,
         codeSpans,
-        brackets: src.includes('[') ? new BracketScanner(src, labels, codeSpans, options, 0) : undefined,
+        brackets,
+        htmlTags: src.includes('<') ? new HtmlTagScanner(src, index => brackets!.protectedEnd(index)) : undefined,
         contents: [],
     };
     const tokens = tokenizerFac(context, src, hasBeginRules ? beginRules : null, inlineRules, 0, null, options);
