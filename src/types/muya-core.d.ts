@@ -77,6 +77,7 @@ declare module '@muyajs/core' {
       activeContentBlock: unknown
       clipboard: IMuyaClipboard
       selection: IMuyaSelection
+      searchModule: { readonly value: string; refresh(): void }
       /**
        * The complete logical document. `rawState` is the live state root
        * (no clone) — read-only consumers only, e.g. bounds checks against

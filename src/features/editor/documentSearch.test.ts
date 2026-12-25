@@ -11,6 +11,7 @@ function createFakeEditor({ matchCounts = {} }: FakeEditorOptions = {}) {
   let matches: unknown[] = []
 
   const search = vi.fn((value: string) => {
+    inner.searchModule.value = value
     matches = new Array(matchCounts[value] ?? 0).fill(null)
     index = matches.length > 0 ? 0 : -1
     return { matches, index }
@@ -37,6 +38,7 @@ function createFakeEditor({ matchCounts = {} }: FakeEditorOptions = {}) {
 
   const focus = vi.fn()
   const inner = {
+    searchModule: { value: '', refresh: vi.fn() },
     history: { cutoff: vi.fn() },
     jsonState: { flush: vi.fn() },
   }
@@ -201,19 +203,22 @@ describe('createDocumentSearch', () => {
     expect(editor.search).not.toHaveBeenCalled()
   })
 
-  it('re-runs the open query after an edit and updates the counter', () => {
-    const { editor, documentSearch } = createSearchHarness({ matchCounts: { apple: 2 } })
+  it('refreshes the existing query after an edit without scrolling away from the caret', () => {
+    const { editor, documentSearch, scrollActiveMatchIntoView } = createSearchHarness({ matchCounts: { apple: 2 } })
 
     documentSearch.openSearch()
     documentSearch.setQuery('apple')
 
-    // The edit removed one occurrence.
-    editor.search.mockImplementation(() => ({ matches: [null], index: 0 }))
+    documentSearch.findNext()
+    const [, refresh] = vi.mocked(editor.on).mock.calls[0]
+    editor.editor.searchModule.refresh.mockImplementation(() => refresh({ matches: [{}, {}, {}], index: 2 }))
+    scrollActiveMatchIntoView.mockClear()
     documentSearch.refreshAfterEdit()
 
-    expect(editor.search).toHaveBeenLastCalledWith('apple', { isCaseSensitive: false })
-    expect(documentSearch.matchCount.value).toBe(1)
-    expect(documentSearch.activeMatchIndex.value).toBe(0)
+    expect(editor.search).toHaveBeenCalledTimes(1)
+    expect(scrollActiveMatchIntoView).not.toHaveBeenCalled()
+    expect(documentSearch.matchCount.value).toBe(3)
+    expect(documentSearch.activeMatchIndex.value).toBe(2)
   })
 
   it('skips the edit refresh when the bar is closed or the query is empty', () => {
