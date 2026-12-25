@@ -144,6 +144,7 @@ interface AndroidDocumentsPlugin {
     markdown: string
     suggestedName: string
     attachImages?: boolean
+    imageRanges?: Array<{ start: number; end: number }>
     encoding?: string
   }): Promise<AndroidShareResult>
   shareMarkdownDocuments(options: {
@@ -270,6 +271,12 @@ export async function writeAndroidMarkdownDocument(
   )
 }
 
+async function shareImageRanges(markdown: string, attachImages: boolean) {
+  if (!attachImages || !/marktext-image:\/\//i.test(markdown)) return []
+  const { managedImageRanges } = await import('@muyajs/core')
+  return managedImageRanges(markdown)
+}
+
 export async function shareAndroidMarkdownDocument(
   markdown: string,
   suggestedName: string,
@@ -281,6 +288,7 @@ export async function shareAndroidMarkdownDocument(
       markdown,
       suggestedName,
       attachImages: options.attachImages,
+      imageRanges: await shareImageRanges(markdown, options.attachImages),
       encoding: options.encoding,
     }),
   )

@@ -196,7 +196,7 @@ public class AndroidDocumentsPlugin extends Plugin {
         boolean attachImages = call.getBoolean("attachImages", true);
         MarkdownWriteOptions writeOptions = getMarkdownWriteOptions(call);
         ShareMarkdownPayload sharePayload = attachImages
-            ? SharePreparation.buildShareMarkdownPayload(markdown, getImportedImageDirectoryFile())
+            ? SharePreparation.buildShareMarkdownPayload(markdown, call.getArray("imageRanges"), getImportedImageDirectoryFile())
             : new ShareMarkdownPayload(markdown, new LinkedHashMap<>());
         byte[] bytes;
         try {

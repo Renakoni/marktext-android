@@ -20,6 +20,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * Prepares Markdown shares: the share-cache directory, temporary Markdown
@@ -33,7 +35,7 @@ final class SharePreparation {
     private static final String SHARE_CACHE_DIRECTORY = "shared-markdown";
     private static final String PDF_EXPORT_CACHE_DIRECTORY = "shared-pdf";
     private static final Pattern MARKTEXT_IMAGE_SOURCE_PATTERN = Pattern.compile(
-        "marktext-image://local/([^\\s)]+)",
+        "marktext-image://local/([^\\s/?#\"<>]+)",
         Pattern.CASE_INSENSITIVE
     );
 
@@ -90,25 +92,42 @@ final class SharePreparation {
         }
     }
 
-    static ShareMarkdownPayload buildShareMarkdownPayload(String markdown, File importedImageDirectory) {
+    static ShareMarkdownPayload buildShareMarkdownPayload(String markdown, JSONArray ranges, File importedImageDirectory) {
         Map<String, File> images = new LinkedHashMap<>();
-        Matcher matcher = MARKTEXT_IMAGE_SOURCE_PATTERN.matcher(markdown);
-        StringBuffer rewrittenMarkdown = new StringBuffer();
+        if (ranges == null || ranges.length() == 0) {
+            return new ShareMarkdownPayload(markdown, images);
+        }
 
-        while (matcher.find()) {
-            File importedImage = importedImageFile(importedImageDirectory, matcher.group(1));
-            if (importedImage == null) {
+        StringBuilder rewritten = new StringBuilder();
+        int cursor = 0;
+        for (int index = 0; index < ranges.length(); index++) {
+            JSONObject range = ranges.optJSONObject(index);
+            if (range == null) {
                 continue;
             }
-
-            String fileName = importedImage.getName();
-            images.put(fileName, importedImage);
-            matcher.appendReplacement(rewrittenMarkdown, Matcher.quoteReplacement(fileName));
+            int start = range.optInt("start", -1);
+            int end = range.optInt("end", -1);
+            if (start < cursor || end <= start || end > markdown.length()) {
+                continue;
+            }
+            Matcher matcher = MARKTEXT_IMAGE_SOURCE_PATTERN.matcher(markdown).region(start, end);
+            if (!matcher.matches()) {
+                continue;
+            }
+            File image = importedImageFile(importedImageDirectory, matcher.group(1));
+            if (image == null) {
+                continue;
+            }
+            String name = image.getName();
+            images.put(name, image);
+            rewritten.append(markdown, cursor, start).append(relativeImageUrl(name));
+            cursor = end;
         }
-        // TODO: Add linked Android image attachments when the linked images setting is wired.
-        matcher.appendTail(rewrittenMarkdown);
+        return new ShareMarkdownPayload(rewritten.append(markdown, cursor, markdown.length()).toString(), images);
+    }
 
-        return new ShareMarkdownPayload(rewrittenMarkdown.toString(), images);
+    static String relativeImageUrl(String fileName) {
+        return Uri.encode(fileName).replace("(", "%28").replace(")", "%29").replace("'", "%27");
     }
 
     static ClipData buildShareClipData(Context context, String suggestedName, ArrayList<Uri> streamUris) {

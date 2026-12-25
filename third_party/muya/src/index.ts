@@ -37,4 +37,5 @@ export { getImageInfo } from './utils/image';
 export { escapeHTML, sanitize, unescapeHTML, wordCount } from './utils/index';
 export { default as logger } from './utils/logger';
 export type { TLogLevel, TLogSink } from './utils/logger';
+export { managedImageRanges } from './utils/marked/imageRanges';
 export { generateGithubSlug } from './utils/slug';
