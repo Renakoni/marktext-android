@@ -69,6 +69,12 @@ const OUTLINE = [
     '',
 ].join('\n');
 
+const pandocInfo = spawnSync('pandoc', ['--version'], { encoding: 'utf8' });
+const HAS_PANDOC = pandocInfo.status === 0;
+// Pandoc 3.10.1 started requiring ordered sublists to start at one (jgm/pandoc#11735).
+const PANDOC_BEFORE_3_10_1 = HAS_PANDOC
+    && pandocInfo.stdout.split(/\s+/)[1].localeCompare('3.10.1', 'en', { numeric: true }) < 0;
+
 const PARSE_CASES: IParseCase[] = [
     {
         name: 'upper roman with a period',
@@ -231,7 +237,9 @@ const PARSE_CASES: IParseCase[] = [
         name: 'a nested list has to start at one',
         markdown: '- x\n  ii. foo\n',
         outline: [{ list: '-', items: [['x\nii. foo']] }],
-        pandoc: [{ list: '-', items: [['x', 'ii. foo']] }],
+        pandoc: PANDOC_BEFORE_3_10_1
+            ? [{ list: '-', items: [['x', { list: 'lower-roman .', start: 2, items: [['foo']] }]] }]
+            : [{ list: '-', items: [['x', 'ii. foo']] }],
     },
     {
         name: 'a # list',
@@ -524,8 +532,6 @@ describe('fancy lists: serialization', () => {
         expect(toMarkdown(toState(markdown))).toBe(markdown);
     });
 });
-
-const HAS_PANDOC = spawnSync('pandoc', ['--version']).status === 0;
 
 interface IPandocNode {
     t: string;
