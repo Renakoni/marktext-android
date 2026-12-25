@@ -49,7 +49,6 @@ type SettingsDefaultValueRow = Exclude<
 const EXPECTED_STORED_ONLY_ROW_IDS = new Set<string>([])
 
 const EXPECTED_UNFINISHED_ROW_IDS = new Set([
-  'shareLinkedImages',
   'customWords',
   'addWord',
   'removeWord',
@@ -140,6 +139,7 @@ const RUNTIME_SETTING_DEFAULTS = new Map<string, SettingsValue>([
 
   ['imageCopyImages', DEFAULT_IMAGE_SHARING_SETTINGS.imageCopyImages],
   ['shareImages', DEFAULT_IMAGE_SHARING_SETTINGS.shareImages],
+  ['shareLinkedImages', DEFAULT_IMAGE_SHARING_SETTINGS.shareLinkedImages],
 
   ['defaultEncoding', DEFAULT_ADVANCED_SETTINGS.defaultEncoding],
   ['autoGuessEncoding', DEFAULT_ADVANCED_SETTINGS.autoGuessEncoding],

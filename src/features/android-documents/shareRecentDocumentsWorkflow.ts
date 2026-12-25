@@ -6,7 +6,7 @@ import type {
 } from '../../lib/androidDocuments'
 import type { RecentDocumentRecord } from '../../lib/recentDocuments'
 import {
-  shouldAttachImagesWhenSharing,
+  getShareImageOptions,
   type ImageSharingSettings,
 } from './imageSharingSettings'
 import {
@@ -44,7 +44,7 @@ interface ShareRecentDocumentsWorkflowOptions {
     options: AndroidShareOptions,
   ) => Promise<AndroidShareResult>
   getAndroidDocumentUserMessage: (error: unknown) => string
-  imageSharingSettings: Pick<ImageSharingSettings, 'shareImages'>
+  imageSharingSettings: Pick<ImageSharingSettings, 'shareImages' | 'shareLinkedImages'>
   markdownSaveSettings?: MarkdownSaveSettings
   logger?: WorkflowLogger
 }
@@ -87,7 +87,7 @@ export async function shareRecentDocumentsWorkflow({
     }
 
     const shareOptions = {
-      attachImages: shouldAttachImagesWhenSharing(imageSharingSettings),
+      ...getShareImageOptions(imageSharingSettings),
       encoding: markdownSaveSettings.encoding,
     }
     const shareResult =

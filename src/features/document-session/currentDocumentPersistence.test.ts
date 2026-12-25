@@ -139,8 +139,9 @@ function createPersistence(overrides: {
     markdownSaveSettings: ref(DEFAULT_MARKDOWN_SAVE_SETTINGS),
     imageSharingSettings: ref<ImageSharingSettings>({
       shareImages: 'attach',
+      shareLinkedImages: false,
       imageCopyImages: true,
-    } as ImageSharingSettings),
+    }),
     androidSaveRecoveryMessage: 'Save failed. A local recovery draft was kept.',
     appLogger: noopLogger,
     documentLogger: noopLogger,

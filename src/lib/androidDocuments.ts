@@ -76,6 +76,7 @@ export interface AndroidShareResult {
 
 export interface AndroidShareOptions {
   attachImages: boolean
+  attachLinkedImages: boolean
   encoding: MarkdownEncoding
 }
 

@@ -3,14 +3,13 @@ import {
   prepareMarkdownForSave,
   type MarkdownDocumentState,
 } from '../../lib/documentState'
-import type { AndroidShareResult } from '../../lib/androidDocuments'
+import type { AndroidShareOptions, AndroidShareResult } from '../../lib/androidDocuments'
 import {
-  shouldAttachImagesWhenSharing,
+  getShareImageOptions,
   type ImageSharingSettings,
 } from './imageSharingSettings'
 import {
   DEFAULT_MARKDOWN_SAVE_SETTINGS,
-  type MarkdownEncoding,
   type MarkdownSaveSettings,
 } from '../settings/advancedSettings'
 
@@ -36,10 +35,10 @@ interface ShareAndroidMarkdownDocumentWorkflowOptions {
   shareAndroidMarkdownDocument: (
     markdown: string,
     suggestedName: string,
-    options: { attachImages: boolean; encoding: MarkdownEncoding },
+    options: AndroidShareOptions,
   ) => Promise<AndroidShareResult>
   getAndroidDocumentUserMessage: (error: unknown) => string
-  imageSharingSettings: Pick<ImageSharingSettings, 'shareImages'>
+  imageSharingSettings: Pick<ImageSharingSettings, 'shareImages' | 'shareLinkedImages'>
   markdownSaveSettings?: MarkdownSaveSettings
   logger?: WorkflowLogger
 }
@@ -60,7 +59,7 @@ export async function shareAndroidMarkdownDocumentWorkflow({
 
   try {
     const result = await shareAndroidMarkdownDocument(markdownForShare, suggestedName, {
-      attachImages: shouldAttachImagesWhenSharing(imageSharingSettings),
+      ...getShareImageOptions(imageSharingSettings),
       encoding: markdownSaveSettings.encoding,
     })
     logger?.info('Android share sheet opened', {

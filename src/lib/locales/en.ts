@@ -402,7 +402,7 @@ export const en = {
 
   'settings.images.copyImages': 'Copy images',
   'settings.images.shareImages': 'Share images',
-  'settings.images.includeLinked': 'Linked images (unfinished)',
+  'settings.images.includeLinked': 'Include linked Android images',
 
   'settings.spelling.enabled': 'Spellcheck',
   'settings.spelling.language': 'Language',

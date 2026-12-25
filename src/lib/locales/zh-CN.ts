@@ -401,7 +401,7 @@ export const zhCN = {
 
   'settings.images.copyImages': '复制图片',
   'settings.images.shareImages': '分享图片',
-  'settings.images.includeLinked': '链接的图片（未完成）',
+  'settings.images.includeLinked': '附带已授权的 Android 链接图片',
 
   'settings.spelling.enabled': '拼写检查',
   'settings.spelling.language': '语言',

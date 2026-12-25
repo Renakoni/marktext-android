@@ -48,7 +48,7 @@ function createWorkflowOptions() {
       .fn()
       .mockResolvedValue({ ...shareResult, sharedFileCount: 2 }),
     getAndroidDocumentUserMessage,
-    imageSharingSettings: { shareImages: 'attach' as const },
+    imageSharingSettings: { shareImages: 'attach' as const, shareLinkedImages: false },
   }
 }
 
@@ -65,7 +65,7 @@ describe('shareRecentDocumentsWorkflow', () => {
     expect(options.shareAndroidMarkdownDocument).toHaveBeenCalledWith(
       '# Shopping\n\n- milk',
       'Trip plan.md',
-      { attachImages: true, encoding: 'utf8' },
+      { attachImages: true, attachLinkedImages: false, encoding: 'utf8' },
     )
     expect(options.shareAndroidMarkdownDocuments).not.toHaveBeenCalled()
   })
@@ -87,7 +87,7 @@ describe('shareRecentDocumentsWorkflow', () => {
         { markdown: '# Shopping\n\n- milk', suggestedName: 'Trip plan.md' },
         { markdown: '# Android note', suggestedName: 'notes.md' },
       ],
-      { attachImages: true, encoding: 'utf8' },
+      { attachImages: true, attachLinkedImages: false, encoding: 'utf8' },
     )
     expect(options.shareAndroidMarkdownDocument).not.toHaveBeenCalled()
   })
@@ -119,13 +119,13 @@ describe('shareRecentDocumentsWorkflow', () => {
     await shareRecentDocumentsWorkflow({
       documents: [draftRecord],
       ...options,
-      imageSharingSettings: { shareImages: 'link-only' },
+      imageSharingSettings: { shareImages: 'link-only', shareLinkedImages: true },
     })
 
     expect(options.shareAndroidMarkdownDocument).toHaveBeenCalledWith(
       expect.any(String),
       expect.any(String),
-      { attachImages: false, encoding: 'utf8' },
+      { attachImages: false, attachLinkedImages: false, encoding: 'utf8' },
     )
   })
 
@@ -135,12 +135,12 @@ describe('shareRecentDocumentsWorkflow', () => {
     await shareRecentDocumentsWorkflow({
       ...options,
       documents: [draftRecord, androidRecord],
-      imageSharingSettings: { shareImages: 'link-only' },
+      imageSharingSettings: { shareImages: 'link-only', shareLinkedImages: true },
     })
 
     expect(options.shareAndroidMarkdownDocuments).toHaveBeenCalledWith(
       expect.any(Array),
-      { attachImages: false, encoding: 'utf8' },
+      { attachImages: false, attachLinkedImages: false, encoding: 'utf8' },
     )
   })
 

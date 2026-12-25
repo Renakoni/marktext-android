@@ -407,7 +407,7 @@ export const ja = {
 
   'settings.images.copyImages': '画像をコピー',
   'settings.images.shareImages': '画像を共有',
-  'settings.images.includeLinked': 'リンク画像（未完成）',
+  'settings.images.includeLinked': 'リンクされた Android 画像を添付',
 
   'settings.spelling.enabled': 'スペルチェック',
   'settings.spelling.language': '言語',

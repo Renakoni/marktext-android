@@ -407,7 +407,7 @@ export const tr = {
 
   'settings.images.copyImages': 'Görselleri kopyala',
   'settings.images.shareImages': 'Görselleri paylaş',
-  'settings.images.includeLinked': 'Bağlantılı görseller (tamamlanmadı)',
+  'settings.images.includeLinked': 'Bağlantılı Android görsellerini ekle',
 
   'settings.spelling.enabled': 'Yazım denetimi',
   'settings.spelling.language': 'Dil',

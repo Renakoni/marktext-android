@@ -407,7 +407,7 @@ export const zhTW = {
 
   'settings.images.copyImages': '複製圖片',
   'settings.images.shareImages': '分享圖片',
-  'settings.images.includeLinked': '連結的圖片（未完成）',
+  'settings.images.includeLinked': '附上已授權的 Android 連結圖片',
 
   'settings.spelling.enabled': '拼字檢查',
   'settings.spelling.language': '語言',

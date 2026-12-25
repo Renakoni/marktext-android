@@ -2,7 +2,9 @@ package io.github.renakoni.marktextandroid;
 
 import android.content.ClipData;
 import android.content.ClipDescription;
+import android.content.ContentResolver;
 import android.content.Context;
+import android.content.UriPermission;
 import android.net.Uri;
 import android.util.Log;
 import androidx.core.content.FileProvider;
@@ -36,12 +38,14 @@ final class SharePreparation {
     private static final String SHARE_CACHE_DIRECTORY = "shared-markdown";
     private static final String PDF_EXPORT_CACHE_DIRECTORY = "shared-pdf";
     private static final Pattern MARKTEXT_IMAGE_SOURCE_PATTERN = Pattern.compile(
-        "marktext-image://local/([^\\s/?#\"<>]+)",
+        "marktext-image://(local|android)/([^\\s/?#\"<>]+)",
         Pattern.CASE_INSENSITIVE
     );
 
     private final File directory;
     private final File importedImageDirectory;
+    private final Map<String, Uri> readableLinks = new LinkedHashMap<>();
+    private ContentResolver linkedResolver;
     private final Set<String> usedImageNames = new HashSet<>();
     final Map<String, File> images = new LinkedHashMap<>();
 
@@ -101,6 +105,19 @@ final class SharePreparation {
         }
     }
 
+    // A URI in Markdown is not permission to read the referenced document.
+    void includeLinkedImages(ContentResolver resolver, Map<String, DocumentGrantPolicy.Entry> ledger) {
+        linkedResolver = resolver;
+        for (UriPermission permission : resolver.getPersistedUriPermissions()) {
+            Uri uri = permission.getUri();
+            DocumentGrantPolicy.Entry entry = ledger.get(uri.toString());
+            if (entry != null && entry.kind == DocumentGrantPolicy.Kind.IMAGE &&
+                permission.isReadPermission() && ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())) {
+                readableLinks.put(uri.toString(), uri);
+            }
+        }
+    }
+
     String prepareMarkdown(String markdown, JSONArray ranges) {
         if (ranges == null || ranges.length() == 0) {
             return markdown;
@@ -124,8 +141,10 @@ final class SharePreparation {
             }
             File image;
             try {
-                image = stageImport(matcher.group(1));
-            } catch (IOException | SecurityException ex) {
+                image = "local".equalsIgnoreCase(matcher.group(1))
+                    ? stageImport(matcher.group(2))
+                    : stageLinkedImage(matcher.group(2));
+            } catch (IOException | RuntimeException ex) {
                 // A missing attachment must not block sharing the remaining files.
                 continue;
             }
@@ -147,6 +166,26 @@ final class SharePreparation {
         File staged = images.get(key);
         if (staged == null) {
             staged = copyShareImageFile(directory, uniqueShareFileName(key, usedImageNames), source);
+            images.put(key, staged);
+        }
+        return staged;
+    }
+
+    private File stageLinkedImage(String encodedUri) throws IOException {
+        String key = Uri.decode(encodedUri);
+        Uri uri = readableLinks.get(key);
+        if (uri == null) {
+            return null;
+        }
+        File staged = images.get(key);
+        if (staged == null) {
+            String mime = IncomingIntentParser.normalizeMimeType(linkedResolver.getType(uri));
+            String extension = AndroidDocumentsPlugin.extensionForImageMimeType(mime);
+            if (extension.isEmpty()) {
+                return null;
+            }
+            staged = new File(directory, uniqueShareFileName("Image" + extension, usedImageNames));
+            AndroidDocumentsPlugin.copyImage(linkedResolver, uri, staged);
             images.put(key, staged);
         }
         return staged;
@@ -292,9 +331,9 @@ final class SharePreparation {
         // for image references or re-grant a linked document provider URI.
         if (imageSource != null) {
             Matcher matcher = MARKTEXT_IMAGE_SOURCE_PATTERN.matcher(imageSource);
-            if (matcher.matches()) {
+            if (matcher.matches() && "local".equalsIgnoreCase(matcher.group(1))) {
                 File directory = new File(context.getFilesDir(), AndroidDocumentsPlugin.IMPORTED_IMAGE_DIRECTORY);
-                File image = importedImageFile(directory, matcher.group(1));
+                File image = importedImageFile(directory, matcher.group(2));
                 if (image != null) {
                     Uri uri = FileProvider.getUriForFile(context, context.getPackageName() + ".fileprovider", image);
                     String mime = context.getContentResolver().getType(uri);

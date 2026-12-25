@@ -118,8 +118,9 @@ function createActions(overrides: {
     getAndroidDocumentUserMessage,
     imageSharingSettings: ref<ImageSharingSettings>({
       shareImages: 'attach',
+      shareLinkedImages: false,
       imageCopyImages: true,
-    } as ImageSharingSettings),
+    }),
     markdownSaveSettings: ref(DEFAULT_MARKDOWN_SAVE_SETTINGS),
     renameTemporaryAccessMessage: 'temporary access notice',
     appLogger: noopLogger,

@@ -903,7 +903,7 @@ const SETTINGS_DETAIL_SECTIONS_BASE: Partial<Record<SettingsPage, readonly Setti
         {
           kind: 'toggle',
           id: 'shareLinkedImages',
-          implementation: 'unfinished',
+          implementation: 'runtime',
           labelKey: 'settings.images.includeLinked',
           defaultValue: false,
           testId: 'settings-images-include-linked',

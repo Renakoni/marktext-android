@@ -41,7 +41,6 @@ export function normalizeImageSharingSettingValue(
     case 'shareImages':
       return normalizeChoice(value, IMAGE_SHARE_MODES, DEFAULT_IMAGE_SHARING_SETTINGS.shareImages)
     case 'shareLinkedImages':
-      // TODO: Wire linked image sharing after Android URI image export is supported.
       return normalizeBoolean(value, DEFAULT_IMAGE_SHARING_SETTINGS.shareLinkedImages)
   }
 }
@@ -66,8 +65,12 @@ export function getImageSharingSettings(
   }
 }
 
-export function shouldAttachImagesWhenSharing(
-  settings: Pick<ImageSharingSettings, 'shareImages'>,
+export function getShareImageOptions(
+  settings: Pick<ImageSharingSettings, 'shareImages' | 'shareLinkedImages'>,
 ) {
-  return settings.shareImages === 'attach'
+  const attachImages = settings.shareImages === 'attach'
+  return {
+    attachImages,
+    attachLinkedImages: attachImages && settings.shareLinkedImages,
+  }
 }

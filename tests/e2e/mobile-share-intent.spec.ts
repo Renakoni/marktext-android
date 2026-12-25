@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { installAndroidAppMock, type MockCapacitorWindow } from './helpers/androidAppMock'
+import { installAndroidAppMock, longPress, type MockCapacitorWindow } from './helpers/androidAppMock'
 import { expectEditorReady } from './helpers/editor'
 
 test.describe.configure({ timeout: 60000 })
@@ -100,6 +100,7 @@ test('shares the current draft as a Markdown file through Android', async ({ pag
   expect(shareOptions?.suggestedName).toBe('Share Out Note.md')
   expect(shareOptions?.markdown).toContain('send to QQ or another Android target')
   expect(shareOptions?.attachImages).toBe(true)
+  expect(shareOptions?.attachLinkedImages).toBe(false)
 })
 
 test('passes the Markdown-only image sharing setting to Android share', async ({ page }) => {
@@ -109,6 +110,7 @@ test('passes the Markdown-only image sharing setting to Android share', async ({
     localStorage.clear()
     localStorage.setItem('marktext-for-android:settings-ui', JSON.stringify({
       shareImages: 'link-only',
+      shareLinkedImages: true,
     }))
   })
   await page.reload()
@@ -131,6 +133,40 @@ test('passes the Markdown-only image sharing setting to Android share', async ({
     return win.__lastAndroidShareOptions
   })
   expect(shareOptions?.attachImages).toBe(false)
+  expect(shareOptions?.attachLinkedImages).toBe(false)
+})
+
+test('shares image destinations across a selection only after opting in to linked images', async ({ page }) => {
+  await installAndroidAppMock(page)
+  const src = 'marktext-image://android/content%3A%2F%2Fgallery%2F1'
+  await page.addInitScript(source => {
+    localStorage.clear()
+    localStorage.setItem('marktext-for-android:settings-ui', JSON.stringify({ shareLinkedImages: true }))
+    localStorage.setItem('marktext-for-android:drafts', JSON.stringify(
+      ['Mountain draft', 'Beach draft'].map((title, index) => ({
+        id: `share-${index}`,
+        markdown: `# ${title}\n\n![](${source})\n\n${source}`,
+        updatedAt: `2026-07-01T0${8 - index}:00:00.000Z`,
+        lastSavedAt: `2026-07-01T0${8 - index}:00:00.000Z`,
+      })),
+    ))
+  }, src)
+  await page.goto('/')
+  await longPress(page, page.getByRole('button', { name: /Beach draft/ }))
+  await page.getByRole('button', { name: /Mountain draft/ }).click()
+  await expect(page.getByTestId('home-selection-count')).toHaveText('2')
+  await page.getByTestId('home-selection-menu').click()
+  await page.getByTestId('home-selection-share').click()
+  await expect(page.getByTestId('home-selection-bar')).toBeHidden()
+  const options = await page.evaluate(() => (window as unknown as MockCapacitorWindow).__lastAndroidShareOptions)
+  expect(options).toMatchObject({ attachImages: true, attachLinkedImages: true })
+  const documents = options?.documents as Array<{ markdown: string, imageRanges: unknown[] }>
+  expect(documents).toHaveLength(2)
+  for (const document of documents) {
+    const start = document.markdown.indexOf(src)
+    expect(start).toBeGreaterThan(0)
+    expect(document.imageRanges).toEqual([{ start, end: start + src.length }])
+  }
 })
 
 test('preserves an active local draft before opening a warm Android share', async ({ page }) => {

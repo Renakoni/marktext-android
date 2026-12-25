@@ -223,6 +223,7 @@ export async function installAndroidAppMock(
             { name: 'cleanupDocumentGrants', rtype: 'promise' },
             { name: 'getImportedImageDirectory', rtype: 'promise' },
             { name: 'shareMarkdownDocument', rtype: 'promise' },
+            { name: 'shareMarkdownDocuments', rtype: 'promise' },
             { name: 'exportMarkdownPdf', rtype: 'promise' },
             { name: 'sharePng', rtype: 'promise' },
             { name: 'createMarkdownDocument', rtype: 'promise' },
@@ -445,6 +446,18 @@ export async function installAndroidAppMock(
             displayName: options.suggestedName,
             mimeType: 'application/pdf',
             bytes: 1024,
+          })
+        }
+
+        if (pluginName === 'AndroidDocuments' && methodName === 'shareMarkdownDocuments') {
+          win.__lastAndroidShareOptions = options
+          const documents = options.documents as Array<{ markdown: string, suggestedName: string }>
+          return Promise.resolve({
+            displayName: documents[0].suggestedName,
+            mimeType: 'text/markdown',
+            bytes: documents.reduce((sum, doc) => sum + new TextEncoder().encode(doc.markdown).length, 0),
+            imageCount: 0,
+            sharedFileCount: documents.length,
           })
         }
 
