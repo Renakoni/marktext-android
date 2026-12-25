@@ -658,10 +658,10 @@ async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void>
             return;
     }
 
-    // Code paste uses the clipboard text verbatim, including URL query strings.
-    if (text && target.cursor && selection.anchor.block.blockName === 'codeblock.content')
-        html = '';
-    else if (!src && pasteType === PasteType.NORMAL) {
+    // A code cell owns the literal text, even if a second clipboard format
+    // contains a link or the text itself looks like block HTML.
+    const literalCode = text && target.cursor && selection.anchor.block.blockName === 'codeblock.content';
+    if (!literalCode && !src && pasteType === PasteType.NORMAL) {
         const hasClipboardHtml = !!html;
         // Firefox URLs and spreadsheet tables can arrive as text only.
         if (!html && isHttpUrl(text)) {
@@ -685,9 +685,8 @@ async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void>
         }
     }
 
-    const copyType = getCopyTextType(html, text, pasteType);
+    const copyType = literalCode ? 'text' : getCopyTextType(html, text, pasteType);
     const converted = !src && copyType === 'html'
-        && (!text || !target.cursor || selection.anchor.block.blockName !== 'codeblock.content')
         ? new HtmlToMarkdown({ bulletListMarker }).generate(html)
         : '';
     if (!src && !converted && !text)

@@ -45,7 +45,13 @@ export function isHttpUrl(text: string): boolean {
 }
 
 export async function getPageTitle(url: string): Promise<string> {
-    if (!isHttpUrl(url) || !isOnline())
+    if (!isHttpUrl(url))
+        return '';
+    return fetchPageTitle(url);
+}
+
+async function fetchPageTitle(url: string): Promise<string> {
+    if (!isOnline())
         return '';
 
     const controller = new AbortController();
@@ -57,7 +63,7 @@ export async function getPageTitle(url: string): Promise<string> {
             referrerPolicy: 'no-referrer',
             signal: controller.signal,
         });
-        if (res.status !== 200 || !/^text\/html(?:;|$)/i.test(res.headers.get('content-type') ?? ''))
+        if (res.status !== 200 || !/^text\/html\s*(?:;|$)/i.test(res.headers.get('content-type') ?? ''))
             return '';
         const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
         return doc.querySelector('title')?.textContent?.trim() ?? '';
@@ -128,7 +134,7 @@ export async function normalizePastedHTML(
     const href = link?.getAttribute('href');
     if (links.length === 1 && href && href === link.textContent && href === tempWrapper.textContent?.trim()
         && !link.children.length && isHttpUrl(href)) {
-        const title = await getPageTitle(href);
+        const title = await fetchPageTitle(href);
         if (title)
             link.textContent = title;
         else if (!options.preserveBareUrlLinks)
