@@ -53,7 +53,7 @@ interface IMockMuya {
         imageAction?: (state: { src: string; alt: string; title: string }) => Promise<string>;
         getPathForFile?: (file: File) => string;
     };
-    editor: { scrollPage?: Parent | null; inlineRenderer: { renderer: { urlMap: Map<string, string> } } };
+    editor: { scrollPage?: Parent['parent']; inlineRenderer: { renderer: { urlMap: Map<string, string> } } };
 }
 
 // Build a fake outermost anchor block whose `parent.insertBefore/insertAfter`
