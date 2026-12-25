@@ -393,7 +393,7 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
 
     return {
       anchor: anchorNode
-        ? `${anchorNode.nodeName}[${String(anchorElement?.className ?? '').slice(0, 44)}]@${selection?.anchorOffset}`
+        ? `${anchorNode.nodeName}@${selection?.anchorOffset}`
         : 'none',
       anchorInContent: Boolean(anchorElement?.closest?.('span.mu-content')),
       collapsed: selection?.isCollapsed ?? null,
@@ -437,16 +437,12 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
       }
 
       const target = event.target
-      const targetName =
-        target instanceof Element
-          ? `${target.nodeName}[${String(target.className).slice(0, 44)}]`
-          : 'none'
       options.logger.debug('editor input event', {
         phase: event.type,
         inputType,
         cancelable: event.cancelable,
         dataLength: eventText.length,
-        target: targetName,
+        target: target instanceof Element ? target.nodeName : 'none',
         ...describeEditorInputState(),
       })
     }

@@ -26,8 +26,10 @@ export function installAndroidSelectionDiagnostics({
   getFallbackRoot,
   logger,
 }: InstallAndroidSelectionDiagnosticsOptions) {
+  let active = true
   const log = (source: string, event?: Event) => {
     window.requestAnimationFrame(() => {
+      if (!active) return
       const sequence = ++selectionDiagnosticSequence
       const eventSummary = describeEvent(event)
       const point = getEventPoint(eventSummary)
@@ -74,6 +76,7 @@ export function installAndroidSelectionDiagnostics({
   })
 
   return () => {
+    active = false
     document.removeEventListener('selectionchange', onSelectionChange, true)
     for (const eventName of editorEvents) {
       root.removeEventListener(eventName, onEditorEvent, true)
@@ -108,7 +111,7 @@ function describeNativeSelectionState(state: AndroidSelectionControlResult) {
   const recentEvents = state.nativeEvents
     .split('\n')
     .filter(Boolean)
-    .slice(-10)
+    .slice(-6)
 
   return {
     suppressed: state.suppressed,
@@ -122,7 +125,7 @@ function describeNativeSelectionState(state: AndroidSelectionControlResult) {
     activeModeType: state.activeModeType,
     activeModeMenuSize: state.activeModeMenuSize,
     openActionModeCount: state.allowedStartCount + state.suppressedStartCount - state.finishCount,
-    recentEvents: recentEvents.slice(-6),
+    recentEvents,
   }
 }
 
@@ -135,7 +138,6 @@ function describeSelection(root: HTMLElement, point: Point | null) {
   const anchorNode = selection.anchorNode
   const focusNode = selection.focusNode
   const range = selection.rangeCount > 0 ? selection.getRangeAt(0) : null
-  const selectedText = selection.toString()
   const rangeRect = describeDomRect(range?.getBoundingClientRect())
   const clientRects = range
     ? Array.from(range.getClientRects()).slice(0, 3).map(rect => describeDomRect(rect))
@@ -148,8 +150,7 @@ function describeSelection(root: HTMLElement, point: Point | null) {
     type: selection.type,
     collapsed: selection.isCollapsed,
     rangeCount: selection.rangeCount,
-    length: selectedText.length,
-    preview: selectedText.slice(0, 48),
+    length: selection.toString().length,
     anchor: describeSelectionEndpoint(anchorNode, selection.anchorOffset, root),
     focus: describeSelectionEndpoint(focusNode, selection.focusOffset, root),
     rangeStart: describeSelectionEndpoint(range?.startContainer ?? null, range?.startOffset ?? 0, root),
@@ -390,17 +391,7 @@ function elementToken(element: Element | null) {
     return 'null'
   }
 
-  const id = element.id ? `#${element.id}` : ''
-  const className =
-    typeof element.className === 'string'
-      ? element.className
-          .split(/\s+/)
-          .filter(Boolean)
-          .slice(0, 4)
-          .map(name => `.${name}`)
-          .join('')
-      : ''
-  return `${element.tagName.toLowerCase()}${id}${className}`
+  return element.tagName.toLowerCase()
 }
 
 function describeDomRect(rect: DOMRect | DOMRectReadOnly | null | undefined) {

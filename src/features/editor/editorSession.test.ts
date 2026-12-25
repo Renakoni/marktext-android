@@ -614,10 +614,12 @@ describe('editorSession', () => {
     await harness.session.openEditor('content')
     const fake = harness.createdEditors[0]
 
+    fake.domNode.className = 'private-document-class'
     const deleteEvent = Object.assign(new Event('beforeinput'), {
       inputType: 'deleteContentBackward',
     })
     fake.domNode.dispatchEvent(deleteEvent)
+    expect(JSON.stringify(harness.logger.debug.mock.calls)).not.toContain('private-document-class')
     expect(harness.logger.debug).toHaveBeenCalledWith(
       'editor input event',
       expect.objectContaining({ inputType: 'deleteContentBackward' }),
