@@ -367,6 +367,7 @@ export const MUYA_DEFAULT_OPTIONS = {
     // `\(` carries the parenthesis.
     texMathDoubleBackslash: false,
     highlightSyntax: false,
+    inlineDiff: false,
     // Render soft line breaks as spaces instead of visual newlines.
     softNewlineAsSpace: false,
     // Move checked task list item to the end of task list.

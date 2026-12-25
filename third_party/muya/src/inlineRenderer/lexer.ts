@@ -17,7 +17,7 @@ import { BracketScanner } from './brackets';
 import { codeSpanContent, CodeSpanScanner } from './codeSpan';
 import { applyDelimiters } from './delimiters';
 import { HtmlTagScanner } from './rawHtml';
-import { beginRules, inlineRules, isDisplayMarker, matchInlineMath, validateRules } from './rules';
+import { beginRules, inlineRules, isDisplayMarker, matchInlineDiff, matchInlineMath, validateRules } from './rules';
 import { applySearchHighlights } from './searchHighlights';
 import { tokenEvents } from './tokenTraversal';
 import { getAttributes, lowerPriority } from './utils';
@@ -190,14 +190,16 @@ function tryCodeSpan(state: ILexState): boolean {
     return true;
 }
 
-// emoji | inline_math
+// emoji | inline math | GitLab inline diff
 function tryChunks(state: ILexState): boolean {
-    const chunks = ['emoji', 'inline_math'] as const;
+    const chunks = ['emoji', 'inline_math', 'inline_diff'] as const;
 
     for (const rule of chunks) {
         const to = rule === 'inline_math'
             ? matchInlineMath(state.src, state.options)
-            : state.inlineRules[rule].exec(state.src);
+            : rule === 'inline_diff'
+                ? state.options.inlineDiff && matchInlineDiff(state.src)
+                : state.inlineRules[rule].exec(state.src);
         if (to && isLengthEven(to[3])) {
             if (rule === 'emoji') {
                 // An emoji opener must sit at a word boundary: a ":" glued to a
@@ -776,6 +778,7 @@ function tokenText(token: Token, lineBreak: string): string {
         case 'text':
         case 'inline_code':
         case 'inline_math':
+        case 'inline_diff':
         case 'super_sub_script':
         case 'footnote_identifier':
             return token.content;
@@ -832,6 +835,8 @@ export function tokensToPlainText(tokens: Token[], lineBreak = ' ', runs?: IInli
             const styles = [...active.keys()];
             if (token.type === 'inline_code')
                 styles.push('code');
+            if (token.type === 'inline_diff')
+                styles.push(token.marker[1] === '+' ? 'addition' : 'deletion');
             if (token.type === 'super_sub_script')
                 styles.push(token.marker === '^' ? 'sup' : 'sub');
             runs.push({ text, styles });

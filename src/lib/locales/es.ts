@@ -368,6 +368,7 @@ export const es = {
   'settings.markdown.texMathSingleBackslash': 'Fórmulas TeX  \\(…\\)  \\[…\\]',
   'settings.markdown.texMathDoubleBackslash': 'Fórmulas TeX  \\\\(…\\\\)  \\\\[…\\\\]',
   'settings.markdown.highlightSyntax': 'Resaltar con ==texto==',
+  'settings.markdown.inlineDiff': 'Cambios en línea de GitLab',
   'settings.markdown.superSub': 'Super/subíndice',
   'settings.markdown.gitlab': 'Fórmulas de GitHub (en línea y en bloque)',
   'settings.markdown.softBreakAsSpace': 'Saltos suaves como espacios',

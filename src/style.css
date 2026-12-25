@@ -1371,6 +1371,14 @@ textarea {
   text-decoration: line-through;
 }
 
+.outline-row-text .addition {
+  text-decoration: underline;
+}
+
+.outline-row-text .deletion {
+  text-decoration: line-through;
+}
+
 .outline-row-text .mark {
   background: rgba(255, 196, 0, 0.3);
 }

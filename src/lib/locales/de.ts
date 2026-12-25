@@ -369,6 +369,7 @@ export const de = {
   'settings.markdown.texMathSingleBackslash': 'TeX-Formeln  \\(…\\)  \\[…\\]',
   'settings.markdown.texMathDoubleBackslash': 'TeX-Formeln  \\\\(…\\\\)  \\\\[…\\\\]',
   'settings.markdown.highlightSyntax': 'Mit ==Text== hervorheben',
+  'settings.markdown.inlineDiff': 'GitLab-Änderungen im Text',
   'settings.markdown.superSub': 'Hoch-/Tiefgestellt',
   'settings.markdown.gitlab': 'GitHub-Formeln (inline und als Block)',
   'settings.markdown.softBreakAsSpace': 'Weiche Umbrüche als Leerzeichen',

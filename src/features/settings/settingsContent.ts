@@ -695,6 +695,14 @@ const SETTINGS_DETAIL_SECTIONS_BASE: Partial<Record<SettingsPage, readonly Setti
         },
         {
           kind: 'toggle',
+          id: 'inlineDiff',
+          implementation: 'runtime',
+          labelKey: 'settings.markdown.inlineDiff',
+          defaultValue: false,
+          testId: 'settings-markdown-inline-diff',
+        },
+        {
+          kind: 'toggle',
           id: 'superSubScript',
           implementation: 'runtime',
           labelKey: 'settings.markdown.superSub',

@@ -29,6 +29,7 @@ import htmlRuby from './htmlRuby';
 import htmlTag, { isLiteralHtml } from './htmlTag';
 import image from './image';
 import inlineCode from './inlineCode';
+import inlineDiff from './inlineDiff';
 import inlineMath from './inlineMath';
 import lineBreakHighlights from './lineBreakHighlights';
 import link from './link';
@@ -65,6 +66,7 @@ const inlineSyntaxRenderer = {
     delEmStrongFac,
     emoji,
     inlineCode,
+    inlineDiff,
     text,
     del,
     mark,

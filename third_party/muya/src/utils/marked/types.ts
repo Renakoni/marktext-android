@@ -7,6 +7,7 @@ export interface ILexOption extends IMathOptions {
     cjkEmphasis?: boolean;
     superSubScript?: boolean;
     highlightSyntax?: boolean;
+    inlineDiff?: boolean;
 }
 
 export type Heading = Tokens.Heading & {

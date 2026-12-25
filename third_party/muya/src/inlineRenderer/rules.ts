@@ -102,6 +102,20 @@ export function isDisplayMarker(marker: string) {
     return marker === '$$' || marker === '\\[' || marker === '\\\\[';
 }
 
+const INLINE_DIFF_RULES = [
+    /^(\{\+)(?!\s*\+\})([^\n]+?)\+\}/,
+    /^(\[\+)(?!\s*\+\])([^\n]+?)\+\]/,
+    /^(\{-)(?!\s*-\})([^\n]+?)-\}/,
+    /^(\[-)(?!\s*-\])([^\n]+?)-\]/,
+];
+
+export function matchInlineDiff(src: string) {
+    if (src[0] !== '{' && src[0] !== '[')
+        return null;
+    const rule = (src[1] === '-' ? 2 : 0) + (src[0] === '[' ? 1 : 0);
+    return INLINE_DIFF_RULES[rule].exec(src);
+}
+
 // The backticks are part of the GFM delimiters, not the formula.
 const gfmMath = /^(\$`)((?:[^`\\\n]|\\.)+)`\$/;
 
