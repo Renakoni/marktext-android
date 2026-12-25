@@ -40,10 +40,10 @@ afterEach(() => {
         delete (window as Partial<Window>).MUYA_VERSION;
 });
 
-function bootMuya(markdown: string): Muya {
+function bootMuya(markdown: string, inlineDiff = false): Muya {
     const host = document.createElement('div');
     document.body.appendChild(host);
-    const muya = new Muya(host, { markdown } as ConstructorParameters<typeof Muya>[1]);
+    const muya = new Muya(host, { markdown, inlineDiff } as ConstructorParameters<typeof Muya>[1]);
     muya.init();
     bootedHosts.push(muya.domNode);
     return muya;
@@ -282,6 +282,16 @@ describe('format.format(\'clear\') with the caret inside the run', () => {
         const content = caretInFirstBlock(bootMuya('**word**\n'), 2);
         content.format('clear');
         expect(content.text).toBe('word');
+    });
+
+    it.each(['{+word+}', '[-word-]'])('clears only the enabled inline diff wrappers from %s', (markdown) => {
+        const content = selectInFirstBlock(bootMuya(markdown, true), 2, 6);
+        content.format('clear');
+        expect(content.text).toBe('word');
+
+        const literal = selectInFirstBlock(bootMuya(markdown), 2, 6);
+        literal.format('clear');
+        expect(literal.text).toBe(markdown);
     });
 
     it('unwraps an inline-code run to its raw content', () => {
