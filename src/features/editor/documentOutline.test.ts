@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   createDocumentOutline,
+  currentOutlineIndex,
   projectOutlineItems,
   resolveOutlineHeadingElement,
   waitForViewportSettle,
@@ -57,6 +58,7 @@ describe('resolveOutlineHeadingElement', () => {
         <h1>Alpha</h1>
         <p>text</p>
         <blockquote><h2>Quoted heading (not in TOC)</h2></blockquote>
+        <section><div class="mu-container"><h2>Nested HTML heading</h2></div></section>
         <h2>Beta</h2>
         <ul><li><h3>Listed heading (not in TOC)</h3></li></ul>
         <h2>Beta</h2>
@@ -94,6 +96,28 @@ describe('resolveOutlineHeadingElement', () => {
     root.querySelectorAll('h2').forEach(el => el.remove())
 
     expect(resolveOutlineHeadingElement(root, toc, 'beta-2')).toBeNull()
+  })
+})
+
+describe('currentOutlineIndex', () => {
+  it('uses a visible caret or the scroll inset and reads logarithmically many heading boxes', () => {
+    const shell = document.createElement('div')
+    const root = document.createElement('div')
+    shell.append(root)
+    root.innerHTML = '<div class="mu-container">' + '<h2>Topic</h2>'.repeat(1000) + '</div>'
+    shell.getBoundingClientRect = () => new DOMRect(0, 60, 300, 500)
+    let reads = 0
+    const headings = root.querySelectorAll('h2')
+    headings.forEach((heading, index) => {
+      heading.getBoundingClientRect = () => {
+        reads++
+        return new DOMRect(0, 84 + (index - 210) * 48, 280, 48)
+      }
+    })
+    expect(currentOutlineIndex(root, null)).toBe(210)
+    expect(reads).toBeLessThanOrEqual(10)
+    expect(currentOutlineIndex(root, headings[214])).toBe(214)
+    expect(currentOutlineIndex(root, headings[0])).toBe(210)
   })
 })
 
@@ -169,7 +193,8 @@ function createFakeEditor({ toc = [], headingsHtml = '' }: FakeEditorOptions = {
   const getTOC = vi.fn(() => toc)
   const ensureMountedThrough = vi.fn()
 
-  return { domNode, getTOC, ensureMountedThrough } as unknown as MuyaEditor & {
+  const editor = { jsonState: { revision: 0 }, selection: { focusBlock: null } }
+  return { domNode, getTOC, ensureMountedThrough, editor } as unknown as MuyaEditor & {
     domNode: HTMLElement
     getTOC: typeof getTOC
     ensureMountedThrough: typeof ensureMountedThrough
@@ -279,6 +304,18 @@ describe('createDocumentOutline', () => {
     editor.domNode.querySelector('.mu-container')!.innerHTML = '<p>rewritten</p>'
     documentOutline.selectHeading('beta')
 
+    expect(scrollToHeading).not.toHaveBeenCalled()
+    expect(documentOutline.outlineOpen.value).toBe(false)
+  })
+
+  it('rejects a stale index even when the document still has as many headings', async () => {
+    const { documentOutline, editor, scrollToHeading } = createOutlineHarness({
+      toc: TOC_FIXTURE,
+      headingsHtml: HEADINGS_FIXTURE,
+    })
+    await documentOutline.openOutline()
+    Object.assign(editor.editor.jsonState, { revision: 1 })
+    documentOutline.selectHeading('beta')
     expect(scrollToHeading).not.toHaveBeenCalled()
     expect(documentOutline.outlineOpen.value).toBe(false)
   })

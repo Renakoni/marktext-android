@@ -59,7 +59,7 @@ import {
   readAndroidClipboardText,
 } from './lib/androidSelection'
 import { openExternalUrl } from './lib/externalLinks'
-import { createDocumentOutline, waitForViewportSettle } from './features/editor/documentOutline'
+import { createDocumentOutline, OUTLINE_TARGET_INSET, waitForViewportSettle } from './features/editor/documentOutline'
 import { createDocumentSearch } from './features/editor/documentSearch'
 import {
   resolveTableContext,
@@ -767,7 +767,7 @@ function scrollEditorToHeading(heading: Element) {
 
   const headingTop =
     heading.getBoundingClientRect().top - container.getBoundingClientRect().top
-  container.scrollTo({ top: container.scrollTop + headingTop - 24 })
+  container.scrollTo({ top: container.scrollTop + headingTop - OUTLINE_TARGET_INSET })
 }
 
 // Stable identity for resume positions. Android documents key by source URI
