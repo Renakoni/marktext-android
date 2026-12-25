@@ -63,6 +63,7 @@ export const FORMAT_TYPES = [
     'em',
     'del',
     'mark',
+    'inline_diff',
     'inline_code',
     'link',
     'image',
