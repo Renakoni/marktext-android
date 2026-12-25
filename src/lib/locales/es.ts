@@ -407,7 +407,7 @@ export const es = {
 
   'settings.images.copyImages': 'Copiar imágenes',
   'settings.images.shareImages': 'Compartir imágenes',
-  'settings.images.includeLinked': 'Imágenes enlazadas (sin terminar)',
+  'settings.images.includeLinked': 'Adjuntar imágenes vinculadas de Android',
 
   'settings.spelling.enabled': 'Corrección ortográfica',
   'settings.spelling.language': 'Idioma',

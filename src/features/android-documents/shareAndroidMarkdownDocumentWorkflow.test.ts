@@ -26,6 +26,7 @@ const shareResult: AndroidShareResult = {
 
 const defaultImageSharingSettings = {
   shareImages: 'attach' as const,
+  shareLinkedImages: false,
 }
 
 describe('shareAndroidMarkdownDocumentWorkflow', () => {
@@ -36,13 +37,13 @@ describe('shareAndroidMarkdownDocumentWorkflow', () => {
       currentDocument: createCurrentDocument(),
       shareAndroidMarkdownDocument,
       getAndroidDocumentUserMessage: () => 'failed',
-      imageSharingSettings: defaultImageSharingSettings,
+      imageSharingSettings: { ...defaultImageSharingSettings, shareLinkedImages: true },
     })
 
     expect(shareAndroidMarkdownDocument).toHaveBeenCalledWith(
       '# Share Out Note\n\nbody',
       'Share Out Note.md',
-      { attachImages: true, encoding: 'utf8' },
+      { attachImages: true, attachLinkedImages: true, encoding: 'utf8' },
     )
     expect(result).toEqual({
       kind: 'shared',
@@ -60,13 +61,14 @@ describe('shareAndroidMarkdownDocumentWorkflow', () => {
       getAndroidDocumentUserMessage: () => 'failed',
       imageSharingSettings: {
         shareImages: 'link-only',
+        shareLinkedImages: true,
       },
     })
 
     expect(shareAndroidMarkdownDocument).toHaveBeenCalledWith(
       '# Share Out Note\n\nbody',
       'Share Out Note.md',
-      { attachImages: false, encoding: 'utf8' },
+      { attachImages: false, attachLinkedImages: false, encoding: 'utf8' },
     )
   })
 
@@ -88,7 +90,7 @@ describe('shareAndroidMarkdownDocumentWorkflow', () => {
     expect(shareAndroidMarkdownDocument).toHaveBeenCalledWith(
       'one\r\ntwo',
       'Draft.md',
-      { attachImages: true, encoding: 'gb18030' },
+      { attachImages: true, attachLinkedImages: false, encoding: 'gb18030' },
     )
   })
 

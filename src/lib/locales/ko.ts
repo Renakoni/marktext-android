@@ -407,7 +407,7 @@ export const ko = {
 
   'settings.images.copyImages': '이미지 복사',
   'settings.images.shareImages': '이미지 공유',
-  'settings.images.includeLinked': '연결된 이미지(미완성)',
+  'settings.images.includeLinked': '연결된 Android 이미지 첨부',
 
   'settings.spelling.enabled': '맞춤법 검사',
   'settings.spelling.language': '언어',

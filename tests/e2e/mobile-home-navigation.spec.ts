@@ -214,15 +214,13 @@ test('switches between document home and the settings about screen', async ({ pa
   await expect(page.getByTestId('settings-title')).toContainText('Images & Sharing')
   await expect(page.getByTestId('settings-images-copy')).toHaveAttribute('aria-checked', 'true')
   await expect(page.getByTestId('settings-images-share')).toContainText('Attach images')
+  const linked = page.getByTestId('settings-images-include-linked')
+  await expect(linked).toHaveAttribute('aria-checked', 'false')
+  await expect(linked).toContainText('Include linked Android images')
+  await linked.click()
+  await expect(linked).toHaveAttribute('aria-checked', 'true')
   await page.getByTestId('settings-images-share-option-link-only').click()
   await expect(page.getByTestId('settings-images-share')).toContainText('Markdown only')
-  await expect(page.getByTestId('settings-images-include-linked')).toHaveAttribute(
-    'aria-checked',
-    'false',
-  )
-  await expect(page.getByTestId('settings-images-include-linked')).toContainText(
-    'Linked images (unfinished)',
-  )
   await expect(page.getByTestId('settings-images-import')).toHaveCount(0)
   await expect(page.getByTestId('settings-images-folder')).toHaveCount(0)
   await expect(page.getByTestId('settings-images-attach-local')).toHaveCount(0)

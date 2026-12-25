@@ -205,6 +205,13 @@ public class AndroidDocumentsPlugin extends Plugin {
             File shareDirectory = SharePreparation.createShareDirectory(getContext());
             boolean attachImages = call.getBoolean("attachImages", true);
             SharePreparation share = new SharePreparation(shareDirectory, getImportedImageDirectoryFile());
+            if (attachImages && call.getBoolean("attachLinkedImages", false)) {
+                SharedPreferences prefs = getContext().getSharedPreferences(DOCUMENT_GRANTS_PREFS, Context.MODE_PRIVATE);
+                share.includeLinkedImages(
+                    getContext().getContentResolver(),
+                    DocumentGrantPolicy.parseLedger(prefs.getString(PREF_GRANT_LEDGER, ""))
+                );
+            }
             ArrayList<Uri> streamUris = new ArrayList<>();
             Set<String> usedNames = new java.util.HashSet<>();
             long totalBytes = 0;
@@ -1357,14 +1364,7 @@ public class AndroidDocumentsPlugin extends Plugin {
     }
 
     private boolean isSupportedImageMimeType(String mimeType) {
-        return (
-            "image/*".equals(mimeType) ||
-            "image/jpeg".equals(mimeType) ||
-            "image/png".equals(mimeType) ||
-            "image/gif".equals(mimeType) ||
-            "image/webp".equals(mimeType) ||
-            "image/svg+xml".equals(mimeType)
-        );
+        return "image/*".equals(mimeType) || !extensionForImageMimeType(mimeType).isEmpty();
     }
 
     private String normalizeImageDisplayName(String displayName, String mimeType) {
@@ -1378,7 +1378,8 @@ public class AndroidDocumentsPlugin extends Plugin {
         if (SharePreparation.hasSupportedImageExtension(cleaned)) {
             return cleaned;
         }
-        return cleaned + extensionForImageMimeType(mimeType);
+        String extension = extensionForImageMimeType(mimeType);
+        return cleaned + (extension.isEmpty() ? ".png" : extension);
     }
 
     private String createStoredImageName(String displayName, String mimeType) {
@@ -1423,7 +1424,10 @@ public class AndroidDocumentsPlugin extends Plugin {
         return "";
     }
 
-    private String extensionForImageMimeType(String mimeType) {
+    static String extensionForImageMimeType(String mimeType) {
+        if ("image/png".equals(mimeType)) {
+            return ".png";
+        }
         if ("image/jpeg".equals(mimeType)) {
             return ".jpg";
         }
@@ -1436,7 +1440,7 @@ public class AndroidDocumentsPlugin extends Plugin {
         if ("image/svg+xml".equals(mimeType)) {
             return ".svg";
         }
-        return ".png";
+        return "";
     }
 
     private void notifyOpenWithRejected(String code, String message) {

@@ -2,9 +2,12 @@ package io.github.renakoni.marktextandroid;
 
 import android.content.ContentProvider;
 import android.content.ContentValues;
+import android.content.Intent;
 import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.net.Uri;
+import android.os.Binder;
+import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
 import java.io.File;
@@ -54,9 +57,26 @@ public final class TestDocumentProvider extends ContentProvider {
         return cursor;
     }
 
+    // Simulate the persistable read grant returned by the Android file picker.
+    @Override
+    public Bundle call(String method, String arg, Bundle extras) {
+        if (!"grantLinkedImage".equals(method)) {
+            return super.call(method, arg, extras);
+        }
+        String caller = getCallingPackage();
+        long identity = Binder.clearCallingIdentity();
+        try {
+            getContext().grantUriPermission(caller, uriFor("linked.png"),
+                Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            return Bundle.EMPTY;
+        } finally {
+            Binder.restoreCallingIdentity(identity);
+        }
+    }
+
     @Override
     public String getType(Uri uri) {
-        return "text/markdown";
+        return "linked.png".equals(uri.getLastPathSegment()) ? "image/png" : "text/markdown";
     }
 
     @Override

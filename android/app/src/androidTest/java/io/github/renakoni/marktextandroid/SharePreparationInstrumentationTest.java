@@ -4,7 +4,9 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
+import android.content.ContentResolver;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
@@ -14,6 +16,9 @@ import androidx.test.platform.app.InstrumentationRegistry;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.Collections;
+import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
@@ -121,6 +126,58 @@ public final class SharePreparationInstrumentationTest {
             second.delete();
             imports.delete();
             staging.delete();
+        }
+    }
+
+    @Test
+    public void linkedImagesRequireBothAnImageGrantAndCurrentReadAccess() throws Exception {
+        ContentResolver resolver = context.getContentResolver();
+        Uri source = TestDocumentProvider.uriFor("linked.png");
+        String src = "marktext-image://android/" + Uri.encode(source.toString());
+        String markdown = "![](" + src + ")";
+        JSONArray ranges = new JSONArray().put(new JSONObject().put("start", 4).put("end", 4 + src.length()));
+        Map<String, DocumentGrantPolicy.Entry> images = Collections.singletonMap(
+            source.toString(), new DocumentGrantPolicy.Entry(DocumentGrantPolicy.Kind.IMAGE, 1L));
+        File directory = SharePreparation.createShareDirectory(context);
+        File staged = new File(directory, "Image.png");
+        boolean taken = false;
+        try {
+            try (OutputStream output = resolver.openOutputStream(source, "wt")) {
+                output.write(42);
+            }
+            resolver.call(source, "grantLinkedImage", null, null);
+            resolver.takePersistableUriPermission(source, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            taken = true;
+
+            SharePreparation disabled = new SharePreparation(directory, directory);
+            assertEquals(markdown, disabled.prepareMarkdown(markdown, ranges));
+            disabled.includeLinkedImages(resolver, Collections.singletonMap(
+                source.toString(), new DocumentGrantPolicy.Entry(DocumentGrantPolicy.Kind.DOCUMENT, 1L)));
+            assertEquals(markdown, disabled.prepareMarkdown(markdown, ranges));
+
+            SharePreparation batch = new SharePreparation(directory, directory);
+            batch.includeLinkedImages(resolver, images);
+            assertEquals("![](Image.png)", batch.prepareMarkdown(markdown, ranges));
+            assertEquals("![](Image.png) again", batch.prepareMarkdown(markdown + " again", ranges));
+            assertEquals(1, batch.images.size());
+            assertEquals(staged, batch.images.get(source.toString()));
+
+            resolver.releasePersistableUriPermission(source, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            taken = false;
+            SharePreparation afterRelease = new SharePreparation(directory, directory);
+            afterRelease.includeLinkedImages(resolver, images);
+            assertEquals(markdown, afterRelease.prepareMarkdown(markdown, ranges));
+            Uri copy = FileProvider.getUriForFile(context, context.getPackageName() + ".fileprovider", staged);
+            try (InputStream input = resolver.openInputStream(copy)) {
+                assertEquals(42, input.read());
+            }
+        } finally {
+            if (taken) {
+                resolver.releasePersistableUriPermission(source, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            }
+            resolver.delete(source, null, null);
+            staged.delete();
+            directory.delete();
         }
     }
 

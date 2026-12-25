@@ -3,7 +3,7 @@ import type { SettingsValue } from '../settings/settingsState'
 import {
   getImageSharingSettings,
   normalizeImageSharingSettingValue,
-  shouldAttachImagesWhenSharing,
+  getShareImageOptions,
 } from './imageSharingSettings'
 
 describe('imageSharingSettings', () => {
@@ -33,6 +33,9 @@ describe('imageSharingSettings', () => {
       shareImages: 'link-only',
       shareLinkedImages: true,
     })
-    expect(shouldAttachImagesWhenSharing(settings)).toBe(false)
+    expect(getShareImageOptions(settings)).toEqual({
+      attachImages: false,
+      attachLinkedImages: false,
+    })
   })
 })

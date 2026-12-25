@@ -17,6 +17,7 @@ import { createLocalDraftAutosaveResult } from '../local-drafts/localDraftAutosa
 import type { MarkdownSaveSettings } from '../settings/advancedSettings'
 import type {
   AndroidPdfExportResult,
+  AndroidShareOptions,
   AndroidShareResult,
   OpenedAndroidDocument,
 } from '../../lib/androidDocuments'
@@ -92,7 +93,7 @@ export interface CurrentDocumentPersistenceOptions {
   shareAndroidMarkdownDocument: (
     markdown: string,
     suggestedName: string,
-    options: { attachImages: boolean, encoding: MarkdownSaveSettings['encoding'] },
+    options: AndroidShareOptions,
   ) => Promise<AndroidShareResult>
   renderPdfExportHtml: (options: {
     markdown: string
