@@ -7,6 +7,7 @@ import { createLexer } from './extensions/longLines';
 import mathExtension from './extensions/math';
 import fm from './frontMatter';
 import { DEFAULT_OPTIONS } from './options';
+import { restoreCodeTabs } from './restoreCodeTabs';
 import walkTokens from './walkTokens';
 
 /**
@@ -81,7 +82,10 @@ export function lexBlock(
 
     // Pass `m.defaults` to the Lexer so the extensions registered via m.use()
     // are picked up; the no-arg constructor would fall back to global defaults.
-    tokens = tokens.concat(createLexer(m.defaults).blockTokens(src));
+    const parsed = createLexer(m.defaults).blockTokens(src);
+    if (src.includes('\t'))
+        restoreCodeTabs(parsed, src);
+    tokens = tokens.concat(parsed);
     tokens = compatibleTaskList(tokens as Token[]);
     walkTokensLinear(tokens as Token[], walkTokens(options));
 
