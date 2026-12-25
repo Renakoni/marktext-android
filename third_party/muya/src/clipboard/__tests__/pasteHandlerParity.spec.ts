@@ -269,17 +269,22 @@ describe('pasteHandler — single-line paste keeps literal insert for code-like 
         expect(anchor.text).toBe('- item');
     });
 
-    it('codeblock.content anchor inserts the text literally', async () => {
+    it.each([
+        ['# Title', ''],
+        ['<ul><li>x</li></ul>', ''],
+        ['<ul><li>x</li></ul>', '<p>rich version</p>'],
+        ['https://example.org?a=1&b=2', '<a href="https://example.org/">title</a>'],
+    ])('codeblock.content inserts %s literally', async (text, html) => {
         const created: IRecordedBlock[] = [];
         installLoadBlockSpy(created);
         const wrapper = makeWrapper('code-block');
         const anchor = makeAnchorBlock('codeblock.content', '', wrapper, 0);
         const clipboard = makeClipboard(anchor);
 
-        await clipboard.pasteHandler(makePasteEvent({ 'text/plain': '# Title' }));
+        await clipboard.pasteHandler(makePasteEvent({ 'text/plain': text, 'text/html': html }));
 
         expect(created).toHaveLength(0);
-        expect(anchor.text).toBe('# Title');
+        expect(anchor.text).toBe(text);
     });
 });
 

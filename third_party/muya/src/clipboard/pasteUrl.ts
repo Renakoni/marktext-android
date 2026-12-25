@@ -2,20 +2,8 @@ import type Content from '../block/base/content';
 import type { Token } from '../inlineRenderer/types';
 import type Clipboard from './index';
 import { tokenizer } from '../inlineRenderer/lexer';
+import { isHttpUrl } from '../utils/paste';
 import { PasteType } from './types';
-
-function singleHttpUrl(text: string): string | null {
-    const candidate = text.trim();
-    if (!/^https?:\/\//i.test(candidate) || /\s/.test(candidate))
-        return null;
-    try {
-        const url = new URL(candidate);
-        return url.hostname ? candidate : null;
-    }
-    catch {
-        return null;
-    }
-}
 
 // Escape literal text without quoting complete formatting or existing escapes.
 function linkLabel(tokens: Token[], text: string, start: number, end: number): string | null {
@@ -48,8 +36,8 @@ function linkLabel(tokens: Token[], text: string, start: number, end: number): s
 export function tryPasteUrl(clipboard: Clipboard, block: Content, text: string, pasteType: PasteType): boolean {
     if (pasteType !== PasteType.NORMAL)
         return false;
-    const url = singleHttpUrl(text);
-    if (!url)
+    const url = text.trim();
+    if (!isHttpUrl(url))
         return false;
     const allowedBlocks = ['paragraph.content', 'atxheading.content', 'setextheading.content', 'table.cell.content'];
     if (!allowedBlocks.includes(block.blockName))
