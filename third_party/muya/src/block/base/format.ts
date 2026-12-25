@@ -90,30 +90,12 @@ function markeredOffset(dis: number, len: number, open: number, close: number) {
     return -open - close;
 }
 
-function linkOffset(dis: number, anchorLen: number) {
-    if (dis < 1)
-        return 0;
-    if (dis <= 1 + anchorLen)
-        return -1;
-    return anchorLen - dis;
-}
-
 function serializeImageTag(attrs: Record<string, string>) {
     const attributes = Object.entries(attrs).map(([key, value]) => {
         const text = key === 'src' ? correctImageSrc(value) : value;
         return `${key}="${escapeHTML(String(text))}"`;
     });
     return `<img ${attributes.join(' ')} />`;
-}
-
-function imageOffset(dis: number, altLen: number) {
-    if (dis < 1)
-        return 0;
-    if (dis < 2)
-        return -1;
-    if (dis <= 2 + altLen)
-        return -2;
-    return altLen - dis;
 }
 
 function getOffset(offset: number, token: Token) {
@@ -134,31 +116,17 @@ function getOffset(offset: number, token: Token) {
         case 'inline_code':
 
         case 'inline_math': {
-            const markerLen
-                = type === 'strong' || type === 'del'
-                    ? 2
-                    : type === 'inline_math' || type === 'inline_code'
-                        ? token.marker.length
-                        : 1;
-            return markeredOffset(dis, len, markerLen, markerLen);
+            return markeredOffset(dis, len, token.marker.length, token.marker.length);
         }
 
-        case 'html_tag': {
-            const { tag } = token;
-            // handle underline, sup, sub
-            return markeredOffset(
-                dis,
-                len,
-                FORMAT_TAG_MAP[tag].open.length,
-                FORMAT_TAG_MAP[tag].close.length,
-            );
-        }
+        case 'html_tag':
+            return markeredOffset(dis, len, token.openTag.length, token.closeTag!.length);
 
         case 'link':
-            return linkOffset(dis, token.anchor.length);
+            return markeredOffset(dis, len, 1, len - token.anchor.length - 1);
 
         case 'image':
-            return imageOffset(dis, token.alt.length);
+            return markeredOffset(dis, len, 2, len - token.alt.length - 2);
     }
 }
 
@@ -240,7 +208,7 @@ function checkTokenIsInlineFormat(token: Token) {
         return true;
 
     if (type === 'html_tag')
-        return /^(?:u|sub|sup|mark)$/i.test(token.tag);
+        return !!token.closeTag && /^(?:u|sub|sup|mark)$/i.test(token.tag);
 
     return false;
 }
@@ -1654,32 +1622,14 @@ class Format extends Content {
             options: this.muya.options,
         });
 
-        (function iterator(tks) {
-            for (const token of tks) {
-                if (
-                    checkTokenIsInlineFormat(token)
-                    && start.offset >= token.range.start
-                    && end.offset <= token.range.end
-                ) {
-                    formats.push(token);
-                }
-
-                if (
-                    checkTokenIsInlineFormat(token)
-                    && ((start.offset >= token.range.start
-                        && start.offset <= token.range.end)
-                    || (end.offset >= token.range.start
-                        && end.offset <= token.range.end)
-                    || (start.offset <= token.range.start
-                        && token.range.end <= end.offset))
-                ) {
-                    neighbors.push(token);
-                }
-
-                if ('children' in token && Array.isArray(token.children))
-                    iterator(token.children);
-            }
-        })(tokens);
+        for (const { token, exiting } of tokenEvents(tokens)) {
+            if (exiting || !checkTokenIsInlineFormat(token))
+                continue;
+            if (start.offset >= token.range.start && end.offset <= token.range.end)
+                formats.push(token);
+            if (start.offset <= token.range.end && end.offset >= token.range.start)
+                neighbors.push(token);
+        }
 
         return { formats, tokens, neighbors };
     }
@@ -1712,8 +1662,9 @@ class Format extends Content {
 
         // cache delta
         if (type === 'clear') {
-            for (const neighbor of neighbors)
-                clearFormat(neighbor, cursor);
+            // Unwrap children before moving them into the parent's token list.
+            for (let i = neighbors.length - 1; i >= 0; i--)
+                clearFormat(neighbors[i], cursor);
 
             start.offset += start.delta;
             end.offset += end.delta;

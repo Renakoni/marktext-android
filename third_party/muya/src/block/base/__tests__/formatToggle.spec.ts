@@ -415,3 +415,27 @@ describe('format picker collapses after link creation', () => {
         toolbar.destroy();
     });
 });
+
+describe('nested format commands', () => {
+    it.each([
+        ['***word***', 'word'],
+        ['[**word**](/path "title") and tail', 'word and tail'],
+        ['a ![picture](image.png) b', 'a picture b'],
+        ['a <u title="wide">word</u> b', 'a word b'],
+        ['a </u> end', 'a </u> end'],
+        ['a <u> end', 'a <u> end'],
+    ])('clears complete wrappers and keeps the selection in %s', (source, expected) => {
+        const content = selectInFirstBlock(bootMuya(source + '\n'), 0, source.length);
+        const setCursor = vi.spyOn(content, 'setCursor');
+        content.format('clear');
+        expect(content.text).toBe(expected);
+        expect(setCursor).toHaveBeenLastCalledWith(0, expected.length, true);
+    });
+
+    it('edits only the selected link label and preserves the destination and title', () => {
+        const source = '[**word**](<a b> "keep")';
+        const content = selectInFirstBlock(bootMuya(source + '\n'), 3, 7);
+        content.format('strong');
+        expect(content.text).toBe('[word](<a b> "keep")');
+    });
+});

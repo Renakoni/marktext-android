@@ -19,6 +19,7 @@ import type BulletList from '../../commonMark/bulletList';
 import type Paragraph from '../../commonMark/paragraph';
 import { HTML_TAGS, VOID_HTML_TAGS } from '../../../config';
 import { tokenizer } from '../../../inlineRenderer/lexer';
+import { tokenEvents } from '../../../inlineRenderer/tokenTraversal';
 import { isListItemState, isTaskListItemState } from '../../../state/types';
 import { isKeyboardEvent, isLengthEven } from '../../../utils';
 import { blockFromOpeningFence } from '../../../utils/diagram/fence';
@@ -76,20 +77,6 @@ function matchBlockConversion(text: string): BlockConversion | null {
 
     return null;
 }
-
-const BOTH_SIDES_FORMATS = [
-    'strong',
-    'em',
-    'inline_code',
-    'image',
-    'link',
-    'reference_image',
-    'reference_link',
-    'emoji',
-    'del',
-    'html_tag',
-    'inline_math',
-];
 
 interface IEndFormatHit {
     offset: number;
@@ -677,41 +664,20 @@ class ParagraphContent extends Format {
 
     private _checkCursorAtEndFormat(): Nullable<{ offset: number }> {
         const { offset } = this.getCursor()!.start;
-        // TODO: add labels in tokenizer...
         const { muya, text } = this;
         const tokens = tokenizer(text, {
             hasBeginRules: false,
+            labels: this.inlineRenderer.labels,
             options: muya.options,
         });
-        let result = null;
-
-        const walkTokens = (ts: Token[]) => {
-            for (const token of ts) {
-                const { type, range } = token;
-                const { start, end } = range;
-
-                if (
-                    BOTH_SIDES_FORMATS.includes(type)
-                    && offset > start
-                    && offset < end
-                ) {
-                    const handler = END_FORMAT_HANDLERS[type];
-                    const hit = handler ? handler(token, offset) : null;
-                    if (hit) {
-                        result = hit;
-
-                        return;
-                    }
-                }
-
-                if ('children' in token && Array.isArray(token.children))
-                    walkTokens(token.children);
-            }
-        };
-
-        walkTokens(tokens);
-
-        return result;
+        for (const { token, exiting } of tokenEvents(tokens)) {
+            if (exiting || offset <= token.range.start || offset >= token.range.end)
+                continue;
+            const hit = END_FORMAT_HANDLERS[token.type]?.(token, offset);
+            if (hit)
+                return hit;
+        }
+        return null;
     }
 
     override tabHandler(event: Event) {

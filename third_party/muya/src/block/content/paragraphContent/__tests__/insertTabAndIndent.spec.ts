@@ -244,3 +244,14 @@ describe('paragraphContent.tabHandler — jump past a closing inline marker', ()
         expect(content.getCursor()!.start.offset).toBe(12);
     });
 });
+
+it('jumps out of a defined reference label instead of inserting whitespace', () => {
+    const source = 'See [text][ref]';
+    const muya = bootMuya(source + '\n\n[ref]: /target\n');
+    const content = contentByText(muya, source);
+    const cursor = vi.spyOn(content, 'setCursor');
+    const end = source.indexOf(']');
+    tabAt(muya, content, end);
+    expect(content.text).toBe(source);
+    expect(cursor).toHaveBeenLastCalledWith(end + 2, end + 2, true);
+});
