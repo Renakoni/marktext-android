@@ -20,6 +20,7 @@ import { hasPick, isHTMLElement, isHTMLInputElement } from '../utils';
 import { getBlock } from '../utils/dom';
 import logger from '../utils/logger';
 import { attachDragDropImageHandlers } from './dragDropImage';
+import { TextDrag } from './dragDropText';
 import { attachLinkMouseHandlers } from './linkMouseEvents';
 
 const debug = logger('editor:');
@@ -242,12 +243,17 @@ export class Editor {
     searchModule: Search;
     clipboard: Clipboard;
     history: History;
+    textDrag?: TextDrag;
     scrollPage: Nullable<ScrollPage> = null;
 
     private _activeContentBlock: Nullable<Content> = null;
     private _pendingInput: { event: Event; selection: Nullable<IHistorySelection> } | null = null;
     private _inputSelection: Nullable<IHistorySelection> = null;
     private _lastInputEnd: Nullable<IHistorySelection> = null;
+
+    get isComposing() {
+        return this._pendingInput?.event.type === 'compositionstart';
+    }
 
     get selectionBeforeEdit() {
         return this._inputSelection ?? this.selection.getSelection();
@@ -298,6 +304,7 @@ export class Editor {
         // as a new `![](src)` block. Cleanup is likewise handled by
         // `detachAllDomEvents`.
         attachDragDropImageHandlers(muya);
+        this.textDrag = new TextDrag(muya);
         this.focus();
     }
 
@@ -599,7 +606,33 @@ export class Editor {
         this._restoreSelection(selection, true);
     }
 
+    applyTextDrop(selection: IHistorySelection, edit: () => void) {
+        const { jsonState, history } = this;
+        jsonState.flush();
+        history.cutoff();
+        this._inputSelection = selection;
+        try {
+            edit();
+        }
+        catch (error) {
+            // The operations have not been flushed. Discard them and rebuild
+            // both leaves from the committed tree without clearing history.
+            const state = jsonState.getState();
+            jsonState.setContent(state);
+            this.scrollPage!.updateState(state);
+            this._restoreSelection(selection, true);
+            this.searchModule.refresh();
+            throw error;
+        }
+        finally {
+            this._inputSelection = null;
+        }
+        jsonState.flush();
+        history.cutoff();
+    }
+
     setContent(content: TState[] | string, autoFocus = false) {
+        this.textDrag?.cancel(false);
         this._pendingInput = null;
         this._lastInputEnd = null;
         this.jsonState.setContent(content);

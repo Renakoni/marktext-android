@@ -34,6 +34,7 @@ import { Ui } from './ui/ui';
 import { deepClone } from './utils';
 import { encodeImageSrc } from './utils/image';
 import './assets/styles/blockSyntax.css';
+import './assets/styles/dragDropText.css';
 import './assets/styles/index.css';
 import './assets/styles/inlineSyntax.css';
 import './assets/styles/prismjs/light.theme.css';
@@ -1727,6 +1728,7 @@ export class Muya {
         // A chunked mount still in flight must never fire against a
         // torn-down instance (scrollPage/index.ts).
         this.editor.scrollPage?.cancelPendingMount();
+        this.editor.textDrag?.destroy();
         this.eventCenter.detachAllDomEvents();
         this.eventCenter.unsubscribeAll();
         // this.domNode[BLOCK_DOM_PROPERTY] = null;
