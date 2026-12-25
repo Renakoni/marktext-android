@@ -46,6 +46,7 @@ describe('locale completeness', () => {
             'ja': 'ja',
             'ko': 'ko',
             'pt': 'pt',
+            'tr': 'tr',
             'zh-CN': 'zh-CN',
             'zh-TW': 'zh-TW',
         };

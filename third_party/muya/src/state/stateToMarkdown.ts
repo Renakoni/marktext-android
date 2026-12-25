@@ -217,7 +217,8 @@ export default class ExportMarkdown {
         listIndent: string,
         previous: TState | undefined,
     ) {
-        let insertNewLine = this._isLooseParentList;
+        const looseParent = this._isLooseParentList;
+        let insertNewLine = looseParent;
         this._isLooseParentList = true;
         const meta = deepClone(state.meta);
         // Insertions, removals and moves invalidate the original numbering.
@@ -231,9 +232,11 @@ export default class ExportMarkdown {
             // Empty items and non-1 ordered lists cannot interrupt a paragraph.
             const first = state.children[0]?.children[0];
             const empty = !first || (first.name === 'paragraph' && first.text.trim() === '');
-            const ordered = 'start' in meta && (meta.sourceMarkers
-                ? !/^1[.)]$/.test(meta.sourceMarkers[0])
-                : meta.start !== 1 || !!meta.style || meta.delimiter === '()');
+            // Fancy markers starting at one can interrupt text inside a list item.
+            // Decimal non-1 starts still need a separator to survive Marked's parser.
+            const ordered = 'start' in meta && (meta.style || meta.delimiter === '()'
+                ? looseParent || meta.start !== 1
+                : meta.sourceMarkers ? !/^1[.)]$/.test(meta.sourceMarkers[0]) : meta.start !== 1);
             if (ordered || (state.name !== 'task-list' && empty))
                 insertNewLine = true;
         }

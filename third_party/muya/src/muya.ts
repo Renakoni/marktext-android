@@ -251,7 +251,7 @@ export class Muya {
         domNode.setAttribute('tabindex', '0');
         domNode.setAttribute('role', isReadOnly ? 'document' : 'textbox');
         domNode.setAttribute('aria-label', this.i18n.t(isReadOnly ? 'Read-only document' : 'Document'));
-        this.editor.scrollPage?.breadthFirstTraverse((node) => {
+        this.editor.scrollPage?.depthFirstTraverse((node) => {
             if (node.isParent() && isReadOnly)
                 node.active = false;
             if (node.isContent()) {
@@ -415,8 +415,6 @@ export class Muya {
         replaceValue: string,
         opt: ISearchOption & { isSingle?: boolean } = { isSingle: true, isRegexp: false },
     ) {
-        if (!this.canMutate)
-            return;
         return this.editor.searchModule.replace(replaceValue, opt);
     }
 
