@@ -11,11 +11,12 @@
     }
   },
   "scripts": {
-    "dev": "vite",
+    "dev": "pnpm types:muya && vite",
     "test": "vitest run src",
     "test:muya": "pnpm --dir third_party/muya run test",
     "test:e2e": "playwright test",
-    "typecheck": "vue-tsc -b",
+    "types:muya": "tsc -p tsconfig.muya.json",
+    "typecheck": "pnpm types:muya && vue-tsc -b",
     "lint": "eslint . --max-warnings 0",
     "build": "pnpm typecheck && vite build",
     "preview": "vite preview",
