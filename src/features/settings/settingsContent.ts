@@ -711,6 +711,14 @@ const SETTINGS_DETAIL_SECTIONS_BASE: Partial<Record<SettingsPage, readonly Setti
         },
         {
           kind: 'toggle',
+          id: 'githubAlerts',
+          implementation: 'runtime',
+          labelKey: 'settings.markdown.githubAlerts',
+          defaultValue: false,
+          testId: 'settings-markdown-github-alerts',
+        },
+        {
+          kind: 'toggle',
           id: 'superSubScript',
           implementation: 'runtime',
           labelKey: 'settings.markdown.superSub',

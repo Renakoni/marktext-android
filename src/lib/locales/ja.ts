@@ -370,6 +370,7 @@ export const ja = {
   'settings.markdown.highlightSyntax': '==テキスト== でハイライト',
   'settings.markdown.inlineDiff': 'GitLab のインライン差分',
   'settings.markdown.multilineBlockquote': 'GitLab の複数行引用（>>>）',
+  'settings.markdown.githubAlerts': 'GitHub アラート',
   'settings.markdown.superSub': '上付き/下付き文字',
   'settings.markdown.gitlab': 'GitHub 数式（インラインとブロック）',
   'settings.markdown.softBreakAsSpace': 'ソフト改行をスペースに',

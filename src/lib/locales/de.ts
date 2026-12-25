@@ -371,6 +371,7 @@ export const de = {
   'settings.markdown.highlightSyntax': 'Mit ==Text== hervorheben',
   'settings.markdown.inlineDiff': 'GitLab-Änderungen im Text',
   'settings.markdown.multilineBlockquote': 'Mehrzeilige GitLab-Zitate (>>>)',
+  'settings.markdown.githubAlerts': 'GitHub-Hinweise',
   'settings.markdown.superSub': 'Hoch-/Tiefgestellt',
   'settings.markdown.gitlab': 'GitHub-Formeln (inline und als Block)',
   'settings.markdown.softBreakAsSpace': 'Weiche Umbrüche als Leerzeichen',

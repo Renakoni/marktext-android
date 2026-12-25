@@ -33,6 +33,7 @@ describe('editingSettings', () => {
       highlightSyntax: false,
       inlineDiff: false,
       multilineBlockquote: false,
+      githubAlerts: false,
       superSubScript: false,
       disableHtml: false,
       texMathGfm: false,

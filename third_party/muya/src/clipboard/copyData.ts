@@ -8,6 +8,7 @@ import type Clipboard from './index';
 import { SelectionDirection } from '../selection/types';
 import StateToMarkdown from '../state/stateToMarkdown';
 import { escapeHTML } from '../utils';
+import { githubAlertBlockType } from '../utils/githubAlerts';
 import { getClipBoardHtml, getSanitizeClipboardHtml } from '../utils/marked';
 import { CopyType } from './types';
 
@@ -30,6 +31,11 @@ interface ICopyOrder {
     endBlock: Content;
     startOffset: number;
     endOffset: number;
+}
+
+function firstAlertBodyContent(container: Parent) {
+    const first = container.firstContentInDescendant();
+    return first?.blockName === 'language-input' ? first.nextContentInContext() : first;
 }
 
 /**
@@ -216,13 +222,23 @@ function appendPartialState(
     const block = position === 'start' ? startBlock : endBlock;
     const offset = position === 'start' ? startOffset : endOffset;
 
+    if (githubAlertBlockType(outBlock)) {
+        const edge = position === 'start' ? firstAlertBodyContent(outBlock) : outBlock.lastContentInDescendant();
+        if (edge === block && offset === (position === 'start' ? 0 : block.text.length)) {
+            copyState.push(outBlock.getState());
+            return;
+        }
+    }
+
     // A block-quote or list endpoint is partially selected: carry only the
     // selected side of the container, with the boundary item's own text
     // truncated to the caret, rather than the whole container/item.
-    if (/block-quote|bullet-list|order-list|task-list/.test(outBlock!.blockName)) {
-        copyState.push(
-            buildPartialContainerState(outBlock as Parent, block, offset, position),
-        );
+    if (/github-alert|block-quote|bullet-list|order-list|task-list/.test(outBlock!.blockName)) {
+        const partial = buildPartialContainerState(outBlock, block, offset, position);
+        if (partial.name === 'github-alert')
+            copyState.push(...partial.children);
+        else
+            copyState.push(partial);
 
         return;
     }
@@ -268,29 +284,16 @@ function appendPartialState(
 
 function collectSameOutMostBlockState(order: ICopyOrder): TState[] {
     const { anchorOutMostBlock, startBlock, endBlock, startOffset, endOffset } = order;
-    const copyState: TState[] = [];
-
     // A table is copied whole (its own cross-cell selection path handles
     // partial rectangles elsewhere).
-    if (anchorOutMostBlock!.blockName === 'table') {
-        copyState.push((anchorOutMostBlock as Parent).getState());
+    if (anchorOutMostBlock.blockName === 'table')
+        return [anchorOutMostBlock.getState()];
 
-        return copyState;
-    }
-
-    // List or block-quote: keep only the selected range, with both boundary
-    // items/paragraphs truncated to the caret.
-    copyState.push(
-        buildRangeContainerState(
-            anchorOutMostBlock as Parent,
-            startBlock,
-            startOffset,
-            endBlock,
-            endOffset,
-        ),
-    );
-
-    return copyState;
+    // A partial alert selection carries only its body, without a new alert title.
+    const partial = buildRangeContainerState(anchorOutMostBlock, startBlock, startOffset, endBlock, endOffset);
+    if (partial.name === 'github-alert')
+        return partial.children;
+    return [partial];
 }
 
 function collectCopyState(order: ICopyOrder): TState[] {
@@ -351,6 +354,17 @@ export function getClipboardData(clipboard: Clipboard): IClipboardPayload {
         return { html: '', text: '' };
 
     const options = clipboard.muya.options;
+    const container = anchorBlock.outMostBlock;
+    if (container && container === focusBlock.outMostBlock && githubAlertBlockType(container)) {
+        const first = firstAlertBodyContent(container);
+        const last = container.lastContentInDescendant();
+        const forward = anchorBlock === first && anchor.offset === 0 && focusBlock === last && focus.offset === last.text.length;
+        const backward = focusBlock === first && focus.offset === 0 && anchorBlock === last && anchor.offset === last.text.length;
+        if (forward || backward) {
+            const text = new StateToMarkdown().generate([container.getState()]);
+            return { text, html: getClipBoardHtml(text, options) };
+        }
+    }
 
     // Handler copy/cut in one block.
     if (isSelectionInSameBlock) {
