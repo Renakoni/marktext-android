@@ -313,3 +313,20 @@ test('opening the outline dismisses editor focus so the keyboard closes', async 
   // Accessibility focus moved into the dialog instead.
   await expect(page.getByTestId('outline-sheet')).toBeFocused()
 })
+
+test('outline wraps styled code and never mounts heading markup as active content', async ({ page }) => {
+  const long = 'unbroken'.repeat(30)
+  await openLocalDraft(page, {
+    id: 'outline-rich',
+    markdown: '# Rich outline\n\n## **Bold** [label](https://example.org) `<img>` `' + long + '`\n\n###### End\n',
+    title: /Rich outline/,
+  })
+  await openOutline(page)
+  const rows = page.getByTestId('outline-row')
+  await expect(rows.nth(1).locator('.strong')).toHaveText('Bold')
+  await expect(rows.nth(1).locator('.code').first()).toHaveText('<img>')
+  await expect(rows.nth(1).locator('a, img')).toHaveCount(0)
+  await expect(rows.nth(2)).toHaveAttribute('data-outline-indent', '5')
+  const list = page.getByTestId('outline-list')
+  expect(await list.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+})

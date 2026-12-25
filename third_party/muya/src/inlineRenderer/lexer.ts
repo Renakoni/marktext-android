@@ -11,6 +11,7 @@ import type {
     Token,
 } from './types';
 import { isLengthEven } from '../utils';
+import { validEmoji } from '../utils/emoji';
 import { decodeCharacterReference } from '../utils/markdownEscape';
 import { BracketScanner } from './brackets';
 import { codeSpanContent, CodeSpanScanner } from './codeSpan';
@@ -751,59 +752,70 @@ export function generator(tokens: Token[], rebuildWrappers = false): string {
     return parts.join('');
 }
 
-// The reader-facing text of inline tokens with every marker, delimiter, URL and
-// tag dropped: `**bold**` -> `bold`, `[text](url)` -> `text`, `![alt](src)` ->
-// `alt`. This mirrors the visible `textContent` a rendered heading yields, so a
-// slug derived from this matches the anchor id the HTML export injects.
-export function tokensToPlainText(tokens: Token[], lineBreak = ' '): string {
+function tokenText(token: Token, lineBreak: string): string {
+    switch (token.type) {
+        case 'text':
+        case 'inline_code':
+        case 'inline_math':
+        case 'super_sub_script':
+        case 'footnote_identifier':
+            return token.content;
+        case 'emoji':
+            return validEmoji(token.content)?.emoji ?? token.raw;
+        case 'image':
+        case 'reference_image':
+            return token.attrs.alt;
+        case 'html_tag':
+            return !token.children && token.content ? token.content : '';
+        case 'backlash':
+            return token.raw.replace(/^\\/, '');
+        case 'html_escape':
+            return token.escapeCharacter;
+        case 'auto_link':
+            return token.raw.replace(/^<|>$/g, '');
+        case 'auto_link_extension':
+            return token.raw;
+        case 'soft_line_break':
+        case 'hard_line_break':
+            return lineBreak;
+        default:
+            return '';
+    }
+}
+
+export interface IInlineTextRun {
+    text: string;
+    styles: string[];
+}
+
+// Use the same plain text for slugs, accessible labels and styled heading
+// runs. No HTML, link destinations or attributes are passed to the outline.
+export function tokensToPlainText(tokens: Token[], lineBreak = ' ', runs?: IInlineTextRun[]): string {
     let result = '';
+    const active = new Map<string, number>();
 
     for (const { token, exiting } of tokenEvents(tokens)) {
+        if (runs && (token.type === 'strong' || token.type === 'em' || token.type === 'del')) {
+            const depth = (active.get(token.type) ?? 0) + (exiting ? -1 : 1);
+            if (depth)
+                active.set(token.type, depth);
+            else
+                active.delete(token.type);
+        }
         if (exiting)
             continue;
-        switch (token.type) {
-            case 'text':
-            case 'inline_code':
-            case 'inline_math':
-            case 'emoji':
-            case 'super_sub_script':
-            case 'footnote_identifier':
-                result += token.content;
-                break;
+        const text = tokenText(token, lineBreak);
+        if (!text)
+            continue;
 
-            case 'image':
-            case 'reference_image':
-                result += token.attrs.alt;
-                break;
-
-            case 'html_tag':
-                if (!token.children && token.content)
-                    result += token.content;
-                break;
-
-            case 'backlash':
-                result += token.raw.replace(/^\\/, '');
-                break;
-
-            case 'html_escape':
-                result += token.escapeCharacter;
-                break;
-
-            case 'auto_link':
-                result += token.raw.replace(/^<|>$/g, '');
-                break;
-
-            case 'auto_link_extension':
-                result += token.raw;
-                break;
-
-            case 'soft_line_break':
-            case 'hard_line_break':
-                result += lineBreak;
-                break;
-
-            default:
-                break;
+        result += text;
+        if (runs) {
+            const styles = [...active.keys()];
+            if (token.type === 'inline_code')
+                styles.push('code');
+            if (token.type === 'super_sub_script')
+                styles.push(token.marker === '^' ? 'sup' : 'sub');
+            runs.push({ text, styles });
         }
     }
 

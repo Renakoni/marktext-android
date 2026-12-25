@@ -166,6 +166,16 @@ describe('muya.getTOC()', () => {
         expect(first).toBe(second);
     });
 
+    it('projects inert styled text and resolves references and emoji like the editor', () => {
+        const muya = bootMuya('# **Bold *nested*** [link][id] `<tag>` :smile: :not_a_real_code:\n\n[id]: /url\n');
+        const [item] = muya.getTOC();
+        expect(item.content).toBe('Bold nested link <tag> 😄 :not_a_real_code:');
+        expect(item.runs!.map(run => run.text).join('')).toBe(item.content);
+        expect(item.runs).toContainEqual({ text: 'nested', styles: ['strong', 'em'] });
+        expect(item.runs).toContainEqual({ text: '<tag>', styles: ['code'] });
+        expect(JSON.stringify(item.runs)).not.toContain('/url');
+    });
+
     it('skips non-heading top-level blocks (paragraph, code, list)', () => {
         const md = [
             'a paragraph',

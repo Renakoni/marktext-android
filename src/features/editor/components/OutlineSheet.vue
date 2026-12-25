@@ -75,7 +75,12 @@ const { onModalKeydown } = useModalFocus({
             data-testid="outline-row"
             @click="emit('select', item.slug)"
           >
-            <span class="outline-row-text" dir="auto">{{ item.text }}</span>
+            <span class="outline-row-text" dir="auto">
+              <template v-if="item.runs">
+                <span v-for="(run, part) in item.runs" :key="part" :class="run.styles">{{ run.text }}</span>
+              </template>
+              <template v-else>{{ item.text }}</template>
+            </span>
           </button>
         </li>
       </ul>
