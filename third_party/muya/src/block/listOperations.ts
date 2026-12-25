@@ -1,4 +1,5 @@
 import type { IBulletListState, IOrderListState, ITaskListState } from '../state/types';
+import type { Nullable } from '../types';
 import type Content from './base/content';
 import type Parent from './base/parent';
 import { isAnyListState, markdownListMarker } from '../state/types';
@@ -7,7 +8,7 @@ import { ScrollPage } from './scrollPage';
 
 type TListState = IBulletListState | IOrderListState | ITaskListState;
 
-function isListBlock(block: Parent | null | undefined): block is Parent & { meta: TListState['meta'] } {
+function isListBlock(block: Nullable<Parent>): block is Parent & { meta: TListState['meta'] } {
     return block?.blockName === 'order-list' || block?.blockName === 'bullet-list' || block?.blockName === 'task-list';
 }
 
