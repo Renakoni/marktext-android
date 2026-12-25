@@ -17,7 +17,7 @@ export interface IMuyaOptions {
     orderListDelimiter: string;
     tabSize: number | 'tab';
     codeBlockLineNumbers: boolean;
-    listIndentation: number;
+    listIndentation: number | 'dfm' | 'tab';
     frontMatter: boolean;
     frontmatterType: string; // '-' | '+' | ';' | '{';
     mermaidTheme: string;
