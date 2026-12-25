@@ -7,6 +7,7 @@ import type {
     ICodeBlockState,
     IDiagramState,
     IListItemState,
+    IMathBlockState,
     IOrderListState,
     IParagraphState,
     ITaskListItemState,
@@ -54,32 +55,27 @@ const TABLE_BLOCK_REG = /^\|.*?(\\*)\|.*?(\\*)\|/;
 
 type BlockConversion
     = | { kind: 'math' }
-        | { kind: 'code'; state: ICodeBlockState | IDiagramState }
+        | { kind: 'code'; state: ICodeBlockState | IDiagramState | IMathBlockState }
         | { kind: 'table' }
         | { kind: 'html'; tagName: string }
         | { kind: 'multiline-blockquote' }
         | { kind: 'github-alert'; type: GithubAlertType };
 
-function matchBlockConversion(
-    text: string,
-    texMathDollars: boolean,
-    multilineBlockquote: boolean,
-    githubAlerts: boolean,
-): BlockConversion | null {
-    const alertType = githubAlerts ? matchGithubAlertMarker(text) : null;
+function matchBlockConversion(text: string, options: Muya['options']): BlockConversion | null {
+    const alertType = options.githubAlerts ? matchGithubAlertMarker(text) : null;
     if (alertType)
         return { kind: 'github-alert', type: alertType };
 
-    if (multilineBlockquote && MULTILINE_BLOCKQUOTE_REG.test(text))
+    if (options.multilineBlockquote && MULTILINE_BLOCKQUOTE_REG.test(text))
         return { kind: 'multiline-blockquote' };
 
     // A `$$` paragraph only becomes a math block while the dollar syntax is
     // recognised; otherwise the block would serialize to markdown this editor
     // no longer reads back (#5446).
-    if (texMathDollars && MATH_BLOCK_REG.test(text))
+    if (options.texMathDollars && MATH_BLOCK_REG.test(text))
         return { kind: 'math' };
 
-    const state = blockFromOpeningFence(text);
+    const state = blockFromOpeningFence(text, undefined, options.texMathGfm);
     if (state)
         return { kind: 'code', state };
 
@@ -509,12 +505,7 @@ class ParagraphContent extends Format {
     }
 
     private _matchBlockConversion(event: KeyboardEvent): BlockConversion | null {
-        const conversion = matchBlockConversion(
-            this.text,
-            this.muya.options.texMathDollars,
-            this.muya.options.multilineBlockquote,
-            this.muya.options.githubAlerts,
-        );
+        const conversion = matchBlockConversion(this.text, this.muya.options);
         if (conversion?.kind !== 'github-alert')
             return conversion;
 

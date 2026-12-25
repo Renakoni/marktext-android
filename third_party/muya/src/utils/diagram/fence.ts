@@ -1,4 +1,4 @@
-import type { ICodeBlockState, IDiagramState } from '../../state/types';
+import type { ICodeBlockState, IDiagramState, IMathBlockState } from '../../state/types';
 import { matchOpeningFence } from '../../inlineRenderer/rules';
 import { firstWordOfInfo } from '../index';
 
@@ -12,7 +12,7 @@ export function fenceMeta(length?: number, char?: string) {
     };
 }
 
-export function blockFromOpeningFence(line: string, picked?: string): ICodeBlockState | IDiagramState | null {
+export function blockFromOpeningFence(line: string, picked?: string, texMathGfm = false): ICodeBlockState | IDiagramState | IMathBlockState | null {
     const match = matchOpeningFence(line);
     if (!match)
         return null;
@@ -26,6 +26,8 @@ export function blockFromOpeningFence(line: string, picked?: string): ICodeBlock
         return diagram;
 
     const lang = picked ? info.replace(/^\S*/, picked) : info;
+    if (texMathGfm && lang.trimEnd() === 'math')
+        return { name: 'math-block', text: '', meta: { mathStyle: 'gfm', ...fence } };
     return (picked && diagramFromFence(lang, '', fence)) || {
         name: 'code-block',
         meta: { lang, type: 'fenced', ...fence },
@@ -49,4 +51,17 @@ export function diagramFromFence(info: string, text = '', fence: ReturnType<type
             ...fence,
         },
     };
+}
+
+// An interior line made of the same marker must not close the block.
+export function codeFenceLength(lines: string[], marker: '`' | '~', stored?: number): number {
+    const run = marker === '~' ? /^~+$/ : /^`+$/;
+    let longestInterior = 0;
+    for (const line of lines) {
+        const trimmed = line.trim();
+        if (run.test(trimmed))
+            longestInterior = Math.max(longestInterior, trimmed.length);
+    }
+
+    return Math.max(3, stored ?? 3, longestInterior + 1);
 }

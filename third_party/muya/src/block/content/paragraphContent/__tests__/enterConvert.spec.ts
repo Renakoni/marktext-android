@@ -335,3 +335,15 @@ describe('enter on `|a\\|b|c|` (odd escaped pipe) — NOT converted', () => {
         expect((state[0] as { text: string }).text).toBe('|a\\|b|c|');
     });
 });
+
+it.each([
+    ['```math', true, 'math-block'],
+    ['```math', false, 'code-block'],
+    ['```math extra', true, 'code-block'],
+] as const)('respects the GFM preference when entering %s (%s)', async (fence, enabled, expected) => {
+    const muya = bootMuya('seed\n');
+    muya.setOptions({ texMathGfm: enabled });
+    enterWithText(muya, contentByText(muya, 'seed'), fence);
+    await flush();
+    expect(muya.getState()[0].name).toBe(expected);
+});

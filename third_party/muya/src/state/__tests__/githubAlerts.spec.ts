@@ -246,3 +246,9 @@ describe('gitHub Alerts compatibility', () => {
         expect(html).not.toMatch(/onerror|javascript:/);
     });
 });
+
+it('writes one separator on either side of an alert', () => {
+    const markdown = 'Before\n\n> [!TIP]\n> Second\n\nAfter\n';
+    const states = new MarkdownToState({ githubAlerts: true }).generate(markdown);
+    expect(new StateToMarkdown().generate(states)).toBe(markdown);
+});
