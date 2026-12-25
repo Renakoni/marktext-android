@@ -1,4 +1,5 @@
-import { beginRules } from '../inlineRenderer/rules';
+// The Android document list uses this without loading the inline parser.
+export const ATX_HEADING_PREFIX = /^( {0,3}#{1,6}([ \t]+|(?=\n|$)))/;
 
 /** The inline Markdown body, without ATX markers or their surrounding whitespace. */
 export function atxHeadingBody(text: string): string {
@@ -7,7 +8,7 @@ export function atxHeadingBody(text: string): string {
 }
 
 export function atxHeadingPrefixLength(text: string): number {
-    return beginRules.header.exec(text)?.[0].length ?? 0;
+    return ATX_HEADING_PREFIX.exec(text)?.[0].length ?? 0;
 }
 
 export function atxHeadingBodyRange(text: string) {
@@ -41,7 +42,7 @@ export function splitAtxHeading(text: string, start: number, end: number) {
 }
 
 export function changeAtxHeadingLevel(text: string, level: number): string {
-    const opening = beginRules.header.exec(text)?.[0];
+    const opening = ATX_HEADING_PREFIX.exec(text)?.[0];
     if (opening === undefined)
         return `${'#'.repeat(level)} ${text}`;
     const start = opening.indexOf('#');
