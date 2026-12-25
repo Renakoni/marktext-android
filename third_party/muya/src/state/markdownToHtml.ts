@@ -13,6 +13,21 @@ import { renderMermaid } from '../utils/diagram/mermaid';
 import { getHighlightHtml } from '../utils/marked';
 import { generateGithubSlug } from '../utils/slug';
 
+// Keep ordinary Android exports small. Load the matching font only for
+// documents that contain notation, including decoded character references.
+async function notationStyles(html: string) {
+    let css = '';
+    if (/[\u2669-\u266F\u{1D000}-\u{1D24F}]/u.test(html)) {
+        const { default: music } = await import('../assets/styles/fonts/NotoMusic-Regular.woff2?inline');
+        css += `@font-face{font-family:'Noto Music';src:url("${music}") format("woff2");unicode-range:U+2669-266F,U+1D000-1D24F}`;
+    }
+    if (/[\u23B4-\u23E1]/u.test(html)) {
+        const { default: math } = await import('../assets/styles/fonts/NotoSansMath-Regular.woff2?inline');
+        css += `@font-face{font-family:'Noto Sans Math';src:url("${math}") format("woff2");unicode-range:U+23B4-23E1}`;
+    }
+    return css;
+}
+
 type ImageSourceResolver = (source: string) => string | null;
 
 function sanitizeExport(html: string, resolveImageSource?: ImageSourceResolver) {
@@ -490,7 +505,7 @@ export class MarkdownToHtml {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${sanitize(title, EXPORT_DOMPURIFY_CONFIG, true)}</title>
 ${baseStyles}
-  <style>${exportStyle}</style>
+  <style>${exportStyle}${await notationStyles(html)}</style>
   <style>${extraCSS}</style>
 </head>
 <body>

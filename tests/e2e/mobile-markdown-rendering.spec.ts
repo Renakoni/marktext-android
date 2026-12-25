@@ -336,3 +336,19 @@ test('hard breaks keep their source offsets and do not wrap a full line twice', 
   await page.keyboard.insertText('尾')
   await expect.poll(() => getStoredDraftMarkdown(page)).toContain('正文\\\n   下一行尾')
 })
+
+test('loads bundled notation glyphs without replacing the editor text font', async ({ page }) => {
+  await openLocalDraft(page, {
+    id: 'notation-glyphs',
+    markdown: '# Notation\n\n\u{1D11E} \u23DF\n',
+    title: /Notation/,
+  })
+  const editor = page.getByTestId('editor-host').locator('.mu-editor')
+  await expect(editor).toHaveCSS('font-family', /Noto Music.*Noto Sans Math.*Open Sans/)
+  const faces = await editor.evaluate(async () => {
+    const music = await document.fonts.load('16px "Noto Music"', '\u{1D11E}')
+    const bracket = await document.fonts.load('16px "Noto Sans Math"', '\u23DF')
+    return [music[0]?.status, bracket[0]?.status]
+  })
+  expect(faces).toEqual(['loaded', 'loaded'])
+})
