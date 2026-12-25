@@ -96,6 +96,7 @@ export const zhTW = {
         'full mode': '完整模式',
         // preview block
         'Loading...': '載入中...',
+        'View diagram': '查看圖表',
         'Diagram': '圖表',
         'Invalid Diagram Code': '圖表渲染失敗',
         'Empty Diagram': '空圖表',

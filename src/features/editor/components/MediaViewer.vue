@@ -1,0 +1,171 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { useI18n } from '../../../lib/i18n'
+import { useModalFocus } from '../../../lib/modalFocus'
+import { diagramBlob, transformMedia, type EditorMedia, type ViewerPoint } from '../mediaViewer'
+
+const props = defineProps<{ media: EditorMedia }>()
+const emit = defineEmits<{ close: [] }>()
+const { t } = useI18n()
+const modal = ref<HTMLElement | null>(null)
+const stage = ref<HTMLElement | null>(null)
+const image = ref<HTMLImageElement | null>(null)
+const { onModalKeydown } = useModalFocus({ root: modal, onEscape: () => emit('close') })
+const source = typeof props.media.source === 'string'
+  ? props.media.source
+  : URL.createObjectURL(diagramBlob(props.media.source))
+const failed = ref(false)
+const center = { x: 0, y: 0 }
+const view = ref({ ...center, scale: 1 })
+const pointers = new Map<number, ViewerPoint>()
+let observer: ResizeObserver | undefined
+
+function reset() {
+  view.value = { ...center, scale: 1 }
+}
+
+function zoom(factor: number, from = center, to = center) {
+  if (!stage.value || !image.value) return
+  view.value = transformMedia(view.value, from, to, factor, stage.value.getBoundingClientRect(), image.value)
+}
+
+function gesture() {
+  const [a, b = a] = pointers.values()
+  return {
+    midpoint: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+    distance: Math.hypot(a.x - b.x, a.y - b.y),
+  }
+}
+
+function point(event: PointerEvent) {
+  const rect = stage.value!.getBoundingClientRect()
+  return { x: event.clientX - rect.left - rect.width / 2, y: event.clientY - rect.top - rect.height / 2 }
+}
+
+function start(event: PointerEvent) {
+  if (event.button !== 0 || pointers.size >= 2) return
+  stage.value!.setPointerCapture(event.pointerId)
+  pointers.set(event.pointerId, point(event))
+}
+
+function move(event: PointerEvent) {
+  if (!pointers.has(event.pointerId)) return
+  const before = gesture()
+  pointers.set(event.pointerId, point(event))
+  const after = gesture()
+  zoom(before.distance ? after.distance / before.distance : 1, before.midpoint, after.midpoint)
+}
+
+onMounted(() => {
+  observer = new ResizeObserver(reset)
+  observer.observe(stage.value!)
+})
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  if (typeof props.media.source !== 'string') URL.revokeObjectURL(source)
+})
+</script>
+
+<template>
+  <section
+    ref="modal"
+    class="media-viewer"
+    role="dialog"
+    tabindex="-1"
+    aria-modal="true"
+    :aria-label="media.label"
+    data-testid="media-viewer"
+    @keydown="onModalKeydown"
+  >
+    <header>
+      <button class="icon-button" type="button" :aria-label="t('editor.viewer.close')"
+        data-testid="viewer-close" @click="emit('close')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+      </button>
+      <strong>{{ media.label }}</strong>
+    </header>
+    <div
+      ref="stage"
+      class="media-stage"
+      data-testid="viewer-stage"
+      @pointerdown="start"
+      @pointermove="move"
+      @lostpointercapture="pointers.delete($event.pointerId)"
+      @pointercancel="pointers.delete($event.pointerId)"
+      @pointerup="pointers.delete($event.pointerId)"
+      @dblclick="view.scale === 1 ? zoom(2) : reset()"
+    >
+      <p v-if="failed" role="alert">{{ t('editor.viewer.failed') }}</p>
+      <img
+        v-else
+        ref="image"
+        :src="source"
+        :alt="media.label"
+        draggable="false"
+        :style="{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }"
+        @error="failed = true"
+      >
+    </div>
+    <footer>
+      <button class="icon-button" type="button" :disabled="view.scale <= 1"
+        :aria-label="t('editor.viewer.zoomOut')" data-testid="viewer-zoom-out" @click="zoom(1 / 1.5)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
+      </button>
+      <button class="viewer-fit" type="button" :aria-label="t('editor.viewer.fit')" data-testid="viewer-fit" @click="reset">
+        {{ Math.round(view.scale * 100) }}%
+      </button>
+      <button class="icon-button" type="button" :disabled="failed"
+        :aria-label="t('editor.viewer.zoomIn')" data-testid="viewer-zoom-in" @click="zoom(1.5)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" /></svg>
+      </button>
+    </footer>
+  </section>
+</template>
+
+<style scoped>
+.media-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  padding-block: env(safe-area-inset-top, 0px) env(safe-area-inset-bottom, 0px);
+  background: var(--surface);
+  color: var(--text);
+}
+header, footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+}
+strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+}
+footer { justify-content: center; }
+.viewer-fit {
+  min-width: 72px;
+  height: 40px;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font-variant-numeric: tabular-nums;
+}
+.media-stage {
+  display: grid;
+  place-items: center;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+</style>

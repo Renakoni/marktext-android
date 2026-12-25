@@ -42,7 +42,7 @@ export function attachReadingEvents(muya: Muya): () => void {
         if (!link) {
             const image = getReadingImage(event.target);
             if (event instanceof MouseEvent && image)
-                eventCenter.emit('preview-image', { data: image.src });
+                eventCenter.emit('preview-image', { data: image.currentSrc || image.src, label: image.alt });
             return;
         }
         event.preventDefault();

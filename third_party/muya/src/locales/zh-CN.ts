@@ -96,6 +96,7 @@ export const zhCN = {
         'full mode': '完整模式',
         // preview block
         'Loading...': '加载中...',
+        'View diagram': '查看图表',
         'Diagram': '图表',
         'Invalid Diagram Code': '图表渲染失败',
         'Empty Diagram': '空图表',

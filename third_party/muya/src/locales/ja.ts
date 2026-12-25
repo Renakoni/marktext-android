@@ -96,6 +96,7 @@ export const ja = {
         'full mode': 'フルモード',
         // preview block
         'Loading...': 'ロード中...',
+        'View diagram': '図を表示',
         'Diagram': '図',
         'Invalid Diagram Code': 'グラフのレンダリングが失敗しました',
         'Empty Diagram': 'グラフがありません',
