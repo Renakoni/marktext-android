@@ -307,7 +307,7 @@ class Parent extends TreeNode {
 
             if (node.isParent()) {
                 // Push siblings in reverse order so a whole-document walk stays linear.
-                for (let child: TreeNode | null = node.children.tail; child; child = child.prev)
+                for (let child: Nullable<TreeNode> = node.children.tail; child; child = child.prev)
                     stack.push(child);
             }
         }

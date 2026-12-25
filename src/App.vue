@@ -978,15 +978,19 @@ function restoreDocumentFolds() {
 
   const restore = async () => {
     if (editor !== getEditor() || key !== foldDocumentKey) return
-    const markdown = editor.getMarkdown()
-    const digest = await sha256Hex(canonicalizeMarkdownForResume(markdown))
+    editor.flush()
+    const revision = editor.editor.jsonState.revision
+    const digest = await sha256Hex(canonicalizeMarkdownForResume(editor.getMarkdown()))
     const savedDigest = await snapshot.digest
     if (editor !== getEditor() || key !== foldDocumentKey || documentFolds.get(key) !== snapshot) return
-    if (!digest || digest !== savedDigest || editor.getMarkdown() !== markdown) {
+    editor.flush()
+    if (!digest || digest !== savedDigest || editor.editor.jsonState.revision !== revision) {
       documentFolds.delete(key)
       return
     }
-    editor.setHeadingFoldState(snapshot.state)
+    // A search or a new fold made while hashing takes precedence over the saved view.
+    if (!editorSearchOpen.value && !editor.domNode.querySelector('.mu-folded'))
+      editor.setHeadingFoldState(snapshot.state)
   }
   // Never synchronously mount a long document just to restore the view.
   if (editor.editor.scrollPage?.mounting) editor.once('muya-mount-complete', restore)

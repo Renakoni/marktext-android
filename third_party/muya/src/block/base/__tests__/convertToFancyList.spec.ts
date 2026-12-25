@@ -39,12 +39,11 @@ function bootMuya(markdown: string, fancyLists: boolean): Muya {
 function type(text: string, { fancyLists = true, markdown = 'seed\n' } = {}): [string, string] {
     const muya = bootMuya(markdown, fancyLists);
     const content = muya.editor.scrollPage!.lastContentInDescendant() as Format;
-    muya.transact(() => {
-        content.text = text;
-        content.update();
-        content.setCursor(text.length, text.length, true);
-        content.checkInlineUpdate();
-    });
+    content.text = text;
+    content.update();
+    content.setCursor(text.length, text.length, true);
+    content.checkInlineUpdate();
+    muya.editor.jsonState.flush();
 
     const names: string[] = [];
     let states: TState[] = muya.getState();
@@ -85,20 +84,19 @@ describe('typing a fancy-list marker', () => {
         expect(type('I.  ')[0]).toBe('order-list > list-item > paragraph');
     });
 
-    it('undoes the typed marker and the conversion in one step', () => {
+    it('undoes the typed marker and the conversion in one step', async () => {
         const muya = bootMuya('seed\n', true);
         const content = muya.editor.scrollPage!.lastContentInDescendant() as Format;
-        muya.transact(() => {
-            content.text = 'a. x';
-            content.update();
-            content.setCursor(4, 4, true);
-            content.checkInlineUpdate();
-        });
+        content.text = 'a. x';
+        content.update();
+        content.setCursor(4, 4, true);
+        content.checkInlineUpdate();
+        muya.editor.jsonState.flush();
         expect(muya.getMarkdown()).toBe('a. x\n');
         muya.undo();
-        expect(muya.getMarkdown()).toBe('seed\n');
+        await vi.waitFor(() => expect(muya.getMarkdown()).toBe('seed\n'));
         muya.redo();
-        expect(muya.getMarkdown()).toBe('a. x\n');
+        await vi.waitFor(() => expect(muya.getMarkdown()).toBe('a. x\n'));
     });
 
     it('keeps the style for a task item', () => {

@@ -69,6 +69,14 @@ describe('legacy lists with the fancy-list extension', () => {
         }
     });
 
+    it('keeps long decimal continuation indentation even when the marker is paragraph text', () => {
+        const markdown = '999999999. parent\n           999999999. soft\n                      line\n999999999. last\n';
+        for (const fancyLists of [false, true]) {
+            const printer = new ExportMarkdown({ fancyLists });
+            expect(printer.generate(parse(markdown, fancyLists))).toBe(markdown);
+        }
+    });
+
     it('keeps existing CRLF parsing behavior when the extension changes', () => {
         const markdown = '1) first\r\n2) [x] second\r\n   - nested\r\n';
         expect(parse(markdown, true)).toEqual(parse(markdown, false));
