@@ -6,6 +6,7 @@ import { DEFAULT_EDITING_SETTINGS, type EditingSettings } from '../settings/edit
 import {
   applyMuyaEditingSettings,
   createMuyaEditor,
+  getDiagramThemeOptions,
   resolveMuyaLocale,
   type MuyaEditor,
 } from './editorRuntime'
@@ -75,6 +76,14 @@ const fakeCore = {
     resource: { 'Type / to insert...': '输入 / 插入段落', 'Untouched': '未动' },
   },
 } as unknown as Parameters<typeof resolveMuyaLocale>[0]
+
+describe('diagram themes', () => {
+  it('uses the palette classification including dark ids without a dark suffix', () => {
+    expect(getDiagramThemeOptions('nord')).toEqual({ mermaidTheme: 'dark', vegaTheme: 'dark' })
+    expect(getDiagramThemeOptions('dracula')).toEqual(getDiagramThemeOptions('cadmium-dark'))
+    expect(getDiagramThemeOptions('ayu-light')).toEqual({ mermaidTheme: 'default', vegaTheme: 'latimes' })
+  })
+})
 
 describe('editorRuntime locale', () => {
   it('replaces the hint that advertises the unregistered quick-insert menu', () => {

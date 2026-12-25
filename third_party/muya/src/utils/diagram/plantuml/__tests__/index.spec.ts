@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import Diagram from '../index';
 
@@ -18,6 +19,15 @@ describe('plantuml Diagram', () => {
     it('falls back to default when custom URL is empty', () => {
         const diagram = Diagram.parse(TEST_SOURCE, '');
         expect(diagram.plantumlServer).toBe('https://www.plantuml.com/plantuml');
+    });
+
+    it('replaces stale content without parsing the configured server as markup', () => {
+        const diagram = Diagram.parse(TEST_SOURCE, 'https://example.org/uml" title="unexpected');
+        const container = document.createElement('div');
+        container.textContent = 'Loading';
+        diagram.insertImgElement(container);
+        expect(container.textContent).toBe('');
+        expect(container.querySelector('img')?.hasAttribute('title')).toBe(false);
     });
 
     it('encodes input to a non-empty string', () => {

@@ -2,6 +2,7 @@ import type { AppLocale } from '../../lib/i18n'
 import { copyTextToClipboard } from '../../lib/clipboard'
 import { openExternalUrl } from '../../lib/externalLinks'
 import { createLogger } from '../../lib/logger'
+import { isDarkAppTheme, type AppThemeId } from '../settings/themeRuntime'
 import {
   resolveEditorFontFamily,
   type AppearanceTextSettings,
@@ -33,6 +34,7 @@ export interface CreateMuyaEditorOptions {
   onFocus: (...args: unknown[]) => void
   onBlur: (...args: unknown[]) => void
   appLocale?: string
+  appTheme?: AppThemeId
   appearanceTextSettings?: AppearanceTextSettings
   editingSettings?: EditingSettings
   clipboardText?: () => Promise<string>
@@ -115,6 +117,12 @@ export function resolveMuyaLocale(core: MuyaLocales, appLocale = 'en') {
   return { ...base, resource }
 }
 
+export function getDiagramThemeOptions(theme: AppThemeId) {
+  return isDarkAppTheme(theme)
+    ? { mermaidTheme: 'dark', vegaTheme: 'dark' }
+    : { mermaidTheme: 'default', vegaTheme: 'latimes' }
+}
+
 function getMuyaAppearanceOptions(settings?: AppearanceTextSettings) {
   if (!settings) {
     return {}
@@ -188,6 +196,7 @@ export async function createMuyaEditor({
   onFocus,
   onBlur,
   appLocale,
+  appTheme,
   appearanceTextSettings,
   editingSettings,
   clipboardText,
@@ -208,6 +217,7 @@ export async function createMuyaEditor({
     editor = new Muya(element, {
       markdown,
       ...getMuyaAppearanceOptions(appearanceTextSettings),
+      ...(appTheme ? getDiagramThemeOptions(appTheme) : {}),
       ...(editingSettings ? getMuyaEditingOptions(editingSettings) : {}),
       ...(clipboardText ? { clipboardText } : {}),
       clipboardWriteText: copyTextToClipboard,
