@@ -5,25 +5,35 @@ import githubMarkdownCss from 'github-markdown-css/github-markdown-light.css?inl
 import katexCss from 'katex/dist/katex.css?inline';
 import prismCss from 'prismjs/themes/prism.css?inline';
 import exportStyle from '../assets/styles/exportStyle.css?inline';
-import { EXPORT_DOMPURIFY_CONFIG } from '../config';
+import { EXPORT_DOMPURIFY_CONFIG, IMAGE_EXT_REG } from '../config';
 import { escapeInBlockHtml, isHTMLElement, sanitize, unescapeHTML } from '../utils';
 import loadRenderer from '../utils/diagram';
 import { renderMermaid } from '../utils/diagram/mermaid';
 
+import { localPathToFileUrl } from '../utils/fileUrl';
 import { getHighlightHtml } from '../utils/marked';
 import { generateGithubSlug } from '../utils/slug';
 
 type ImageSourceResolver = (source: string) => string | null;
 
 function sanitizeExport(html: string, resolveImageSource?: ImageSourceResolver) {
-    if (!resolveImageSource || !/marktext-image:/i.test(html))
+    if ((!resolveImageSource || !/marktext-image:/i.test(html)) && !/\b[a-z]:(?:[\\/]|%5c)/i.test(html))
         return sanitize(html, EXPORT_DOMPURIFY_CONFIG, false) as string;
 
     // Only this export may resolve app images. Keep the shared sanitizer and
     // the URI policy for links, raw content: URLs and other attributes intact.
     const purifier = DOMPurify();
     purifier.addHook('uponSanitizeAttribute', (node, attr) => {
-        if (node.localName !== 'img' || attr.attrName !== 'src' || !/^marktext-image:\/\//i.test(attr.attrValue))
+        if (node.localName !== 'img' || attr.attrName !== 'src')
+            return;
+
+        // Marked escapes Windows separators. Convert only actual image
+        // drives before URI validation and leave Android's relative paths alone.
+        if (/^[a-z]:(?:[\\/]|%5c)/i.test(attr.attrValue) && IMAGE_EXT_REG.test(attr.attrValue)) {
+            attr.attrValue = localPathToFileUrl(attr.attrValue.replace(/%5c/gi, '/'));
+            return;
+        }
+        if (!resolveImageSource || !/^marktext-image:\/\//i.test(attr.attrValue))
             return;
 
         try {

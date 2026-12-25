@@ -1,8 +1,9 @@
 import type { ImageToken } from '../inlineRenderer/types';
-import { DATA_URL_REG, isWin, URL_REG } from '../config/index';
+import { DATA_URL_REG, IMAGE_EXT_REG, isWin, URL_REG } from '../config/index';
 import { tokenizer } from '../inlineRenderer/lexer';
 import { escapeLinkAttribute } from '../inlineRenderer/linkDestination';
 import { findContentDOM, getOffsetOfParagraph } from '../selection/dom';
+import { encodeDirnameForUrl, localPathToFileUrl } from './fileUrl';
 
 export interface IImageInfo {
     token: ImageToken;
@@ -47,8 +48,10 @@ const ABSOLUTE_LOCAL_REG = /^(?:\/|\\\\|[a-z]:\\|[a-z]:\/).+/i;
  * of platform). `.` and `..` segments are collapsed.
  */
 function resolveRelativePath(base: string, relative: string): string {
+    const [path] = relative.split(/[?#]/, 1);
+    const suffix = relative.slice(path.length);
     const normalizedBase = base.replace(/\\/g, '/').replace(/\/+$/, '');
-    const combined = `${normalizedBase}/${relative.replace(/\\/g, '/')}`;
+    const combined = `${normalizedBase}/${path.replace(/\\/g, '/')}`;
     // Isolate the root that `..` must never collapse past (mirroring
     // `path.resolve`): a UNC share (`//server/share`), a Windows drive (`C:`),
     // or the POSIX root. The root prefix is preserved; `..` beyond it is a no-op.
@@ -66,7 +69,7 @@ function resolveRelativePath(base: string, relative: string): string {
         else
             resolved.push(segment);
     }
-    const tail = resolved.join('/');
+    const tail = resolved.join('/') + suffix;
     // POSIX root keeps a leading slash; a drive/UNC root prefixes its tail.
     if (root === '')
         return `/${tail}`;
@@ -93,8 +96,7 @@ export function getImageSrc(src: string) {
         };
     }
 
-    const EXT_REG = /\.(?:jpeg|jpg|png|gif|svg|webp)(?=[?#]|$)/i;
-    const imageExtension = EXT_REG.test(src);
+    const imageExtension = IMAGE_EXT_REG.test(src);
     // An already-`file://` src must not be re-prefixed (avoids `file://file://`).
     const isFileUrl = /^file:\/\//i.test(src);
     const isUrl = URL_REG.test(src) || (imageExtension && isFileUrl);
@@ -115,13 +117,13 @@ export function getImageSrc(src: string) {
         else if (!isAbsoluteLocal && baseUrl) {
             return {
                 isUnknownType: false,
-                src: `file://${resolveRelativePath(baseUrl, src)}`,
+                src: localPathToFileUrl(resolveRelativePath(encodeDirnameForUrl(baseUrl), src)),
             };
         }
         else {
             return {
                 isUnknownType: false,
-                src: `file://${src}`,
+                src: localPathToFileUrl(src),
             };
         }
     }
