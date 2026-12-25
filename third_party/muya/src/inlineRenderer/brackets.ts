@@ -55,7 +55,7 @@ function protectedLength(source: string, index: number, codeSpans: CodeSpanScann
         return 2;
     switch (source[index]) {
         case '`':
-            return codeSpans!.read(source, index)!.length;
+            return codeSpans!.read(index)!.end - index;
         case '<': {
             const suffix = source.slice(index);
             const token = linkValidateRules.auto_link.exec(suffix) ?? linkValidateRules.html_tag.exec(suffix);
@@ -85,10 +85,7 @@ function protectedLength(source: string, index: number, codeSpans: CodeSpanScann
 export class BracketScanner {
     private _matches = new Map<number, BracketMatch>();
 
-    private _length: number;
-
     constructor(source: string, labels: Labels, codeSpans: CodeSpanScanner | undefined, options: ITokenizerFacOptions, offset: number) {
-        this._length = source.length;
         const openers: IOpener[] = [];
         for (let i = 0; i < source.length; i++) {
             const length = protectedLength(source, i, codeSpans, options, offset);
@@ -118,8 +115,9 @@ export class BracketScanner {
         }
     }
 
-    read(suffix: string, offset = 0) {
-        return this._matches.get(this._length - suffix.length + offset);
+    read(index: number, end: number) {
+        const match = this._matches.get(index);
+        return match && index + match.raw.length <= end ? match : undefined;
     }
 
     private _deactivateLinks(openers: IOpener[]): void {

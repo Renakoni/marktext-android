@@ -58,3 +58,19 @@ describe('commonMark escapes and character references (#5977, #5982)', () => {
             .toMatchObject({ src: '/&ouml;/\\*', title: '&ouml; &ouml;' });
     });
 });
+
+describe('nested image labels', () => {
+    it('handles deeply nested labels without losing the source or exposing inner URLs', () => {
+        const source = '!['.repeat(3000) + '`x`' + '](/url)'.repeat(3000);
+        const tokens = tokenizer(source, options);
+        expect(tokensToPlainText(tokens)).toBe('x');
+        expect(generator(tokens, true)).toBe(source);
+    });
+
+    it.each(['![outer &Dcaron; ![inner &#35;](/inner.png)](/outer.png)', '![outer &Dcaron; ![inner &#35;](/inner.png)][ref]'])('decodes nested image alt text in %j', (source) => {
+        const labels = new Map([['ref', { href: '/outer.png', title: 'title' }]]);
+        const tokens = tokenizer(source, { ...options, labels });
+        expect(tokens[0]).toMatchObject({ attrs: { alt: 'outer Ď inner #' } });
+        expect(generator(tokens)).toBe(source);
+    });
+});

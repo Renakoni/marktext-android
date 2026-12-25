@@ -3,10 +3,15 @@ interface IBacktickRun {
     closer?: number;
 }
 
-interface ICodeSpanMatch {
-    length: number;
+export interface ICodeSpanMatch {
+    // Exclusive UTF-16 offset in the scanner's source, immediately after the closing or unmatched run.
+    end: number;
     markerLength: number;
     closed: boolean;
+}
+
+export interface ICodeSpanReader {
+    read: (index: number) => ICodeSpanMatch | null;
 }
 
 // Index complete runs once per inline source so unmatched openers cannot repeatedly
@@ -28,9 +33,7 @@ export class CodeSpanScanner {
         }
     }
 
-    // Both the lexer and precedence checks work on suffixes of the indexed source.
-    read(suffix: string, offset = 0): ICodeSpanMatch | null {
-        const index = this._source.length - suffix.length + offset;
+    read(index: number): ICodeSpanMatch | null {
         if (this._source[index] !== '`')
             return null;
 
@@ -44,7 +47,26 @@ export class CodeSpanScanner {
         const markerLength = end - index;
         const closer = run ? run.closer : this._closerAfter(markerLength, end);
 
-        return { length: closer === undefined ? markerLength : closer + markerLength - index, markerLength, closed: closer !== undefined };
+        return { end: closer === undefined ? end : closer + markerLength, markerLength, closed: closer !== undefined };
+    }
+
+    /** Child-relative offsets over this index; closers outside [start, end) remain unmatched. */
+    view(start: number, end: number): ICodeSpanReader {
+        return {
+            read: (index) => {
+                if (index < 0 || start + index >= end)
+                    return null;
+                const match = this.read(start + index);
+                if (!match)
+                    return null;
+                const markerLength = Math.min(match.markerLength, end - start - index);
+                return {
+                    markerLength,
+                    end: match.end <= end ? match.end - start : index + markerLength,
+                    closed: match.closed && match.end <= end,
+                };
+            },
+        };
     }
 
     private _closerAfter(length: number, end: number): number | undefined {

@@ -1,3 +1,4 @@
+import type { ICodeSpanReader } from './codeSpan';
 import type { BracketScanner } from './brackets';
 import type { Rules } from './types';
 import { isPunctuationEscape } from '../utils/markdownEscape';
@@ -42,7 +43,7 @@ function validWidthAndHeight(value: string) {
     return num >= 0 ? num.toString() : '';
 }
 
-export function lowerPriority(src: string, offset: number, rules: Rules, codeSpans?: CodeSpanScanner, brackets?: BracketScanner) {
+export function lowerPriority(src: string, offset: number, rules: Rules, codeSpans?: ICodeSpanReader, brackets?: BracketScanner, start = 0) {
     const patterns = Object.values(rules);
     for (let i = 0; i < offset; i++) {
         // Skip escaped openers in pairs, keeping a backslash hard break
@@ -54,14 +55,14 @@ export function lowerPriority(src: string, offset: number, rules: Rules, codeSpa
 
         if (src[i] === '`') {
             codeSpans ??= new CodeSpanScanner(src);
-            const code = codeSpans.read(src, i)!;
-            if (code.closed && code.length > offset - i)
+            const code = codeSpans.read(i)!;
+            if (code.closed && code.end > offset)
                 return false;
-            i += code.length - 1;
+            i = code.end - 1;
             continue;
         }
 
-        const bracket = brackets?.read(src, i);
+        const bracket = brackets?.read(start + i, start + src.length);
         if (bracket) {
             if (bracket.raw.length > offset - i)
                 return false;

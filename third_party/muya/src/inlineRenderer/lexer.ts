@@ -1,17 +1,23 @@
+import type { ICodeSpanReader } from './codeSpan';
 import type { BeginRules, InlineRules } from './rules';
 import type {
+    HTMLTagToken,
+    ImageToken,
     ITokenizerFacOptions,
     ITokenizerOptions,
-    Labels,
+    LinkToken,
+    ReferenceImageToken,
+    ReferenceLinkToken,
     Token,
 } from './types';
 import { isLengthEven } from '../utils';
+import { decodeCharacterReference } from '../utils/markdownEscape';
 import { BracketScanner } from './brackets';
 import { codeSpanContent, CodeSpanScanner } from './codeSpan';
 import { applyDelimiters } from './delimiters';
-import { decodeCharacterReference, decodeMarkdownString } from '../utils/markdownEscape';
 import { beginRules, execInlineDisplayMath, inlineRules, validateRules } from './rules';
 import { applySearchHighlights } from './searchHighlights';
+import { tokenEvents } from './tokenTraversal';
 import { getAttributes, lowerPriority } from './utils';
 
 // const CAN_NEST_RULES = ['strong', 'em', 'link', 'del', 'a_link', 'reference_link', 'html_tag']
@@ -19,21 +25,33 @@ import { getAttributes, lowerPriority } from './utils';
 const disallowedHtmlTag
     = /title|textarea|style|xmp|iframe|noembed|noframes|script|plaintext/i;
 
+interface IInlineContent {
+    token: LinkToken | ReferenceLinkToken | ImageToken | ReferenceImageToken | HTMLTagToken;
+    source: string;
+    position: number;
+    tokens: Token[];
+}
+
+interface ILexContext {
+    source: string;
+    codeSpans?: CodeSpanScanner;
+    brackets?: BracketScanner;
+    contents: IInlineContent[];
+}
+
 // Mutable cursor + accumulator threaded through every inline-rule handler.
 // `src`/`pos` advance as input is consumed; `pending`/`pendingStartPos`
 // accumulate plain text between matched tokens; `tokens` collects the output.
 interface ILexState {
-    originSrc: string;
-    codeSpans?: CodeSpanScanner;
-    brackets?: BracketScanner;
+    context: ILexContext;
+    codeSpans?: ICodeSpanReader;
+    start: number;
     src: string;
     pos: number;
     pending: string;
     pendingStartPos: number;
     tokens: Token[];
     inlineRules: InlineRules;
-    labels: Labels;
-    options: ITokenizerFacOptions;
     top: boolean;
     superSubScript: boolean;
     footnote: boolean;
@@ -143,7 +161,9 @@ function tryBacklash(state: ILexState): boolean {
 function tryCodeSpan(state: ILexState): boolean {
     if (state.src[0] !== '`')
         return false;
-    const { length, markerLength, closed } = state.codeSpans!.read(state.src)!;
+    const index = state.pos - state.start;
+    const { end, markerLength, closed } = state.codeSpans!.read(index)!;
+    const length = end - index;
     const raw = state.src.slice(0, length);
     if (!closed) {
         // An unmatched run is literal. Never retry with a shorter opener.
@@ -189,10 +209,10 @@ function tryChunks(state: ILexState): boolean {
                 // An emoji opener must sit at a word boundary: a ":" glued to a
                 // preceding letter/digit (e.g. the colons in "12:00-14:00") is
                 // not the start of a shortcode (#1677).
-                const prevChar = state.originSrc[state.pos - 1];
+                const prevChar = state.context.source[state.pos - 1];
                 if (
                     (prevChar && /\w/.test(prevChar))
-                    || !lowerPriority(state.src, to[0].length, validateRules, state.codeSpans, state.brackets)
+                    || !lowerPriority(state.src, to[0].length, validateRules, state.context.codeSpans?.view(state.pos, state.pos + state.src.length), state.context.brackets, state.pos)
                 ) {
                     return false;
                 }
@@ -278,7 +298,7 @@ function tryFootnote(state: ILexState): boolean {
 function tryBracket(state: ILexState): boolean {
     if (state.src[0] !== '[' && state.src[0] !== '!')
         return false;
-    const match = state.brackets?.read(state.src);
+    const match = state.context.brackets?.read(state.pos, state.pos + state.src.length);
     if (!match)
         return false;
 
@@ -291,9 +311,10 @@ function tryBracket(state: ILexState): boolean {
         // Raw label and tail retain their own backslashes.
         backlash: { first: '', second: '' },
     };
+    let token: LinkToken | ReferenceLinkToken | ImageToken | ReferenceImageToken;
     if (match.type === 'image') {
         const { src, title } = match.tail;
-        state.tokens.push({
+        token = {
             ...common,
             type: 'image',
             marker: '![',
@@ -301,43 +322,44 @@ function tryBracket(state: ILexState): boolean {
             src,
             title,
             alt: description,
-            attrs: { src, title, alt: decodeMarkdownString(description) },
-        });
+            attrs: { src, title, alt: '' },
+        };
     }
     else if (match.type === 'reference_image') {
-        state.tokens.push({
+        token = {
             ...common,
             type: 'reference_image',
             alt: description,
+            attrs: { alt: '' },
             isFullLink: match.isFullLink,
             label: match.label,
-        });
+        };
+    }
+    else if (match.type === 'link') {
+        token = {
+            ...common,
+            type: 'link',
+            marker: '[',
+            anchor: description,
+            hrefAndTitle: match.srcAndTitle,
+            href: match.tail.src,
+            title: match.tail.title,
+            children: [],
+        };
     }
     else {
-        const children = tokenizerFac(description, null, state.inlineRules, state.pos + 1, ['[', ']'], state.labels, state.options);
-        if (match.type === 'link') {
-            state.tokens.push({
-                ...common,
-                type: 'link',
-                marker: '[',
-                anchor: description,
-                hrefAndTitle: match.srcAndTitle,
-                href: match.tail.src,
-                title: match.tail.title,
-                children,
-            });
-        }
-        else {
-            state.tokens.push({
-                ...common,
-                type: 'reference_link',
-                anchor: description,
-                isFullLink: match.isFullLink,
-                label: match.label,
-                children,
-            });
-        }
+        token = {
+            ...common,
+            type: 'reference_link',
+            anchor: description,
+            isFullLink: match.isFullLink,
+            label: match.label,
+            children: [],
+        };
     }
+    state.tokens.push(token);
+    const position = state.pos + (raw.startsWith('!') ? 2 : 1);
+    state.context.contents.push({ token, source: description, position, tokens: [] });
     state.src = state.src.substring(raw.length);
     state.pos += raw.length;
     return true;
@@ -426,7 +448,7 @@ function trimAutoLinkExtent(raw: string): string {
 function tryAutoLinkExtension(state: ILexState): boolean {
     // Trying the email pattern at every character would rescan the rest of
     // a long word each time, even though only its start can form a link.
-    const prev = state.originSrc[state.pos - 1];
+    const prev = state.context.source[state.pos - 1];
     if (!state.top || (state.pos !== 0 && !/[* _~(]/.test(prev)))
         return false;
     // Avoid rescanning every suffix of a delimiter run as an email address.
@@ -538,7 +560,7 @@ function tryHtmlTag(state: ILexState): boolean {
         const len = htmlTo[0].length;
 
         pushPending(state);
-        state.tokens.push({
+        const token: HTMLTagToken = {
             type: 'html_tag',
             raw: html,
             tag,
@@ -547,22 +569,12 @@ function tryHtmlTag(state: ILexState): boolean {
             parent: state.tokens,
             attrs,
             content: htmlTo[4],
-            children: htmlTo[4]
-                ? tokenizerFac(
-                        htmlTo[4],
-                        null,
-                        state.inlineRules,
-                        state.pos + htmlTo[2].length,
-                        ['>', '<'],
-                        state.labels,
-                        state.options,
-                    )
-                : [],
-            range: {
-                start: state.pos,
-                end: state.pos + len,
-            },
-        });
+            children: [],
+            range: { start: state.pos, end: state.pos + len },
+        };
+        state.tokens.push(token);
+        if (token.content)
+            state.context.contents.push({ token, source: token.content, position: state.pos + token.openTag.length, tokens: [] });
         state.src = state.src.substring(len);
         state.pos = state.pos + len;
 
@@ -668,21 +680,18 @@ const INLINE_HANDLERS: ReadonlyArray<(state: ILexState) => boolean> = [
     tryTailHeader,
 ];
 
-function tokenizerFac(src: string, beginRules: BeginRules | null, inlineRules: InlineRules, pos: number, edges: [string, string] | null, labels: Labels, options: ITokenizerFacOptions) {
+function tokenizerFac(context: ILexContext, src: string, beginRules: BeginRules | null, inlineRules: InlineRules, pos: number, edges: [string, string] | null, options: ITokenizerFacOptions) {
     const { superSubScript, footnote } = options;
-    const codeSpans = src.includes('`') ? new CodeSpanScanner(src) : undefined;
     const state: ILexState = {
-        originSrc: src,
-        codeSpans,
-        brackets: src.includes('[') ? new BracketScanner(src, labels, codeSpans, options, pos) : undefined,
+        context,
+        start: pos,
+        codeSpans: context.codeSpans?.view(pos, pos + src.length),
         src,
         pos,
         pending: '',
         pendingStartPos: pos,
         tokens: [],
         inlineRules,
-        labels,
-        options,
         top: !edges,
         superSubScript,
         footnote,
@@ -723,62 +732,71 @@ export function tokenizer(src: string, {
         footnote: false,
     },
 }: ITokenizerOptions = {} as ITokenizerOptions) {
-    const tokens = tokenizerFac(
-        src,
-        hasBeginRules ? beginRules : null,
-        inlineRules,
-        0,
-        null,
-        labels,
-        options,
-    );
+    const codeSpans = src.includes('`') ? new CodeSpanScanner(src) : undefined;
+    const context: ILexContext = {
+        source: src,
+        codeSpans,
+        brackets: src.includes('[') ? new BracketScanner(src, labels, codeSpans, options, 0) : undefined,
+        contents: [],
+    };
+    const tokens = tokenizerFac(context, src, hasBeginRules ? beginRules : null, inlineRules, 0, null, options);
+    // Descendants append to this queue. Resolve nested alt text from the inside out.
+    for (const item of context.contents) {
+        const { token, source, position } = item;
+        const edges: [string, string] = token.type === 'html_tag' ? ['>', '<'] : ['[', ']'];
+        item.tokens = tokenizerFac(context, source, null, inlineRules, position, edges, options);
+        if (token.type !== 'image' && token.type !== 'reference_image')
+            token.children = item.tokens;
+    }
+    for (let i = context.contents.length - 1; i >= 0; i--) {
+        const { token, tokens } = context.contents[i];
+        if (token.type === 'image' || token.type === 'reference_image')
+            token.attrs.alt = tokensToPlainText(tokens, '\n');
+    }
 
     applySearchHighlights(tokens, highlights);
 
     return tokens;
 }
 
-// transform `tokens` to text ignore the range of token
-// the opposite of tokenizer
-// Rebuild a marker-wrapped token from its children instead of its stale cached
-// `raw` (#2063). Link/image keep their stored raw.
-function rebuildWrapperToken(token: Token): string {
+function wrapperParts(token: Token): [string, string] | null {
     switch (token.type) {
         case 'strong':
         case 'em':
         case 'del':
-            return token.marker + generator(token.children, true) + token.marker;
-
+            return [token.marker, token.backlash + token.marker];
         case 'html_tag':
-            if (token.openTag != null && token.closeTag != null && token.children != null)
-                return token.openTag + generator(token.children, true) + token.closeTag;
-
-            return token.raw;
-
+            return token.closeTag !== undefined && token.children !== undefined ? [token.openTag, token.closeTag] : null;
         default:
-            return token.raw;
+            return null;
     }
 }
 
-// `rebuildWrappers` is opt-in: only `format()` mutates a wrapper's children;
-// `backspaceHandler` trims a marker off `raw` and needs it echoed verbatim.
-export function generator(tokens: Token[], rebuildWrappers = false) {
-    let result = '';
-
-    for (const token of tokens)
-        result += rebuildWrappers ? rebuildWrapperToken(token) : token.raw;
-
-    return result;
+// Rebuild wrappers for child edits (#2063); raw preserves marker edits from Backspace.
+export function generator(tokens: Token[], rebuildWrappers = false): string {
+    if (!rebuildWrappers)
+        return tokens.map(token => token.raw).join('');
+    const parts: string[] = [];
+    for (const { token, exiting } of tokenEvents(tokens, token => wrapperParts(token) !== null)) {
+        const wrapper = wrapperParts(token);
+        if (wrapper)
+            parts.push(wrapper[exiting ? 1 : 0]);
+        else if (!exiting)
+            parts.push(token.raw);
+    }
+    return parts.join('');
 }
 
 // The reader-facing text of inline tokens with every marker, delimiter, URL and
 // tag dropped: `**bold**` -> `bold`, `[text](url)` -> `text`, `![alt](src)` ->
 // `alt`. This mirrors the visible `textContent` a rendered heading yields, so a
 // slug derived from this matches the anchor id the HTML export injects.
-export function tokensToPlainText(tokens: Token[]): string {
+export function tokensToPlainText(tokens: Token[], lineBreak = ' '): string {
     let result = '';
 
-    for (const token of tokens) {
+    for (const { token, exiting } of tokenEvents(tokens)) {
+        if (exiting)
+            continue;
         switch (token.type) {
             case 'text':
             case 'inline_code':
@@ -789,23 +807,13 @@ export function tokensToPlainText(tokens: Token[]): string {
                 result += token.content;
                 break;
 
-            case 'strong':
-            case 'em':
-            case 'del':
-            case 'link':
-            case 'reference_link':
-                result += tokensToPlainText(token.children);
-                break;
-
             case 'image':
             case 'reference_image':
-                result += token.alt;
+                result += token.attrs.alt;
                 break;
 
             case 'html_tag':
-                if (token.children)
-                    result += tokensToPlainText(token.children);
-                else if (token.content)
+                if (!token.children && token.content)
                     result += token.content;
                 break;
 
@@ -827,7 +835,7 @@ export function tokensToPlainText(tokens: Token[]): string {
 
             case 'soft_line_break':
             case 'hard_line_break':
-                result += ' ';
+                result += lineBreak;
                 break;
 
             default:
