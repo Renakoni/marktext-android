@@ -142,3 +142,11 @@ it.each(['```math\nx < y\n```', '$$\nx < y\n$$'])('preserves clipboard math when
     const html = getSanitizeClipboardHtml(markdown, { texMathGfm: true });
     expect(convert(`<p>Before</p>${html}<p>After</p>`)).toBe(`Before\n\n${markdown}\n\nAfter`);
 });
+
+it('preserves GitHub math through sanitized HTML clipboard input', () => {
+    const markdown = '```math\nx < y\n```';
+    const html = getSanitizeClipboardHtml(markdown, { texMathDollars: false, texMathGfm: true });
+    expect(html).toContain('class="multiple-math"');
+    expect(html).toContain('data-math-style="gfm"');
+    expect(convert(html).trim()).toBe(markdown);
+});
