@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import prism, { loadLanguage } from '../index';
+import { getHighlightHtml } from '../../marked/getHighlightHtml';
 import { loadedLanguages } from '../loadLanguage';
 
 function resetCppState() {
@@ -33,5 +34,25 @@ describe('loadLanguage dependency order', () => {
         expect(addOrder.indexOf('c')).toBeLessThan(addOrder.indexOf('cpp'));
         expect(prism.languages.cpp).toBeTruthy();
         expect(() => prism.tokenize('int main(){}', prism.languages.cpp)).not.toThrow();
+    });
+
+    it('uses the same C++ aliases for rendering and export', async () => {
+        await loadLanguage('C++');
+        expect(prism.languages.cpp).toBeTruthy();
+        for (const label of ['c++', 'h++', 'CPP']) {
+            const html = getHighlightHtml('~~~' + label + '\nint main() { return 42; }\n~~~');
+            expect(html).toContain('class="token keyword"');
+        }
+    });
+
+    it('treats unsupported labels as plain code without invoking Prism helpers', async () => {
+        const warn = vi.spyOn(console, 'warn');
+        const highlight = vi.spyOn(prism, 'highlight');
+        for (const label of ['constructor', 'extend', 'meta', 'untitled-lang']) {
+            expect(await loadLanguage(label)).toEqual([{ lang: label, status: 'noexist' }]);
+            expect(getHighlightHtml('~~~' + label + '\n<b>\n~~~')).toContain('&lt;b&gt;');
+        }
+        expect(highlight).not.toHaveBeenCalled();
+        expect(warn).not.toHaveBeenCalled();
     });
 });
