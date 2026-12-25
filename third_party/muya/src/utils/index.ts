@@ -89,10 +89,11 @@ export function union({ start: tStart, end: tEnd }: IUnion, { start: lStart, end
 
 // https://github.com/jashkenas/underscore
 // TODO: @jocs rewrite in the future.
+// cancel() discards pending input and lets the next call run immediately.
 export function throttle<TArgs extends unknown[], TReturn>(
     func: (...args: TArgs) => TReturn,
     wait = 50,
-): (...args: TArgs) => TReturn | undefined {
+): ((...args: TArgs) => TReturn | undefined) & { cancel: () => void } {
     let context: unknown;
     let pendingArgs: TArgs | null = null;
     let result: TReturn | undefined;
@@ -113,7 +114,7 @@ export function throttle<TArgs extends unknown[], TReturn>(
         }
     };
 
-    return function (this: unknown, ...callArgs: TArgs): TReturn | undefined {
+    const throttled = function (this: unknown, ...callArgs: TArgs): TReturn | undefined {
         const now = Date.now();
         const remaining = wait - (now - previous);
 
@@ -138,6 +139,17 @@ export function throttle<TArgs extends unknown[], TReturn>(
 
         return result;
     };
+
+    throttled.cancel = () => {
+        if (timeout)
+            clearTimeout(timeout);
+        timeout = null;
+        previous = 0;
+        context = null;
+        pendingArgs = null;
+    };
+
+    return throttled;
 }
 
 export function deepClone<T>(value: T): T {
