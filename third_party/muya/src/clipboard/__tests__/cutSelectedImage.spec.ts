@@ -91,4 +91,16 @@ describe('track C — cut a selected inline image deletes it (muyajs parity)', (
         expect(muya.getMarkdown()).toBe('before  after\n');
         expect(muya.editor.selection.image).toBeNull();
     });
+
+    it('does not remove an image if the browser cannot write the clipboard', () => {
+        const muya = bootMuya('![old](old.png)\n');
+        const block = selectImage(muya);
+        vi.spyOn(muya, 'hasFocus').mockReturnValue(true);
+        const event = new Event('cut', { cancelable: true });
+        Object.defineProperty(event, 'clipboardData', { value: null });
+        document.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(true);
+        expect(block.text).toBe('![old](old.png)');
+        muya.destroy();
+    });
 });

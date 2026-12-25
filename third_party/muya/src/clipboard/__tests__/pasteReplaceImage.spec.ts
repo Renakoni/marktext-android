@@ -153,4 +153,35 @@ describe('paste — replace a selected inline image (muyajs parity)', () => {
         expect(selected).not.toBeNull();
         expect(selected!.token.attrs.src).toContain('/tmp/new.png');
     });
+
+    it.each([
+        '![new](https://example.com/a%20b.png "caption")',
+        '<img src="https://example.com/p.png" width="15" alt="new">',
+    ])('replaces the atomic image with the original source %s', async (raw) => {
+        const muya = bootMuya('![old](https://example.com/old.png)\n');
+        const block = selectWholeImage(muya);
+        await muya.editor.clipboard.pasteHandler(pasteEvent(), raw, '<img data-marktext-image="1" src="other.png">');
+        muya.flush();
+        expect(block.text).toBe(raw);
+        expect(muya.editor.selection.image?.token.raw).toBe(raw);
+        muya.undo();
+        expect(muya.getMarkdown()).toBe('![old](https://example.com/old.png)\n');
+    });
+
+    it('accepts a selected image from the text-only Android clipboard', async () => {
+        const raw = '![替换](marktext-image://local/1.png)';
+        const muya = bootMuya('![old](https://example.com/old.png)\n', { clipboardText: async () => raw });
+        const block = selectWholeImage(muya);
+        muya.editor.selection.getSelection = () => null;
+        await muya.editor.clipboard.pasteFromClipboard();
+        expect(block.text).toBe(raw);
+    });
+
+    it('does not overwrite a changed image range with stale clipboard data', async () => {
+        const muya = bootMuya('![old](https://example.com/old.png)\n');
+        const block = selectWholeImage(muya);
+        block.text = 'changed';
+        await muya.editor.clipboard.pasteHandler(pasteEvent(), '![new](new.png)', '');
+        expect(block.text).toBe('changed');
+    });
 });

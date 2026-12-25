@@ -3,6 +3,7 @@ import type Format from '../block/base/format';
 import type { Nullable } from '../types';
 import type Clipboard from './index';
 import { CLASS_NAMES } from '../config';
+import { tokenizer } from '../inlineRenderer/lexer';
 import { SelectionType } from '../selection/types';
 import { getUniqueId } from '../utils';
 import { encodeImageSrc, getImageInfo } from '../utils/image';
@@ -188,15 +189,13 @@ function findImageWrapper(block: Format, startOffset: number): Nullable<HTMLElem
         return null;
 
     const images = domNode.querySelectorAll<HTMLElement>(`.${CLASS_NAMES.MU_INLINE_IMAGE}`);
-    let wrapper: Nullable<HTMLElement> = images[images.length - 1] ?? null;
     for (const image of images) {
         if (getImageInfo(image).token.range.start === startOffset) {
-            wrapper = image;
-            break;
+            return image;
         }
     }
 
-    return wrapper;
+    return null;
 }
 
 // Float the image toolbar + resize bar over `wrapper`, mirroring the loaded-image
@@ -237,8 +236,11 @@ function reselectImageAt(clipboard: Clipboard, block: Format, startOffset: numbe
     if (typeof requestAnimationFrame !== 'function')
         return;
 
+    const selected = clipboard.selection.image;
     let attempts = 60;
     const positionWhenLoaded = (): void => {
+        if (clipboard.selection.image !== selected || !block.domNode?.isConnected)
+            return;
         const current = findImageWrapper(block, startOffset);
         if (current?.querySelector('img')) {
             positionImageControls(clipboard, block, current);
@@ -309,4 +311,28 @@ export async function tryReplaceSelectedImage(
     await replaceImageAt(clipboard, block, token.range, src);
 
     return true;
+}
+
+// Android may expose only the plain-text slot. Treat a rich copy as our own
+// only when the text independently parses as exactly one image.
+export function isClipboardImage(text: string, html: string, selected: boolean): boolean {
+    if (html ? !html.includes('data-marktext-image') : !selected)
+        return false;
+    if (!text.startsWith('![') && !/^<img\s/i.test(text))
+        return false;
+    const tokens = tokenizer(text);
+    const token = tokens[0];
+    return tokens.length === 1 && token.raw === text
+        && (token.type === 'image' || (token.type === 'html_tag' && token.tag.toLowerCase() === 'img'));
+}
+
+export function replaceSelectedImageSource(clipboard: Clipboard, source: string): void {
+    const { block, token } = clipboard.selection.image!;
+    const { start, end } = token.range;
+    if (block.text.slice(start, end) !== token.raw)
+        return;
+    clipboard.selection.activate(SelectionType.TEXT);
+    block.text = block.text.slice(0, start) + source + block.text.slice(end);
+    block.setCursor(start + source.length, start + source.length, true);
+    reselectImageAt(clipboard, block, start);
 }

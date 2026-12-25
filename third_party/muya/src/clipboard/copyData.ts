@@ -8,6 +8,7 @@ import type { Nullable } from '../types';
 import type Clipboard from './index';
 import { SelectionDirection } from '../selection/types';
 import StateToMarkdown from '../state/stateToMarkdown';
+import { escapeHTML } from '../utils';
 import { getClipBoardHtml, getSanitizeClipboardHtml } from '../utils/marked';
 import { CopyType } from './types';
 
@@ -333,6 +334,19 @@ export function getClipboardData(clipboard: Clipboard): IClipboardPayload {
         };
     }
 
+    const selected = clipboard.selection.image;
+    if (selected) {
+        const { attrs, raw } = selected.token;
+        // Use the source attributes, never a temporary WebView URL or a path
+        // derived from the current document. Plain text remains lossless.
+        if (!raw || !attrs?.src || !/^(?:https?:\/\/|data:image\/)/i.test(attrs.src))
+            return { text: raw, html: '' };
+        const attributes = ['src', 'alt', 'title', 'width', 'height', 'data-align']
+            .filter(key => attrs[key] != null)
+            .map(key => key + '="' + escapeHTML(attrs[key]) + '"');
+        return { text: raw, html: '<img data-marktext-image="1" ' + attributes.join(' ') + '>' };
+    }
+
     // A frozen cross-cell table selection copies just that rectangle.
     const tableData = getTableSelectionClipboardData(clipboard);
     if (tableData != null)
@@ -375,41 +389,25 @@ export function getClipboardData(clipboard: Clipboard): IClipboardPayload {
 export function writeClipboardData(
     clipboard: Clipboard,
     event: ClipboardEvent,
-): void {
+): boolean {
     if (!event.clipboardData)
-        return;
-
-    // A selected inline image copies its raw `![alt](src)` markdown
-    // verbatim, short-circuiting the text-selection clipboard data.
-    const selectedImage = clipboard.muya.editor?.selection?.image;
-    if (selectedImage) {
-        const { raw } = selectedImage.token;
-        if (raw.length > 0) {
-            event.clipboardData.setData('text/html', raw);
-            event.clipboardData.setData('text/plain', raw);
-        }
-        return;
-    }
+        return false;
 
     const { copyType } = clipboard;
 
     const { html, text } = clipboard.getClipboardData();
 
-    // Mirror native copy behavior: leave the system clipboard untouched
-    // when the selection has nothing to contribute, so a previous copy
-    // from another app isn't silently clobbered (marktext #3130).
+    if (!text)
+        return false;
+
     switch (copyType) {
         case CopyType.NORMAL: {
-            if (text.length === 0)
-                return;
-            event.clipboardData.setData('text/html', '');
+            event.clipboardData.setData('text/html', clipboard.muya.editor?.selection?.image ? html : '');
             event.clipboardData.setData('text/plain', text);
             break;
         }
 
         case CopyType.COPY_AS_HTML: {
-            if (text.length === 0)
-                return;
             event.clipboardData.setData('text/html', '');
             event.clipboardData.setData(
                 'text/plain',
@@ -427,27 +425,19 @@ export function writeClipboardData(
         // the `normal` branch; `copyAsHtml` instead blanks text/html and
         // drops the markup into text/plain as literal source.
         case CopyType.COPY_AS_RICH: {
-            if (text.length === 0)
-                return;
             event.clipboardData.setData('text/html', html);
             event.clipboardData.setData('text/plain', text);
             break;
         }
 
-        case CopyType.COPY_AS_MARKDOWN: {
-            if (text.length === 0)
-                return;
-            event.clipboardData.setData('text/html', '');
-            event.clipboardData.setData('text/plain', text);
-            break;
-        }
-
+        case CopyType.COPY_AS_MARKDOWN:
         case CopyType.COPY_CODE_CONTENT: {
-            if (text.length === 0)
-                return;
             event.clipboardData.setData('text/html', '');
             event.clipboardData.setData('text/plain', text);
             break;
         }
+        default:
+            return false;
     }
+    return true;
 }

@@ -78,9 +78,8 @@ class Clipboard {
 
             const isCut = event.type === 'cut';
 
-            this.copyHandler(event);
-
-            if (isCut)
+            const written = this.copyHandler(event);
+            if (isCut && written)
                 this.cutHandler();
         };
 
@@ -191,8 +190,8 @@ class Clipboard {
         return payload;
     }
 
-    copyHandler(event: ClipboardEvent): void {
-        writeClipboardData(this, event);
+    copyHandler(event: ClipboardEvent): boolean {
+        return writeClipboardData(this, event);
     }
 
     cutHandler(): void {
@@ -234,11 +233,12 @@ class Clipboard {
     }
 
     async pasteFromClipboard(pasteType = PasteType.NORMAL): Promise<void> {
-        const target = capturePasteTarget(this);
-        if (!target)
+        const image = this.selection.image;
+        const target = image ? null : capturePasteTarget(this);
+        if (!image && !target)
             return;
         const text = await this._readClipboardText();
-        if (!text || !target.isCurrent())
+        if (!text || this.selection.image !== image || (target && !target.isCurrent()))
             return;
         await pasteRawText(this, text, pasteType);
     }
