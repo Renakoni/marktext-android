@@ -1,7 +1,8 @@
 import type { CodeSpanScanner } from './codeSpan';
 import type { ILinkTail } from './linkDestination';
 import type { ITokenizerFacOptions, Labels } from './types';
-import { isPunctuationEscape, parseSrcAndTitle, referenceLabelKey } from './linkDestination';
+import { isPunctuationEscape } from '../utils/markdownEscape';
+import { parseSrcAndTitle, referenceLabelKey } from './linkDestination';
 import { execInlineDisplayMath, inlineRules, linkValidateRules } from './rules';
 
 type BracketMatch = { raw: string; description: string } & (

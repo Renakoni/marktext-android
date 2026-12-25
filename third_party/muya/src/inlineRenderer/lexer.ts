@@ -5,12 +5,11 @@ import type {
     Labels,
     Token,
 } from './types';
-import escapeCharactersMap from '../config/escapeCharacter';
 import { isLengthEven } from '../utils';
 import { BracketScanner } from './brackets';
 import { codeSpanContent, CodeSpanScanner } from './codeSpan';
 import { applyDelimiters } from './delimiters';
-import { decodeLinkAttribute } from './linkDestination';
+import { decodeCharacterReference, decodeMarkdownString } from '../utils/markdownEscape';
 import { beginRules, execInlineDisplayMath, inlineRules, validateRules } from './rules';
 import { applySearchHighlights } from './searchHighlights';
 import { getAttributes, lowerPriority } from './utils';
@@ -133,7 +132,7 @@ function tryBacklash(state: ILexState): boolean {
             end: state.pos + backTo[1].length,
         },
     });
-    state.pending += state.pending + backTo[2];
+    state.pending = backTo[2];
     state.pendingStartPos = state.pos + backTo[1].length;
     state.src = state.src.substring(backTo[0].length);
     state.pos = state.pos + backTo[0].length;
@@ -302,7 +301,7 @@ function tryBracket(state: ILexState): boolean {
             src,
             title,
             alt: description,
-            attrs: { src, title, alt: decodeLinkAttribute(description) },
+            attrs: { src, title, alt: decodeMarkdownString(description) },
         });
     }
     else if (match.type === 'reference_image') {
@@ -349,12 +348,15 @@ function tryHtmlEscape(state: ILexState): boolean {
     if (!htmlEscapeTo)
         return false;
 
+    const escapeCharacter = decodeCharacterReference(htmlEscapeTo[0]);
+    if (escapeCharacter === htmlEscapeTo[0])
+        return false;
     const len = htmlEscapeTo[0].length;
     pushPending(state);
     state.tokens.push({
         type: 'html_escape',
         raw: htmlEscapeTo[0],
-        escapeCharacter: escapeCharactersMap[htmlEscapeTo[1]] ?? decodeLinkAttribute(htmlEscapeTo[1]),
+        escapeCharacter,
         parent: state.tokens,
         range: {
             start: state.pos,

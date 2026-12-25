@@ -2,6 +2,7 @@ import type Content from '../block/base/content';
 import type { Token } from '../inlineRenderer/types';
 import type Clipboard from './index';
 import { tokenizer } from '../inlineRenderer/lexer';
+import { escapeLinkAttribute } from '../utils/markdownEscape';
 import { isHttpUrl } from '../utils/paste';
 import { PasteType } from './types';
 
@@ -61,7 +62,7 @@ export function tryPasteUrl(clipboard: Clipboard, block: Content, text: string, 
     if (label == null)
         return false;
     // Escaping delimiters keeps URL parentheses and backslashes out of Markdown syntax.
-    const destination = url.replace(/[\\()<>]/g, '\\$&').replace(/\|/g, '%7C');
+    const destination = escapeLinkAttribute(url).replace(/[()]/g, '\\$&').replace(/\|/g, '%7C');
     const link = `[${label}](${destination})`;
     const { history } = clipboard.muya.editor;
     history.cutoff();

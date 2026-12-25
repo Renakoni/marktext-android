@@ -6,7 +6,8 @@ import type { IParagraphState } from '../state/types';
 import type { IHighlight, Labels } from './types';
 import logger from '../utils/logger';
 import { tokenizer } from './lexer';
-import { decodeLinkAttribute, referenceLabelKey } from './linkDestination';
+import { decodeMarkdownString } from '../utils/markdownEscape';
+import { referenceLabelKey } from './linkDestination';
 import Renderer from './renderer';
 import { beginRules } from './rules';
 
@@ -131,8 +132,8 @@ class InlineRenderer {
         if (tokens) {
             label = referenceLabelKey(tokens[2] + tokens[3]);
             info = {
-                href: decodeLinkAttribute(tokens[6]),
-                title: decodeLinkAttribute(tokens[10] || ''),
+                href: decodeMarkdownString(tokens[6]),
+                title: decodeMarkdownString(tokens[10] || ''),
             };
         }
 

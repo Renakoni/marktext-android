@@ -1,5 +1,6 @@
 import type { BracketScanner } from './brackets';
 import type { Rules } from './types';
+import { isPunctuationEscape } from '../utils/markdownEscape';
 import { CodeSpanScanner } from './codeSpan';
 
 // selected from https://developer.mozilla.org/en-US/docs/Web/HTML/Attributes
@@ -46,7 +47,7 @@ export function lowerPriority(src: string, offset: number, rules: Rules, codeSpa
     for (let i = 0; i < offset; i++) {
         // Skip escaped openers in pairs, keeping a backslash hard break
         // available to the newline rule.
-        if (src[i] === '\\' && src[i + 1] !== '\n') {
+        if (isPunctuationEscape(src, i)) {
             i++;
             continue;
         }
