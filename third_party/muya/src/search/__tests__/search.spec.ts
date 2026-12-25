@@ -80,6 +80,46 @@ describe('Find across renders and hidden Markdown syntax', () => {
         expect(highlightCount(muya)).toBe(0);
     });
 
+    it('keeps the same hit when an earlier paragraph gains or loses matches', () => {
+        const muya = bootMuya('hit one\n\nhit two\n\nhit three\n');
+        const search = muya.search('hit', { highlightIndex: 1 });
+        const first = search.matches[0].block;
+        const active = search.matches[1].block;
+        first.text = 'hit and hit';
+        search.refresh();
+        expect(search.index).toBe(2);
+        expect(search.matches[search.index].block).toBe(active);
+        first.text = 'gone';
+        search.refresh();
+        expect(search.index).toBe(0);
+        expect(search.matches[0].block).toBe(active);
+        search.replace('found');
+        expect(active.text).toBe('found two');
+    });
+
+    it('follows a shifted suffix but does not shift a hit before the edit', () => {
+        const muya = bootMuya('hit then hit here\n');
+        const search = muya.search('hit', { highlightIndex: 1 });
+        const active = search.matches[1].block;
+        active.text = 'new hit and hit then hit here';
+        search.refresh();
+        expect(search.index).toBe(2);
+        active.text += ' hit here';
+        search.refresh();
+        expect(search.index).toBe(2);
+        search.replace('found');
+        expect(active.text).toBe('new hit and hit then found here hit here');
+    });
+
+    it('does not reactivate an insertion when an edit refreshes the query', () => {
+        const muya = bootMuya('hit\n');
+        const search = muya.search('hit');
+        search.replace('hit hit');
+        search.refresh();
+        expect(search.index).toBe(-1);
+        expect(highlightCount(muya)).toBe(0);
+    });
+
     it('keeps a pending edit and adjusts the match index if the result set shrinks', () => {
         const muya = bootMuya('match\n\nmatch\n\nmatch\n');
         const search = muya.search('match', { highlightIndex: 2 });

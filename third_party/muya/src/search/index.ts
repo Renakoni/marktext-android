@@ -260,9 +260,25 @@ export class Search {
                 index = overlapsInsertion ? -1 : matches.length - 1;
         }
         else if (change === 'refresh' && this.matches.length) {
-            // Keep the current match, including the no-active-match state
-            // after replacing the last original occurrence.
-            index = Math.min(this.index, matches.length - 1);
+            // The ordinal can change when an earlier block gains or loses
+            // matches. Prefer the same range, including an unchanged suffix
+            // moved by an edit earlier in this block.
+            if (prevActiveMatch) {
+                const { block, start, end } = prevActiveMatch;
+                const before = this._rendered.get(block)?.text;
+                let offset = start;
+                if (before !== undefined && before !== block.text
+                    && !block.text.startsWith(before.slice(0, end))
+                    && block.text.endsWith(before.slice(start))) {
+                    offset += block.text.length - before.length;
+                }
+                index = matches.findIndex(match => match.block === block && match.start === offset && match.end === offset + end - start);
+                // Renderer rebuilds replace the blocks. Fall back to the
+                // previous ordinal only when the old range no longer exists.
+                if (index < 0)
+                    index = Math.min(this.index, matches.length - 1);
+            }
+            // Preserve -1 after replacing the last original occurrence.
         }
         else if (highlightIndex >= 0 && highlightIndex < matches.length) {
             // If set a valid highlight index, highlight that match.

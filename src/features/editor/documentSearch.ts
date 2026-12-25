@@ -305,6 +305,13 @@ export function createDocumentSearch({
       return
     }
 
+    const editor = getEditor()
+    if (editor && editor === observedEditor && queryTimer === null && editor.editor.searchModule.value === searchQuery.value) {
+      // Refresh emits search-refreshed. Starting another query here would
+      // jump to the first hit and scroll the editing caret off screen.
+      editor.editor.searchModule.refresh()
+      return
+    }
     cancelPendingQuery()
     applyQuery(searchQuery.value)
   }
