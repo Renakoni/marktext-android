@@ -1,4 +1,3 @@
-import type { VNode } from 'snabbdom';
 import type { ISyntaxRenderOptions, ReferenceLinkToken, Token } from '../types';
 import type Renderer from './index';
 import { CLASS_NAMES } from '../../config';
@@ -28,18 +27,12 @@ export default function referenceLink(
     const key = referenceLabelKey(label + backlash.second);
     const backlashStart = start + MARKER.length + anchor.length;
     const content = [
-        ...children.reduce((acc: VNode[], to: Token) => {
-            // Original passed `className` here too but receivers read
-            // `outerClass` — see PR note in delEmStrongFactory.ts.
-            const chunk: VNode[] = this.dispatch(snakeToCamel(to.type), {
-                h,
-                cursor,
-                block,
-                token: to,
-            });
-
-            return Array.isArray(chunk) ? [...acc, ...chunk] : [...acc, chunk];
-        }, []),
+        ...children.flatMap((to: Token) => this.dispatch(snakeToCamel(to.type), {
+            h,
+            cursor,
+            block,
+            token: to,
+        })),
         ...this.backlashInToken(h, backlash.first, className, backlashStart, token),
     ];
 

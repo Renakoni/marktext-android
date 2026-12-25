@@ -17,20 +17,12 @@ function renderHtmlTagChildren(
     const { tag, children } = token;
 
     return Array.isArray(children) && children.length && tag !== 'ruby' // important
-        ? children.reduce((acc: VNode[], to: Token) => {
-                // The original passed a `className` field here too, but
-                // receivers read `outerClass` — so the field was
-                // silently dropped under the previous `as any` cast.
-                // Preserve that runtime behavior: don't propagate it.
-                const chunk = renderer.dispatch(snakeToCamel(to.type), {
-                    h,
-                    cursor,
-                    block,
-                    token: to,
-                });
-
-                return Array.isArray(chunk) ? [...acc, ...chunk] : [...acc, chunk];
-            }, [])
+        ? children.flatMap((to: Token) => renderer.dispatch(snakeToCamel(to.type), {
+                h,
+                cursor,
+                block,
+                token: to,
+            }))
         : '';
 }
 
