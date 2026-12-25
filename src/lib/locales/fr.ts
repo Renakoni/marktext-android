@@ -370,6 +370,7 @@ export const fr = {
   'settings.markdown.highlightSyntax': 'Surligner avec ==texte==',
   'settings.markdown.inlineDiff': 'Modifications en ligne GitLab',
   'settings.markdown.multilineBlockquote': 'Citations GitLab multilignes (>>>)',
+  'settings.markdown.githubAlerts': 'Alertes GitHub',
   'settings.markdown.superSub': 'Exposant/indice',
   'settings.markdown.gitlab': 'Formules GitHub (en ligne et en bloc)',
   'settings.markdown.softBreakAsSpace': 'Sauts de ligne souples en espaces',

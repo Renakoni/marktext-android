@@ -169,7 +169,6 @@ export default class ExportMarkdown {
                 break;
 
             case 'github-alert': {
-                this._insertLineBreak(result, indent);
                 const prefix = `${indent}> `;
                 const body = this._convertStatesToMarkdown(state.children, prefix);
                 result.push(`${prefix}${githubAlertMarker(state.meta)}\n${state.meta.blankLineAfterMarker && body.trim() ? `${prefix}\n` : ''}${body}`);

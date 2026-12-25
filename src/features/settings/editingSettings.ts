@@ -29,6 +29,7 @@ export type EditingSettingKey =
   | 'highlightSyntax'
   | 'inlineDiff'
   | 'multilineBlockquote'
+  | 'githubAlerts'
   | 'superSubScript'
   | 'renderSoftBreakAsSpace'
   | 'isHtmlEnabled'
@@ -66,6 +67,7 @@ export interface EditingSettings {
   highlightSyntax: boolean
   inlineDiff: boolean
   multilineBlockquote: boolean
+  githubAlerts: boolean
   superSubScript: boolean
   renderSoftBreakAsSpace: boolean
   isHtmlEnabled: boolean
@@ -121,6 +123,7 @@ export const EDITING_SETTING_KEYS = [
   'highlightSyntax',
   'inlineDiff',
   'multilineBlockquote',
+  'githubAlerts',
   'superSubScript',
   'renderSoftBreakAsSpace',
   'isHtmlEnabled',
@@ -159,6 +162,7 @@ export const DEFAULT_EDITING_SETTINGS = {
   highlightSyntax: false,
   inlineDiff: false,
   multilineBlockquote: false,
+  githubAlerts: false,
   superSubScript: false,
   renderSoftBreakAsSpace: false,
   isHtmlEnabled: true,
@@ -294,6 +298,7 @@ export function normalizeEditingSettingValue(key: EditingSettingKey, value: Sett
     case 'highlightSyntax':
     case 'inlineDiff':
     case 'multilineBlockquote':
+    case 'githubAlerts':
     case 'superSubScript':
     case 'renderSoftBreakAsSpace':
     case 'isHtmlEnabled':
@@ -424,6 +429,10 @@ export function getEditingSettings(
       getValue('multilineBlockquote', DEFAULT_EDITING_SETTINGS.multilineBlockquote),
       DEFAULT_EDITING_SETTINGS.multilineBlockquote,
     ),
+    githubAlerts: normalizeBoolean(
+      getValue('githubAlerts', DEFAULT_EDITING_SETTINGS.githubAlerts),
+      DEFAULT_EDITING_SETTINGS.githubAlerts,
+    ),
     superSubScript: normalizeBoolean(
       getValue('superSubScript', DEFAULT_EDITING_SETTINGS.superSubScript),
       DEFAULT_EDITING_SETTINGS.superSubScript,
@@ -512,6 +521,7 @@ export function getMuyaEditingOptions(settings: EditingSettings): MuyaEditingOpt
     highlightSyntax: settings.highlightSyntax,
     inlineDiff: settings.inlineDiff,
     multilineBlockquote: settings.multilineBlockquote,
+    githubAlerts: settings.githubAlerts,
     superSubScript: settings.superSubScript,
     footnote: settings.footnote,
     renderSoftBreakAsSpace: settings.renderSoftBreakAsSpace,
@@ -667,6 +677,12 @@ export function getMuyaEditingRuntimeUpdates(
     next.multilineBlockquote !== previous.multilineBlockquote,
     'multilineBlockquote',
     next.multilineBlockquote,
+    true,
+  )
+  setOption(
+    next.githubAlerts !== previous.githubAlerts,
+    'githubAlerts',
+    next.githubAlerts,
     true,
   )
   setOption(

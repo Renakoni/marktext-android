@@ -368,6 +368,7 @@ export const MUYA_DEFAULT_OPTIONS = {
     texMathDoubleBackslash: false,
     highlightSyntax: false,
     multilineBlockquote: false,
+    githubAlerts: false,
     inlineDiff: false,
     // Render soft line breaks as spaces instead of visual newlines.
     softNewlineAsSpace: false,
