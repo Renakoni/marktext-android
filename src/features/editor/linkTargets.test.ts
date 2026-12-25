@@ -66,6 +66,12 @@ describe('readLinkWrapperHref', () => {
     expect(readLinkWrapperHref(span)).toBe('https://example.com/prop')
   })
 
+  it('does not resolve an empty href against the WebView URL', () => {
+    const anchor = document.createElement('a')
+    anchor.setAttribute('href', '')
+    expect(readLinkWrapperHref(anchor)).toBeNull()
+  })
+
   it('returns null when neither an attribute nor a property href is present', () => {
     expect(readLinkWrapperHref(document.createElement('span'))).toBeNull()
   })
