@@ -114,6 +114,7 @@ export const zhTW = {
   'editor.viewer.zoomIn': '放大',
   'editor.viewer.zoomOut': '縮小',
   'editor.viewer.fit': '符合螢幕大小',
+  'editor.viewer.shareFailed': '無法分享這張圖片',
   'editor.viewer.failed': '無法顯示圖片',
   'editor.actions.readingMode': '閱讀模式',
   'editor.actions.exitReadingMode': '退出閱讀模式',

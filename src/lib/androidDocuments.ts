@@ -150,6 +150,7 @@ interface AndroidDocumentsPlugin {
     documents: AndroidShareDocumentPayload[]
     encoding?: string
   }): Promise<AndroidShareResult>
+  sharePng(options: { base64: string }): Promise<{ displayName: string; mimeType: string; bytes: number }>
   exportMarkdownPdf(options: {
     html: string
     suggestedName: string

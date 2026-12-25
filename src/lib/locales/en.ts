@@ -110,6 +110,7 @@ export const en = {
   'editor.viewer.zoomIn': 'Zoom in',
   'editor.viewer.zoomOut': 'Zoom out',
   'editor.viewer.fit': 'Fit to screen',
+  'editor.viewer.shareFailed': 'Could not share this image',
   'editor.viewer.failed': 'Unable to display image',
   'editor.actions.readingMode': 'Reading mode',
   'editor.actions.exitReadingMode': 'Exit reading mode',

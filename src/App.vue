@@ -3175,6 +3175,7 @@ onBeforeUnmount(() => {
   <MediaViewer
     v-if="viewerMedia"
     :media="viewerMedia"
+    :dark="isDarkAppTheme(resolvedAppTheme)"
     @close="viewerMedia = null"
   />
 

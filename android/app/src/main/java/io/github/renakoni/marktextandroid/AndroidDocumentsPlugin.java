@@ -16,6 +16,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
+import android.util.Base64;
 import android.util.Log;
 import androidx.activity.result.ActivityResult;
 import androidx.core.content.FileProvider;
@@ -383,12 +384,11 @@ public class AndroidDocumentsPlugin extends Plugin {
         }
 
         final File pdfFile = outputFile;
-        final String displayName = suggestedName;
         activity.runOnUiThread(() ->
-            PdfExporter.export(activity, html, displayName, pdfFile, new PdfExporter.Callback() {
+            PdfExporter.export(activity, html, suggestedName, pdfFile, new PdfExporter.Callback() {
                 @Override
                 public void onSuccess() {
-                    sharePdfExport(call, activity, pdfFile, displayName);
+                    shareExport(call, activity, pdfFile, "application/pdf", "Share PDF", "PDF_WRITE_FAILED");
                 }
 
                 @Override
@@ -399,24 +399,49 @@ public class AndroidDocumentsPlugin extends Plugin {
         );
     }
 
-    private void sharePdfExport(PluginCall call, Activity activity, File pdfFile, String displayName) {
+    @PluginMethod
+    public void sharePng(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity == null) {
+            call.reject("No Android activity is available for sharing", "SHARE_TARGET_UNAVAILABLE");
+            return;
+        }
+
         try {
-            Uri pdfUri = FileProvider.getUriForFile(
+            byte[] png = Base64.decode(call.getString("base64", ""), Base64.DEFAULT);
+            File image = SharePreparation.writeSharePng(getContext(), png);
+            shareExport(call, activity, image, "image/png", "Share image", "SHARE_WRITE_FAILED");
+        } catch (IOException | IllegalArgumentException | SecurityException ex) {
+            call.reject("Could not prepare the image for sharing", "SHARE_WRITE_FAILED", ex);
+        }
+    }
+
+    private void shareExport(
+        PluginCall call,
+        Activity activity,
+        File file,
+        String mimeType,
+        String title,
+        String failureCode
+    ) {
+        String displayName = file.getName();
+        try {
+            Uri uri = FileProvider.getUriForFile(
                 getContext(),
                 getContext().getPackageName() + ".fileprovider",
-                pdfFile
+                file
             );
             Intent shareIntent = new Intent(Intent.ACTION_SEND);
-            shareIntent.setType("application/pdf");
-            shareIntent.putExtra(Intent.EXTRA_STREAM, pdfUri);
+            shareIntent.setType(mimeType);
+            shareIntent.putExtra(Intent.EXTRA_STREAM, uri);
             shareIntent.putExtra(Intent.EXTRA_TITLE, displayName);
             shareIntent.putExtra(Intent.EXTRA_SUBJECT, displayName);
             shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             ArrayList<Uri> streamUris = new ArrayList<>();
-            streamUris.add(pdfUri);
+            streamUris.add(uri);
             shareIntent.setClipData(SharePreparation.buildShareClipData(getContext(), displayName, streamUris));
 
-            Intent chooser = Intent.createChooser(shareIntent, "Share PDF");
+            Intent chooser = Intent.createChooser(shareIntent, title);
             chooser.putExtra(
                 Intent.EXTRA_EXCLUDE_COMPONENTS,
                 new ComponentName[] { new ComponentName(getContext(), MainActivity.class) }
@@ -426,22 +451,22 @@ public class AndroidDocumentsPlugin extends Plugin {
 
             JSObject result = new JSObject();
             result.put("displayName", displayName);
-            result.put("mimeType", "application/pdf");
-            result.put("bytes", pdfFile.length());
+            result.put("mimeType", mimeType);
+            result.put("bytes", file.length());
             Log.i(
                 TAG,
-                "Opened Android share sheet for exported PDF: " +
+                "Opened Android share sheet for export: " +
                 safeForLog(displayName) +
                 ", bytes=" +
-                pdfFile.length()
+                file.length()
             );
             call.resolve(result);
         } catch (ActivityNotFoundException ex) {
             Log.w(TAG, "No Android share target is available", ex);
             call.reject("No Android share target is available", "SHARE_TARGET_UNAVAILABLE", ex);
         } catch (RuntimeException ex) {
-            Log.e(TAG, "Failed to share exported PDF", ex);
-            call.reject("Could not prepare the PDF file for sharing", "PDF_WRITE_FAILED", ex);
+            Log.e(TAG, "Failed to share export", ex);
+            call.reject("Could not prepare the file for sharing", failureCode, ex);
         }
     }
 

@@ -114,6 +114,7 @@ export const tr = {
   'editor.viewer.zoomIn': 'Yakınlaştır',
   'editor.viewer.zoomOut': 'Uzaklaştır',
   'editor.viewer.fit': 'Ekrana sığdır',
+  'editor.viewer.shareFailed': 'Görüntü paylaşılamadı',
   'editor.viewer.failed': 'Görüntü gösterilemiyor',
   'editor.actions.readingMode': 'Okuma modu',
   'editor.actions.exitReadingMode': 'Okuma modundan çık',

@@ -114,6 +114,7 @@ export const ko = {
   'editor.viewer.zoomIn': '확대',
   'editor.viewer.zoomOut': '축소',
   'editor.viewer.fit': '화면에 맞추기',
+  'editor.viewer.shareFailed': '이미지를 공유할 수 없습니다',
   'editor.viewer.failed': '이미지를 표시할 수 없습니다',
   'editor.actions.readingMode': '읽기 모드',
   'editor.actions.exitReadingMode': '읽기 모드 종료',

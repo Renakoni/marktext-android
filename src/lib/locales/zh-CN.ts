@@ -111,6 +111,7 @@ export const zhCN = {
   'editor.viewer.zoomIn': '放大',
   'editor.viewer.zoomOut': '缩小',
   'editor.viewer.fit': '适应屏幕',
+  'editor.viewer.shareFailed': '无法分享这张图片',
   'editor.viewer.failed': '无法显示图片',
   'editor.actions.readingMode': '阅读模式',
   'editor.actions.exitReadingMode': '退出阅读模式',
