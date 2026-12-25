@@ -2,6 +2,7 @@ import type Content from '../block/base/content';
 import type { Token } from '../inlineRenderer/types';
 import type Clipboard from './index';
 import { tokenizer } from '../inlineRenderer/lexer';
+import { tokenEvents } from '../inlineRenderer/tokenTraversal';
 import { escapeLinkAttribute } from '../utils/markdownEscape';
 import { isHttpUrl } from '../utils/paste';
 import { PasteType } from './types';
@@ -10,28 +11,29 @@ import { PasteType } from './types';
 function linkLabel(tokens: Token[], text: string, start: number, end: number): string | null {
     let label = '';
     let offset = start;
-    const visit = (items: Token[]): boolean => items.every((token) => {
+    for (const { token, exiting } of tokenEvents(tokens)) {
         const { range } = token;
-        if (range.end <= start || range.start >= end)
-            return true;
+        if (exiting || range.end <= start || range.start >= end)
+            continue;
         if (token.type === 'text') {
             const left = Math.max(start, range.start);
             const right = Math.min(end, range.end);
             label += text.slice(offset, left) + text.slice(left, right).replace(/[[\]\\]/g, '\\$&');
             offset = right;
-            return true;
+            continue;
         }
         const coversToken = start <= range.start && end >= range.end;
-        if (token.type === 'backlash' || token.type === 'html_escape')
-            return coversToken;
+        if (coversToken && (token.type === 'backlash' || token.type === 'html_escape'))
+            continue;
         if (token.type === 'strong' || token.type === 'em' || token.type === 'del') {
             const insideContent = start >= range.start + token.marker.length
                 && end <= range.end - token.marker.length;
-            return (coversToken || insideContent) && visit(token.children);
+            if (coversToken || insideContent)
+                continue;
         }
-        return false;
-    });
-    return visit(tokens) ? label + text.slice(offset, end) : null;
+        return null;
+    }
+    return label + text.slice(offset, end);
 }
 
 export function tryPasteUrl(clipboard: Clipboard, block: Content, text: string, pasteType: PasteType): boolean {

@@ -727,6 +727,8 @@ function wrapperParts(token: Token): [string, string] | null {
         case 'em':
         case 'del':
             return [token.marker, token.backlash + token.marker];
+        case 'link':
+            return ['[', token.raw.slice(token.anchor.length + 1)];
         case 'html_tag':
             return token.closeTag !== undefined && token.children !== undefined ? [token.openTag, token.closeTag] : null;
         default:
