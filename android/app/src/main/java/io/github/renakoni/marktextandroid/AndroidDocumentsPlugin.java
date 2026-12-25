@@ -207,7 +207,7 @@ public class AndroidDocumentsPlugin extends Plugin {
         }
 
         try {
-            File shareDirectory = SharePreparation.getShareCacheDirectory(getContext());
+            File shareDirectory = SharePreparation.createShareDirectory(getContext());
             Uri markdownUri = SharePreparation.writeShareCacheFile(getContext(), shareDirectory, suggestedName, bytes);
             ArrayList<Uri> streamUris = new ArrayList<>();
             streamUris.add(markdownUri);
@@ -283,7 +283,7 @@ public class AndroidDocumentsPlugin extends Plugin {
 
         MarkdownWriteOptions writeOptions = getMarkdownWriteOptions(call);
         try {
-            File shareDirectory = SharePreparation.getShareCacheDirectory(getContext());
+            File shareDirectory = SharePreparation.createShareDirectory(getContext());
             ArrayList<Uri> streamUris = new ArrayList<>();
             Set<String> usedNames = new java.util.HashSet<>();
             long totalBytes = 0;
@@ -371,7 +371,7 @@ public class AndroidDocumentsPlugin extends Plugin {
         String suggestedName = SharePreparation.normalizeSuggestedPdfName(call.getString("suggestedName", ""));
         File outputFile;
         try {
-            File exportDirectory = SharePreparation.getPdfExportCacheDirectory(getContext());
+            File exportDirectory = SharePreparation.createPdfExportDirectory(getContext());
             outputFile = new File(exportDirectory, suggestedName);
             if (!SharePreparation.isFileInDirectory(outputFile, exportDirectory)) {
                 throw new SecurityException("PDF export path escaped the expected directory");

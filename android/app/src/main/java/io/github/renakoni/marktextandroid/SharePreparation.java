@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -118,18 +119,19 @@ final class SharePreparation {
         return clipData;
     }
 
-    static File getShareCacheDirectory(Context context) throws IOException {
-        File directory = new File(context.getCacheDir(), SHARE_CACHE_DIRECTORY);
-        if (!directory.exists() && !directory.mkdirs()) {
-            throw new IOException("Could not create share cache directory");
-        }
-        return directory;
+    static File createShareDirectory(Context context) throws IOException {
+        return createShareDirectory(context, SHARE_CACHE_DIRECTORY);
     }
 
-    static File getPdfExportCacheDirectory(Context context) throws IOException {
-        File directory = new File(context.getCacheDir(), PDF_EXPORT_CACHE_DIRECTORY);
-        if (!directory.exists() && !directory.mkdirs()) {
-            throw new IOException("Could not create PDF export cache directory");
+    static File createPdfExportDirectory(Context context) throws IOException {
+        return createShareDirectory(context, PDF_EXPORT_CACHE_DIRECTORY);
+    }
+
+    private static File createShareDirectory(Context context, String root) throws IOException {
+        // A receiver may open an earlier URI after another share with the same display name.
+        File directory = new File(new File(context.getCacheDir(), root), UUID.randomUUID().toString());
+        if (!directory.mkdirs()) {
+            throw new IOException("Could not create share cache directory");
         }
         return directory;
     }
@@ -140,7 +142,7 @@ final class SharePreparation {
         String displayName,
         byte[] bytes
     ) throws IOException {
-        File outputFile = new File(directory, normalizeSuggestedMarkdownName(displayName));
+        File outputFile = new File(directory, displayName);
         if (!isFileInDirectory(outputFile, directory)) {
             throw new SecurityException("Share cache path escaped the expected directory");
         }
