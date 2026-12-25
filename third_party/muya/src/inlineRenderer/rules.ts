@@ -52,16 +52,8 @@ export const gfmRules = {
 export type GfmRules = typeof gfmRules;
 
 /**
- * Single-line `$$...$$` display math. Semantically this is
- * `/^(\$\$)(?!\$)((?:(?!\1)[^\\\n]|\\.)+)(\\*)\1/`, but that regex backtracks
- * quadratically on `$$` followed by a long backslash run (the `\\.` content
- * pairs overlap the `(\\*)` trailing group), which can freeze tokenization
- * for seconds on a crafted line. This scanner is the linear-time equivalent:
- * content ends at the first unescaped same-line `$$`, a backslash always
- * escapes the following character (the regex's greedy pair-first behavior,
- * so an escaped `$` extends the content past that closer), and a returned
- * match therefore always has an unescaped closer — the escape-parity group
- * (`to[3]`) is always empty and passes the lexer's `isLengthEven` check.
+ * Scan to the first unescaped `$$`, including across soft breaks. Consume
+ * backslashes in pairs to avoid backtracking on long runs of escapes.
  */
 export function execInlineDisplayMath(src: string): RegExpExecArray | null {
     if (!src.startsWith('$$') || src[2] === '$')
@@ -71,8 +63,13 @@ export function execInlineDisplayMath(src: string): RegExpExecArray | null {
     let i = 2;
     while (i < length) {
         const char = src[i];
-        if (char === '\n')
-            return null;
+        if (char === '\n') {
+            let next = i + 1;
+            while (src[next] === ' ' || src[next] === '\t')
+                next++;
+            if (src[next] === '\n')
+                return null;
+        }
 
         if (char === '$' && src[i + 1] === '$') {
             const content = src.slice(2, i);
@@ -100,7 +97,10 @@ export function execInlineDisplayMath(src: string): RegExpExecArray | null {
     return null;
 }
 
-// Markdown extensions (not belongs to GFM and Commonmark)
+export function isDisplayMarker(marker: string) {
+    return marker === '$$';
+}
+
 // The backticks are part of the GFM delimiters, not the formula.
 const gfmMath = /^(\$`)((?:[^`\\\n]|\\.)+)`\$/;
 
