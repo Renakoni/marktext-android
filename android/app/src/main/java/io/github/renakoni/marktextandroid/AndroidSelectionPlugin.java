@@ -150,6 +150,7 @@ public class AndroidSelectionPlugin extends Plugin {
     public void writeClipboardText(PluginCall call) {
         String text = call.getString("text", "");
         String label = call.getString("label", "MarkText");
+        String imageSource = call.getString("imageSource");
         Activity activity = getActivity();
 
         if (activity == null) {
@@ -165,7 +166,14 @@ public class AndroidSelectionPlugin extends Plugin {
                 return;
             }
 
-            manager.setPrimaryClip(ClipData.newPlainText(label, text));
+            try {
+                manager.setPrimaryClip(SharePreparation.buildSelectionClip(activity, label, text, imageSource));
+            } catch (RuntimeException ex) {
+                // A device clipboard service can reject the transaction. A cut
+                // must see the failure and leave the selected content intact.
+                call.reject("Clipboard write failed", "CLIPBOARD_WRITE_FAILED");
+                return;
+            }
             JSObject result = new JSObject();
             result.put("written", true);
             call.resolve(result);

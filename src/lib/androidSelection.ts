@@ -23,7 +23,7 @@ interface AndroidSelectionPlugin {
   finishEditorSelectionActionMode(options: { reason?: string }): Promise<{ finished?: boolean }>
   performNativeSelectAll(options: { reason?: string }): Promise<{ performed?: boolean }>
   readClipboardText(): Promise<{ text?: string; available?: boolean }>
-  writeClipboardText(options: { text: string; label?: string }): Promise<{ written?: boolean }>
+  writeClipboardText(options: { text: string; label?: string; imageSource?: string }): Promise<{ written?: boolean }>
   getImeVisibility(): Promise<AndroidImeVisibilityResult>
   addListener(
     eventName: 'selectionTap',
@@ -134,13 +134,13 @@ export async function readAndroidClipboardText(): Promise<string> {
   }
 }
 
-export async function writeAndroidClipboardText(text: string): Promise<boolean> {
+export async function writeAndroidClipboardText(text: string, imageSource?: string): Promise<boolean> {
   if (!isAndroidSelectionControlAvailable()) {
     return false
   }
 
   try {
-    const result = await AndroidSelection.writeClipboardText({ text })
+    const result = await AndroidSelection.writeClipboardText({ text, imageSource })
     return Boolean(result.written)
   } catch {
     return false

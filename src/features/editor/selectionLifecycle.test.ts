@@ -153,6 +153,45 @@ describe('selectionLifecycle', () => {
     expect(document.getSelection()!.isCollapsed).toBe(true)
   })
 
+  function selectImage() {
+    vi.mocked(isAndroidSelectionControlAvailable).mockReturnValue(true)
+    const harness = createHarness()
+    const src = 'marktext-image://local/figure.png'
+    const raw = '![alt](' + src + ')'
+    const token = { raw, attrs: { src }, range: { start: 0, end: raw.length } }
+    const block = { domNode: harness.root, text: raw }
+    const { selection, clipboard } = harness.fakeEditor.editor
+    Object.assign(selection, { image: { token, block } })
+    vi.mocked(clipboard.getClipboardData).mockReturnValue({ text: raw, html: '' })
+    return { ...harness, block, selection, clipboard, raw, src }
+  }
+
+  it('writes both the selected image source and original Markdown without a DOM range', async () => {
+    const { lifecycle, clipboard, raw, src } = selectImage()
+    await lifecycle.runSelectionToolbarCommand('copy', null)
+    expect(writeAndroidClipboardText).toHaveBeenCalledWith(raw, src)
+    expect(clipboard.cutSelectionToClipboardData).not.toHaveBeenCalled()
+  })
+
+  it('cuts a live image only after a successful write', async () => {
+    const { lifecycle, clipboard } = selectImage()
+    vi.mocked(writeAndroidClipboardText).mockResolvedValueOnce(false)
+    await lifecycle.runSelectionToolbarCommand('cut', null)
+    expect(clipboard.cutSelectionToClipboardData).not.toHaveBeenCalled()
+    await lifecycle.runSelectionToolbarCommand('cut', null)
+    expect(clipboard.cutSelectionToClipboardData).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['text', 'selection', 'node'])('does not remove an image after its %s changes', async change => {
+    const { lifecycle, clipboard, block, selection } = selectImage()
+    const pending = lifecycle.runSelectionToolbarCommand('cut', null)
+    if (change === 'text') block.text = 'changed'
+    if (change === 'selection') Object.assign(selection, { image: null })
+    if (change === 'node') block.domNode = document.createElement('div')
+    await pending
+    expect(clipboard.cutSelectionToClipboardData).not.toHaveBeenCalled()
+  })
+
   it('cuts through the native clipboard bridge when Android selection control exists', async () => {
     vi.mocked(isAndroidSelectionControlAvailable).mockReturnValue(true)
     const { lifecycle, root, fakeEditor } = createHarness()
