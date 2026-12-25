@@ -87,6 +87,11 @@ describe('format._addFormat caret/selection placement after wrapping', () => {
             expect(applyAddFormat('abc', 1, 1, 'mark', true)).toEqual({ text: 'a====bc', start: 3, end: 3 });
         });
 
+        it('uses HTML highlight when equals signs would collide with the selected text', () => {
+            expect(applyAddFormat('x=y', 2, 3, 'mark', true).text).toBe('x=<mark>y</mark>');
+            expect(applyAddFormat('a==b', 0, 4, 'mark', true).text).toBe('<mark>a==b</mark>');
+        });
+
         it('mid-text selection: "hello world" select "world" -> "world" still selected', () => {
             const { text, start, end } = applyAddFormat('hello world', 6, 11, 'strong');
             expect(text).toBe('hello **world**');
