@@ -26,6 +26,7 @@ import {
     THEMATIC_BREAK_STATE,
 } from '../../config';
 import { generator, tokenizer } from '../../inlineRenderer/lexer';
+import { tokenEvents } from '../../inlineRenderer/tokenTraversal';
 import { encodeLinkTitle } from '../../inlineRenderer/linkDestination';
 import Selection, { getCursorReference } from '../../selection';
 import { getTextContent } from '../../selection/dom';
@@ -261,30 +262,15 @@ class Format extends Content {
             options: this.muya.options,
         });
 
-        let result = null;
-
-        const travel = (tokens: Token[]) => {
-            for (const token of tokens) {
-                if (token.range.start > offset)
-                    break;
-
-                if (
-                    token.type === type
-                    && offset > token.range.start
-                    && offset < token.range.end
-                ) {
-                    result = token;
-                    break;
-                }
-                else if ('children' in token && Array.isArray(token.children)) {
-                    travel(token.children);
-                }
-            }
-        };
-
-        travel(tokens);
-
-        return result;
+        for (const { token, exiting } of tokenEvents(tokens, t => t.range.end > offset)) {
+            if (exiting)
+                continue;
+            if (token.range.start >= offset)
+                break;
+            if (token.type === type && offset < token.range.end)
+                return token;
+        }
+        return null;
     }
 
     private _checkNotSameToken(oldText: string, text: string) {

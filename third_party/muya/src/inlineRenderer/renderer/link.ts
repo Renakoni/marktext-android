@@ -1,4 +1,3 @@
-import type { VNode } from 'snabbdom';
 import type { ISyntaxRenderOptions, LinkToken, Token } from '../types';
 import type Renderer from './index';
 import { CLASS_NAMES } from '../../config';
@@ -119,20 +118,12 @@ export default function link(
                         },
                     },
                     [
-                        ...token.children.reduce((acc: VNode[], to: Token) => {
-                            // The original passed a `className` field too, but
-                            // receivers read `outerClass` — so it was silently
-                            // dropped under the previous `as any` cast.
-                            const chunk = this.dispatch(snakeToCamel(to.type), {
-                                h,
-                                cursor,
-                                block,
-                                token: to,
-                            });
-                            return Array.isArray(chunk)
-                                ? [...acc, ...chunk]
-                                : [...acc, chunk];
-                        }, []),
+                        ...token.children.flatMap((to: Token) => this.dispatch(snakeToCamel(to.type), {
+                            h,
+                            cursor,
+                            block,
+                            token: to,
+                        })),
                         ...this.backlashInToken(
                             h,
                             token.backlash.first,
@@ -166,18 +157,12 @@ export default function link(
     else {
         return [
             ...firstBracket,
-            ...token.children.reduce((acc: VNode[], to: Token) => {
-                // Original passed `className` here too but receivers read
-                // `outerClass` — see PR note above.
-                const chunk = this.dispatch(snakeToCamel(to.type), {
-                    h,
-                    cursor,
-                    block,
-                    token: to,
-                });
-
-                return Array.isArray(chunk) ? [...acc, ...chunk] : [...acc, chunk];
-            }, []),
+            ...token.children.flatMap((to: Token) => this.dispatch(snakeToCamel(to.type), {
+                h,
+                cursor,
+                block,
+                token: to,
+            })),
             ...this.backlashInToken(
                 h,
                 token.backlash.first,

@@ -28,19 +28,12 @@ export default function delEmStrongFac(
     const backlashStart
         = end - marker.length - token.backlash.length;
     const content: VNode[] = [
-        ...token.children.reduce((acc: VNode[], to: Token) => {
-            // The original passed a `className` field here too, but receivers
-            // read `outerClass` — so the field was silently dropped under the
-            // previous `as any` cast. Preserve that behavior: don't propagate.
-            const chunk = this.dispatch(snakeToCamel(to.type), {
-                h,
-                cursor,
-                block,
-                token: to,
-            });
-
-            return Array.isArray(chunk) ? [...acc, ...chunk] : [...acc, chunk];
-        }, []),
+        ...token.children.flatMap((to: Token) => this.dispatch(snakeToCamel(to.type), {
+            h,
+            cursor,
+            block,
+            token: to,
+        })),
         ...this.backlashInToken(
             h,
             token.backlash,
