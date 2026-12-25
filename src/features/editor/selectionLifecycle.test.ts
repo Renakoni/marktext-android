@@ -39,6 +39,7 @@ function createFakeEditor(root: HTMLElement) {
         })),
         setSelection: vi.fn(),
         clear: vi.fn(),
+        clearImage: vi.fn(),
       },
       activeContentBlock: null as unknown,
       clipboard: {

@@ -27,6 +27,7 @@ export interface CreateMuyaEditorOptions {
   onContentChange: (...args: unknown[]) => void
   onJsonChange: (...args: unknown[]) => void
   onSelectionChange?: (...args: unknown[]) => void
+  onImageSelectionChange?: (element: HTMLElement | null) => void
   onFocus: (...args: unknown[]) => void
   onBlur: (...args: unknown[]) => void
   appLocale?: string
@@ -180,6 +181,7 @@ export async function createMuyaEditor({
   onContentChange,
   onJsonChange,
   onSelectionChange,
+  onImageSelectionChange,
   onFocus,
   onBlur,
   appLocale,
@@ -224,6 +226,11 @@ export async function createMuyaEditor({
     })
     if (onSelectionChange) {
       editor.on('selection-change', onSelectionChange)
+    }
+    if (onImageSelectionChange) {
+      editor.on('image-selection-change', element => {
+        onImageSelectionChange(element instanceof HTMLElement ? element : null)
+      })
     }
     editor.on('focus', onFocus)
     editor.on('blur', onBlur)

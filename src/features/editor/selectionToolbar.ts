@@ -43,10 +43,12 @@ const SELECT_ALL: SelectionToolbarCommand = {
  */
 export function getSelectionToolbarCommands({
   hasSelection,
+  imageSelected = false,
   canPaste,
   canWrite,
 }: {
   hasSelection: boolean
+  imageSelected?: boolean
   canPaste: boolean
   canWrite: boolean
 }): SelectionToolbarCommand[] {
@@ -59,6 +61,8 @@ export function getSelectionToolbarCommands({
   if (hasSelection) {
     commands.push(COPY)
   }
+
+  if (imageSelected) return commands
 
   if (canWrite && canPaste) {
     commands.push(PASTE)

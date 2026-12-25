@@ -585,6 +585,7 @@ const caretFollow = createCaretFollow({
 const {
   editorReady,
   editorFailed,
+  selectedImage,
   retryEditor,
   setEditorElement,
   getEditorElement,
@@ -2978,6 +2979,7 @@ onBeforeUnmount(() => {
     :editor-style-vars="editorStyleVars"
     :can-paste-selection="selectionClipboardHasText"
     :selection-caret-session="selectionCaretSessionActive"
+    :selected-image="selectedImage"
     :selection-custom-commands="selectionToolbarSettings.customCommands"
     :selection-custom-rows="selectionToolbarSettings.rows"
     :link-overlay-enabled="editingSettings.linkPopup"
