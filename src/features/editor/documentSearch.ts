@@ -28,7 +28,8 @@ export interface CloseDocumentSearchOptions {
 export interface DocumentSearch {
   searchOpen: Ref<boolean>
   searchQuery: Ref<string>
-  matchCount: Ref<number>
+  /** null while the current query is pending, 0 only after a complete search. */
+  matchCount: Ref<number | null>
   /** 0-based index of the active match; -1 when there is none. */
   activeMatchIndex: Ref<number>
   /** Whether the replace row under the find bar is expanded. */
@@ -88,13 +89,13 @@ export function createDocumentSearch({
 }: CreateDocumentSearchOptions): DocumentSearch {
   const searchOpen = ref(false)
   const searchQuery = ref('')
-  const matchCount = ref(0)
+  const matchCount = ref<number | null>(0)
   const activeMatchIndex = ref(-1)
   const replaceOpen = ref(false)
   const replaceValue = ref('')
   const caseSensitive = ref(false)
   const replaceAllCount = ref<number | null>(null)
-  let queryTimer: ReturnType<typeof setTimeout> | null = null
+  let pendingQuery: { editor: MuyaEditor; resume: () => void; cancel: () => void } | null = null
   let observedEditor: MuyaEditor | null = null
   // Only the current document can recall a query. Never persist it, the
   // replacement, or a stale list of matching blocks.
@@ -111,7 +112,7 @@ export function createDocumentSearch({
   }
 
   function onSearchRefreshed(state: unknown) {
-    if (queryTimer === null) {
+    if (!pendingQuery && observedEditor === getEditor()) {
       applySearchState(state as ReturnType<MuyaEditor['search']>)
     }
   }
@@ -129,15 +130,39 @@ export function createDocumentSearch({
   }
 
   function cancelPendingQuery() {
-    if (queryTimer !== null) {
-      clearTimeout(queryTimer)
-      queryTimer = null
+    pendingQuery?.cancel()
+    pendingQuery = null
+  }
+
+  function deferQuery(editor: MuyaEditor, value: string, until: 'debounce' | 'mount') {
+    matchCount.value = null
+    activeMatchIndex.value = -1
+    const resume = () => {
+      if (pendingQuery?.resume !== resume) return
+      cancelPendingQuery()
+      if (getEditor() !== editor) resetForNewDocument()
+      else if (searchOpen.value) applyQuery(value)
+    }
+    if (until === 'debounce') {
+      const timer = setTimeout(resume, queryDebounceMs)
+      pendingQuery = { editor, resume, cancel: () => clearTimeout(timer) }
+    } else {
+      editor.on('muya-mount-complete', resume)
+      pendingQuery = { editor, resume, cancel: () => editor.off('muya-mount-complete', resume) }
     }
   }
 
-  function applyQuery(value: string) {
+  function applyQuery(value: string, immediate = false) {
     const editor = getEditor()
     if (!editor) {
+      return
+    }
+
+    // Muya searches live blocks and would otherwise build the whole tail
+    // synchronously for a query the user may still be typing. Navigation
+    // and replacement explicitly request an immediate, complete result.
+    if (value && !immediate && editor.editor.scrollPage?.mounting) {
+      deferQuery(editor, value, 'mount')
       return
     }
 
@@ -148,17 +173,20 @@ export function createDocumentSearch({
     }
     applySearchState(editor.search(value, { isCaseSensitive: caseSensitive.value }))
 
-    if (value && matchCount.value > 0) {
+    // Navigation and replacement scroll to their own final match.
+    if (!immediate && value && matchCount.value) {
       scrollActiveMatchIntoView?.()
     }
   }
 
   function flushPendingQuery() {
-    if (queryTimer === null) {
+    if (!pendingQuery) return
+    if (pendingQuery.editor !== getEditor()) {
+      resetForNewDocument()
       return
     }
     cancelPendingQuery()
-    applyQuery(searchQuery.value)
+    applyQuery(searchQuery.value, true)
   }
 
   function openSearch() {
@@ -185,13 +213,14 @@ export function createDocumentSearch({
       return
     }
 
+    const pending = matchCount.value === null
     cancelPendingQuery()
     const editor = getEditor()
     const hadActiveMatch = activeMatchIndex.value >= 0
 
     // Emptying the search clears every highlight; selectHighlight puts the
     // editor cursor back on the last active match so editing continues there.
-    editor?.search('', { selectHighlight: restoreCursor })
+    editor?.search('', { selectHighlight: restoreCursor && !pending })
 
     if (restoreCursor && !hadActiveMatch) {
       // Muya only restores a cursor when a match was active. For an empty or
@@ -219,16 +248,14 @@ export function createDocumentSearch({
       return
     }
 
-    queryTimer = setTimeout(() => {
-      queryTimer = null
-      applyQuery(value)
-    }, queryDebounceMs)
+    const editor = getEditor()
+    if (editor) deferQuery(editor, value, 'debounce')
   }
 
   function findInDirection(action: 'previous' | 'next') {
     flushPendingQuery()
     const editor = getEditor()
-    if (!editor || matchCount.value === 0) {
+    if (!editor || !matchCount.value) {
       return
     }
 
@@ -268,7 +295,7 @@ export function createDocumentSearch({
   function runReplace(isSingle: boolean) {
     flushPendingQuery()
     const editor = getEditor()
-    if (!editor || editor.isReadOnly || !searchQuery.value || matchCount.value === 0) {
+    if (!editor || editor.isReadOnly || !searchQuery.value || !matchCount.value) {
       return
     }
 
@@ -318,18 +345,17 @@ export function createDocumentSearch({
   }
 
   function refreshAfterEdit() {
-    if (replacing || !searchOpen.value || !searchQuery.value) {
+    if (replacing || !searchOpen.value || !searchQuery.value || pendingQuery) {
       return
     }
 
     const editor = getEditor()
-    if (editor && editor === observedEditor && queryTimer === null && editor.editor.searchModule.value === searchQuery.value) {
+    if (editor && editor === observedEditor && editor.editor.searchModule.value === searchQuery.value) {
       // Refresh emits search-refreshed. Starting another query here would
       // jump to the first hit and scroll the editing caret off screen.
       editor.editor.searchModule.refresh()
       return
     }
-    cancelPendingQuery()
     applyQuery(searchQuery.value)
   }
 

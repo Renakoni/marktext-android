@@ -85,7 +85,8 @@ export function attachReadingEvents(muya: Muya): () => void {
     // A follow-up gesture may start outside the editor before the single-tap delay ends.
     eventCenter.attachDOMEvent(document, 'pointerdown', cancelLink, true);
     eventCenter.attachDOMEvent(document, 'scroll', (event) => {
-        if (event.target instanceof Node && event.target.contains(domNode))
+        // Tables can scroll inside the editor independently of the page.
+        if (event.target instanceof Node && (event.target.contains(domNode) || domNode.contains(event.target)))
             cancelLink();
     }, true);
     attach('pointerdown', (event) => {

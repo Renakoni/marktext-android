@@ -144,9 +144,11 @@ describe('reading mode', () => {
         const selection = document.getSelection()!;
         vi.useFakeTimers();
         try {
-            link.click();
-            muya.domNode.parentElement!.dispatchEvent(new Event('scroll'));
-            vi.advanceTimersByTime(300);
+            for (const container of [muya.domNode.parentElement!, link.parentElement!]) {
+                link.click();
+                container.dispatchEvent(new Event('scroll'));
+                vi.advanceTimersByTime(300);
+            }
             link.click();
             selection.selectAllChildren(link);
             vi.advanceTimersByTime(300);

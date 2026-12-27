@@ -11,7 +11,7 @@ import type {
     Token,
 } from './types';
 import { isLengthEven } from '../utils';
-import { bareUrlSource } from '../utils/bareUrl';
+import { bareUrlSource, bareWebPrefix, cjkUrlBoundary } from '../utils/bareUrl';
 import { validEmoji } from '../utils/emoji';
 import { decodeCharacterReference } from '../utils/markdownEscape';
 import { BracketScanner } from './brackets';
@@ -447,7 +447,7 @@ function tryAutoLinkExtension(state: ILexState): boolean {
     if (!state.top)
         return false;
     if (state.pos !== 0 && !/[\s*_~(]/.test(prev)
-        && !(/[（【《「『“‘，。！？；：、]/.test(prev) && /^https?:\/\//i.test(state.src)))
+        && !(cjkUrlBoundary.includes(prev) && bareWebPrefix.test(state.src)))
         return false;
     // Avoid rescanning every suffix of a delimiter run as an email address.
     if (/[*_~]/.test(prev) && /[*_~]/.test(state.src[0]))

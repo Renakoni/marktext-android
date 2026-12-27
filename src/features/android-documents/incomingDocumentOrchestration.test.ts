@@ -135,6 +135,28 @@ describe('incomingDocumentOrchestration', () => {
     expect(options.rememberAndroidDocument).toHaveBeenCalledWith(incomingDocument)
   })
 
+  it('keeps edits saved after Android read the same URI for an open-with intent', async () => {
+    const { orchestration, options } = createOrchestration({
+      currentScreen: 'editor',
+      documentState: {
+        ...createUntitledDocument({
+          sourceUri: incomingDocument.sourceUri, autosaveTarget: 'android-document', markdown: 'newer',
+        }),
+        isDirty: true,
+      },
+    })
+
+    await orchestration.handleOpenWithDocumentEvent({ document: incomingDocument, error: null })
+
+    expect(options.saveSnapshot).toHaveBeenCalledOnce()
+    expect(options.openEditor).not.toHaveBeenCalled()
+    expect(options.documentState.value.markdown).toBe('newer')
+
+    options.documentState.value.isDirty = false
+    await orchestration.handleOpenWithDocumentEvent({ document: incomingDocument, error: null })
+    expect(options.documentState.value.markdown).toBe(incomingDocument.markdown)
+  })
+
   it('preserves an open local draft before an incoming open', async () => {
     const { orchestration, options } = createOrchestration({
       currentScreen: 'editor',
@@ -378,14 +400,16 @@ describe('incomingDocumentOrchestration', () => {
         ...sharedTextDocument,
         sourceUri: 'content://test/shared.md',
         shareKind: 'stream',
+        encoding: 'utf16le',
+        hasEncodingBom: true,
         persisted: true,
       },
       error: null,
     })
 
-    expect(options.rememberAndroidDocument).toHaveBeenCalledWith(
-      expect.objectContaining({ sourceUri: 'content://test/shared.md' }),
-    )
+    expect(options.documentState.value).toMatchObject({
+      sourceUri: 'content://test/shared.md', encoding: 'utf16le', hasEncodingBom: true,
+    })
     expect(options.persistLocalDrafts).not.toHaveBeenCalled()
   })
 

@@ -91,24 +91,6 @@ export function createEditorSelectionLifecycle(
   // The Android tap that presses a toolbar button can collapse the selection
   // before the command handler runs; put the captured selection back so the
   // clipboard commands still have a range to operate on.
-  function restoreEditorSelectionIfCollapsed(restoreRange: Range | null) {
-    if (!restoreRange || restoreRange.collapsed) {
-      return
-    }
-
-    const selection = document.getSelection()
-    if (!selection || (selection.rangeCount > 0 && !selection.isCollapsed)) {
-      return
-    }
-
-    try {
-      selection.removeAllRanges()
-      selection.addRange(restoreRange)
-    } catch (error) {
-      options.logger.debug('selection restore skipped', { error })
-    }
-  }
-
   function restoreEditorSelectionRange(activeEditor: MuyaEditor, restoreRange: Range | null) {
     if (!restoreRange || restoreRange.collapsed || !ownsRange(activeEditor, restoreRange)) {
       return false
@@ -189,28 +171,6 @@ export function createEditorSelectionLifecycle(
     return true
   }
 
-  function restoreCollapsedEditorRange(activeEditor: MuyaEditor, range: Range | null) {
-    if (!range || !range.collapsed || !ownsRange(activeEditor, range)) {
-      return false
-    }
-
-    const selection = document.getSelection()
-    if (!selection) {
-      return false
-    }
-
-    try {
-      selection.removeAllRanges()
-      selection.addRange(range.cloneRange())
-      focusEditorDomNode(activeEditor)
-      syncMuyaSelectionFromDom(activeEditor)
-      return true
-    } catch (error) {
-      options.logger.debug('collapsed selection restore skipped', { error })
-      return false
-    }
-  }
-
   function collapseEditorSelectionToRangeEdge(
     activeEditor: MuyaEditor,
     range: Range | null,
@@ -243,13 +203,7 @@ export function createEditorSelectionLifecycle(
   // caret restores in place; an expanded selection collapses to its end so a
   // block insert lands after the selected content instead of replacing it.
   function restoreEditorInsertionCaret(activeEditor: MuyaEditor, range: Range | null) {
-    if (!range) {
-      return false
-    }
-
-    return range.collapsed
-      ? restoreCollapsedEditorRange(activeEditor, range)
-      : collapseEditorSelectionToRangeEdge(activeEditor, range, 'end')
+    return collapseEditorSelectionToRangeEdge(activeEditor, range, 'end')
   }
 
   function clearEditorSelectionIfStillExpanded(activeEditor: MuyaEditor) {
@@ -306,7 +260,7 @@ export function createEditorSelectionLifecycle(
         !document.getSelection()?.rangeCount && !activeEditor.editor.isComposing &&
         (document.activeElement === initialFocus || document.activeElement === document.body)
       ) {
-        restoreCollapsedEditorRange(activeEditor, caret)
+        restoreEditorInsertionCaret(activeEditor, caret)
       }
     } finally {
       stop()
@@ -317,7 +271,7 @@ export function createEditorSelectionLifecycle(
     const activeEditor = currentEditor()
     if (!activeEditor) return
     const generation = beginGesture()
-    if (!caretRange || !restoreCollapsedEditorRange(activeEditor, caretRange)) {
+    if (!caretRange?.collapsed || !restoreEditorInsertionCaret(activeEditor, caretRange)) {
       void finishEditorSelectionActionMode('selection-toolbar-outside-tap')
       return
     }
@@ -330,15 +284,6 @@ export function createEditorSelectionLifecycle(
         )
       }
     })
-  }
-
-  function getSelectionTextFallback(range: Range | null) {
-    const rangeText = range?.toString() ?? ''
-    if (rangeText.length > 0) {
-      return rangeText
-    }
-
-    return document.getSelection()?.toString() ?? ''
   }
 
   async function runSelectionToolbarCommand(
@@ -369,7 +314,7 @@ export function createEditorSelectionLifecycle(
       }
       if (commandId === 'copy' || commandId === 'cut') {
         const reportCopy = (written: boolean) => {
-          if (commandId === 'copy' && isCurrent()) options.onCopyResult?.(written)
+          if (commandId === 'copy') options.onCopyResult?.(written)
         }
         // Image selection lives in Muya, without a corresponding DOM text range.
         // Restoring the old caret first would clear the selected image.
@@ -396,67 +341,28 @@ export function createEditorSelectionLifecycle(
           return
         }
 
-        const restoredRange = restoreEditorSelectionRange(activeEditor, rangeBeforeCommand)
-        if (!restoredRange) {
-          restoreEditorSelectionIfCollapsed(restoreRange)
-        }
+        if (!rangeBeforeCommand || !restoreEditorSelectionRange(activeEditor, rangeBeforeCommand)) return
 
-        if (isAndroidSelectionControlAvailable()) {
-          // Deterministic Android path: serialize the selection with Muya's own
-          // clipboard pipeline and write it through the native clipboard bridge.
-          // This avoids depending on execCommand + ClipboardEvent behavior in
-          // OEM WebViews, which cannot be debugged remotely.
-          const fallbackSelectionText = getSelectionTextFallback(rangeBeforeCommand)
-          const payload = activeEditor.editor.clipboard.getClipboardData()
-          const clipboardText = payload.text || fallbackSelectionText
-          if (!clipboardText) {
-            reportCopy(false)
-            options.logger.warn('selection clipboard payload empty, command skipped', {
-              commandId,
-              hadRestoreRange: Boolean(rangeBeforeCommand),
-            })
-            return
-          }
-
-          const written = await writeAndroidClipboardText(clipboardText)
+        // Let Muya handle a browser clipboard event when available. Otherwise
+        // confirm the write before changing either the text or the selection.
+        const native = isAndroidSelectionControlAvailable()
+        if (!native && document.execCommand?.(commandId)) {
+          reportCopy(true)
+        } else {
+          const selectedText = rangeBeforeCommand.toString()
+          const payload = clipboard.getClipboardData()
+          const text = payload.text || selectedText
+          if (!text) return reportCopy(false)
+          const written = native ? await writeAndroidClipboardText(text) : await copyTextToClipboard(text)
+          // A live Range can change its text while retaining the same endpoints.
+          if (!isCurrent() || !liveSelectionMatchesRange(rangeBeforeCommand)
+            || rangeBeforeCommand.toString() !== selectedText) return
           reportCopy(written)
           if (!written) {
-            options.logger.warn('android clipboard write failed', { commandId })
+            options.logger.warn('selection clipboard write failed', { commandId })
             return
           }
-          // The bridge is asynchronous. A live Range can also change its text
-          // while retaining the same endpoints.
-          if (
-            !isCurrent() ||
-            !rangeBeforeCommand ||
-            !liveSelectionMatchesRange(rangeBeforeCommand) ||
-            rangeBeforeCommand.toString() !== fallbackSelectionText
-          ) {
-            return
-          }
-          if (commandId === 'cut') {
-            activeEditor.editor.clipboard.cutSelectionToClipboardData(payload)
-          }
-        } else {
-          // Web path: execCommand routes through Muya's document-level copy/cut
-          // handlers, which own Markdown serialization and history-safe deletion.
-          const executed = document.execCommand(commandId)
-          if (executed) {
-            reportCopy(true)
-          } else {
-            const selectionText = document.getSelection()?.toString() ?? ''
-            const written
-              = selectionText.length > 0 && (await writeAndroidClipboardText(selectionText))
-            if (!isCurrent() || !rangeBeforeCommand || !liveSelectionMatchesRange(rangeBeforeCommand)) return
-            reportCopy(written)
-            if (commandId === 'cut' && written) {
-              activeEditor.editor.clipboard.cutHandler()
-            }
-            options.logger.warn('selection execCommand rejected, used clipboard fallback', {
-              commandId,
-              written,
-            })
-          }
+          if (commandId === 'cut') clipboard.cutSelectionToClipboardData({ ...payload, text })
         }
 
         if (commandId === 'copy') {

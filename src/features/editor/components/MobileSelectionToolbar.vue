@@ -9,6 +9,7 @@ import {
   computeSelectionToolbarPlacement,
   getDomSelectionSnapshot,
   getSelectionToolbarCommands,
+  SELECTION_TOOLBAR_VIEWPORT_MARGIN,
   shouldShowSelectionToolbar,
   type SelectionToolbarCommandId,
 } from '../selectionToolbar'
@@ -47,6 +48,7 @@ const hasSelection = ref(false)
 const canWrite = ref(true)
 const left = ref(0)
 const top = ref(0)
+const maxWidth = ref(0)
 const placement = ref<'above' | 'below'>('above')
 const toolbarElement = ref<HTMLElement | null>(null)
 // touchstart's default is prevented on the container, so :active never
@@ -199,7 +201,7 @@ watch(totalPages, total => {
 // before Vue patches the DOM. Re-run placement once the new content is
 // actually rendered so the bar can never overflow a resized viewport.
 watch(
-  () => [activeCustomCommands.value, showClipboardRow.value] as const,
+  () => [activeCustomCommands.value, showClipboardRow.value, maxWidth.value] as const,
   () => {
     void nextTick(scheduleUpdate)
   },
@@ -237,6 +239,7 @@ function updateFromSelection() {
   hasSelection.value = Boolean(image) || !snapshot?.collapsed
   canWrite.value = readEditorEditability()
   pageCapacity.value = computeSelectionToolbarPageCapacity(viewport.width)
+  maxWidth.value = Math.max(0, viewport.width - 2 * SELECTION_TOOLBAR_VIEWPORT_MARGIN)
 
   const box = toolbarElement.value
     ? {
@@ -490,7 +493,7 @@ watch(
     ref="toolbarElement"
     class="mobile-selection-toolbar"
     :class="[`is-${placement}`, { 'is-two-row': customRows === 2 && showCustomCommands }]"
-    :style="{ left: `${left}px`, top: `${top}px` }"
+    :style="{ left: `${left}px`, top: `${top}px`, maxWidth: `${maxWidth}px` }"
     role="toolbar"
     :aria-label="t('editor.selection.toolbarLabel')"
     data-testid="mobile-selection-toolbar"
@@ -645,6 +648,7 @@ watch(
 <style scoped>
 .mobile-selection-toolbar {
   position: fixed;
+  width: max-content;
   z-index: 24;
   display: flex;
   align-items: center;
@@ -674,6 +678,8 @@ watch(
 
 .selection-toolbar-row {
   display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
   align-items: center;
   gap: 3px;
 }

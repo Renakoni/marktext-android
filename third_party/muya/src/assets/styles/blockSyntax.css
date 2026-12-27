@@ -90,6 +90,13 @@
     font-size: 1em;
 }
 
+/* Keep floated controls local to each heading. Otherwise a jump to the
+   tail can make layout track floats across thousands of siblings. Host
+   typography (e.g. flex headings) and folded sections take precedence. */
+.mu-container > :where(.mu-atx-heading, .mu-setext-heading) {
+    display: flow-root;
+}
+
 /* Keep the heading action inside even a phone's narrow editor gutter. */
 .mu-container .mu-copy-header-link {
     position: relative;

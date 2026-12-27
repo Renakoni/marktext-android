@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_DOCUMENT_SETTINGS,
   getDocumentSettings,
-  getSortedRecentDocumentListItems,
   getSortedRecentDocumentRecords,
   normalizeAutoSaveDelaySeconds,
   normalizeDocumentSettingValue,
@@ -137,15 +136,15 @@ describe('documentSettings', () => {
     ]
 
     expect(
-      getSortedRecentDocumentListItems(records, { fileSortBy: 'created', fileSortOrder: 'asc' })
+      getSortedRecentDocumentRecords(records, { fileSortBy: 'created', fileSortOrder: 'asc' })
         .map(record => record.id),
     ).toEqual(['alpha', 'bravo', 'charlie'])
     expect(
-      getSortedRecentDocumentListItems(records, { fileSortBy: 'modified', fileSortOrder: 'desc' })
+      getSortedRecentDocumentRecords(records, { fileSortBy: 'modified', fileSortOrder: 'desc' })
         .map(record => record.id),
     ).toEqual(['alpha', 'charlie', 'bravo'])
     expect(
-      getSortedRecentDocumentListItems(records, { fileSortBy: 'title', fileSortOrder: 'asc' })
+      getSortedRecentDocumentRecords(records, { fileSortBy: 'title', fileSortOrder: 'asc' })
         .map(record => record.id),
     ).toEqual(['charlie', 'alpha', 'bravo'])
   })
