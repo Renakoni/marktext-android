@@ -31,11 +31,23 @@
 
 系统返回先处理媒体预览和另存流程。编辑器弹层沿用 `getAppBackButtonAction` 的同一结果，按外部文稿、原件退出、草稿退出、链接、表格、文档操作、目录的顺序处理。弹层关闭后才处理查找、展开工具栏和内容模式。外部文稿需要确认时，返回键保留当前正文，再按原队列处理下一份文稿。
 
-窄于 360 CSS px 时目录收进文档操作面板。可用高度不超过 360 CSS px 时，查找期间暂时隐藏格式工具。此时若宽度达到 700 CSS px，查找与替换排成一行。更小的窗口允许长计数换行。
+窄于 360 CSS px 时，目录收进文档操作面板，阅读和源码各占一行。可用高度不超过 360 CSS px 时，查找期间暂时隐藏格式工具。此时若宽度达到 700 CSS px，查找与替换排成一行。更小的窗口允许长计数换行。
 
 可用高度不超过 216 CSS px 且宽度达到 600 CSS px 时，保存警告会暂用标题位置。点更多按钮可查看完整标题、写入原因和恢复状态。大字或长译文超出空间时，顶栏和操作面板可分别滚动。
 
 ![横屏下查找替换、文档操作和加载失败的前后对比](screenshots/workspace/landscape.png)
+
+## Android 验证
+
+以下画面来自 Android 15 模拟器，使用 WebView 124、Gboard 和合成文稿。系统栏的底色由 Android 的 DayNight 窗口提供，图标跟随系统深浅色。编辑器和预览继续使用应用内选定的主题。
+
+在替换框获得焦点且键盘完全展开后，竖屏可用视口为 360 × 413 CSS px，正文高 244 CSS px。转到横屏后视口为 712 × 97 CSS px，正文仍有约 49 CSS px，可以看到当前匹配位置。
+
+![系统深色时的海玻璃编辑器、竖屏查找、深色大字菜单和横屏替换](screenshots/workspace/android.png)
+
+系统字号调到 200% 并开启 TalkBack 后，从标题按 Enter 进入菜单，按 Tab 切换操作，系统返回将焦点还给标题。用测试代码模拟草稿写入时空间不足，在源码中修改正文，确认界面提示“更改仅在当前窗口中”。取消另存后检查正文仍在，再选择“这台手机”，用系统文件选择器保存。读回的 Markdown 与输入逐字节一致。
+
+![自动保存失败、系统选择器中的保存焦点、另存后的源码](screenshots/workspace/talkback.png)
 
 ## 设计依据
 
@@ -45,7 +57,7 @@
 
 - S04 在 `mobile-workspace` 中阻止原件和恢复稿写入，再连续打开两份外部文稿。分别用系统返回和 Escape 保留原稿，确认退出源码后仍可撤销。
 - S12 用 `mobile-reading-mode`、`mobile-source-mode`、`mobile-editor-search`、`mobile-editor-outline` 覆盖阅读、源码、查找和目录的交接。正文内链接在自动保存前后的纵向位置差需小于 2 CSS px。
-- S15 用 `mobile-workspace` 验证键盘进入弹层、正反向循环焦点、另存失败后继续编辑，以及分享回调晚于退出提示。读屏检查还需在 Android 上开启 TalkBack 并放大字号，核对文稿、模式、失败原因和返回焦点。
+- S15 用 `mobile-workspace` 验证键盘进入弹层、正反向循环焦点、另存失败后继续编辑、分享回调晚于退出提示、中文大字以及反向配色。模拟器核对了读屏服务状态、无障碍树和按键焦点。语音播报和 MIUI 真机体验仍需人工复核。
 - `mobile-editor-failure`、`mobile-draft-quota` 需使用开发服务器，分别拦截编辑器入口和访问草稿存储模块。
 - `mobile-android-document-lifecycle`、`mobile-android-document-actions`、`mobile-cloud-account` 覆盖文件权限、取消、恢复与冲突另存。
 

@@ -16,18 +16,18 @@ export function isSystemBarStyleAvailable() {
 }
 
 /**
- * Keep Android system-bar icon contrast in sync with the applied app theme.
- * `Dark` means "dark bar" (light icons), so it pairs with dark themes;
- * omitting `bar` updates the status bar and gesture bar together.
+ * Capacitor fills the insets with the native DayNight window background.
+ * Match both bars to the system even when the WebView has a fixed theme.
+ * `Dark` means a dark background with light icons.
  */
-export async function applySystemBarsForTheme(darkTheme: boolean): Promise<boolean> {
+export async function applySystemBarsForTheme(systemDark: boolean): Promise<boolean> {
   if (!isSystemBarStyleAvailable()) {
     return false
   }
 
   try {
     await SystemBars.setStyle({
-      style: darkTheme ? SystemBarsStyle.Dark : SystemBarsStyle.Light,
+      style: systemDark ? SystemBarsStyle.Dark : SystemBarsStyle.Light,
     })
     return true
   } catch {
