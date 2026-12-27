@@ -14,16 +14,19 @@ import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.util.Log;
 import androidx.activity.result.ActivityResult;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PluginCall;
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import org.junit.Before;
@@ -67,6 +70,7 @@ public final class SafDocumentIoInstrumentationTest {
     private static final class SaveAsCall extends PluginCall {
         JSObject result;
         String error;
+        Exception loggedException;
 
         SaveAsCall(JSObject data) {
             super(null, "AndroidDocuments", "1", "createMarkdownDocument", data);
@@ -80,6 +84,7 @@ public final class SafDocumentIoInstrumentationTest {
         @Override
         public void reject(String message, String code, Exception ex, JSObject data) {
             error = code;
+            loggedException = ex;
         }
     }
 
@@ -106,6 +111,44 @@ public final class SafDocumentIoInstrumentationTest {
         } catch (IOException other) {
             throw new AssertionError("unexpected error probing " + uri, other);
         }
+    }
+
+    @Test
+    public void documentReadKeepsPrivateDataOutOfLogcatAndPreservesFailureCode() throws Exception {
+        String secret = "synthetic-private-" + System.nanoTime();
+        Uri uri = seedDocument(secret + ".md", "# " + secret);
+        SaveAsPlugin plugin = new SaveAsPlugin();
+        SaveAsCall read = new SaveAsCall(new JSObject().put("sourceUri", uri.toString()));
+        try {
+            plugin.readMarkdownDocument(read);
+            assertEquals(secret + ".md", read.result.getString("displayName"));
+            assertEquals("# " + secret, read.result.getString("markdown"));
+        } finally {
+            resolver.delete(uri, null, null);
+        }
+        SaveAsCall missing = new SaveAsCall(new JSObject().put("sourceUri", uri.toString()));
+        plugin.readMarkdownDocument(missing);
+        assertEquals("DOCUMENT_NOT_FOUND", missing.error);
+        // Capacitor logs any exception passed to reject(), including provider paths.
+        assertNull(missing.loggedException);
+
+        // Restrict the capture to this process and tag. Never attach the raw stream.
+        String marker = "diagnostic check " + System.nanoTime();
+        Log.i("MarkTextAndroid", marker);
+        Process capture = new ProcessBuilder("logcat", "-d", "-v", "raw",
+            "--pid=" + android.os.Process.myPid(), "-s", "MarkTextAndroid:V").start();
+        boolean observed = false;
+        try (BufferedReader lines = new BufferedReader(
+            new InputStreamReader(capture.getInputStream(), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = lines.readLine()) != null) {
+                assertFalse(line.contains(secret));
+                if (line.contains(marker)) observed = true;
+            }
+        } finally {
+            capture.destroy();
+        }
+        assertTrue("Expected a nonempty log capture from the test process", observed);
     }
 
     @Test
