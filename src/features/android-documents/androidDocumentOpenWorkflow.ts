@@ -370,17 +370,7 @@ export function createAndroidShareDocumentEventAction(
   if (event.document.sourceUri) {
     return {
       kind: 'open-document',
-      document: {
-        canceled: false,
-        sourceUri: event.document.sourceUri,
-        displayName: event.document.displayName,
-        providerName: event.document.providerName,
-        pathHint: event.document.pathHint,
-        mimeType: event.document.mimeType,
-        markdown: event.document.markdown,
-        canWrite: event.document.canWrite,
-        persisted: event.document.persisted,
-      },
+      document: { ...event.document, sourceUri: event.document.sourceUri },
       source: 'share',
       remember: event.document.persisted,
     }

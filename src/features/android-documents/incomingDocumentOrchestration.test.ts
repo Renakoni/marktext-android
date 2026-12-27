@@ -381,14 +381,16 @@ describe('incomingDocumentOrchestration', () => {
         ...sharedTextDocument,
         sourceUri: 'content://test/shared.md',
         shareKind: 'stream',
+        encoding: 'utf16le',
+        hasEncodingBom: true,
         persisted: true,
       },
       error: null,
     })
 
-    expect(options.rememberAndroidDocument).toHaveBeenCalledWith(
-      expect.objectContaining({ sourceUri: 'content://test/shared.md' }),
-    )
+    expect(options.documentState.value).toMatchObject({
+      sourceUri: 'content://test/shared.md', encoding: 'utf16le', hasEncodingBom: true,
+    })
     expect(options.persistLocalDrafts).not.toHaveBeenCalled()
   })
 
