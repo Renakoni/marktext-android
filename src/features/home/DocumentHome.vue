@@ -95,9 +95,12 @@ watch([menuOpen, renameTarget], async ([open, target], _, onCleanup) => {
 
   let current = true
   onCleanup(() => { current = false })
+  renameNotice.value = t('cloudBrowser.loading')
   try {
     const result = await getCloudRenameTarget(cloud.provider, cloud.fileId)
-    if (current) cloudTarget.value = result
+    if (!current) return
+    cloudTarget.value = result
+    renameNotice.value = null
   } catch (error) {
     if (current) renameNotice.value = getAndroidDocumentUserMessage(error)
   }
@@ -215,6 +218,7 @@ watch(
           key="selection"
           v-model:menu-open="menuOpen"
           :can-rename="canRename"
+          :rename-notice="renameNotice && translateKnownText(renameNotice)"
           :count="selectionCount"
           :all-pinned="allSelectedPinned"
           @exit="emit('exitSelection')"
@@ -258,9 +262,7 @@ watch(
       </Transition>
     </header>
 
-    <p v-if="renameNotice || notice" class="home-notice" role="status">
-      {{ renameNotice ? translateKnownText(renameNotice) : notice }}
-    </p>
+    <p v-if="notice" class="home-notice" role="status">{{ notice }}</p>
 
     <div class="home-content">
       <section v-if="continueDocument" class="document-group" aria-labelledby="continue-title">

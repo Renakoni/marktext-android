@@ -6,6 +6,7 @@ test.describe.configure({ timeout: 60000 })
 type Provider = 'onedrive' | 'googledrive'
 interface RenameWindow extends MockCapacitorWindow {
   calls: { method: string; options: Record<string, unknown> }[]
+  allowPreviousMenu?: () => void
 }
 
 async function selectCloudItem(page: Page, provider: Provider, failure?: string, locale = 'en') {
@@ -45,7 +46,12 @@ async function selectCloudItem(page: Page, provider: Provider, failure?: string,
         fileId: 'note', displayName: 'notes.md', eTag: 'A', accountSession: options.accountSession,
       }
       if (method === 'getCloudRenameTarget') {
-        if (failure === 'CLOUD_PERMISSION_DENIED') return Promise.reject({ code: failure })
+        if (failure === 'permission-race' && !win.allowPreviousMenu) {
+          return new Promise(resolve => { win.allowPreviousMenu = () => resolve(item) })
+        }
+        if (failure === 'CLOUD_PERMISSION_DENIED' || failure === 'permission-race') {
+          return Promise.reject({ code: 'CLOUD_PERMISSION_DENIED' })
+        }
         return Promise.resolve(item)
       }
       if (method === 'readCloudDocument') return Promise.resolve({
@@ -117,9 +123,32 @@ for (const provider of ['onedrive', 'googledrive'] as const) {
 }
 
 test('hides cloud rename and explains lost permission in the selected language', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
   await selectCloudItem(page, 'googledrive', 'CLOUD_PERMISSION_DENIED', 'zh-CN')
-  await expect(page.getByText('检查权限')).toBeVisible()
+  const notice = page.getByRole('status').filter({ hasText: '检查权限' })
+  await expect(notice).toBeInViewport({ ratio: 1 })
+  // A visible home banner behind the open menu can still be unreadable.
+  await expect.poll(() => notice.evaluate(element => {
+    const { x, y, width, height } = element.getBoundingClientRect()
+    return element.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+  })).toBe(true)
   await expect(page.getByTestId('home-selection-rename')).toHaveCount(0)
   await expect(page.getByTestId('home-selection-share')).toBeVisible()
   expect((await readStorage(page)).calls.map(call => call.method)).toEqual(['getCloudRenameTarget'])
+})
+
+test('ignores a late permission check after the menu was closed and reopened', async ({ page }) => {
+  await selectCloudItem(page, 'onedrive', 'permission-race')
+  await expect(page.getByText('Loading…')).toBeVisible()
+  const menu = page.getByTestId('home-selection-menu')
+  await menu.press('Escape')
+  await expect(page.getByTestId('home-selection-share')).toBeHidden()
+  await menu.click()
+  await expect(page.getByText('Check access')).toBeVisible()
+  await page.evaluate(async () => {
+    (window as unknown as RenameWindow).allowPreviousMenu!()
+    await new Promise(requestAnimationFrame)
+  })
+  await expect(page.getByText('Check access')).toBeVisible()
+  await expect(page.getByTestId('home-selection-rename')).toHaveCount(0)
 })
