@@ -74,6 +74,7 @@ export const pt = {
   'app.notice.sharedTextImported': 'Texto compartilhado importado como rascunho local.',
   'app.notice.incomingFileImported': 'Este arquivo foi importado como rascunho local.',
   'app.notice.draftLoadFailed': 'Não foi possível carregar os rascunhos. Reabra o aplicativo para tentar novamente.',
+  'app.notice.documentIndexFailed': 'Alguns registros de documentos estão em modo somente leitura porque não foi possível carregar ou salvar os dados. Reabra o aplicativo para tentar novamente.',
   'app.notice.draftRemoveFailed': 'Não foi possível remover o rascunho local.',
   'app.notice.androidSaveRecovery': 'Falha ao salvar. Um rascunho de recuperação local foi mantido.',
   'app.notice.androidExitRecovery': 'As alterações não salvas foram mantidas como rascunho de recuperação.',
