@@ -351,24 +351,21 @@ describe('androidDocumentOpenWorkflow', () => {
   it('selects the preservation action before replacing the active editor document', () => {
     expect(
       getIncomingDocumentPreservationAction({
-        currentScreen: 'home',
-        hasEditor: false,
+        hasDocument: false,
         autosaveTarget: 'local-draft',
       }),
     ).toEqual({ kind: 'none' })
 
     expect(
       getIncomingDocumentPreservationAction({
-        currentScreen: 'editor',
-        hasEditor: true,
+        hasDocument: true,
         autosaveTarget: 'android-document',
       }),
     ).toEqual({ kind: 'save-android-document' })
 
     expect(
       getIncomingDocumentPreservationAction({
-        currentScreen: 'editor',
-        hasEditor: true,
+        hasDocument: true,
         autosaveTarget: 'local-draft',
       }),
     ).toEqual({ kind: 'save-local-draft' })

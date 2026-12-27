@@ -1,5 +1,4 @@
 import { createUntitledDocument, type AutosaveTarget } from '../../lib/documentState'
-import type { AppScreen } from '../../lib/appExitDecisions'
 import {
   createDocumentStateFromAndroidDocument,
   createDocumentStateFromLocalDraft,
@@ -137,8 +136,7 @@ export type IncomingDocumentPreservationAction =
     }
 
 interface IncomingDocumentPreservationActionOptions {
-  currentScreen: AppScreen
-  hasEditor: boolean
+  hasDocument: boolean
   autosaveTarget: AutosaveTarget
 }
 
@@ -395,11 +393,10 @@ export function createAndroidShareDocumentEventAction(
 }
 
 export function getIncomingDocumentPreservationAction({
-  currentScreen,
-  hasEditor,
+  hasDocument,
   autosaveTarget,
 }: IncomingDocumentPreservationActionOptions): IncomingDocumentPreservationAction {
-  if (currentScreen !== 'editor' || !hasEditor) {
+  if (!hasDocument) {
     return {
       kind: 'none',
     }
