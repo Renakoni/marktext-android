@@ -1175,7 +1175,7 @@ textarea {
 
 @media (max-width: 400px) {
   .top-bar {
-    padding-inline: 8px;
+    padding-inline: 6px;
     column-gap: 4px;
   }
 
