@@ -115,8 +115,8 @@ const actionTestId = computed(() =>
   right: 20px;
   width: 8px;
   height: 8px;
-  border-top: 1.5px solid var(--text-faint);
-  border-right: 1.5px solid var(--text-faint);
+  border-top: 1.5px solid var(--text-muted);
+  border-right: 1.5px solid var(--text-muted);
   content: '';
   transform: translateY(-50%) rotate(45deg);
   pointer-events: none;
@@ -143,7 +143,7 @@ const actionTestId = computed(() =>
   min-width: var(--touch-target);
   min-height: var(--touch-target);
   padding: 0 16px;
-  border: var(--hairline) solid var(--border-strong);
+  border: var(--hairline) solid var(--control-border);
   border-radius: 999px;
   background: transparent;
   color: var(--text);

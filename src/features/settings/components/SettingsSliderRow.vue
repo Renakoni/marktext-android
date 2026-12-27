@@ -76,7 +76,7 @@ function updateValue(value: string) {
   width: 100%;
   min-height: var(--touch-target);
   margin: 0;
-  accent-color: var(--accent);
+  accent-color: var(--accent-strong);
 }
 
 .settings-slider:focus-visible {

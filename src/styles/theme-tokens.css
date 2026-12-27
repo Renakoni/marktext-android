@@ -38,6 +38,8 @@
   --editor-selection-fill: var(--link-color);
   --editor-selection-ink: var(--editor-bg-color);
 
+  --control-border: var(--text-muted);
+
   /* Shape */
   --radius: 14px;
   --radius-sm: 10px;
@@ -61,6 +63,14 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-quick: 0ms;
+    --dur-standard: 0ms;
+    --dur-gentle: 0ms;
+  }
 }
 
 /* Resolve cqi inside Muya's existing inline-size container. Older WebViews

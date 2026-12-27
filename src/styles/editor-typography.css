@@ -122,8 +122,8 @@
   background-color: var(--press);
 }
 
-.mu-container :is(.mu-fold-toggle, .mu-copy-header-link):focus-visible {
-  outline: 2px solid var(--accent);
+.mu-editor .mu-container :is(.mu-fold-toggle, .mu-copy-header-link, .mu-code-copy, .mu-task-list-checkbox):focus-visible {
+  outline: 2px solid var(--focus-ring);
   outline-offset: -3px;
 }
 
@@ -154,6 +154,12 @@
 .mu-editor li.mu-task-list-item > .mu-task-list-checkbox::before {
   top: calc(50% - 9px);
   left: calc(50% - 9px);
+  border-color: var(--control-border);
+}
+
+.mu-editor li.mu-task-list-item > .mu-task-list-checkbox.mu-checkbox-checked::before {
+  background: var(--editor-selection-fill);
+  border-color: var(--editor-selection-fill);
 }
 
 .mu-editor li.mu-task-list-item > .mu-task-list-checkbox::after {
@@ -220,9 +226,33 @@
 }
 
 .mu-editor .mu-container :not(.mu-hide)::selection,
-.mu-editor .mu-container .mu-selection {
+.mu-editor .mu-container .mu-highlight {
   color: var(--editor-selection-ink);
   background: var(--editor-selection-fill);
+}
+
+/* Muya marks the current search result and the remaining matches separately. */
+.mu-editor .mu-container .mu-highlight {
+  outline: 2px solid var(--editor-selection-fill);
+}
+
+.mu-editor .mu-container .mu-selection {
+  color: var(--accent-strong);
+  background: var(--surface-muted);
+  text-decoration: underline dashed;
+  text-underline-offset: 0.15em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mu-editor .mu-container .mu-highlight {
+    animation: none;
+  }
+
+  .mu-editor li.mu-task-list-item > .mu-task-list-checkbox,
+  .mu-editor li.mu-task-list-item > .mu-task-list-checkbox::before,
+  .mu-editor li.mu-task-list-item > .mu-task-list-checkbox::after {
+    transition: none;
+  }
 }
 
 .mu-editor .mu-table-inner tr:first-child td {

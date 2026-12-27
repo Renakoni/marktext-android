@@ -23,7 +23,7 @@
 
   /* Content */
   --text: #1c2126;
-  --text-muted: #5f6a76;
+  --text-muted: #5d6874;
   --text-faint: #8a939e;
   --task-completed-color: #6d7173;
   --on-accent: #ffffff;
@@ -43,7 +43,7 @@
 
   /* State */
   --danger: #a03f3c;
-  --focus-ring: rgba(81, 107, 139, 0.32);
+  --focus-ring: var(--accent-strong);
   --press: rgba(28, 33, 38, 0.07);
   --scrim: rgba(21, 26, 34, 0.45);
 

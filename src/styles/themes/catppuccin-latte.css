@@ -47,8 +47,8 @@
   --accent-tint-11: rgba(30, 102, 245, 0.14);
 
   /* State */
-  --danger: #d20f39;
-  --focus-ring: rgba(30, 102, 245, 0.38);
+  --danger: #c50e36;
+  --focus-ring: var(--accent-strong);
   --press: rgba(76, 79, 105, 0.09);
   --scrim: rgba(30, 35, 40, 0.42);
 

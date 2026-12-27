@@ -105,6 +105,12 @@ textarea {
   -webkit-user-select: text;
 }
 
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
 #app {
   min-height: 100vh;
 }
@@ -162,7 +168,7 @@ textarea {
   gap: 7px;
   min-height: 42px;
   padding: 0 16px;
-  border: var(--hairline) solid var(--border-strong);
+  border: var(--hairline) solid var(--control-border);
   border-radius: 999px;
   background: transparent;
   color: var(--text);
@@ -249,7 +255,7 @@ textarea {
   max-width: 720px;
   margin: 32px auto 0;
   padding: 0 2px;
-  color: var(--text-faint);
+  color: var(--text-muted);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -673,7 +679,7 @@ textarea {
   width: 24px;
   height: 24px;
   place-self: center;
-  border: 1.6px solid var(--border-strong);
+  border: 1.6px solid var(--control-border);
   border-radius: 999px;
   background: transparent;
   color: transparent;
@@ -722,7 +728,7 @@ textarea {
   place-items: center;
   width: 22px;
   height: 22px;
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 .document-pin-mark svg {
@@ -849,14 +855,16 @@ textarea {
   gap: 8px;
   min-width: 0;
   padding: 0 12px;
-  border: 1px solid transparent;
+  border: 1px solid var(--control-border);
   border-radius: 999px;
   background: var(--surface-muted);
   transition: border-color var(--dur-standard) var(--ease-out);
 }
 
 .search-field:focus-within {
-  border-color: var(--accent);
+  border-color: var(--focus-ring);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
 }
 
 .search-input {
@@ -907,7 +915,7 @@ textarea {
 }
 
 .search-count-empty {
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 /* The expand toggle tints while the replace row is out. */
@@ -935,7 +943,7 @@ textarea {
   min-width: var(--touch-target);
   min-height: var(--touch-target);
   padding: 0 12px;
-  border: var(--hairline) solid var(--border-strong);
+  border: var(--hairline) solid var(--control-border);
   border-radius: 999px;
   background: transparent;
   color: var(--text-muted);
@@ -950,7 +958,8 @@ textarea {
 }
 
 .search-case-toggle[aria-pressed='true'] {
-  border-color: transparent;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   background: var(--accent-soft);
   color: var(--accent-strong);
 }
@@ -1373,7 +1382,7 @@ textarea {
 
 .editor-action-title {
   margin: 4px 6px 8px;
-  color: var(--text-faint);
+  color: var(--text-muted);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -1878,7 +1887,7 @@ textarea {
   width: 100%;
   min-height: var(--touch-target);
   padding: 0 12px;
-  border: 1px solid transparent;
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-sm);
   background: var(--surface-muted);
   color: var(--text);
@@ -1891,7 +1900,7 @@ textarea {
 }
 
 .link-field input:focus {
-  border-color: var(--accent);
+  border-color: var(--focus-ring);
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }

@@ -60,7 +60,7 @@ defineEmits<{
   width: 100%;
   min-height: var(--touch-target);
   padding: 8px 12px;
-  border: 1px solid transparent;
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-sm);
   background: var(--surface-muted);
   color: var(--text);
@@ -77,7 +77,7 @@ defineEmits<{
 }
 
 .settings-text-input:focus-visible {
-  border-color: var(--accent);
+  border-color: var(--focus-ring);
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }

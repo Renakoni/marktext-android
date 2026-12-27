@@ -260,73 +260,41 @@ describe('theme token architecture', () => {
     }
   })
 
-  it('keeps every raised-surface text role at WCAG AA contrast in every theme', () => {
-    // Sheets, menus, and floating toolbars all sit on --surface-raised and
-    // render normal-sized copy in these roles: body labels (--text),
-    // secondary copy (--text-muted), accent actions (--accent-strong — the
-    // accent TEXT role; plain --accent is reserved for fills and borders),
-    // and destructive actions (--danger). Pressed rows composite --press
-    // over the surface, which shifts it toward the ink and erodes contrast,
-    // so every role is checked against both the resting surface and the
-    // pressed composite.
-    const RAISED_TEXT_ROLES = ['--text', '--text-muted', '--accent-strong', '--danger']
-
+  it('keeps text, failures and keyboard focus legible on mobile surfaces', () => {
     for (const { path, tokens } of themes) {
-      const raised = resolveColor(tokens, '--surface-raised')
-      const pressed = resolveColor(tokens, '--press', raised)
-      const name = relative(process.cwd(), path)
-
-      for (const role of RAISED_TEXT_ROLES) {
-        const foreground = resolveColor(tokens, role)
-        for (const [state, background] of [['resting', raised], ['pressed', pressed]] as const) {
-          const ratio = contrastRatio(foreground, background)
-          expect(ratio, `${name} ${role} (${state}): ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(
-            4.5,
-          )
+      const surface = resolveColor(tokens, '--surface')
+      const paper = resolveColor(tokens, '--editor-bg-color')
+      const name = basename(path)
+      const raised = resolveColor(tokens, '--surface-raised', surface)
+      for (const bg of [
+        '--app-bg', '--surface', '--surface-raised', '--surface-muted', '--surface-sunken', '--accent-soft', '--press',
+      ]) {
+        const background = resolveColor(tokens, bg, bg === '--press' ? raised : surface)
+        for (const role of ['--text', '--text-muted', '--danger', '--accent-strong', '--focus-ring']) {
+          const ratio = contrastRatio(resolveColor(tokens, role, background), background)
+          expect.soft(ratio, `${name} ${role} on ${bg}`).toBeGreaterThanOrEqual(role === '--focus-ring' ? 3 : 4.5)
+        }
+      }
+      for (const bg of ['--editor-bg-color', '--code-block-bg-color']) {
+        const background = resolveColor(tokens, bg, paper)
+        for (const role of ['--text-muted', '--focus-ring']) {
+          const ratio = contrastRatio(resolveColor(tokens, role, background), background)
+          expect.soft(ratio, `${name} ${role} on ${bg}`).toBeGreaterThanOrEqual(3)
         }
       }
     }
   })
 
   it('keeps on-accent contrast on accent fills in every theme', () => {
-    // The resting --accent fill carries normal-sized --on-accent text (the
-    // editor-failure retry action is 15px copy and keeps its fill while
-    // pressed), so that pair needs the full 4.5:1 text contrast. The
-    // pressed --accent-hover fill only ever shows --on-accent glyphs (the
-    // new-document "+" icon), so WCAG 1.4.11's 3:1 non-text minimum
-    // applies there. --accent-strong is deliberately absent: it is the
-    // accent TEXT role and must never be used as a fill.
+    // The new-document button carries text in both resting and pressed states.
     for (const { path, tokens } of themes) {
       const onAccent = resolveColor(tokens, '--on-accent')
       const name = relative(process.cwd(), path)
 
-      for (const [fill, minimum] of [
-        ['--accent', 4.5],
-        ['--accent-hover', 3],
-      ] as const) {
+      for (const fill of ['--accent', '--accent-hover']) {
         const ratio = contrastRatio(onAccent, resolveColor(tokens, fill))
-        expect(ratio, `${name} on-accent vs ${fill}: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(
-          minimum,
-        )
+        expect(ratio, `${name} on-accent vs ${fill}`).toBeGreaterThanOrEqual(4.5)
       }
-    }
-  })
-
-  it('keeps the unchecked toggle thumb visible on its track in every theme', () => {
-    // The resting settings-toggle thumb is --text-muted over the
-    // --surface-sunken track (SettingsToggleRow.vue); --on-accent has no
-    // guaranteed contrast against neutral surfaces, so the thumb must not
-    // use it while unchecked. WCAG 1.4.11 requires 3:1 for this control
-    // boundary. The checked state (on-accent thumb over the accent track)
-    // is covered by the accent-fill contract above.
-    for (const { path, tokens } of themes) {
-      const ratio = contrastRatio(
-        resolveColor(tokens, '--text-muted'),
-        resolveColor(tokens, '--surface-sunken'),
-      )
-      const name = relative(process.cwd(), path)
-
-      expect(ratio, `${name} thumb vs track: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(3)
     }
   })
 

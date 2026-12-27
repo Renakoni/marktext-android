@@ -49,7 +49,7 @@
 
   /* State */
   --danger: #f3c2c3;
-  --focus-ring: rgba(167, 192, 128, 0.45);
+  --focus-ring: var(--accent-strong);
   --press: rgba(255, 255, 255, 0.08);
   --scrim: rgba(0, 0, 0, 0.6);
 

@@ -190,8 +190,8 @@ function selectOption(value: string) {
   right: 14px;
   width: 7px;
   height: 7px;
-  border-right: 1.5px solid var(--text-faint);
-  border-bottom: 1.5px solid var(--text-faint);
+  border-right: 1.5px solid var(--text-muted);
+  border-bottom: 1.5px solid var(--text-muted);
   content: '';
   transform: rotate(45deg) translateY(-2px);
 }
@@ -292,7 +292,7 @@ function selectOption(value: string) {
   height: 4px;
   margin: 4px auto 8px;
   border-radius: 999px;
-  background: var(--border-strong);
+  background: var(--control-border);
 }
 
 .settings-select-option {
@@ -347,7 +347,7 @@ function selectOption(value: string) {
 .settings-select-option-mark {
   width: 20px;
   height: 20px;
-  border: 2px solid var(--border-strong);
+  border: 2px solid var(--control-border);
   border-radius: 999px;
   transition: border var(--dur-standard) var(--ease-out);
 }
@@ -358,7 +358,7 @@ function selectOption(value: string) {
 }
 
 .settings-select-option.is-selected .settings-select-option-mark {
-  border: 6px solid var(--accent);
+  border: 6px solid var(--accent-strong);
 }
 
 .select-sheet-enter-active,

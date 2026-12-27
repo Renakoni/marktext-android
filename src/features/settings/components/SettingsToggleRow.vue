@@ -71,7 +71,7 @@ defineEmits<{
   height: 28px;
   border-radius: 999px;
   background: var(--surface-sunken);
-  box-shadow: inset 0 0 0 var(--hairline) var(--border-strong);
+  box-shadow: inset 0 0 0 var(--hairline) var(--control-border);
   transition:
     background-color var(--dur-standard) var(--ease-out),
     box-shadow var(--dur-standard) var(--ease-out);
