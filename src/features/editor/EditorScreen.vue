@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, watch, ref, computed, nextTick, type CSSProperties } from 'vue'
 import AndroidExitPrompt from './components/AndroidExitPrompt.vue'
-import { LINK_WRAPPER_SELECTOR, getOpenableLinkTarget, readLinkWrapperHref } from './linkTargets'
+import { LINK_WRAPPER_SELECTOR } from './linkTargets'
 import { handleSearchEnterKeydown } from './documentSearch'
 import type { OutlineItem } from './documentOutline'
 import EditorActionSheet from './components/EditorActionSheet.vue'
@@ -126,7 +126,6 @@ const emit = defineEmits<{
   'run-table-command': [commandId: TableCommandId]
   'run-selection-command': [commandId: SelectionToolbarCommandId, restoreRange: Range | null]
   'dismiss-selection': [caretRange: Range | null]
-  'open-link': [href: string]
   'toggle-toolbar': []
   'set-toolbar-panel': [panel: MobileEditorToolbarPanel]
   'update:linkText': [value: string]
@@ -157,6 +156,7 @@ const editorHost = ref<HTMLElement | null>(null)
 // so `editorHost` goes stale immediately. The shell stays in the document and
 // is the stable containment root for selection checks.
 const editorShell = ref<HTMLElement | null>(null)
+const linkActions = ref<InstanceType<typeof LinkActionOverlay> | null>(null)
 const { t } = useI18n()
 
 // Source code mode: the raw-Markdown textarea replacing the WYSIWYG surface.
@@ -216,6 +216,7 @@ const visibleSelectionCommands = computed(() =>
 const visibleQuickCommands = computed(() =>
   availableToolbarCommands(props.quickToolbarCommands, props.toolbarSyntax),
 )
+const groupMenuOpen = ref(false)
 const selectionToolbarSuspended = computed(
   () =>
     props.editorMenuOpen ||
@@ -227,6 +228,12 @@ const selectionToolbarSuspended = computed(
     props.androidExitPromptOpen ||
     props.incomingOpenPromptOpen,
 )
+
+function followReadingLink(element: Element) {
+  linkActions.value?.followLink(element)
+}
+
+defineExpose({ followReadingLink })
 
 // Capture before image selection replaces the link's DOM and consumes the click.
 function followModifiedLink(event: MouseEvent) {
@@ -242,13 +249,9 @@ function followModifiedLink(event: MouseEvent) {
   if (!wrapper || !editorShell.value?.contains(wrapper)) {
     return
   }
-  const href = getOpenableLinkTarget(readLinkWrapperHref(wrapper))
-  if (!href) {
-    return
-  }
   event.preventDefault()
   event.stopPropagation()
-  emit('open-link', href)
+  linkActions.value?.followLink(wrapper)
 }
 
 const linkInsertDispatching = ref(false)
@@ -258,7 +261,8 @@ const linkSheetBackgroundAriaHidden = computed(() =>
 )
 
 async function dispatchLinkInsert() {
-  if (linkInsertDispatching.value) {
+  const sheet = linkInsertSheet.value
+  if (!sheet || linkInsertDispatching.value) {
     return
   }
 
@@ -267,6 +271,7 @@ async function dispatchLinkInsert() {
     // Keep the sheet and captured selection intact, but flush aria-hidden off
     // the editor before App temporarily focuses it for the insertion.
     await nextTick()
+    if (sheet !== linkInsertSheet.value) return
     emit('insert-link')
     await nextTick()
   } finally {
@@ -677,7 +682,7 @@ onBeforeUnmount(() => {
       v-if="!sourceModeActive"
       :aria-hidden="linkSheetBackgroundAriaHidden"
       :editor-ready="editorReady"
-      :suspended="selectionToolbarSuspended"
+      :suspended="selectionToolbarSuspended || groupMenuOpen"
       :host="editorShell"
       :can-paste="canPasteSelection"
       :caret-session="selectionCaretSession"
@@ -695,13 +700,14 @@ onBeforeUnmount(() => {
 
     <LinkActionOverlay
       v-if="!sourceModeActive"
+      ref="linkActions"
+      :key="readingMode ? 'reading' : 'editing'"
       :aria-hidden="linkSheetBackgroundAriaHidden"
       :editor-ready="editorReady"
-      :suspended="selectionToolbarSuspended"
+      :suspended="selectionToolbarSuspended || groupMenuOpen"
       :caret-session="selectionCaretSession"
       :host="editorShell"
       :enabled="linkOverlayEnabled && !selectedImage && !readingMode"
-      @open="href => emit('open-link', href)"
     />
 
     <MobileEditorToolbar
@@ -722,6 +728,7 @@ onBeforeUnmount(() => {
       @run-table-command="commandId => emit('run-table-command', commandId)"
       @toggle-expanded="emit('toggle-toolbar')"
       @set-panel="panel => emit('set-toolbar-panel', panel)"
+      @group-menu-change="groupMenuOpen = $event"
     />
 
     <Transition name="editor-sheet">
