@@ -64,8 +64,9 @@ code 4. It verifies an increase before installing. Each fresh API 24, 25, 35
 and 37 emulator receives the same pair of APKs, seeds synthetic data in the old
 WebView and replaces the APK in place.
 
-On factory engines below Chrome 111, verify both update pages and the raw
-drafts and metadata in their original WebView origin. Editing on Android 7
+On factory engines below Chrome 111, the instrumentation APK verifies the
+update page, raw drafts and metadata at the original WebView origin. It must
+first reopen v0.2.1 in a fresh process before replacing it. Editing on Android 7
 requires a separate check with a compatible WebView. API 35 and 37 must load
 the editor, save a small draft, abort a transaction, retry and survive a
 force-stop after each acknowledged edit. Check the reopened editor,

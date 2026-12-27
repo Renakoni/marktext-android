@@ -7,6 +7,7 @@ import static org.junit.Assume.assumeNotNull;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.util.Base64;
+import androidx.lifecycle.Lifecycle;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -50,7 +51,7 @@ public final class WebViewUpgradeInstrumentationTest {
             }
             JSONObject expected = new JSONObject(new String(Base64.decode(fixture, Base64.DEFAULT), StandardCharsets.UTF_8));
             boolean seed = "seed".equals(args.getString("phase"));
-            assertEquals("Unexpected draft or metadata", "true", evaluate(scenario, """
+            String matches = evaluate(scenario, """
                 (function (values, seed) {
                   return Object.keys(values).every(function (key) {
                     var name = 'marktext-for-android:' + key;
@@ -58,7 +59,14 @@ public final class WebViewUpgradeInstrumentationTest {
                     return localStorage.getItem(name) === values[key];
                   });
                 })
-                """ + "(" + expected + "," + seed + ")"));
+                """ + "(" + expected + "," + seed + ")");
+            assertEquals("Unexpected draft or metadata", "true", matches);
+            if (seed) {
+                // Ending instrumentation kills the process. Give the old WebView time
+                // to flush the fixture, then require a separate cold read before upgrade.
+                scenario.moveToState(Lifecycle.State.CREATED);
+                SystemClock.sleep(6000);
+            }
         }
     }
 }
