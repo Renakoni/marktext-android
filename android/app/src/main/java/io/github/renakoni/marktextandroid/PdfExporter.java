@@ -120,7 +120,7 @@ final class PdfExporter {
             try {
                 webView = new WebView(context);
             } catch (RuntimeException ex) {
-                Log.e(TAG, "Could not create PDF export WebView", ex);
+                Log.e(TAG, "Could not create PDF export WebView");
                 fail("PDF_EXPORT_FAILED", "Could not render the document for PDF export");
                 return;
             }
@@ -151,7 +151,7 @@ final class PdfExporter {
                         // A missing image must not abort the whole document.
                         return;
                     }
-                    Log.e(TAG, "PDF export document failed to load: " + error.getDescription());
+                    Log.e(TAG, "PDF export document failed to load");
                     fail("PDF_EXPORT_FAILED", "Could not render the document for PDF export");
                 }
             });
@@ -210,7 +210,7 @@ final class PdfExporter {
                     ParcelFileDescriptor.MODE_READ_WRITE
                 );
             } catch (IOException ex) {
-                Log.e(TAG, "Could not open PDF export output file", ex);
+                Log.e(TAG, "Could not open PDF export output file");
                 fail("PDF_WRITE_FAILED", "Could not prepare the PDF file for sharing");
                 return;
             }
@@ -225,12 +225,12 @@ final class PdfExporter {
 
                     @Override
                     public void onFailure(String message) {
-                        Log.e(TAG, "PDF print pipeline failed: " + message);
+                        Log.e(TAG, "PDF print pipeline failed");
                         fail("PDF_EXPORT_FAILED", "Could not export this document as a PDF");
                     }
                 });
             } catch (RuntimeException ex) {
-                Log.e(TAG, "PDF print pipeline could not start", ex);
+                Log.e(TAG, "PDF print pipeline could not start");
                 fail("PDF_EXPORT_FAILED", "Could not export this document as a PDF");
             }
         }
@@ -273,7 +273,7 @@ final class PdfExporter {
                 try {
                     destination.close();
                 } catch (IOException ex) {
-                    Log.w(TAG, "Could not close PDF export descriptor", ex);
+                    Log.w(TAG, "Could not close PDF export descriptor");
                 }
             }
             if (webView != null) {

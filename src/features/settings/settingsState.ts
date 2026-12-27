@@ -1,11 +1,11 @@
-import { reactive, readonly } from 'vue'
+import { shallowReactive, readonly, toRaw } from 'vue'
 
 export type SettingsValue = boolean | number | string
 
 const SETTINGS_STORAGE_KEY = 'marktext-for-android:settings-ui'
 // Keep unknown entries intact when saving an unrelated preference. Only
 // supported scalar values can cross the getValue boundary into the editor.
-const settingsValues = reactive<Record<string, unknown>>(Object.create(null))
+const settingsValues = shallowReactive<Record<string, unknown>>(Object.create(null))
 
 let loaded = false
 
@@ -40,7 +40,7 @@ function saveSettings() {
   }
 
   try {
-    window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settingsValues))
+    window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(toRaw(settingsValues)))
   } catch {
     // Keep the current session interactive even if storage is unavailable.
   }
@@ -75,6 +75,7 @@ export function useSettingsState() {
   }
 
   function setValue(key: string, value: SettingsValue) {
+    if (settingsValues[key] === value) return
     settingsValues[key] = value
     saveSettings()
   }

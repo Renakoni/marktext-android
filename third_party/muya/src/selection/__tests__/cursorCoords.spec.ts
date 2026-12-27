@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getCursorCoords } from '../cursorCoords';
+import { getCaretRect, getCursorCoords } from '../cursorCoords';
 
 afterEach(() => {
     vi.restoreAllMocks();
@@ -48,6 +48,19 @@ describe('caret coordinates at a soft wrap (#3510)', () => {
         const caret = new DOMRect(40, 100, 0, 20);
         mockRects([caret]);
         expect(getCursorCoords()).toBe(caret);
+    });
+
+    it('uses a parent rect for scroll follow only, leaving arrow navigation to the browser', () => {
+        selectText(0, 0);
+        mockRects([]);
+        const line = new DOMRect(0, 100, 300, 20);
+        const paragraph = document.getSelection()!.anchorNode!.parentElement!;
+        vi.spyOn(paragraph, 'getClientRects').mockReturnValue(
+            Object.assign([line], { item: () => line }),
+        );
+        expect(getCursorCoords()).toBeNull();
+        expect(getCaretRect(paragraph)).toBe(line);
+        expect(getCaretRect(document.createElement('div'))).toBeNull();
     });
 
     it('returns null when no selection exists', () => {

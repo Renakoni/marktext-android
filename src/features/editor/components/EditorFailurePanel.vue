@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { useI18n } from '../../../lib/i18n'
 
+defineProps<{ protection: string, reloadBlocked: boolean }>()
+
 const emit = defineEmits<{
   retry: []
   back: []
@@ -19,22 +21,25 @@ const { t } = useI18n()
         <path class="editor-failure-icon-broken" d="M9.3 15.2h5.4" />
       </svg>
       <h2 class="editor-failure-title">{{ t('editor.failure.title') }}</h2>
-      <button
-        class="editor-failure-retry"
-        type="button"
-        data-testid="editor-failure-retry"
-        @click="emit('retry')"
-      >
-        {{ t('editor.failure.retry') }}
-      </button>
-      <button
-        class="editor-failure-back"
-        type="button"
-        data-testid="editor-failure-back"
-        @click="emit('back')"
-      >
-        {{ t('editor.failure.back') }}
-      </button>
+      <p>{{ reloadBlocked ? t('editor.workspace.reloadBlocked') : protection || t('editor.workspace.retryHint') }}</p>
+      <div class="editor-failure-actions">
+        <button
+          class="editor-failure-retry"
+          type="button"
+          data-testid="editor-failure-retry"
+          @click="emit('retry')"
+        >
+          {{ t('editor.failure.retry') }}
+        </button>
+        <button
+          class="editor-failure-back"
+          type="button"
+          data-testid="editor-failure-back"
+          @click="emit('back')"
+        >
+          {{ t('editor.failure.back') }}
+        </button>
+      </div>
     </div>
   </div>
 </template>
@@ -45,8 +50,10 @@ const { t } = useI18n()
   inset: 0;
   z-index: 5;
   display: grid;
-  place-items: center;
+  place-items: safe center;
   padding: 24px;
+  overflow: auto;
+  overscroll-behavior: contain;
   background: var(--surface);
   animation: editor-failure-in var(--dur-standard) var(--ease-out);
 }
@@ -62,8 +69,29 @@ const { t } = useI18n()
   flex-direction: column;
   align-items: center;
   gap: 14px;
-  max-width: 300px;
+  max-width: 360px;
+  overflow-wrap: anywhere;
   text-align: center;
+}
+
+.editor-failure-content p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.editor-failure-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+@media (max-height: 360px) {
+  .editor-failure { padding: 6px 12px; }
+  .editor-failure-icon { display: none; }
+  .editor-failure-content { gap: 4px; max-width: 540px; }
 }
 
 .editor-failure-icon {

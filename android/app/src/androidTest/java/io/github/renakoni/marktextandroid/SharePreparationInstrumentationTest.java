@@ -1,7 +1,11 @@
 package io.github.renakoni.marktextandroid;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import android.content.ContentResolver;
@@ -10,15 +14,24 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
+import android.os.Bundle;
+import android.os.Process;
+import android.os.ResultReceiver;
+import android.util.Base64;
 import androidx.core.content.FileProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.Collections;
 import java.util.Map;
+import java.util.function.Supplier;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
@@ -27,6 +40,168 @@ import org.junit.runner.RunWith;
 @RunWith(AndroidJUnit4.class)
 public final class SharePreparationInstrumentationTest {
     private final Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+
+    // 2x2 GIF with two frames and a loop extension.
+    private static final byte[] GIF = Base64.decode(
+        "R0lGODlhAgACAIAAAP8zAEJmmSH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAAgACAAACAoRRACH5BAAKAAAALAAAAAACAAIAAAICjFMAOw==", Base64.DEFAULT);
+
+    private Bundle receive(Intent intent) throws InterruptedException {
+        CountDownLatch done = new CountDownLatch(1);
+        Bundle result = new Bundle();
+        intent.setClassName(InstrumentationRegistry.getInstrumentation().getContext().getPackageName(),
+            ImageShareReceiver.class.getName());
+        intent.putExtra("reply", new ResultReceiver(null) {
+            @Override
+            protected void onReceiveResult(int code, Bundle data) {
+                result.putAll(data);
+                done.countDown();
+            }
+        });
+        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        assertTrue(done.await(20, TimeUnit.SECONDS));
+        assertTrue(result.containsKey("uid"));
+        assertNotEquals(Process.myUid(), result.getInt("uid"));
+        assertFalse(result.getBoolean("write"));
+        assertNull(result.getString("error"));
+        return result;
+    }
+
+    private static void removeCopy(ImageShare image) {
+        if (image != null) {
+            image.file.delete();
+            image.file.getParentFile().delete();
+        }
+    }
+
+    @Test
+    public void delayedReceiverGetsExactAnimationAfterAnotherShareAndSourceDeletion() throws Exception {
+        File imports = new File(context.getFilesDir(), AndroidDocumentsPlugin.IMPORTED_IMAGE_DIRECTORY);
+        assertTrue(imports.isDirectory() || imports.mkdirs());
+        File original = File.createTempFile("photo", ".jpg", imports);
+        String src = "marktext-image://local/" + Uri.encode(original.getName());
+        ImageShare first = null;
+        ImageShare second = null;
+        try {
+            try (FileOutputStream out = new FileOutputStream(original)) {
+                out.write(GIF);
+            }
+            Uri source = SharePreparation.originalImageUri(context, src, Collections::emptyMap);
+            assertEquals("image/gif", ImageShare.rasterType(context.getContentResolver(), source));
+            first = ImageShare.prepare(context, source);
+            assertEquals("Image.gif", first.file.getName());
+            Intent earlier = SharePreparation.buildExportIntent(context, first.file, first.mimeType);
+            assertEquals(Intent.ACTION_SEND, earlier.getAction());
+            assertEquals("image/gif", earlier.getType());
+            assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION, earlier.getFlags());
+            Uri stream = earlier.getParcelableExtra(Intent.EXTRA_STREAM);
+            assertEquals(stream, earlier.getClipData().getItemAt(0).getUri());
+            assertNotEquals(source, stream);
+
+            byte[] changed = GIF.clone();
+            changed[13] = 0;
+            try (FileOutputStream out = new FileOutputStream(original)) {
+                out.write(changed);
+            }
+            second = ImageShare.prepare(context, source);
+            assertNotEquals(first.file, second.file);
+            assertEquals(first.file.getName(), second.file.getName());
+            assertTrue(original.delete());
+            assertNull(SharePreparation.originalImageUri(context, src, Collections::emptyMap));
+            Bundle later = receive(SharePreparation.buildExportIntent(context, second.file, second.mimeType));
+            assertArrayEquals(changed, later.getByteArray("bytes"));
+            Bundle delayed = receive(earlier);
+            assertEquals("image/gif", delayed.getString("type"));
+            assertArrayEquals(GIF, delayed.getByteArray("bytes"));
+        } finally {
+            original.delete();
+            removeCopy(first);
+            removeCopy(second);
+        }
+    }
+
+    @Test
+    @SuppressWarnings("deprecation") // WEBP also runs on API 24.
+    public void jpegAndWebpKeepTheirBytesAndActualTypeDespitePngSuffix() throws Exception {
+        Bitmap bitmap = Bitmap.createBitmap(4, 3, Bitmap.Config.ARGB_8888);
+        bitmap.eraseColor(0xff006699);
+        File imports = new File(context.getFilesDir(), AndroidDocumentsPlugin.IMPORTED_IMAGE_DIRECTORY);
+        assertTrue(imports.isDirectory() || imports.mkdirs());
+        for (Bitmap.CompressFormat format : new Bitmap.CompressFormat[] {
+            Bitmap.CompressFormat.JPEG, Bitmap.CompressFormat.WEBP
+        }) {
+            File original = File.createTempFile("wrong", ".png", imports);
+            ImageShare image = null;
+            try {
+                ByteArrayOutputStream encoded = new ByteArrayOutputStream();
+                assertTrue(bitmap.compress(format, 85, encoded));
+                try (FileOutputStream output = new FileOutputStream(original)) {
+                    encoded.writeTo(output);
+                }
+                String src = "marktext-image://local/" + Uri.encode(original.getName());
+                image = ImageShare.prepare(context, SharePreparation.originalImageUri(context, src, Collections::emptyMap));
+                String expected = format == Bitmap.CompressFormat.JPEG ? "image/jpeg" : "image/webp";
+                assertEquals(expected, image.mimeType);
+                Bundle received = receive(SharePreparation.buildExportIntent(context, image.file, image.mimeType));
+                assertEquals(expected, received.getString("type"));
+                assertArrayEquals(encoded.toByteArray(), received.getByteArray("bytes"));
+            } finally {
+                original.delete();
+                removeCopy(image);
+            }
+        }
+    }
+
+    @Test
+    public void cleanupOnlyExpiresOldImageCopies() throws Exception {
+        File old = new File(ImageShare.createDirectory(context), "Image.jpg");
+        File recent = new File(ImageShare.createDirectory(context), "Image.png");
+        File unrelated = new File(SharePreparation.createShareDirectory(context), "Image.jpg");
+        File next = null;
+        try {
+            assertTrue(recent.createNewFile());
+            long expired = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(8);
+            for (File file : new File[] { old, unrelated }) {
+                assertTrue(file.createNewFile());
+                assertTrue(file.setLastModified(expired));
+                assertTrue(file.getParentFile().setLastModified(expired));
+            }
+            next = ImageShare.createDirectory(context);
+            assertFalse(old.exists());
+            assertFalse(old.getParentFile().exists());
+            assertTrue(recent.exists());
+            assertTrue(unrelated.exists());
+        } finally {
+            for (File file : new File[] { old, recent, unrelated }) {
+                file.delete();
+                file.getParentFile().delete();
+            }
+            if (next != null) next.delete();
+        }
+    }
+
+    @Test
+    public void originalNeverAcceptsAPreviewUrlOrNonImageBytes() throws Exception {
+        for (String source : new String[] {
+            "file:///private.jpg", "https://localhost/_capacitor_file_/private.jpg", "content://photos/1",
+            "data:image/gif;base64,AAAA", "blob:https://localhost/123", "images/cover.png",
+            "marktext-image://local/..%2Fprivate.jpg", "marktext-image://local/..%5Cprivate.jpg",
+            "marktext-image://android/content%3A%2F%2Fphotos%2F1"
+        }) {
+            assertNull(SharePreparation.originalImageUri(context, source, Collections::emptyMap));
+        }
+        File invalid = File.createTempFile("not-a-photo", ".png", context.getCacheDir());
+        try {
+            try (FileOutputStream out = new FileOutputStream(invalid)) {
+                out.write("<svg xmlns='http://www.w3.org/2000/svg'/>".getBytes("UTF-8"));
+            }
+            Uri uri = Uri.fromFile(invalid);
+            assertNull(ImageShare.rasterType(context.getContentResolver(), uri));
+            assertThrows(IOException.class, () -> ImageShare.prepare(context, uri));
+            assertTrue(invalid.isFile());
+        } finally {
+            invalid.delete();
+        }
+    }
 
     @Test
     public void sameNameSharesKeepTheirOwnBytesAndDisplayName() throws Exception {
@@ -148,6 +323,9 @@ public final class SharePreparationInstrumentationTest {
             resolver.call(source, "grantLinkedImage", null, null);
             resolver.takePersistableUriPermission(source, Intent.FLAG_GRANT_READ_URI_PERMISSION);
             taken = true;
+            assertNull(SharePreparation.originalImageUri(context, src, Collections::emptyMap));
+            Supplier<Map<String, Uri>> links = () -> SharePreparation.readableImageLinks(resolver, images);
+            assertEquals(source, SharePreparation.originalImageUri(context, src, links));
 
             SharePreparation disabled = new SharePreparation(directory, directory);
             assertEquals(markdown, disabled.prepareMarkdown(markdown, ranges));
@@ -162,8 +340,20 @@ public final class SharePreparationInstrumentationTest {
             assertEquals(1, batch.images.size());
             assertEquals(staged, batch.images.get(source.toString()));
 
+            try (OutputStream output = resolver.openOutputStream(source, "wt")) {
+                output.write(GIF);
+            }
+            ImageShare copyOfLink = ImageShare.prepare(context, SharePreparation.originalImageUri(context, src, links));
             resolver.releasePersistableUriPermission(source, Intent.FLAG_GRANT_READ_URI_PERMISSION);
             taken = false;
+            try {
+                assertNull(SharePreparation.originalImageUri(context, src, links));
+                Intent intent = SharePreparation.buildExportIntent(context, copyOfLink.file, copyOfLink.mimeType);
+                assertNotEquals(source, intent.getParcelableExtra(Intent.EXTRA_STREAM));
+                assertArrayEquals(GIF, receive(intent).getByteArray("bytes"));
+            } finally {
+                removeCopy(copyOfLink);
+            }
             SharePreparation afterRelease = new SharePreparation(directory, directory);
             afterRelease.includeLinkedImages(resolver, images);
             assertEquals(markdown, afterRelease.prepareMarkdown(markdown, ranges));

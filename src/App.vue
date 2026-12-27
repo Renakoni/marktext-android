@@ -5,7 +5,7 @@ import { App } from '@capacitor/app'
 import HomeScreen from './features/home/HomeScreen.vue'
 import EditorScreen from './features/editor/EditorScreen.vue'
 import MediaViewer from './features/editor/components/MediaViewer.vue'
-import type { EditorMedia } from './features/editor/mediaViewer'
+import { findPreviewOriginal, type EditorMedia } from './features/editor/mediaViewer'
 import {
   configureAndroidMarkdownSettings,
   exportAndroidMarkdownPdf,
@@ -102,7 +102,8 @@ import {
   getSortedRecentDocumentRecords,
 } from './features/document-session/documentSettings'
 import { createAutosaveScheduler } from './features/document-session/autosaveScheduler'
-import { createCurrentDocumentPersistence, isSaved } from './features/document-session/currentDocumentPersistence'
+import { createCurrentDocumentPersistence, isSaved, type FileSaveIssue } from './features/document-session/currentDocumentPersistence'
+import { getEditorWorkspace } from './features/editor/editorWorkspace'
 import { createDocumentDelivery } from './features/document-session/documentDelivery'
 import { createDraftCommitQueue } from './features/local-drafts/draftCommitQueue'
 import { sameRevision, type DocumentSnapshot } from './features/document-session/documentSnapshot'
@@ -207,8 +208,8 @@ import {
 import { AUTO_APP_LOCALE, translateKnownText, useI18n } from './lib/i18n'
 import {
   createRecentDocumentFromLocalDraft,
-  getRecentDocumentListItems,
-  getRecentDocumentPage,
+  normalizeRecentDocuments,
+  RECENT_DOCUMENT_PAGE_SIZE,
   toRecentDocumentListItems,
   type RecentDocumentRecord,
 } from './lib/recentDocuments'
@@ -241,6 +242,10 @@ const homeDeleteSheetOpen = ref(false)
 const homeRenameSheetOpen = ref(false)
 const currentAndroidDocumentCanWrite = ref(false)
 const status = ref('Ready')
+const deliveryStatus = ref('')
+const saveAsStatus = ref('')
+const fileSaveIssue = shallowRef<FileSaveIssue | null>(null)
+const recoveryReloadBlocked = ref(false)
 const homeNotice = ref<string | null>(null)
 const currentScreen = ref<AppScreen>('home')
 const homeTab = ref<HomeTab>(DEFAULT_HOME_TAB)
@@ -347,11 +352,12 @@ watch(appearanceTextSettings, settings => {
 })
 
 // Runs synchronously during setup so the stored theme lands before first paint.
+watch(resolvedAppTheme, theme => applyAppTheme(theme), { immediate: true })
+
 watch(
-  resolvedAppTheme,
-  theme => {
-    applyAppTheme(theme)
-    void applySystemBarsForTheme(isDarkAppTheme(theme))
+  systemPrefersDark,
+  dark => {
+    void applySystemBarsForTheme(dark)
   },
   { immediate: true },
 )
@@ -414,14 +420,13 @@ const documentTitle = computed(() => documentState.value.title)
 // rename, share, and export — it is never localized to a per-locale form.
 const displayDocumentTitle = computed(() => documentTitle.value)
 const recentDocumentRecords = computed(() =>
-  [
+  normalizeRecentDocuments([
     ...localDrafts.value
       .filter(draft => shouldShowLocalDraftRecord(draft.id))
       .map(createRecentDocumentFromLocalDraft),
     ...androidRecentDocuments.value,
-  ],
+  ]),
 )
-const recentActivityDocumentItems = computed(() => getRecentDocumentListItems(recentDocumentRecords.value))
 // The home's "show all" expansion (#151): the resting view keeps the quiet
 // recency cap, the expanded view reads the COMPLETE collection. Ephemeral —
 // never persisted, so paging can never modify the durable stores.
@@ -436,27 +441,16 @@ const recentActivityDocumentItems = computed(() => getRecentDocumentListItems(re
 // only on the home screen.
 const pinnedDocumentIds = computed(() => getPinnedDocumentIds(pinnedDocuments.value))
 const homeListExpanded = ref(false)
-const sortedRecentRecords = computed(() =>
-  getSortedRecentDocumentRecords(recentDocumentRecords.value, documentSettings.value),
-)
 const visibleRecentRecords = computed(() => {
-  if (homeListExpanded.value) {
-    return sortedRecentRecords.value
-  }
-
-  // The resting view = the recency-capped set, plus any PINNED document
-  // beyond the cap — pinning is explicit intent and must keep an item
-  // visible without expanding.
-  const cappedIds = new Set(
-    getRecentDocumentPage(recentDocumentRecords.value).map(record => record.id),
+  const records = recentDocumentRecords.value
+  const visible = homeListExpanded.value ? records : records.filter(
+    (record, index) => index < RECENT_DOCUMENT_PAGE_SIZE || pinnedDocumentIds.value.has(record.id),
   )
-  return sortedRecentRecords.value.filter(
-    record => cappedIds.has(record.id) || pinnedDocumentIds.value.has(record.id),
-  )
+  return getSortedRecentDocumentRecords(visible, documentSettings.value)
 })
 const documentItems = computed(() => toRecentDocumentListItems(visibleRecentRecords.value))
 const hiddenHomeDocumentCount = computed(
-  () => sortedRecentRecords.value.length - visibleRecentRecords.value.length,
+  () => recentDocumentRecords.value.length - visibleRecentRecords.value.length,
 )
 const homeOriginals = computed(() => {
   const byUri = new Map<string, RecentDocumentRecord>()
@@ -659,6 +653,21 @@ const sourceModeEntryCaret = sourceMode.entryCaretOffset
 // setting-driven auto-entry keeps the keyboard closed like the WYSIWYG surface.
 const sourceModeFocusOnEnter = ref(true)
 const readingMode = ref(false)
+const workspace = computed(() => getEditorWorkspace({
+  mode: sourceModeActive.value ? 'source' : readingMode.value ? 'reading' : 'editing',
+  document: documentState.value,
+  status: status.value,
+  fileIssue: fileSaveIssue.value,
+  canWriteOriginal: currentAndroidDocumentCanWrite.value,
+  canKeepDraft: canPersistLocalDrafts(),
+  canKeepRecovery: canPersistAndroidRecoveryDrafts(),
+  canDeliver: canShareCurrentDocument(),
+}))
+// A confirmed recovery only protects the exact contents sent to storage.
+watch([() => documentState.value.markdown, () => documentState.value.sourceUri], () => {
+  fileSaveIssue.value = null
+  setSaveAsStatus('')
+}, { flush: 'sync' })
 const viewerMedia = shallowRef<EditorMedia | null>(null)
 
 function openMediaViewer(media: EditorMedia) {
@@ -1018,6 +1027,9 @@ watch([currentScreen, homeTab, settingsPage, homeSelection.isActive], () => {
 }, { flush: 'sync' })
 
 function resetWorkspace() {
+  recoveryReloadBlocked.value = false
+  fileSaveIssue.value = null
+  setSaveAsStatus('')
   rememberDocumentFolds()
   void persistResumePosition('document replaced')
   resetResumeForNewDocument()
@@ -1053,6 +1065,7 @@ function restoreWorkspace() {
 // SAME document and so must not repeat the destructive "new document is opening"
 // resets. Resume position tracking once the retry succeeds.
 async function retryEditorFromRecovery() {
+  recoveryReloadBlocked.value = false
   const session = documentSession.id
   const statusAfterRecovery =
     status.value === 'Editor failed'
@@ -1081,6 +1094,7 @@ async function retryEditorFromRecovery() {
     promptLocalDraftSaveOnExit: promptLocalDraftSaveOnExit.value,
   })
   if (!handoffPersisted) {
+    recoveryReloadBlocked.value = true
     appLog.warn('editor recovery reload canceled because the handoff could not be persisted')
     return
   }
@@ -1102,23 +1116,12 @@ function shouldPromptLocalDraftSaveToDevice() {
   return promptLocalDraftSaveOnExit.value && isLocalDraftDocument() && hasDraftContent()
 }
 
-function canSaveLocalDraftToAndroidDocument() {
-  return isLocalDraftDocument() && isAndroidDocumentAccessAvailable()
-}
-
 function canSaveAndroidDocumentCopy() {
   return documentState.value.autosaveTarget === 'android-document' && isAndroidDocumentAccessAvailable()
 }
 
 function canShareCurrentDocument() {
   return isAndroidDocumentAccessAvailable()
-}
-
-function canShowEditorActions() {
-  // The action sheet always carries at least the source-mode toggle, so the
-  // menu button no longer hides when the share/save bridges are unavailable
-  // (plain-web runs included); the capability rows still gate themselves.
-  return true
 }
 
 function shouldPromptAndroidExitAfterSaveFailure() {
@@ -1129,16 +1132,25 @@ function shouldPromptAndroidExitAfterSaveFailure() {
   )
 }
 
-function getAndroidExitPromptMessage() {
+// Only a save attempt can update an exit prompt. A late share, PDF or
+// clipboard result can still be shown in the workspace after dismissal.
+function setSaveAsStatus(message: string) {
+  saveAsStatus.value = message
+  deliveryStatus.value = message
+}
+
+function getExitPromptMessage() {
+  if (isLocalDraftDocument() || saveAsStatus.value) return translateKnownText(saveAsStatus.value)
+  if (status.value === 'Autosave failed') return t('app.status.autosaveFailed')
   if (!currentAndroidDocumentCanWrite.value) {
-    return t('editor.exit.androidReadOnlyMessage')
+    return canPersistAndroidRecoveryDrafts() ? t('editor.exit.androidReadOnlyMessage') : t('android.message.readOnly')
   }
 
   if (isCloudSourceUri(documentState.value.sourceUri) && documentState.value.autosaveState === 'save-failed') {
-    return displayStatus.value
+    return workspace.value.reason || displayStatus.value
   }
 
-  return t('editor.exit.androidSaveFailedMessage')
+  return workspace.value.reason || t('editor.exit.androidSaveFailedMessage')
 }
 
 function syncMarkdown(nextStatus: unknown = 'Edited') {
@@ -1201,6 +1213,9 @@ const {
   getEditorElement,
   describeEditorInputState,
   onSelectionContextRequest: handleSelectionContextRequest,
+  onCopyResult: written => {
+    deliveryStatus.value = t(written ? 'editor.link.copied' : 'editor.workspace.copyFailed')
+  },
   logger: editorLog,
 })
 function insertMarkdownAtPendingSelection(markdown: string) {
@@ -1446,16 +1461,17 @@ watch(editorReady, ready => {
   editor?.on('preview-diagram', payload => {
     const diagram = payload as IPreviewDiagramPayload
     const image = diagram.preview.querySelector('svg, img')
-    if (!editor.domNode.contains(diagram.preview) || !image) return
+    if (getEditor() !== editor || !editor.domNode.contains(diagram.preview) || !image) return
     const source = image instanceof HTMLImageElement ? image.src : image
     if (source instanceof SVGSVGElement || typeof source === 'string') {
       openMediaViewer({ source, diagram, label: diagram.label || t('editor.viewer.diagram') })
     }
   })
   editor?.on('preview-image', payload => {
-    const { data, label } = payload as { data: string; label?: string }
-    if (!editor.isReadOnly || !data) return
-    openMediaViewer({ source: data, label: label || t('toolbar.command.image') })
+    const { data, label, originalSrc } = payload as { data: string; label?: string; originalSrc?: string }
+    if (getEditor() !== editor || !editor.isReadOnly || !data) return
+    const original = findPreviewOriginal(data, originalSrc, imageSharingSettings.value)
+    openMediaViewer({ source: data, label: label || t('toolbar.command.image'), original })
   })
 
   if (currentScreen.value === 'editor' && editingSettings.value.sourceCodeModeEnabled) {
@@ -1543,7 +1559,7 @@ function persistAndroidRecentDocuments(nextDocuments: RecentDocumentRecord[]) {
     const stored = writeStoredAndroidRecentDocuments(nextDocuments)
     if (stored) {
       androidRecentDocuments.value = stored
-      if (!draftReadFailed) requestAndroidDocumentGrantCleanup()
+      requestAndroidDocumentGrantCleanup()
       return
     }
   } catch (error) {
@@ -1657,6 +1673,7 @@ const {
   currentScreen,
   documentState,
   status,
+  onSaveAsStatus: setSaveAsStatus,
   homeNotice,
   localDrafts,
   androidRecentDocuments,
@@ -1696,6 +1713,7 @@ const {
     const message = getAndroidDocumentUserMessage(error)
     return recovered ? `${translateKnownText(message)} ${t('app.notice.androidSaveRecovery')}` : message
   },
+  fileSaveIssue,
   appLogger: appLog,
   documentLogger: androidDocumentLog,
   draftLogger: draftLog,
@@ -1704,10 +1722,9 @@ const {
 const { shareCurrentMarkdownDocument, exportCurrentDocumentPdf } = createDocumentDelivery({
   captureCurrentDocument,
   saveSnapshot,
-  hasSaveFailure: () => documentState.value.autosaveState === 'save-failed',
   isCurrent: isCurrentRevision,
   getSessionId: () => documentSession.id,
-  status,
+  deliveryStatus,
   sharingCurrentDocument,
   exportingPdfDocument,
   closeEditorMenu,
@@ -1794,7 +1811,7 @@ const {
   documentLogger: androidDocumentLog,
 })
 async function openDocument(id: string) {
-  const recentDocument = documentItems.value.find(record => record.id === id)
+  const recentDocument = visibleRecentRecords.value.find(record => record.id === id)
   if (!recentDocument) {
     appLog.warn('recent document not found', { id })
     return
@@ -1844,7 +1861,7 @@ async function openDocument(id: string) {
 }
 
 async function openLastEditedDocumentOnStartup() {
-  const recentDocument = recentActivityDocumentItems.value[0]
+  const recentDocument = recentDocumentRecords.value[0]
   if (!recentDocument) {
     return
   }
@@ -1887,6 +1904,7 @@ function openEditorSearch() {
   }
 
   closeEditorMenu()
+  closeEditorToolbar()
   // Also cancels an outline open that is still waiting for the viewport,
   // so the two surfaces can never end up open at the same time.
   closeEditorOutline()
@@ -1936,6 +1954,7 @@ async function saveForExit(snapshot: DocumentSnapshot) {
 
 async function showHome() {
   appLog.info('show recent home')
+  setSaveAsStatus('')
   closeEditorMenu()
   closeEditorToolbar()
   closeEditorOutline()
@@ -1986,6 +2005,7 @@ async function keepAndroidRecoveryAndShowHome() {
   )
   if (!result) return
   if (!result.saved) {
+    setSaveAsStatus('')
     status.value = 'Autosave failed'
     return
   }
@@ -2070,6 +2090,33 @@ function requestLifecycleFlush(reason: string) {
   void persistResumePosition(reason)
 }
 
+// The visible dialog and the hardware Back button share one priority order.
+const backButtonAction = computed(() =>
+  getAppBackButtonAction({
+    currentScreen: currentScreen.value,
+    homeTab: homeTab.value,
+    settingsPage: settingsPage.value,
+    incomingOpenPromptOpen: incomingOpenPromptOpen.value,
+    androidExitPromptOpen: androidExitPromptOpen.value,
+    draftExitPromptOpen: draftExitPromptOpen.value,
+    linkSheetOpen: linkSheetOpen.value,
+    tableSheetOpen: tableSheetOpen.value,
+    editorMenuOpen: editorMenuOpen.value,
+    editorOutlineOpen: editorOutlineOpen.value,
+    editorSearchOpen: editorSearchOpen.value,
+    editorToolbarExpanded: editorToolbarExpanded.value,
+    editorSourceModeActive: workspace.value.mode === 'source',
+    editorReadingModeActive: workspace.value.mode === 'reading',
+    homeSelectionActive: homeSelection.isActive.value,
+    homeSheetOpen: homeDeleteSheetOpen.value || homeRenameSheetOpen.value,
+    cloudBrowserAtRoot: cloudBrowserPath.value.length === 0,
+    cloudBrowserSaveModeActive: cloudBrowserSaveModeActive.value,
+    cloudNameSheetOpen: cloudNameProvider.value !== null,
+    googleDriveFolderPickActive: googleDriveSaveMode.value !== null,
+    cloudSaveInProgress: cloudSaveInProgress.value !== null,
+  }),
+)
+
 async function handleAppBackButton() {
   appLog.info('Android back button pressed', {
     screen: currentScreen.value,
@@ -2089,31 +2136,7 @@ async function handleAppBackButton() {
     return
   }
 
-  const action = getAppBackButtonAction({
-    currentScreen: currentScreen.value,
-    homeTab: homeTab.value,
-    settingsPage: settingsPage.value,
-    incomingOpenPromptOpen: incomingOpenPromptOpen.value,
-    androidExitPromptOpen: androidExitPromptOpen.value,
-    draftExitPromptOpen: draftExitPromptOpen.value,
-    linkSheetOpen: linkSheetOpen.value,
-    tableSheetOpen: tableSheetOpen.value,
-    editorMenuOpen: editorMenuOpen.value,
-    editorOutlineOpen: editorOutlineOpen.value,
-    editorSearchOpen: editorSearchOpen.value,
-    editorToolbarExpanded: editorToolbarExpanded.value,
-    editorSourceModeActive: sourceModeActive.value,
-    editorReadingModeActive: readingMode.value,
-    homeSelectionActive: homeSelection.isActive.value,
-    homeSheetOpen: homeDeleteSheetOpen.value || homeRenameSheetOpen.value,
-    cloudBrowserAtRoot: cloudBrowserPath.value.length === 0,
-    cloudBrowserSaveModeActive: cloudBrowserSaveModeActive.value,
-    cloudNameSheetOpen: cloudNameProvider.value !== null,
-    googleDriveFolderPickActive: googleDriveSaveMode.value !== null,
-    cloudSaveInProgress: cloudSaveInProgress.value !== null,
-  })
-
-  switch (action) {
+  switch (backButtonAction.value) {
     case 'close-incoming-open-prompt':
       keepEditingInsteadOfIncomingOpen()
       return
@@ -2442,7 +2465,7 @@ onMounted(async () => {
 
   // Releases grants left pending by a previous session (for example the app
   // was killed between a recents mutation and its cleanup call).
-  if (!draftReadFailed && recentIndexComplete) requestAndroidDocumentGrantCleanup()
+  requestAndroidDocumentGrantCleanup()
 
   // Restore the only copy of a temporary document before a launch Intent can
   // arrive. Incoming opens must preserve it even while the editor is mounting.
@@ -2548,7 +2571,7 @@ onBeforeUnmount(() => {
     :loading="cloudBrowserLoading"
     :error-message="cloudBrowserError"
     :entries="cloudBrowserEntries"
-    :folder-name="cloudBrowserPath.at(-1)?.name ?? null"
+    :folders="cloudBrowserPath"
     :opening-file-id="cloudOpeningFileId"
     @back="
       cloudBrowserPath.length > 0 ? cloudBrowserNavigateUp() : (currentScreen = 'open-locations')
@@ -2566,11 +2589,12 @@ onBeforeUnmount(() => {
     v-model:table-rows="tableRows"
     v-model:table-columns="tableColumns"
     :document-title="displayDocumentTitle"
-    :status="displayStatus"
+    :workspace="workspace"
+    :delivery-status="translateKnownText(deliveryStatus)"
+    :back-action="backButtonAction"
     :editor-ready="editorReady"
     :editor-failed="editorFailed"
-    :show-editor-actions="canShowEditorActions()"
-    :editor-menu-open="editorMenuOpen"
+    :recovery-reload-blocked="recoveryReloadBlocked"
     :toolbar-visible="toolbarSettings.displayMode !== 'hidden'"
     :toolbar-expanded="editorToolbarExpanded"
     :toolbar-panel="editorToolbarPanel"
@@ -2580,26 +2604,11 @@ onBeforeUnmount(() => {
     :word-count="wordCount"
     :character-count="characterCount"
     :line-count="lineCount"
-    :can-share="canShareCurrentDocument()"
-    :can-export-pdf="canShareCurrentDocument()"
-    :can-save-to-device="canSaveLocalDraftToAndroidDocument()"
-    :can-save-copy="canSaveAndroidDocumentCopy()"
     :sharing="sharingCurrentDocument"
     :exporting-pdf="exportingPdfDocument"
     :saving-to-device="savingLocalDraftToAndroid"
     :saving-copy="savingAndroidDocumentCopy"
-    :link-sheet-open="linkSheetOpen"
-    :table-sheet-open="tableSheetOpen"
-    :draft-exit-prompt-open="draftExitPromptOpen"
-    :draft-can-save-to-device="canSaveLocalDraftToAndroidDocument()"
-    :draft-can-keep-local="canPersistLocalDrafts()"
-    :draft-saving="savingLocalDraftToAndroid"
-    :android-exit-prompt-open="androidExitPromptOpen"
-    :android-exit-message="getAndroidExitPromptMessage()"
-    :android-can-save-copy="canSaveAndroidDocumentCopy()"
-    :android-can-keep-recovery="canPersistAndroidRecoveryDrafts()"
-    :android-saving="savingAndroidDocumentCopy"
-    :incoming-open-prompt-open="incomingOpenPromptOpen"
+    :exit-message="getExitPromptMessage()"
     :incoming-open-name="incomingOpenName"
     :text-direction="appearanceTextSettings.textDirection"
     :editor-style-vars="editorStyleVars"
@@ -2618,12 +2627,9 @@ onBeforeUnmount(() => {
     :search-replace-value="editorSearchReplaceValue"
     :search-case-sensitive="editorSearchCaseSensitive"
     :search-replace-all-count="editorSearchReplaceAllCount"
-    :outline-open="editorOutlineOpen"
     :outline-items="editorOutlineItems"
     :resume-card-visible="resumeCardVisible"
     :resume-card-text="resumeCardText"
-    :reading-mode="readingMode"
-    :source-mode-active="sourceModeActive"
     :source-text="sourceModeText"
     :source-entry-caret="sourceModeEntryCaret"
     :source-focus-on-enter="sourceModeFocusOnEnter"
@@ -2635,6 +2641,9 @@ onBeforeUnmount(() => {
         sourceMode.updateText(value, caret)
     "
     @back="showHome"
+    @cancel-exit="handleAppBackButton"
+    @retry-save="flushCurrentDocument('retry save')"
+    @dismiss-delivery="setSaveAsStatus('')"
     @retry-editor="retryEditorFromRecovery"
     @search="openEditorSearch"
     @close-search="closeEditorSearch()"
@@ -2718,7 +2727,7 @@ onBeforeUnmount(() => {
     class="save-flow-screen"
     role="dialog"
     aria-modal="true"
-    aria-labelledby="cloud-browser-title"
+    aria-labelledby="cloud-browser-title cloud-browser-folder"
     tabindex="-1"
     @keydown="onOneDriveSaveScreenKeydown"
   >
@@ -2728,12 +2737,13 @@ onBeforeUnmount(() => {
       :loading="cloudBrowserLoading"
       :error-message="cloudBrowserError"
       :entries="cloudBrowserEntries"
-      :folder-name="cloudBrowserPath.at(-1)?.name ?? null"
+      :folders="cloudBrowserPath"
       :opening-file-id="cloudOpeningFileId"
       :save-mode="true"
       @back="
         cloudBrowserPath.length > 0 ? cloudBrowserNavigateUp() : cancelOneDriveSaveFolderPick()
       "
+      @cancel="cancelOneDriveSaveFolderPick"
       @connect="connectOneDrive"
       @open-entry="handleCloudEntryOpen"
       @retry="loadCloudFolder"

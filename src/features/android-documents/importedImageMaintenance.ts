@@ -60,13 +60,15 @@ export async function cleanupUnusedImportedImages(options: ImportedImageMaintena
   if (initial.status === 'missing') return null
   if (initial.status !== 'complete') throw new ImportedImageCleanupBlockedError()
 
-  const registryKey = JSON.stringify(initial.registry)
   const referencedFileNames = new Set(initial.registry.protectedFileNames)
   function collectReferences(markdown: string) {
     for (const name of collectMarkTextLocalImageFileNames(markdown)) referencedFileNames.add(name)
   }
   collectReferences(options.currentDocument.markdown)
   for (const draft of options.localDrafts) collectReferences(draft.markdown)
+  if (initial.registry.managedFileNames.every(name => referencedFileNames.has(name))) return null
+
+  const registryKey = JSON.stringify(initial.registry)
   let unreadableDocumentCount = 0
 
   // Unsaved edits may already have removed the last image reference from

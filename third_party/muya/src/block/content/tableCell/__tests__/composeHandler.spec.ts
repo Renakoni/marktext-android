@@ -1,16 +1,11 @@
 // @vitest-environment happy-dom
 
 import type Content from '../../../base/content';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Muya } from '../../../../muya';
 
-// `TableCellContent.composeHandler` (tableCell/index.ts) guards an empty cell
-// against the IME bug where composing CJK in an empty contenteditable table
-// cell corrupts the table: on `compositionstart` it seeds a zero-width space
-// (`\u200B`) ONLY when the cell is empty, and on `compositionend` it strips the
-// trailing char (the committed text is inserted before the seed, so the seed
-// ends up last) leaving the clean text. The e2e ime.spec.ts deliberately seeds
-// a NON-empty cell to avoid this branch, so the empty-cell path is unit-only.
+// Empty cells share the soft-break composition anchor. An IME can insert
+// before it or replace the seed entirely. Never strip the last user character.
 
 const ZWSP = '\u200B';
 
@@ -68,17 +63,11 @@ function composeEvent(type: 'compositionstart' | 'compositionend'): Event {
     return { type } as unknown as Event;
 }
 
-// `_hasZeroWidthSpaceAtBeginning` is a private flag; the spec reads it to prove
-// the guard fired (test files are exempt from muya's strict cast rule).
-function zwspFlag(cell: Content): boolean {
-    return (cell as unknown as { _hasZeroWidthSpaceAtBeginning: boolean })._hasZeroWidthSpaceAtBeginning;
-}
-
 // A table with an empty first header cell and non-empty cells elsewhere.
 const TABLE = '|  | b |\n| --- | --- |\n| c | d |\n';
 
 describe('tableCellContent.composeHandler — empty-cell ZWSP guard', () => {
-    it('compositionstart in an EMPTY cell seeds a zero-width space and sets the flag', async () => {
+    it('compositionstart in an EMPTY cell places the caret before a zero-width space', async () => {
         const muya = bootMuya(TABLE);
         await flush();
         const cell = tableCells(muya)[0];
@@ -89,7 +78,8 @@ describe('tableCellContent.composeHandler — empty-cell ZWSP guard', () => {
         cell.composeHandler(composeEvent('compositionstart'));
 
         expect(cell.domNode!.textContent).toBe(ZWSP);
-        expect(zwspFlag(cell)).toBe(true);
+        expect(document.getSelection()?.anchorNode).toBe(cell.domNode!.firstChild);
+        expect(document.getSelection()?.anchorOffset).toBe(0);
     });
 
     it('compositionstart in a NON-empty cell does NOT seed a zero-width space', async () => {
@@ -105,7 +95,6 @@ describe('tableCellContent.composeHandler — empty-cell ZWSP guard', () => {
 
         expect(cell.domNode!.textContent).not.toContain(ZWSP);
         expect(cell.domNode!.textContent).toBe(before);
-        expect(zwspFlag(cell)).toBe(false);
     });
 
     it('compositionend strips the trailing seed, leaving the committed CJK text', async () => {
@@ -115,24 +104,44 @@ describe('tableCellContent.composeHandler — empty-cell ZWSP guard', () => {
         muya.editor.activeContentBlock = cell;
         cell.setCursor(0, 0, true);
 
-        // compositionstart seeds the ZWSP and arms the flag.
         cell.composeHandler(composeEvent('compositionstart'));
-        expect(zwspFlag(cell)).toBe(true);
-
-        // The browser commits `你好` before the seed, then `compositionend`'s
-        // base inputHandler syncs the DOM into `this.text`. Isolate the
-        // tableCell strip branch: stub inputHandler (covered elsewhere, and
-        // depends on real-browser composition) and present the synced text.
-        vi.spyOn(cell, 'inputHandler').mockImplementation(() => {});
-        cell.text = `你好${ZWSP}`;
-
-        cell.composeHandler(composeEvent('compositionend'));
+        const anchor = cell.domNode!.firstChild as Text;
+        anchor.insertData(0, '你好');
+        document.getSelection()?.collapse(anchor, 2);
+        cell.composeHandler(new CompositionEvent('compositionend', { data: '你好' }));
 
         expect(cell.text).toBe('你好');
         expect(cell.text).not.toContain(ZWSP);
-        expect(zwspFlag(cell)).toBe(false);
+        expect(cell.domNode!.textContent).toBe('你好');
         const cursor = cell.getCursor();
         expect(cursor).not.toBeNull();
         expect(cursor!.start.offset).toBe('你好'.length);
+    });
+
+    it.each(['你好', '你好👩‍💻', '你\u200B好'])('keeps the final character when the IME replaces the seed with %s', async (text) => {
+        const muya = bootMuya(TABLE);
+        await flush();
+        const cell = tableCells(muya)[0];
+        cell.setCursor(0, 0, true);
+        cell.composeHandler(composeEvent('compositionstart'));
+        cell.domNode!.textContent = text;
+        cell.setCursor(text.length, text.length);
+        cell.composeHandler(new CompositionEvent('compositionend', { data: text }));
+        expect(cell.text).toBe(text);
+        expect(cell.domNode!.textContent).toBe(text);
+    });
+
+    it('removes the empty-cell seed without reclaiming a lost selection', async () => {
+        const muya = bootMuya(TABLE);
+        await flush();
+        const cell = tableCells(muya)[0];
+        cell.setCursor(0, 0, true);
+        cell.composeHandler(composeEvent('compositionstart'));
+        (cell.domNode!.firstChild as Text).insertData(0, '中文');
+        document.getSelection()?.removeAllRanges();
+        cell.finishComposition();
+        expect(cell.text).toBe('中文');
+        expect(cell.domNode!.textContent).toBe('中文');
+        expect(document.getSelection()?.rangeCount).toBe(0);
     });
 });

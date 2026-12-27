@@ -4,6 +4,7 @@ import android.content.ClipData;
 import android.content.ClipDescription;
 import android.content.ContentResolver;
 import android.content.Context;
+import android.content.Intent;
 import android.content.UriPermission;
 import android.net.Uri;
 import android.util.Log;
@@ -15,12 +16,14 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
@@ -44,7 +47,7 @@ final class SharePreparation {
 
     private final File directory;
     private final File importedImageDirectory;
-    private final Map<String, Uri> readableLinks = new LinkedHashMap<>();
+    private Map<String, Uri> readableLinks = Collections.emptyMap();
     private ContentResolver linkedResolver;
     private final Set<String> usedImageNames = new HashSet<>();
     final Map<String, File> images = new LinkedHashMap<>();
@@ -108,6 +111,14 @@ final class SharePreparation {
     // A URI in Markdown is not permission to read the referenced document.
     void includeLinkedImages(ContentResolver resolver, Map<String, DocumentGrantPolicy.Entry> ledger) {
         linkedResolver = resolver;
+        readableLinks = readableImageLinks(resolver, ledger);
+    }
+
+    static Map<String, Uri> readableImageLinks(
+        ContentResolver resolver, Map<String, DocumentGrantPolicy.Entry> ledger
+    ) {
+        if (ledger.isEmpty()) return Collections.emptyMap();
+        Map<String, Uri> readableLinks = new LinkedHashMap<>();
         for (UriPermission permission : resolver.getPersistedUriPermissions()) {
             Uri uri = permission.getUri();
             DocumentGrantPolicy.Entry entry = ledger.get(uri.toString());
@@ -116,6 +127,20 @@ final class SharePreparation {
                 readableLinks.put(uri.toString(), uri);
             }
         }
+        return readableLinks;
+    }
+
+    static Uri originalImageUri(Context context, String source, Supplier<Map<String, Uri>> links) {
+        Matcher matcher = MARKTEXT_IMAGE_SOURCE_PATTERN.matcher(source);
+        if (!matcher.matches()) {
+            return null;
+        }
+        if ("local".equalsIgnoreCase(matcher.group(1))) {
+            File imports = new File(context.getFilesDir(), AndroidDocumentsPlugin.IMPORTED_IMAGE_DIRECTORY);
+            File file = importedImageFile(imports, matcher.group(2));
+            return file == null ? null : Uri.fromFile(file);
+        }
+        return links.get().get(Uri.decode(matcher.group(2)));
     }
 
     String prepareMarkdown(String markdown, JSONArray ranges) {
@@ -195,6 +220,18 @@ final class SharePreparation {
         return Uri.encode(fileName).replace("(", "%28").replace(")", "%29").replace("'", "%27");
     }
 
+    static Intent buildExportIntent(Context context, File file, String mimeType) {
+        Uri uri = FileProvider.getUriForFile(context, context.getPackageName() + ".fileprovider", file);
+        Intent intent = new Intent(Intent.ACTION_SEND);
+        intent.setType(mimeType);
+        intent.putExtra(Intent.EXTRA_STREAM, uri);
+        intent.putExtra(Intent.EXTRA_TITLE, file.getName());
+        intent.putExtra(Intent.EXTRA_SUBJECT, file.getName());
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        intent.setClipData(ClipData.newUri(context.getContentResolver(), file.getName(), uri));
+        return intent;
+    }
+
     static ClipData buildShareClipData(Context context, String suggestedName, ArrayList<Uri> streamUris) {
         ClipData clipData = ClipData.newUri(context.getContentResolver(), suggestedName, streamUris.get(0));
         for (int index = 1; index < streamUris.size(); index++) {
@@ -211,7 +248,7 @@ final class SharePreparation {
         return createShareDirectory(context, PDF_EXPORT_CACHE_DIRECTORY);
     }
 
-    private static File createShareDirectory(Context context, String root) throws IOException {
+    static File createShareDirectory(Context context, String root) throws IOException {
         // A receiver may open an earlier URI after another share with the same display name.
         File directory = new File(new File(context.getCacheDir(), root), UUID.randomUUID().toString());
         if (!directory.mkdirs()) {
@@ -225,7 +262,7 @@ final class SharePreparation {
         if (png.length == 0) {
             throw new IOException("Image export was empty");
         }
-        File image = new File(createShareDirectory(context), "Image.png");
+        File image = new File(ImageShare.createDirectory(context), "Image.png");
         try (FileOutputStream output = new FileOutputStream(image)) {
             output.write(png);
         }
@@ -312,7 +349,7 @@ final class SharePreparation {
             String filePath = file.getCanonicalPath();
             return filePath.startsWith(directoryPath + File.separator);
         } catch (IOException ex) {
-            Log.w(TAG, "Could not validate file path", ex);
+            Log.w(TAG, "Could not validate file path");
             return false;
         }
     }

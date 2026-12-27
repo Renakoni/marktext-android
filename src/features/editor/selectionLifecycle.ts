@@ -32,6 +32,7 @@ export interface EditorSelectionLifecycleOptions {
    * double-tap word select, insertion-caret menu).
    */
   onSelectionContextRequest?: () => void
+  onCopyResult?: (written: boolean) => void
   logger: SelectionLogger
 }
 
@@ -60,9 +61,26 @@ export interface EditorSelectionLifecycle {
 export function createEditorSelectionLifecycle(
   options: EditorSelectionLifecycleOptions,
 ): EditorSelectionLifecycle {
-  let nativeSelectionTapCleanup: (() => Promise<void>) | null = null
-  let nativeSelectionContextCleanup: (() => Promise<void>) | null = null
-  let outsideTapGeneration = 0
+  const nativeCleanups: Array<() => Promise<void>> = []
+  let listenerGeneration = 0
+  let gestureGeneration = 0
+  let stopWatchingSelection: (() => void) | null = null
+
+  function currentEditor() {
+    if (options.currentScreen.value !== 'editor' || !options.editorReady.value) return null
+    const editor = options.getEditor()
+    // Source mode keeps Muya mounted behind a hidden shell.
+    return editor?.domNode.checkVisibility?.() === false ? null : editor
+  }
+
+  function ownsRange(editor: MuyaEditor, range: Range) {
+    return editor === currentEditor() && editor.domNode.contains(range.commonAncestorContainer)
+  }
+
+  function beginGesture() {
+    stopWatchingSelection?.()
+    return ++gestureGeneration
+  }
 
   function captureEditorSelection() {
     return captureSelectionWithin(
@@ -73,26 +91,8 @@ export function createEditorSelectionLifecycle(
   // The Android tap that presses a toolbar button can collapse the selection
   // before the command handler runs; put the captured selection back so the
   // clipboard commands still have a range to operate on.
-  function restoreEditorSelectionIfCollapsed(restoreRange: Range | null) {
-    if (!restoreRange || restoreRange.collapsed) {
-      return
-    }
-
-    const selection = document.getSelection()
-    if (!selection || (selection.rangeCount > 0 && !selection.isCollapsed)) {
-      return
-    }
-
-    try {
-      selection.removeAllRanges()
-      selection.addRange(restoreRange)
-    } catch (error) {
-      options.logger.debug('selection restore skipped', { error })
-    }
-  }
-
   function restoreEditorSelectionRange(activeEditor: MuyaEditor, restoreRange: Range | null) {
-    if (!restoreRange || restoreRange.collapsed) {
+    if (!restoreRange || restoreRange.collapsed || !ownsRange(activeEditor, restoreRange)) {
       return false
     }
 
@@ -102,8 +102,10 @@ export function createEditorSelectionLifecycle(
     }
 
     try {
-      selection.removeAllRanges()
-      selection.addRange(restoreRange.cloneRange())
+      if (!liveSelectionMatchesRange(restoreRange)) {
+        selection.removeAllRanges()
+        selection.addRange(restoreRange.cloneRange())
+      }
       syncMuyaSelectionFromDom(activeEditor)
       return true
     } catch (error) {
@@ -163,31 +165,10 @@ export function createEditorSelectionLifecycle(
       return false
     }
 
-    selectionController.setSelection(liveSelection.anchor, liveSelection.focus)
+    // Replacing an identical native range drops Chromium's selection handles.
+    selectionController.adoptSelection(liveSelection.anchor, liveSelection.focus, 'user-pointer')
     activeEditor.editor.activeContentBlock = liveSelection.focus.block
     return true
-  }
-
-  function restoreCollapsedEditorRange(activeEditor: MuyaEditor, range: Range | null) {
-    if (!range || !range.collapsed) {
-      return false
-    }
-
-    const selection = document.getSelection()
-    if (!selection) {
-      return false
-    }
-
-    try {
-      selection.removeAllRanges()
-      selection.addRange(range.cloneRange())
-      focusEditorDomNode(activeEditor)
-      syncMuyaSelectionFromDom(activeEditor)
-      return true
-    } catch (error) {
-      options.logger.debug('collapsed selection restore skipped', { error })
-      return false
-    }
   }
 
   function collapseEditorSelectionToRangeEdge(
@@ -195,7 +176,7 @@ export function createEditorSelectionLifecycle(
     range: Range | null,
     edge: 'start' | 'end',
   ) {
-    if (!range) {
+    if (!range || !ownsRange(activeEditor, range)) {
       return false
     }
 
@@ -222,13 +203,7 @@ export function createEditorSelectionLifecycle(
   // caret restores in place; an expanded selection collapses to its end so a
   // block insert lands after the selected content instead of replacing it.
   function restoreEditorInsertionCaret(activeEditor: MuyaEditor, range: Range | null) {
-    if (!range) {
-      return false
-    }
-
-    return range.collapsed
-      ? restoreCollapsedEditorRange(activeEditor, range)
-      : collapseEditorSelectionToRangeEdge(activeEditor, range, 'end')
+    return collapseEditorSelectionToRangeEdge(activeEditor, range, 'end')
   }
 
   function clearEditorSelectionIfStillExpanded(activeEditor: MuyaEditor) {
@@ -250,116 +225,85 @@ export function createEditorSelectionLifecycle(
   async function finishEditorSelectionActionModeAndRestoreCaret(
     reason: string,
     activeEditor: MuyaEditor,
-    caretRange: Range | null,
+    caret: Range | null,
+    generation: number,
   ) {
-    const finished = await finishEditorSelectionActionMode(reason)
-    if (finished && caretRange) {
-      restoreCollapsedEditorRange(activeEditor, caretRange)
+    if (generation !== gestureGeneration || activeEditor !== currentEditor()) return
+    if (!caret || !caret.collapsed || !ownsRange(activeEditor, caret)) {
+      await finishEditorSelectionActionMode(reason)
+      return
     }
-    return finished
+
+    // A native finish can clear the DOM selection on the following frame.
+    // A different caret or range at any point belongs to a newer interaction,
+    // even when Blink then clears it too (#205).
+    const initialFocus = document.activeElement
+    let superseded = false
+    const watch = () => {
+      if (document.getSelection()?.rangeCount && !liveSelectionMatchesRange(caret)) {
+        superseded = true
+      }
+    }
+    const stop = () => {
+      document.removeEventListener('selectionchange', watch)
+      if (stopWatchingSelection === stop) stopWatchingSelection = null
+    }
+    document.addEventListener('selectionchange', watch)
+    stopWatchingSelection = stop
+    try {
+      if (!(await finishEditorSelectionActionMode(reason))) return
+      watch()
+      await waitForSelectionGestureToSettle()
+      watch()
+      if (
+        !superseded && generation === gestureGeneration &&
+        !document.getSelection()?.rangeCount && !activeEditor.editor.isComposing &&
+        (document.activeElement === initialFocus || document.activeElement === document.body)
+      ) {
+        restoreEditorInsertionCaret(activeEditor, caret)
+      }
+    } finally {
+      stop()
+    }
   }
 
   function finishSelectionToolbarOutsideTap(caretRange: Range | null) {
-    const generation = ++outsideTapGeneration
-    const activeEditor = options.editorReady.value ? options.getEditor() : null
-    if (!activeEditor) {
+    const activeEditor = currentEditor()
+    if (!activeEditor) return
+    const generation = beginGesture()
+    if (!caretRange?.collapsed || !restoreEditorInsertionCaret(activeEditor, caretRange)) {
       void finishEditorSelectionActionMode('selection-toolbar-outside-tap')
       return
     }
 
-    if (!caretRange) {
-      void finishEditorSelectionActionMode('selection-toolbar-outside-tap')
-      return
-    }
-
-    // Give the current touch + synthesized mouse sequence one paint boundary
-    // to settle. A quick third tap can upgrade the caret to Blink's paragraph
-    // selection after touchend; finishing ActionMode before that happens lets
-    // the stale dismissal overwrite the newer selection (#205).
-    restoreCollapsedEditorRange(activeEditor, caretRange)
-    void waitForSelectionGestureToSettle().then(async () => {
-      if (generation !== outsideTapGeneration || !liveSelectionMatchesRange(caretRange)) {
-        options.logger.debug('selection toolbar outside tap superseded before finish', {
-          generation,
-        })
-        return
-      }
-
-      // ActionMode.finish() crosses JNI and can itself clear the DOM range.
-      // Remember any DIFFERENT non-empty selection observed while it is in
-      // flight, so a newer word/paragraph selection cannot be mistaken for
-      // the native clear and replaced with this request's old caret.
-      let ownershipLost = false
-      const watchOwnership = () => {
-        const selection = document.getSelection()
-        if (
-          selection &&
-          selection.rangeCount > 0 &&
-          !selection.isCollapsed &&
-          !liveSelectionMatchesRange(caretRange)
-        ) {
-          ownershipLost = true
-        }
-      }
-      document.addEventListener('selectionchange', watchOwnership)
-
-      let finished: boolean
-      try {
-        finished = await finishEditorSelectionActionMode('selection-toolbar-outside-tap')
-        if (finished) {
-          // The native bridge resolves immediately after ActionMode.finish(),
-          // while Chromium may publish its resulting selectionchange on the
-          // following frame. Keep the ownership watch alive through that
-          // boundary before deciding whether the old caret may be restored.
-          await waitForSelectionGestureToSettle()
-        }
-      } finally {
-        document.removeEventListener('selectionchange', watchOwnership)
-      }
-
-      if (!finished) {
-        return
-      }
-
-      const selection = document.getSelection()
-      const nativeClearedSelection = !selection || selection.rangeCount === 0
-      if (
-        generation === outsideTapGeneration &&
-        !ownershipLost &&
-        (nativeClearedSelection || liveSelectionMatchesRange(caretRange))
-      ) {
-        restoreCollapsedEditorRange(activeEditor, caretRange)
-        options.logger.debug('selection toolbar outside tap dismissed', {
-          restoredCaret: true,
-        })
-      } else {
-        options.logger.debug('selection toolbar outside tap superseded during finish', {
-          generation,
-        })
+    // Let Blink upgrade a quick third tap to a paragraph selection first.
+    void waitForSelectionGestureToSettle().then(() => {
+      if (liveSelectionMatchesRange(caretRange)) {
+        return finishEditorSelectionActionModeAndRestoreCaret(
+          'selection-toolbar-outside-tap', activeEditor, caretRange, generation,
+        )
       }
     })
-  }
-
-  function getSelectionTextFallback(range: Range | null) {
-    const rangeText = range?.toString() ?? ''
-    if (rangeText.length > 0) {
-      return rangeText
-    }
-
-    return document.getSelection()?.toString() ?? ''
   }
 
   async function runSelectionToolbarCommand(
     commandId: SelectionToolbarCommandId,
     restoreRange: Range | null,
   ) {
-    const activeEditor = options.editorReady.value ? options.getEditor() : null
-    if (!activeEditor || (activeEditor.isReadOnly && (commandId === 'cut' || commandId === 'paste'))) {
-      return
-    }
+    const activeEditor = currentEditor()
+    const mutating = commandId === 'cut' || commandId === 'paste'
+    if (!activeEditor || (mutating && activeEditor.isReadOnly)) return
+    const generation = beginGesture()
+    const isCurrent = () =>
+      generation === gestureGeneration && activeEditor === currentEditor() &&
+      !(mutating && activeEditor.isReadOnly)
 
     try {
       const rangeBeforeCommand = restoreRange?.cloneRange() ?? getCurrentSelectionRangeClone()
+      if (
+        rangeBeforeCommand && !ownsRange(activeEditor, rangeBeforeCommand) &&
+        (restoreRange || !activeEditor.editor.selection.image)
+      ) return
       if (options.androidInputDiagnosticsEnabled.value) {
         options.logger.debug('selection command state', {
           commandId,
@@ -369,92 +313,56 @@ export function createEditorSelectionLifecycle(
         })
       }
       if (commandId === 'copy' || commandId === 'cut') {
+        const reportCopy = (written: boolean) => {
+          if (commandId === 'copy') options.onCopyResult?.(written)
+        }
         // Image selection lives in Muya, without a corresponding DOM text range.
         // Restoring the old caret first would clear the selected image.
         const { selection, clipboard } = activeEditor.editor
         const image = selection.image
         if (image && !restoreRange) {
           const { block, token } = image
-          const isCurrent = () =>
+          const imageIsCurrent = () =>
             selection.image === image &&
             !!block.domNode &&
             activeEditor.domNode.contains(block.domNode) &&
             block.text.slice(token.range.start, token.range.end) === token.raw
-          if (!isCurrent() || !token.raw) return
+          if (!imageIsCurrent() || !token.raw) return
           const payload = clipboard.getClipboardData()
           const written = isAndroidSelectionControlAvailable()
             ? await writeAndroidClipboardText(payload.text, token.attrs.src)
             : await copyTextToClipboard(payload.text)
-          if (
-            written &&
-            options.currentScreen.value === 'editor' &&
-            options.editorReady.value &&
-            options.getEditor() === activeEditor &&
-            isCurrent()
-          ) {
+          if (!isCurrent() || !imageIsCurrent()) return
+          reportCopy(written)
+          if (written) {
             if (commandId === 'cut') clipboard.cutSelectionToClipboardData(payload)
             else selection.clearImage()
           }
           return
         }
 
-        const restoredRange = restoreEditorSelectionRange(activeEditor, rangeBeforeCommand)
-        if (!restoredRange) {
-          restoreEditorSelectionIfCollapsed(restoreRange)
-        }
+        if (!rangeBeforeCommand || !restoreEditorSelectionRange(activeEditor, rangeBeforeCommand)) return
 
-        if (isAndroidSelectionControlAvailable()) {
-          // Deterministic Android path: serialize the selection with Muya's own
-          // clipboard pipeline and write it through the native clipboard bridge.
-          // This avoids depending on execCommand + ClipboardEvent behavior in
-          // OEM WebViews, which cannot be debugged remotely.
-          const fallbackSelectionText = getSelectionTextFallback(rangeBeforeCommand)
-          const payload = activeEditor.editor.clipboard.getClipboardData()
-          const clipboardText = payload.text || fallbackSelectionText
-          if (!clipboardText) {
-            options.logger.warn('selection clipboard payload empty, command skipped', {
-              commandId,
-              hadRestoreRange: Boolean(rangeBeforeCommand),
-            })
-            return
-          }
-
-          const written = await writeAndroidClipboardText(clipboardText)
-          if (!written) {
-            options.logger.warn('android clipboard write failed', { commandId })
-            return
-          }
-          // The bridge is asynchronous. A live Range can also change its text
-          // while retaining the same endpoints.
-          if (
-            options.currentScreen.value !== 'editor' ||
-            !options.editorReady.value ||
-            options.getEditor() !== activeEditor ||
-            !rangeBeforeCommand ||
-            !liveSelectionMatchesRange(rangeBeforeCommand) ||
-            rangeBeforeCommand.toString() !== fallbackSelectionText
-          ) {
-            return
-          }
-          if (commandId === 'cut') {
-            activeEditor.editor.clipboard.cutSelectionToClipboardData(payload)
-          }
+        // Let Muya handle a browser clipboard event when available. Otherwise
+        // confirm the write before changing either the text or the selection.
+        const native = isAndroidSelectionControlAvailable()
+        if (!native && document.execCommand?.(commandId)) {
+          reportCopy(true)
         } else {
-          // Web path: execCommand routes through Muya's document-level copy/cut
-          // handlers, which own Markdown serialization and history-safe deletion.
-          const executed = document.execCommand(commandId)
-          if (!executed) {
-            const selectionText = document.getSelection()?.toString() ?? ''
-            const written
-              = selectionText.length > 0 && (await writeAndroidClipboardText(selectionText))
-            if (commandId === 'cut' && written) {
-              activeEditor.editor.clipboard.cutHandler()
-            }
-            options.logger.warn('selection execCommand rejected, used clipboard fallback', {
-              commandId,
-              written,
-            })
+          const selectedText = rangeBeforeCommand.toString()
+          const payload = clipboard.getClipboardData()
+          const text = payload.text || selectedText
+          if (!text) return reportCopy(false)
+          const written = native ? await writeAndroidClipboardText(text) : await copyTextToClipboard(text)
+          // A live Range can change its text while retaining the same endpoints.
+          if (!isCurrent() || !liveSelectionMatchesRange(rangeBeforeCommand)
+            || rangeBeforeCommand.toString() !== selectedText) return
+          reportCopy(written)
+          if (!written) {
+            options.logger.warn('selection clipboard write failed', { commandId })
+            return
           }
+          if (commandId === 'cut') clipboard.cutSelectionToClipboardData({ ...payload, text })
         }
 
         if (commandId === 'copy') {
@@ -473,6 +381,7 @@ export function createEditorSelectionLifecycle(
           `selection-toolbar-${commandId}`,
           activeEditor,
           getCurrentSelectionRangeClone(),
+          generation,
         )
       } else if (commandId === 'paste') {
         const restored = restoreEditorSelectionRange(activeEditor, restoreRange)
@@ -484,10 +393,12 @@ export function createEditorSelectionLifecycle(
           syncMuyaSelectionFromDom(activeEditor)
         }
         await activeEditor.editor.clipboard.pasteFromClipboard()
+        if (!isCurrent()) return
         await finishEditorSelectionActionModeAndRestoreCaret(
           'selection-toolbar-paste',
           activeEditor,
           getCurrentSelectionRangeClone(),
+          generation,
         )
       } else {
         // Prefer the native select-all: it keeps Chromium's touch-selection
@@ -496,7 +407,7 @@ export function createEditorSelectionLifecycle(
         const nativeSelectAll
           = isAndroidSelectionControlAvailable()
             && (await performAndroidNativeSelectAll('selection-toolbar'))
-        if (!nativeSelectAll) {
+        if (!nativeSelectAll && isCurrent()) {
           activeEditor.selectAll()
         }
       }
@@ -519,14 +430,10 @@ export function createEditorSelectionLifecycle(
   }
 
   function handleNativeSelectionTap(event: AndroidSelectionTapEvent) {
-    if (options.currentScreen.value !== 'editor' || !options.editorReady.value) {
-      return
-    }
-
-    const selection = document.getSelection()
-    if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
-      return
-    }
+    const editor = currentEditor()
+    if (!editor) return
+    const range = captureSelectionWithin(editor.domNode)
+    if (!range || range.collapsed) return
 
     const hitElement = document.elementFromPoint(event.x, event.y)
     if (hitElement?.closest('[data-testid="mobile-selection-toolbar"]')) {
@@ -543,43 +450,51 @@ export function createEditorSelectionLifecycle(
   }
 
   function handleNativeSelectionContextRequest() {
-    if (options.currentScreen.value !== 'editor' || !options.editorReady.value) {
-      return
+    if (!currentEditor()) return
+    if (options.androidInputDiagnosticsEnabled.value) {
+      options.logger.debug('editor selection menu requested', options.describeEditorInputState())
     }
-
     options.onSelectionContextRequest?.()
   }
 
-  async function installNativeSelectionTapListener() {
-    await uninstallNativeSelectionTapListener()
-    nativeSelectionTapCleanup = await addAndroidSelectionTapListener(handleNativeSelectionTap)
-    if (options.onSelectionContextRequest) {
-      nativeSelectionContextCleanup = await addAndroidSelectionContextListener(
-        handleNativeSelectionContextRequest,
-      )
+  async function removeNativeListener(cleanup: () => Promise<void>) {
+    try {
+      await cleanup()
+    } catch (error) {
+      options.logger.debug('native selection listener cleanup failed', { error })
     }
   }
 
+  async function installNativeSelectionTapListener() {
+    const previous = uninstallNativeSelectionTapListener()
+    const generation = listenerGeneration
+    const editor = options.getEditor()
+    const isCurrent = () => generation === listenerGeneration && options.getEditor() === editor
+    await previous
+    if (!editor || !isCurrent()) return
+
+    // Capacitor may deliver an event before registration resolves, or queue
+    // one after remove(). Bind both callbacks and handles to this install.
+    async function retain(registration: Promise<(() => Promise<void>) | null>) {
+      const cleanup = await registration
+      if (!cleanup) return
+      if (isCurrent()) nativeCleanups.push(cleanup)
+      else await removeNativeListener(cleanup)
+    }
+    await Promise.all([
+      retain(addAndroidSelectionTapListener(event => {
+        if (isCurrent()) handleNativeSelectionTap(event)
+      })),
+      options.onSelectionContextRequest && retain(addAndroidSelectionContextListener(() => {
+        if (isCurrent()) handleNativeSelectionContextRequest()
+      })),
+    ])
+  }
+
   async function uninstallNativeSelectionTapListener() {
-    outsideTapGeneration += 1
-    const cleanup = nativeSelectionTapCleanup
-    const contextCleanup = nativeSelectionContextCleanup
-    nativeSelectionTapCleanup = null
-    nativeSelectionContextCleanup = null
-    if (cleanup) {
-      try {
-        await cleanup()
-      } catch (error) {
-        options.logger.debug('native selection tap listener cleanup failed', { error })
-      }
-    }
-    if (contextCleanup) {
-      try {
-        await contextCleanup()
-      } catch (error) {
-        options.logger.debug('native selection context listener cleanup failed', { error })
-      }
-    }
+    listenerGeneration += 1
+    beginGesture()
+    await Promise.all(nativeCleanups.splice(0).map(removeNativeListener))
   }
 
   return {

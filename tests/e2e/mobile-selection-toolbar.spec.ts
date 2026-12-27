@@ -174,6 +174,35 @@ for (const action of ['cut', 'insert', 'delete'] as const) {
   })
 }
 
+test('native select all can hit the editor underneath the old selection toolbar', async ({ page }) => {
+  await installAndroidAppMock(page)
+  await openDraft(page)
+  await selectParagraph(page, 'Alpha bravo')
+  const toolbar = page.getByTestId('mobile-selection-toolbar')
+  await expect(toolbar).toBeVisible()
+
+  // WebView targets the editor, then hit-tests the same point again to
+  // create the next ActionMode. The previous toolbar can still cover it.
+  const hitEditor = await toolbar.getByTestId('selection-command-cut').evaluate(button => {
+    const rect = button.getBoundingClientRect()
+    const clientX = rect.left + rect.width / 2
+    const clientY = rect.top + rect.height / 2
+    const host = document.querySelector('[data-testid="editor-host"]')!
+    const target = document.elementsFromPoint(clientX, clientY).find(node => host.contains(node))
+    if (!target || !button.contains(document.elementFromPoint(clientX, clientY))) {
+      throw new Error('Expected the cut button over the editor')
+    }
+    const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX, clientY })
+    return target.dispatchEvent(event) && host.contains(document.elementFromPoint(clientX, clientY))
+  })
+  expect(hitEditor).toBe(true)
+  await expect(toolbar).toHaveCSS('pointer-events', 'auto')
+  await toolbar.getByTestId('selection-command-selectAll').tap()
+  await expect
+    .poll(() => page.evaluate(() => document.getSelection()?.toString()))
+    .toContain('Second paragraph tail')
+})
+
 test('select all expands to the document and stays selected', async ({ page }) => {
   await openDraft(page)
 

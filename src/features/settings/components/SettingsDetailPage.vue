@@ -14,7 +14,6 @@ import {
   SETTINGS_DETAIL_SECTIONS,
   type SettingsActionRow,
   type SettingsChoiceRow as SettingsChoiceDescriptor,
-  type SettingsSliderRow as SettingsSliderDescriptor,
   type SettingsStatusRow,
   type SettingsTextRow as SettingsTextDescriptor,
   type SettingsToggleRow as SettingsToggleDescriptor,
@@ -46,8 +45,21 @@ const props = defineProps<{
 }>()
 
 const { locale, localePreference, setLocalePreference, t } = useI18n()
-const { values, getValue, hasValue, setValue } = useSettingsState()
-const sections = computed(() => SETTINGS_DETAIL_SECTIONS[props.page] ?? [])
+const { values, getValue, setValue } = useSettingsState()
+const sections = computed(() => (SETTINGS_DETAIL_SECTIONS[props.page] ?? []).map(section => ({
+  ...section,
+  rows: section.rows
+    .filter(row => row.id !== 'customTheme' || values.themeMode === 'custom')
+    .map(row => {
+      if (row.kind === 'action') return { ...row, copy: getMaintenanceActionCopy(row.id) }
+      if (row.kind !== 'choice') return row
+      const stored = values[row.id]
+      // Earlier versions also stored numeric option ids as numbers.
+      const id = typeof stored === 'number' ? String(stored) : stored
+      const match = row.options.find(option => option.id === id)
+      return { ...row, selected: match?.id ?? row.defaultValue, fallback: stored !== undefined && !match }
+    }),
+})))
 type MaintenanceActionId = AdvancedMaintenanceActionId
 
 const maintenanceAction = ref<MaintenanceActionId | null>(null)
@@ -135,18 +147,6 @@ function getToggleValue(row: SettingsToggleDescriptor) {
   return typeof value === 'boolean' ? value : row.defaultValue
 }
 
-function getChoiceValue(row: SettingsChoiceDescriptor) {
-  const value = getValue(row.id, row.defaultValue)
-  return row.options.some(option => option.id === value) ? value : row.defaultValue
-}
-
-function getSliderValue(row: SettingsSliderDescriptor) {
-  const stored = values[row.id]
-  const number = typeof stored === 'string' ? Number(stored) : stored
-  if (typeof number !== 'number' || !Number.isFinite(number)) return row.defaultValue
-  return Math.min(row.max, Math.max(row.min, number))
-}
-
 function getTextValue(row: SettingsTextDescriptor) {
   const value = values[row.id]
   return typeof value === 'string' ? value : row.defaultValue
@@ -191,21 +191,6 @@ function getStatusValue(row: SettingsStatusRow) {
     }
   }
   return t(row.valueKey)
-}
-
-function shouldShowCustomToolbar() {
-  return getValue<string>('toolbarQuickBarMode', 'default') === 'custom'
-}
-
-function shouldShowSettingsRow(rowId: string) {
-  if (props.page === SETTINGS_PAGES.APPEARANCE && rowId === 'customTheme') {
-    return getValue<string>('themeMode', 'system') === 'custom'
-  }
-  return true
-}
-
-function setStoredValue(rowId: string, value: boolean | number | string) {
-  setValue(rowId, value)
 }
 
 function getMaintenanceActionId(rowId: string): MaintenanceActionId | null {
@@ -259,7 +244,7 @@ async function confirmMaintenanceAction() {
   maintenanceActionResult.value = null
   try {
     const result = await props.runMaintenanceAction(action)
-    await refreshImportedImageStorage()
+    if (action === 'cleanImportedImages') await refreshImportedImageStorage()
     if (result?.message) {
       maintenanceActionResult.value = result.message
       return
@@ -321,74 +306,67 @@ watch(
   <SettingsSection v-for="section in sections" :key="section.titleKey" :title="t(section.titleKey)">
     <template v-for="row in section.rows" :key="row.testId">
       <SettingsToggleRow
-        v-if="shouldShowSettingsRow(row.id) && row.kind === 'toggle'"
+        v-if="row.kind === 'toggle'"
         :label="t(row.labelKey)"
         :model-value="getToggleValue(row)"
         :test-id="row.testId"
-        @update:model-value="value => setStoredValue(row.id, value)"
+        @update:model-value="setValue(row.id, $event)"
       />
-      <SettingsSelectRow
-        v-else-if="shouldShowSettingsRow(row.id) && row.kind === 'choice' && row.display === 'select'"
+      <component
+        :is="row.display === 'select' ? SettingsSelectRow : SettingsChoiceRow"
+        v-else-if="row.kind === 'choice'"
         :label="t(row.labelKey)"
-        :model-value="getChoiceValue(row)"
+        :model-value="row.selected"
         :options="optionLabels(row)"
         :test-id="row.testId"
-        @update:model-value="value => setStoredValue(row.id, value)"
-      />
-      <SettingsChoiceRow
-        v-else-if="shouldShowSettingsRow(row.id) && row.kind === 'choice'"
-        :label="t(row.labelKey)"
-        :model-value="getChoiceValue(row)"
-        :options="optionLabels(row)"
-        :test-id="row.testId"
-        @update:model-value="value => setStoredValue(row.id, value)"
+        @update:model-value="setValue(row.id, $event)"
       />
       <SettingsSliderRow
-        v-else-if="shouldShowSettingsRow(row.id) && row.kind === 'slider'"
+        v-else-if="row.kind === 'slider'"
         :label="t(row.labelKey)"
-        :model-value="getSliderValue(row)"
+        :model-value="row.normalize(getValue(row.id, row.defaultValue))"
         :min="row.min"
         :max="row.max"
         :step="row.step"
         :unit="row.unitKey ? t(row.unitKey) : undefined"
         :test-id="row.testId"
-        @update:model-value="value => setStoredValue(row.id, value)"
+        @update:model-value="setValue(row.id, $event)"
       />
       <SettingsTextRow
-        v-else-if="shouldShowSettingsRow(row.id) && row.kind === 'text'"
+        v-else-if="row.kind === 'text'"
         :label="t(row.labelKey)"
         :model-value="getTextValue(row)"
         :placeholder="row.placeholderKey ? t(row.placeholderKey) : undefined"
         :multiline="row.multiline"
         :test-id="row.testId"
-        @update:model-value="value => setStoredValue(row.id, value)"
+        @update:model-value="setValue(row.id, $event)"
       />
       <SettingsRow
-        v-else-if="shouldShowSettingsRow(row.id) && row.kind === 'action'"
+        v-else-if="row.kind === 'action'"
         :label="t(row.labelKey)"
         :value="getActionValue(row)"
-        :action-label="getMaintenanceActionCopy(row.id) ? t(getMaintenanceActionCopy(row.id)!.actionKey) : undefined"
-        :action-variant="getMaintenanceActionCopy(row.id)?.danger ? 'danger' : 'default'"
+        :action-label="row.copy ? t(row.copy.actionKey) : undefined"
+        :action-variant="row.copy?.danger ? 'danger' : 'default'"
         :test-id="row.testId"
         button
         @activate="recordAction(row)"
       />
       <ToolbarQuickSettings
-        v-else-if="shouldShowSettingsRow(row.id) && row.kind === 'customToolbar' && shouldShowCustomToolbar()"
+        v-else-if="row.kind === 'customToolbar' && values.toolbarQuickBarMode === 'custom'"
         :test-id="row.testId"
       />
       <SelectionToolbarSettings
-        v-else-if="shouldShowSettingsRow(row.id) && row.kind === 'customSelectionToolbar'"
+        v-else-if="row.kind === 'customSelectionToolbar'"
         :test-id="row.testId"
       />
       <SettingsRow
-        v-else-if="shouldShowSettingsRow(row.id) && row.kind === 'status'"
+        v-else-if="row.kind === 'status'"
         :label="t(row.labelKey)"
         :value="getStatusValue(row)"
         :test-id="row.testId"
       />
       <p
-        v-if="row.kind === 'choice' && shouldShowSettingsRow(row.id) && hasValue(row.id) && values[row.id] !== getChoiceValue(row)"
+        v-if="row.kind === 'choice' && row.fallback"
         class="settings-fallback"
         :data-testid="row.testId + '-fallback'"
       >

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { getDraftStorage } from './helpers/drafts'
 import { installAndroidAppMock, longPress } from './helpers/androidAppMock'
 
 test.describe.configure({ timeout: 60000 })
@@ -146,13 +147,13 @@ test('drops a renamed Android recent when only temporary access remains', async 
 
   const storage = await page.evaluate(() => ({
     recents: localStorage.getItem('marktext-for-android:recent-documents') ?? '',
-    drafts: localStorage.getItem('marktext-for-android:drafts') ?? '',
     pins: localStorage.getItem('marktext-for-android:pinned-documents') ?? '',
   }))
+  const drafts = await getDraftStorage(page)
   expect(storage.recents).not.toContain(oldUri)
   expect(storage.recents).not.toContain(newUri)
-  expect(storage.drafts).not.toContain(`android-recovery:${oldUri}`)
-  expect(storage.drafts).toContain(`android-recovery:${newUri}`)
+  expect(drafts).not.toContain(`android-recovery:${oldUri}`)
+  expect(drafts).toContain(`android-recovery:${newUri}`)
   expect(storage.pins).not.toContain(oldUri)
   expect(storage.pins).not.toContain(newUri)
 })

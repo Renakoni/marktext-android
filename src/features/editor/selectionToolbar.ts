@@ -132,21 +132,23 @@ const SELECTION_TOOLBAR_SELECTION_GAP = 10
 export function computeSelectionToolbarPlacement(
   rect: SelectionRect,
   toolbar: SelectionToolbarBox,
-  viewport: { width: number; height: number },
+  viewport: { width: number; height: number; left?: number; top?: number },
   imageViewport?: Pick<SelectionRect, 'top' | 'bottom'>,
 ): SelectionToolbarPlacement {
   const margin = SELECTION_TOOLBAR_VIEWPORT_MARGIN
   const gap = SELECTION_TOOLBAR_SELECTION_GAP
 
   const centerX = (rect.left + rect.right) / 2
-  const maxLeft = Math.max(margin, viewport.width - margin - toolbar.width)
-  const left = clamp(centerX - toolbar.width / 2, margin, maxLeft)
+  const minLeft = (viewport.left ?? 0) + margin
+  const minTop = Math.max(viewport.top ?? 0, imageViewport?.top ?? 0) + margin
+  const bottom = (viewport.top ?? 0) + viewport.height
+  const maxTop = Math.max(minTop, Math.min(bottom, imageViewport?.bottom ?? bottom) - toolbar.height - margin)
+  const maxLeft = Math.max(minLeft, (viewport.left ?? 0) + viewport.width - margin - toolbar.width)
+  const left = clamp(centerX - toolbar.width / 2, minLeft, maxLeft)
 
   if (imageViewport) {
     // Keep the controls at the lower edge of the selected picture. Placing
     // them above it would cover the previous paragraph or the app header.
-    const minTop = Math.max(margin, imageViewport.top + margin)
-    const maxTop = Math.max(minTop, Math.min(viewport.height, imageViewport.bottom) - toolbar.height - margin)
     const top = rect.height >= toolbar.height + 2 * gap
       ? rect.bottom - gap - toolbar.height
       : rect.bottom + gap
@@ -154,20 +156,19 @@ export function computeSelectionToolbarPlacement(
   }
 
   const aboveTop = rect.top - gap - toolbar.height
-  if (aboveTop >= margin) {
-    return { left, top: aboveTop, placement: 'above' }
+  if (aboveTop >= minTop) {
+    return { left, top: Math.min(aboveTop, maxTop), placement: 'above' }
   }
 
   const belowTop = rect.bottom + gap
-  const maxTop = Math.max(margin, viewport.height - margin - toolbar.height)
   if (belowTop <= maxTop) {
-    return { left, top: belowTop, placement: 'below' }
+    return { left, top: Math.max(minTop, belowTop), placement: 'below' }
   }
 
   // The selection covers essentially the whole viewport (for example after
   // select-all): keep the toolbar visible at the top instead of overlapping
   // the selection midpoint or drifting off screen.
-  return { left, top: margin, placement: 'above' }
+  return { left, top: minTop, placement: 'above' }
 }
 
 function clamp(value: number, min: number, max: number) {
