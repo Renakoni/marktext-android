@@ -74,6 +74,11 @@ untouched drafts, hidden recovery record, pins, reading position, settings and
 image references. The [browser cases](../tests/e2e/mobile-draft-quota.spec.ts)
 also simulate a lost storage marker and conflicting copies.
 
+The old app takes a persistable read grant from the test provider. Check
+both the grant and the actual bytes after replacement. On modern images
+the last check disables WebView in a separate test process and waits for
+the native fallback message to draw past the splash.
+
 Record the build SHAs, API level, WebView version, font scale, IME and pass or
 failure stage. Keep document data, private links and raw logs out of reports.
 For step 5, repeat the upgrade with the release identity and increasing version
