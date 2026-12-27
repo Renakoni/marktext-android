@@ -187,16 +187,22 @@ function extractTitleTextFromLine(line: string) {
 // Prefer the first readable heading, then a real file name, then a short
 // preview. A line of code can be a preview but never outranks a file name.
 function deriveDocumentTitle(markdown: string, fallback = '') {
-  const lines = markdown.split(/\r\n|\r|\n/)
-  let index = 0
-  if (FRONTMATTER_DELIMITER_REGEXP.test(lines[0] ?? '')) {
-    const closing = lines.findIndex((line, i) => i > 0 && FRONTMATTER_DELIMITER_REGEXP.test(line))
-    if (closing > 0) index = closing + 1
+  // A title near the top should not allocate every line of a long document.
+  // Empty lines neither change a fence nor supply a title.
+  let bodyStart = 0
+  if (markdown.startsWith('---')) {
+    for (const match of markdown.matchAll(/[^\r\n]+/g)) {
+      const delimiter = FRONTMATTER_DELIMITER_REGEXP.test(match[0])
+      if (match.index === 0 && !delimiter) break
+      if (match.index > 0 && delimiter) {
+        bodyStart = match.index + match[0].length
+        break
+      }
+    }
   }
 
   let fence: FenceDelimiter | null = null
-  for (; index < lines.length; index += 1) {
-    const line = lines[index]
+  for (const [line] of markdown.slice(bodyStart).matchAll(/[^\r\n]+/g)) {
     if (fence) {
       if (isFenceClose(line, fence)) {
         fence = null
@@ -540,7 +546,7 @@ export function updateDocumentMarkdown(
     autosaveState,
     lastSaveError: markDirty ? null : documentState.lastSaveError,
     updatedAt: now,
-    stats: getDocumentStats(markdown),
+    stats: documentState.markdown === markdown ? documentState.stats : getDocumentStats(markdown),
   }
 }
 

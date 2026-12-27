@@ -33,6 +33,15 @@ describe('documentState', () => {
     expect(hasDerivedTitle('#\n##\t###  ')).toBe(false)
   })
 
+  it('keeps all line endings and unclosed front matter consistent when scanning lazily', () => {
+    for (const eol of ['\r', '\r\n', '\n']) {
+      expect(getDocumentTitle(['---', '# hidden', '', '--- ', '## Top', 'Body'].join(eol))).toBe('Top')
+      expect(getDocumentTitle(['---', '# Kept', '...'].join(eol))).toBe('Kept')
+      expect(getDocumentTitle(['', '---', '# Kept', '---'].join(eol))).toBe('Kept')
+      expect(getDocumentTitle(['---text', '# Top'].join(eol))).toBe('Top')
+    }
+  })
+
   it('skips YAML comments and fenced examples when choosing a heading', () => {
     const intro = '---\n# metadata\n---\n~~~~md\n# example\n~~~\n# still code\n~~~~'
     expect(getDocumentTitle(intro, 'old.md')).toBe('old')
@@ -278,6 +287,21 @@ describe('documentState', () => {
     })
 
     expect(saved).toBe('one')
+  })
+
+  it('reuses unchanged statistics while preserving renamed titles and save transitions', () => {
+    const first = createUntitledDocument({ markdown: 'line\n\n正文', displayName: 'old.md' })
+    const same = updateDocumentMarkdown({ ...first, displayName: 'new.md' }, first.markdown)
+    expect(same.stats).toBe(first.stats)
+    expect(same.title).toBe('new')
+    expect(same.isDirty).toBe(true)
+    expect(same.autosaveState).toBe('dirty')
+
+    const changed = updateDocumentMarkdown(same, 'line\n\ntext')
+    expect(changed.stats).toEqual(getDocumentStats('line\n\ntext'))
+    expect(changed.stats.words).not.toBe(first.stats.words)
+    expect(updateDocumentMarkdown(changed, changed.markdown, { markDirty: false }).stats)
+      .toBe(changed.stats)
   })
 
   it('preserves a final newline added after opening a document without one', () => {
