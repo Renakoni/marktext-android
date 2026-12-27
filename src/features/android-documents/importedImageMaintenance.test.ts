@@ -12,22 +12,32 @@ const cleanupResult = {
   failedFileCount: 0,
 }
 
+const complete = {
+  referencesCurrent: () => true,
+  readRegistry: () => ({
+    status: 'complete' as const,
+    registry: { managedFileNames: [], protectedFileNames: [] },
+  }),
+}
+
 describe('imported image maintenance', () => {
   it('protects references from the current document, drafts, and readable recents', async () => {
     const readRecentMarkdown = vi.fn(async (sourceUri: string) => ({
       markdown: sourceUri.endsWith('/one')
         ? '![recent](marktext-image://local/recent.png)'
-        : '![shared](marktext-image://local/shared.png)',
+        : '![disk](marktext-image://local/disk.png)',
     }))
     const cleanup = vi.fn(async () => cleanupResult)
 
     await expect(cleanupUnusedImportedImages({
+      ...complete,
       currentDocument: {
         sourceUri: 'content://current',
         markdown: '![current](marktext-image://local/shared.png)',
       },
       localDrafts: [
-        { markdown: '![draft](marktext-image://local/draft.png)' },
+        { id: 'hidden', markdown: '![draft](marktext-image://local/draft.png)' },
+        { id: 'android-recovery:content://removed', markdown: '![](marktext-image://local/recovery.png)' },
       ],
       recentDocuments: [
         { sourceUri: 'content://current' },
@@ -40,11 +50,15 @@ describe('imported image maintenance', () => {
       cleanup,
     })).resolves.toEqual(cleanupResult)
 
-    expect(readRecentMarkdown).toHaveBeenCalledTimes(2)
+    expect(readRecentMarkdown).toHaveBeenCalledTimes(4)
+    expect(readRecentMarkdown).toHaveBeenCalledWith('content://removed')
+    expect(readRecentMarkdown).toHaveBeenCalledWith('content://current')
     expect(cleanup).toHaveBeenCalledWith(
       [
         'shared.png',
         'draft.png',
+        'recovery.png',
+        'disk.png',
         'recent.png',
       ],
       [],
@@ -55,14 +69,18 @@ describe('imported image maintenance', () => {
     const cleanup = vi.fn(async () => cleanupResult)
 
     await cleanupUnusedImportedImages({
+      ...complete,
       currentDocument: { sourceUri: null, markdown: '' },
       localDrafts: [],
       recentDocuments: [],
       readRecentMarkdown: vi.fn(),
-      imageRegistry: {
-        managedFileNames: ['archived.png', 'orphan.png'],
-        protectedFileNames: ['archived.png'],
-      },
+      readRegistry: () => ({
+        status: 'complete',
+        registry: {
+          managedFileNames: ['archived.png', 'orphan.png'],
+          protectedFileNames: ['archived.png'],
+        },
+      }),
       cleanup,
     })
 
@@ -76,6 +94,7 @@ describe('imported image maintenance', () => {
     const cleanup = vi.fn(async () => cleanupResult)
 
     const operation = cleanupUnusedImportedImages({
+      ...complete,
       currentDocument: { sourceUri: null, markdown: '' },
       localDrafts: [],
       recentDocuments: [
@@ -97,6 +116,30 @@ describe('imported image maintenance', () => {
       unreadableDocumentCount: 1,
     })
 
+    expect(cleanup).not.toHaveBeenCalled()
+  })
+
+  it.each(['document', 'registry'])('stops when the %s changes during the scan', async change => {
+    const cleanup = vi.fn()
+    let changed = false
+    await expect(cleanupUnusedImportedImages({
+      currentDocument: { sourceUri: 'content://current', markdown: '' },
+      localDrafts: [],
+      recentDocuments: [],
+      referencesCurrent: () => !(changed && change === 'document'),
+      readRegistry: () => ({
+        status: 'complete',
+        registry: {
+          managedFileNames: changed && change === 'registry' ? ['new.png'] : [],
+          protectedFileNames: [],
+        },
+      }),
+      readRecentMarkdown: async () => {
+        changed = true
+        return { markdown: '' }
+      },
+      cleanup,
+    })).rejects.toMatchObject({ code: 'REFERENCES_UNVERIFIED' })
     expect(cleanup).not.toHaveBeenCalled()
   })
 })
