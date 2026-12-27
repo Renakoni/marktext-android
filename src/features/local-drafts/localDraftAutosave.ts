@@ -10,7 +10,6 @@ import {
   type MarkdownDocumentState,
 } from '../../lib/documentState'
 import {
-  removeLocalDraft,
   upsertLocalDraft,
   type LocalDraftRecord,
 } from '../../lib/localDrafts'
@@ -63,7 +62,8 @@ export function createLocalDraftAutosaveResult(
   markdown: string,
   drafts: LocalDraftRecord[],
 ): LocalDraftAutosaveResult {
-  const hasContent = markdown.trim().length > 0
+  // Clearing a saved draft edits its body. Only an explicit deletion drops it.
+  const hasContent = markdown.length > 0 || drafts.some(draft => draft.id === documentState.id)
   const savingDocument = markDocumentSaving(
     updateDocumentMarkdown(documentState, markdown, { markDirty: documentState.isDirty }),
   )
@@ -96,7 +96,7 @@ export function createLocalDraftAutosaveResult(
         // preserves it); a genuinely untitled draft gets its resolved number.
         displayName,
       })
-    : removeLocalDraft(drafts, savedDocument.id)
+    : drafts
 
   return {
     savingDocument,

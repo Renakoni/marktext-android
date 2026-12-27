@@ -13,6 +13,7 @@ import type {
 } from '../../lib/androidDocuments'
 import { createUntitledDocument, type MarkdownDocumentState } from '../../lib/documentState'
 import { removeLocalDraft, renameLocalDraft, type LocalDraftRecord } from '../../lib/localDrafts'
+import type { DraftChange } from '../local-drafts/draftCommitQueue'
 import {
   togglePinnedDocuments,
   type PinnedDocumentRecord,
@@ -33,7 +34,7 @@ export interface HomeDocumentActionsOptions {
   canChangeDocumentIndexes: (includesAndroid: boolean) => boolean
   // Document stores and their persistence, owned by App.
   localDrafts: Ref<LocalDraftRecord[]>
-  persistLocalDrafts: (drafts: LocalDraftRecord[]) => void | Promise<void>
+  persistLocalDrafts: (change: DraftChange) => void | Promise<void>
   androidRecentDocuments: Ref<RecentDocumentRecord[]>
   persistAndroidRecentDocuments: (records: RecentDocumentRecord[]) => void
   pinnedDocuments: Ref<PinnedDocumentRecord[]>
@@ -82,9 +83,9 @@ export function createHomeDocumentActions(options: HomeDocumentActionsOptions): 
     return options.documentItems.value.filter(record => selectedIds.has(record.id))
   }
 
-  async function saveDrafts(drafts: LocalDraftRecord[]) {
+  async function saveDrafts(change: DraftChange) {
     try {
-      await options.persistLocalDrafts(drafts)
+      await options.persistLocalDrafts(change)
       return true
     } catch (error) {
       options.appLogger.error('failed to update local drafts', error)
@@ -121,8 +122,7 @@ export function createHomeDocumentActions(options: HomeDocumentActionsOptions): 
     if (!options.canChangeDocumentIndexes(androidRecords.length > 0)) return
 
     if (draftIds.size > 0) {
-      const remaining = options.localDrafts.value.filter(draft => !draftIds.has(draft.id))
-      if (!await saveDrafts(remaining)) return
+      if (!await saveDrafts(records => records.filter(draft => !draftIds.has(draft.id)))) return
     }
 
     if (androidRecords.length > 0) {
@@ -183,7 +183,7 @@ export function createHomeDocumentActions(options: HomeDocumentActionsOptions): 
     }
 
     if (record.kind === 'local-draft') {
-      if (!await saveDrafts(renameLocalDraft(options.localDrafts.value, id, name))) return
+      if (!await saveDrafts(records => renameLocalDraft(records, id, name))) return
       if (options.documentState.value.id === id) {
         // Keeps the new name flowing through the next autosave of an open session.
         options.documentState.value = { ...options.documentState.value, displayName: name.trim() }
@@ -239,14 +239,15 @@ export function createHomeDocumentActions(options: HomeDocumentActionsOptions): 
       const nextUri = result.updatedRecord.sourceUri
       if (previousUri && nextUri && previousUri !== nextUri) {
         const previousRecoveryId = getAndroidRecoveryDraftId(previousUri)
-        const recoveryDraft = options.localDrafts.value.find(
-          draft => draft.id === previousRecoveryId,
-        )
-        if (recoveryDraft) {
-          recoverySaved = await saveDrafts([
-            { ...recoveryDraft, id: getAndroidRecoveryDraftId(nextUri) },
-            ...removeLocalDraft(options.localDrafts.value, previousRecoveryId),
-          ])
+        if (options.localDrafts.value.some(draft => draft.id === previousRecoveryId)) {
+          recoverySaved = await saveDrafts(records => {
+            const recovery = records.find(draft => draft.id === previousRecoveryId)
+            if (!recovery) return records
+            return [
+              { ...recovery, id: getAndroidRecoveryDraftId(nextUri) },
+              ...removeLocalDraft(records, previousRecoveryId),
+            ]
+          })
         }
       }
     }

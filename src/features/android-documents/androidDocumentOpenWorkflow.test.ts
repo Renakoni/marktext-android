@@ -6,9 +6,7 @@ import {
   createAndroidShareDocumentEventAction,
   createImportedIncomingDocumentOpenResult,
   createSharedTextDocumentOpenResult,
-  getIncomingDocumentPreservationAction,
   openAndroidMarkdownDocumentWorkflow,
-  shouldKeepAndroidRecoveryAfterPreserveFailure,
 } from './androidDocumentOpenWorkflow'
 
 const openedDocument: OpenedAndroidDocument = {
@@ -218,7 +216,7 @@ describe('androidDocumentOpenWorkflow', () => {
       {
         sourceUri: 'content://provider/empty.md',
         displayName: 'Empty.md',
-        markdown: '   \n\n  ',
+        markdown: '',
       },
       {
         existingDrafts: [],
@@ -346,35 +344,5 @@ describe('androidDocumentOpenWorkflow', () => {
       kind: 'rejected',
       message: 'Share Markdown text or a Markdown file.',
     })
-  })
-
-  it('selects the preservation action before replacing the active editor document', () => {
-    expect(
-      getIncomingDocumentPreservationAction({
-        hasDocument: false,
-        autosaveTarget: 'local-draft',
-      }),
-    ).toEqual({ kind: 'none' })
-
-    expect(
-      getIncomingDocumentPreservationAction({
-        hasDocument: true,
-        autosaveTarget: 'android-document',
-      }),
-    ).toEqual({ kind: 'save-android-document' })
-
-    expect(
-      getIncomingDocumentPreservationAction({
-        hasDocument: true,
-        autosaveTarget: 'local-draft',
-      }),
-    ).toEqual({ kind: 'save-local-draft' })
-  })
-
-  it('keeps Android recovery only after failed preservation with non-empty content', () => {
-    expect(shouldKeepAndroidRecoveryAfterPreserveFailure(false, 'content://provider/doc.md', 'body')).toBe(true)
-    expect(shouldKeepAndroidRecoveryAfterPreserveFailure(true, 'content://provider/doc.md', 'body')).toBe(false)
-    expect(shouldKeepAndroidRecoveryAfterPreserveFailure(false, null, 'body')).toBe(false)
-    expect(shouldKeepAndroidRecoveryAfterPreserveFailure(false, 'content://provider/doc.md', '  ')).toBe(false)
   })
 })

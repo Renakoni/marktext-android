@@ -47,6 +47,7 @@ export const tr = {
 
   'app.status.ready': 'Hazır',
   'app.status.edited': 'Düzenlendi',
+  'app.status.savePending': 'Kaydetme bekleniyor',
   'app.status.autosavingLocally': 'Yerel olarak kaydediliyor',
   'app.status.autosavedLocally': 'Yerel olarak kaydedildi',
   'app.status.autosaveFailed': 'Otomatik kaydetme başarısız',

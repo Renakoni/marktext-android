@@ -347,9 +347,26 @@ describe('editorSession', () => {
     const synced = harness.session.syncDocumentFromEditor(true)
     expect(synced.markdown).toBe('# textarea text')
 
-    // The single-newline normalization applies to the override too.
+    // A newline in a textarea is user input, not Muya's empty paragraph.
     override = '\n'
-    expect(harness.session.getEditorMarkdownSnapshot()).toBe('')
+    expect(harness.session.getEditorMarkdownSnapshot()).toBe('\n')
+  })
+
+  it('preserves whitespace collapsed on import until the next real edit', async () => {
+    let source: string | null = null
+    const { session, createdEditors } = createHarness({ getMarkdownOverride: () => source })
+    await session.openEditor('   ')
+    const editor = createdEditors[0]
+    editor.markdown = '\n'
+    expect(session.getEditorMarkdownSnapshot()).toBe('   ')
+    source = '\t\n'
+    expect(session.getEditorMarkdownSnapshot()).toBe(source)
+    source = null
+    expect(session.getEditorMarkdownSnapshot()).toBe('\t\n')
+    editor.markdown = 'body'
+    expect(session.getEditorMarkdownSnapshot()).toBe('body')
+    editor.markdown = '\n'
+    expect(session.getEditorMarkdownSnapshot()).toBe('')
   })
 
   it('destroys the editor and tears the session down', async () => {

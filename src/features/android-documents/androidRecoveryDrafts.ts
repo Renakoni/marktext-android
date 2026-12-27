@@ -18,11 +18,7 @@ export function createAndroidRecoveryDraft(
   sourceUri: string,
   markdown: string,
   updatedAt: string,
-): LocalDraftRecord | null {
-  if (!markdown.trim()) {
-    return null
-  }
-
+): LocalDraftRecord {
   return {
     id: getAndroidRecoveryDraftId(sourceUri),
     markdown,

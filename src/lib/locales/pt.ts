@@ -47,6 +47,7 @@ export const pt = {
 
   'app.status.ready': 'Pronto',
   'app.status.edited': 'Editado',
+  'app.status.savePending': 'Aguardando para salvar',
   'app.status.autosavingLocally': 'Salvando localmente',
   'app.status.autosavedLocally': 'Salvo localmente',
   'app.status.autosaveFailed': 'Falha no salvamento automático',

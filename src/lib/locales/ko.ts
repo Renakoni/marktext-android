@@ -47,6 +47,7 @@ export const ko = {
 
   'app.status.ready': '준비됨',
   'app.status.edited': '편집됨',
+  'app.status.savePending': '저장 대기 중',
   'app.status.autosavingLocally': '로컬 자동 저장 중',
   'app.status.autosavedLocally': '로컬 자동 저장됨',
   'app.status.autosaveFailed': '자동 저장 실패',

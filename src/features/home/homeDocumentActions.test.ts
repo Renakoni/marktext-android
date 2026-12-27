@@ -10,6 +10,7 @@ import {
   serializeRecentDocuments,
 } from '../../lib/recentDocuments'
 import type { LocalDraftRecord } from '../../lib/localDrafts'
+import type { DraftChange } from '../local-drafts/draftCommitQueue'
 import { prunePinnedDocuments, type PinnedDocumentRecord } from '../../lib/pinnedDocuments'
 import type { RecentDocumentRecord } from '../../lib/recentDocuments'
 import type { ImageSharingSettings } from '../android-documents/imageSharingSettings'
@@ -78,8 +79,8 @@ function createActions(overrides: {
     canChangeDocumentIndexes: vi.fn(() => true),
     homeNotice: ref<string | null>('stale notice'),
     localDrafts,
-    persistLocalDrafts: vi.fn((drafts: LocalDraftRecord[]) => {
-      localDrafts.value = drafts
+    persistLocalDrafts: vi.fn((change: DraftChange) => {
+      localDrafts.value = change(localDrafts.value)
     }),
     androidRecentDocuments,
     persistAndroidRecentDocuments: vi.fn((records: RecentDocumentRecord[]) => {

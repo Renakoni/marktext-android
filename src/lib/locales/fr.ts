@@ -47,6 +47,7 @@ export const fr = {
 
   'app.status.ready': 'Prêt',
   'app.status.edited': 'Modifié',
+  'app.status.savePending': 'En attente d’enregistrement',
   'app.status.autosavingLocally': 'Enregistrement local…',
   'app.status.autosavedLocally': 'Enregistré localement',
   'app.status.autosaveFailed': 'Échec de l’enregistrement automatique',
