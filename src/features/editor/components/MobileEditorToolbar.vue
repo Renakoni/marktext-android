@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { MobileCommandId } from '../../../lib/mobileCommands'
+import { isSelectionDependentMobileCommand, type MobileCommandId } from '../../../lib/mobileCommands'
 import {
   MOBILE_TOOLBAR_EDIT_COMMANDS,
   MOBILE_TOOLBAR_PANELS,
@@ -267,9 +267,13 @@ function runCommand(commandId: MobileCommandId) {
     return
   }
 
-  const range = captureNonCollapsedSelectionRange(props.host) ?? lastEditorSelectionRange
-  if (range && (range.collapsed || !props.host?.contains(range.commonAncestorContainer))) return
-  emit('runCommand', commandId, range?.cloneRange() ?? null)
+  // Cutting or replacing text collapses the cached range. Undo and redo
+  // use editor history and must still work after that DOM change.
+  const range = isSelectionDependentMobileCommand(commandId)
+    ? captureNonCollapsedSelectionRange(props.host) ?? lastEditorSelectionRange
+    : null
+  if (range && !props.host?.contains(range.commonAncestorContainer)) return
+  emit('runCommand', commandId, range && !range.collapsed ? range.cloneRange() : null)
 }
 
 function toggleGroupMenu() {
