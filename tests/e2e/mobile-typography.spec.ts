@@ -115,3 +115,36 @@ test('keeps a wrapped CJK caret and undo history across a system theme switch', 
   await page.getByTestId('toolbar-command-edit.undo').tap()
   await expect(title).toContainText(text)
 })
+
+test('Sea Glass keeps a solid page, visible tools and an opaque reduced-transparency menu', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 })
+  await openLocalDraft(page, {
+    ...draft,
+    settings: { themeMode: 'custom', customTheme: 'sea-glass' },
+  })
+  const host = page.getByTestId('editor-host')
+  await expect(host).toHaveCSS('background-color', 'rgb(248, 252, 252)')
+  await expect(host).toHaveCSS('backdrop-filter', 'none')
+  for (const selector of ['p strong', '.mu-code .token.comment']) {
+    const selection = await host.locator(selector).first().evaluate(el => {
+      const style = getComputedStyle(el, '::selection')
+      return [style.backgroundColor, style.color]
+    })
+    expect(selection).toEqual(['rgb(0, 110, 121)', 'rgb(248, 252, 252)'])
+  }
+  const strip = page.locator('.toolbar-quick-strip')
+  expect(await strip.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  await page.getByTestId('editor-menu-button').tap()
+  const menu = page.locator('.editor-action-panel')
+  await expect(menu).toHaveCSS('backdrop-filter', /blur/)
+  const session = await page.context().newCDPSession(page)
+  await session.send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }],
+  })
+  await expect(menu).toHaveCSS('backdrop-filter', 'none')
+  await expect(menu).toHaveCSS('background-color', 'rgb(247, 253, 253)')
+  await page.getByTestId('reading-mode-toggle-button').tap()
+  await expect(host.locator('.mu-link')).toHaveCSS('text-decoration-line', 'underline')
+  await expect(host.locator('h1')).toHaveCSS('font-size', '26px')
+  expect(await getStoredDraftMarkdown(page)).toBe(TYPOGRAPHY_MARKDOWN)
+})
