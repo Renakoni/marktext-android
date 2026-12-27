@@ -20,10 +20,15 @@ function getReadingImage(target: Element): HTMLImageElement | null {
 
 export function attachReadingEvents(muya: Muya): () => void {
     const { domNode, eventCenter } = muya;
-    let linkTimer: ReturnType<typeof setTimeout> | undefined;
+    let pendingLink: { timer: ReturnType<typeof setTimeout>; timeStamp: number } | undefined;
     let press: PointerEvent | null = null;
     let suppressClick = false;
-    const cancelLink = () => clearTimeout(linkTimer);
+    const cancelLink = () => {
+        if (pendingLink) {
+            clearTimeout(pendingLink.timer);
+            pendingLink = undefined;
+        }
+    };
     const cancelPress = () => {
         cancelLink();
         press = null;
@@ -65,6 +70,7 @@ export function attachReadingEvents(muya: Muya): () => void {
         if (!data.href)
             return;
         const followLink = () => {
+            pendingLink = undefined;
             if (muya.isReadOnly && domNode.isConnected && domNode.contains(link)
                 && link.getAttribute('href') === data.href && document.getSelection()?.isCollapsed !== false) {
                 eventCenter.emit('format-click', { event, formatType: 'link', data });
@@ -76,7 +82,7 @@ export function attachReadingEvents(muya: Muya): () => void {
         }
         else if (event instanceof MouseEvent && event.button === 0 && event.detail <= 1
             && (!suppressClick || !event.detail) && document.getSelection()?.isCollapsed !== false) {
-            linkTimer = setTimeout(followLink, 300);
+            pendingLink = { timer: setTimeout(followLink, 300), timeStamp: event.timeStamp };
         }
     };
 
@@ -85,6 +91,9 @@ export function attachReadingEvents(muya: Muya): () => void {
     // A follow-up gesture may start outside the editor before the single-tap delay ends.
     eventCenter.attachDOMEvent(document, 'pointerdown', cancelLink, true);
     eventCenter.attachDOMEvent(document, 'scroll', (event) => {
+        // Chromium can dispatch a scroll queued before the tap on the next frame.
+        if (!pendingLink || event.timeStamp < pendingLink.timeStamp)
+            return;
         // Tables can scroll inside the editor independently of the page.
         if (event.target instanceof Node && (event.target.contains(domNode) || domNode.contains(event.target)))
             cancelLink();

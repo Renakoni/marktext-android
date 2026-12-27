@@ -161,8 +161,12 @@ describe('reading mode', () => {
             vi.advanceTimersByTime(300);
             expect(openLink).not.toHaveBeenCalled();
 
+            // A scroll that brought the link into view can arrive after the tap.
+            const queuedScroll = new Event('scroll');
+            vi.advanceTimersByTime(10);
             link.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
             link.click();
+            muya.domNode.parentElement!.dispatchEvent(queuedScroll);
             vi.advanceTimersByTime(300);
             expect(openLink).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
                 data: expect.objectContaining({ href: 'https://other.test' }),
