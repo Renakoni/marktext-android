@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { DRAFTS_STORAGE_KEY, getDraftStorage, openLocalDraft } from './helpers/drafts'
 import {
   installAndroidAppMock,
   type MockCapacitorWindow,
@@ -6,6 +7,38 @@ import {
 import { expectEditorReady } from './helpers/editor'
 
 test.describe.configure({ timeout: 60000 })
+
+test('Android waits for the first small draft transaction even without quota pressure', async ({ page }) => {
+  await installAndroidAppMock(page)
+  await openLocalDraft(page, {
+    id: 'small', markdown: '# Route\n\nFirst stop', title: /Route/,
+    settings: { sourceCodeModeEnabled: true }, waitFor: 'source-mode',
+  })
+  const original = await getDraftStorage(page)
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (...args) {
+      const request = put.apply(this, args)
+      if (this.name === 'snapshots') {
+        IDBObjectStore.prototype.put = put
+        this.transaction.abort()
+      }
+      return request
+    }
+  })
+  const editor = page.getByTestId('source-mode-editor')
+  await editor.fill('# Route\n\nSecond stop')
+  await expect(page.getByText('Autosave failed')).toBeVisible()
+  await expect(editor).toHaveValue(/Second stop/)
+  expect(await getDraftStorage(page)).toBe(original)
+
+  await editor.fill('# Route\n\nSecond stop saved')
+  await expect(page.getByText('Autosaved locally')).toBeVisible()
+  expect(await page.evaluate(key => localStorage.getItem(key), DRAFTS_STORAGE_KEY)).toBe('indexeddb:v1')
+  await page.reload()
+  await page.getByRole('button', { name: /Route/ }).first().click()
+  await expect(editor).toHaveValue(/Second stop saved/)
+})
 
 test('creates a local draft from real editor input and returns it to the recent home', async ({
   page,
@@ -258,7 +291,7 @@ test('flushes local draft edits on Capacitor app pause', async ({ page }) => {
   })
   await page.waitForTimeout(100)
 
-  const drafts = await page.evaluate(() => localStorage.getItem('marktext-for-android:drafts') ?? '')
+  const drafts = await getDraftStorage(page)
   expect(drafts).toContain('Capacitor pause note')
 })
 
@@ -287,9 +320,7 @@ test('flushes local draft edits on Capacitor app inactive', async ({ page }) => 
   })
   await page.waitForTimeout(100)
 
-  const draftsAfterInactive = await page.evaluate(
-    () => localStorage.getItem('marktext-for-android:drafts') ?? '',
-  )
+  const draftsAfterInactive = await getDraftStorage(page)
   expect(draftsAfterInactive).toContain('Capacitor inactive note')
 })
 
@@ -320,6 +351,6 @@ test('opens the draft exit prompt from the Android back button', async ({ page }
   await expect(page.getByTestId('draft-save-prompt')).toBeVisible()
   await expect(page.getByText('Save this draft?')).toBeVisible()
 
-  const drafts = await page.evaluate(() => localStorage.getItem('marktext-for-android:drafts') ?? '')
+  const drafts = await getDraftStorage(page)
   expect(drafts).toContain('Android back note')
 })

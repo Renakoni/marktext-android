@@ -27,15 +27,15 @@ async function expectModalContract(page: Page, modal: Locator) {
   })
   expect(unisolatedBackground).toEqual([])
 
-  const focusableCount = await modal.locator(
-    'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
-  ).count()
-  for (let index = 0; index < focusableCount + 2; index += 1) {
-    await page.keyboard.press('Tab')
-    expect(await modal.evaluate(element => element.contains(document.activeElement))).toBe(true)
-  }
+  // Exercise both boundaries without tabbing through each intermediate item.
+  const controls = modal.locator('button:visible:enabled, input:visible:enabled')
+  await controls.first().focus()
   await page.keyboard.press('Shift+Tab')
-  expect(await modal.evaluate(element => element.contains(document.activeElement))).toBe(true)
+  await expect(controls.last()).toBeFocused()
+  await expect(controls.last()).toBeInViewport()
+  await page.keyboard.press('Tab')
+  await expect(controls.first()).toBeFocused()
+  await expect(controls.first()).toBeInViewport()
 }
 
 async function expectBackgroundRestored(page: Page) {
@@ -50,10 +50,16 @@ test('document actions and local-exit prompts isolate the editor', async ({ page
     title: /Modal editor draft/,
   })
 
+  await page.setViewportSize({ width: 420, height: 260 })
   const menuButton = page.getByTestId('editor-menu-button')
   await menuButton.click()
   const actionSheet = page.getByTestId('editor-action-sheet')
+  await expect(actionSheet.locator('button:visible:enabled').first()).toBeFocused()
   await expectModalContract(page, actionSheet)
+  for (const flags of [{ isComposing: true }, { repeat: true }]) {
+    await actionSheet.dispatchEvent('keydown', { key: 'Escape', ...flags })
+    await expect(actionSheet).toBeVisible()
+  }
   await page.keyboard.press('Escape')
   await expect(actionSheet).toHaveCount(0)
   await expect(menuButton).toBeFocused()
@@ -89,21 +95,6 @@ test('wrapping keyboard focus scrolls to the last heading in a short outline', a
   await expect(last).toBeInViewport()
   await page.keyboard.press('Tab')
   await expect(sheet.locator('button:visible:enabled').first()).toBeFocused()
-  await page.keyboard.press('Escape')
-  await expect(trigger).toBeFocused()
-})
-
-test('composition and held Escape do not dismiss a second surface', async ({ page }) => {
-  await installAndroidAppMock(page)
-  await newBlankDocument(page)
-  const trigger = page.getByTestId('editor-menu-button')
-  await trigger.click()
-  const sheet = page.getByTestId('editor-action-sheet')
-  await expect(sheet).toBeVisible()
-  for (const flags of [{ isComposing: true }, { repeat: true }]) {
-    await sheet.dispatchEvent('keydown', { key: 'Escape', ...flags })
-    expect(await trigger.evaluate(el => !!el.closest('[inert]'))).toBe(true)
-  }
   await page.keyboard.press('Escape')
   await expect(trigger).toBeFocused()
 })

@@ -132,12 +132,15 @@ for (const operation of ['open', 'save'] as const) {
 test('opening a folder announces loading and retry, with no save action', async ({ page }) => {
   await installAndroidAppMock(page, undefined, { oneDriveCloud: cloud })
   await page.goto('/')
-  interface Pending extends MockCapacitorWindow { fail?: () => void }
+  interface Pending extends MockCapacitorWindow { ready?: () => void; fail?: () => void }
   await page.evaluate(() => {
     const win = window as unknown as Pending
     const bridge = win.Capacitor!
     const original = bridge.nativePromise!
     bridge.nativePromise = (plugin, method, options) => {
+      if (method === 'getCloudAccountState' && options?.provider === 'onedrive') {
+        return new Promise(resolve => { win.ready = () => resolve(original(plugin, method, options)) })
+      }
       if (method === 'listCloudFolder' && !win.fail) {
         return new Promise((_, reject) => {
           win.fail = () => reject({ code: 'CLOUD_NETWORK_FAILED' })
@@ -147,7 +150,11 @@ test('opening a folder announces loading and retry, with no save action', async 
     }
   })
   await page.getByTestId('open-file-button').click()
-  await page.getByRole('button', { name: /OneDrive/ }).click()
+  const oneDrive = page.getByRole('button', { name: /OneDrive/ })
+  await expect(oneDrive).toBeDisabled()
+  await expect(page.getByRole('button', { name: /This phone/ })).toBeEnabled()
+  await page.evaluate(() => (window as unknown as Pending).ready!())
+  await oneDrive.click()
   await expect(page.getByRole('status')).toContainText('Loading')
   await page.evaluate(() => (window as unknown as Pending).fail!())
   await expect(page.getByRole('alert')).toContainText('Check the connection')

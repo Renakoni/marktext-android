@@ -12,6 +12,7 @@ const cases: [string, string[]][] = [
     ['(https://a.test/x)(https://b.test/y)', ['https://a.test/x', 'https://b.test/y']],
     ['资料：（https://a.test/指南），https://b.test。', ['https://a.test/指南', 'https://b.test']],
     ['资料：https://a.test/a，后文。', ['https://a.test/a']],
+    ['资料：（www.a.test/指南），www.b.test。', ['www.a.test/指南', 'www.b.test']],
     [query, [query]],
     ['https://a.test/@reader?q=one', ['https://a.test/@reader?q=one']],
     ['https://a.test/wiki/A_(B))).', ['https://a.test/wiki/A_(B)']],

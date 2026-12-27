@@ -3,7 +3,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
 import {
-  getModalFocusableElements,
   isolateModalBackground,
   trapModalTabKey,
   useModalFocus,
@@ -27,9 +26,15 @@ describe('modal focus', () => {
     document.body.innerHTML = `
       <button id="outside">Outside</button>
       <section id="dialog" tabindex="-1">
+        <input type="hidden">
+        <button tabindex="-1">Programmatic</button>
+        <button disabled tabindex="0">Disabled</button>
         <input id="first">
-        <button disabled>Disabled</button>
         <button id="last">Last</button>
+        <div hidden><button>Hidden</button></div>
+        <div inert><a href="/">Background</a></div>
+        <button style="visibility:hidden">Unavailable</button>
+        <div style="display:none"><button>Other layout</button></div>
       </section>
     `
     const dialog = document.querySelector<HTMLElement>('#dialog')!
@@ -53,23 +58,6 @@ describe('modal focus', () => {
     trapModalTabKey(dialog, stray)
     expect(stray.defaultPrevented).toBe(true)
     expect(document.activeElement).toBe(first)
-  })
-
-  it('excludes non-tab stops from the ends of the focus loop', () => {
-    document.body.innerHTML = `
-      <section id="dialog" tabindex="-1">
-        <input type="hidden">
-        <button tabindex="-1">Programmatic</button>
-        <button disabled tabindex="0">Disabled</button>
-        <button>Save</button>
-        <div hidden><button>Hidden</button></div>
-        <div inert><a href="/">Background</a></div>
-        <button style="visibility:hidden">Unavailable</button>
-        <div style="display:none"><button>Other layout</button></div>
-      </section>
-    `
-    const dialog = document.querySelector<HTMLElement>('#dialog')!
-    expect(getModalFocusableElements(dialog).map(element => element.textContent)).toEqual(['Save'])
   })
 
   it('releases isolation and restores the opener after replacing a keyed dialog', async () => {

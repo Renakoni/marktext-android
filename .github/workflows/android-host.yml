@@ -1,0 +1,39 @@
+name: Android Host
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/actions/setup/action.yml"
+      - ".github/workflows/android-host.yml"
+      - ".github/workflows/android-connected.yml"
+      - "android/variables.gradle"
+      - "android/build.gradle"
+      - "android/app/build.gradle"
+      - "android/app/src/main/AndroidManifest.xml"
+      - "android/app/src/main/**/MainActivity.java"
+      - "android/app/src/main/**/MarkTextWebView.java"
+      - "android/app/src/main/res/**/ic_splash_logo.xml"
+      - "android/app/src/androidTest/**/AndroidHostInstrumentationTest.java"
+      - "android/app/src/androidTest/AndroidManifest.xml"
+      - "android/app/src/androidTest/**/TestDocumentProvider.java"
+      - "android/app/src/androidTest/**/SafDocumentIoInstrumentationTest.java"
+      - "capacitor.config.ts"
+      - "index.html"
+      - "public/webview-error.html"
+      - "vite.config.ts"
+      - "package.json"
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    strategy:
+      fail-fast: false
+      matrix:
+        # sdkmanager names the Android 17 platform and image android-37.0.
+        api: ["24", "25", "37.0"]
+    uses: ./.github/workflows/android-connected.yml
+    with:
+      api-level: ${{ matrix.api }}

@@ -126,7 +126,7 @@ export interface SelectionToolbarPlacement {
   placement: 'above' | 'below'
 }
 
-const SELECTION_TOOLBAR_VIEWPORT_MARGIN = 8
+export const SELECTION_TOOLBAR_VIEWPORT_MARGIN = 8
 const SELECTION_TOOLBAR_SELECTION_GAP = 10
 
 export function computeSelectionToolbarPlacement(

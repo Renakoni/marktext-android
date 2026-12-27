@@ -53,6 +53,13 @@ class JSONState {
 
     private _revision = 0;
 
+    private _markdown?: {
+        revision: number;
+        listIndentation: Muya['options']['listIndentation'];
+        fancyLists: boolean;
+        value: string;
+    };
+
     constructor(private _muya: Muya, stateOrMarkdown: TState[] | string) {
         this.setContent(stateOrMarkdown);
     }
@@ -227,7 +234,16 @@ class JSONState {
     }
 
     getMarkdown() {
-        return this.getMarkdownFromState(this.getState());
+        // Multiple listeners can read the same flushed edit. Only share the
+        // complete document, never arbitrary states (e.g. cursor sentinels).
+        const { listIndentation, fancyLists } = this._muya.options;
+        const cached = this._markdown;
+        if (cached?.revision === this._revision && cached.listIndentation === listIndentation && cached.fancyLists === fancyLists)
+            return cached.value;
+
+        const value = this.getMarkdownFromState(this.getState());
+        this._markdown = { revision: this._revision, listIndentation, fancyLists, value };
+        return value;
     }
 
     getTOC() {

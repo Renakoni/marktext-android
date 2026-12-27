@@ -207,8 +207,8 @@ import {
 import { AUTO_APP_LOCALE, translateKnownText, useI18n } from './lib/i18n'
 import {
   createRecentDocumentFromLocalDraft,
-  getRecentDocumentListItems,
-  getRecentDocumentPage,
+  normalizeRecentDocuments,
+  RECENT_DOCUMENT_PAGE_SIZE,
   toRecentDocumentListItems,
   type RecentDocumentRecord,
 } from './lib/recentDocuments'
@@ -415,14 +415,13 @@ const documentTitle = computed(() => documentState.value.title)
 // rename, share, and export — it is never localized to a per-locale form.
 const displayDocumentTitle = computed(() => documentTitle.value)
 const recentDocumentRecords = computed(() =>
-  [
+  normalizeRecentDocuments([
     ...localDrafts.value
       .filter(draft => shouldShowLocalDraftRecord(draft.id))
       .map(createRecentDocumentFromLocalDraft),
     ...androidRecentDocuments.value,
-  ],
+  ]),
 )
-const recentActivityDocumentItems = computed(() => getRecentDocumentListItems(recentDocumentRecords.value))
 // The home's "show all" expansion (#151): the resting view keeps the quiet
 // recency cap, the expanded view reads the COMPLETE collection. Ephemeral —
 // never persisted, so paging can never modify the durable stores.
@@ -437,27 +436,16 @@ const recentActivityDocumentItems = computed(() => getRecentDocumentListItems(re
 // only on the home screen.
 const pinnedDocumentIds = computed(() => getPinnedDocumentIds(pinnedDocuments.value))
 const homeListExpanded = ref(false)
-const sortedRecentRecords = computed(() =>
-  getSortedRecentDocumentRecords(recentDocumentRecords.value, documentSettings.value),
-)
 const visibleRecentRecords = computed(() => {
-  if (homeListExpanded.value) {
-    return sortedRecentRecords.value
-  }
-
-  // The resting view = the recency-capped set, plus any PINNED document
-  // beyond the cap — pinning is explicit intent and must keep an item
-  // visible without expanding.
-  const cappedIds = new Set(
-    getRecentDocumentPage(recentDocumentRecords.value).map(record => record.id),
+  const records = recentDocumentRecords.value
+  const visible = homeListExpanded.value ? records : records.filter(
+    (record, index) => index < RECENT_DOCUMENT_PAGE_SIZE || pinnedDocumentIds.value.has(record.id),
   )
-  return sortedRecentRecords.value.filter(
-    record => cappedIds.has(record.id) || pinnedDocumentIds.value.has(record.id),
-  )
+  return getSortedRecentDocumentRecords(visible, documentSettings.value)
 })
 const documentItems = computed(() => toRecentDocumentListItems(visibleRecentRecords.value))
 const hiddenHomeDocumentCount = computed(
-  () => sortedRecentRecords.value.length - visibleRecentRecords.value.length,
+  () => recentDocumentRecords.value.length - visibleRecentRecords.value.length,
 )
 const homeOriginals = computed(() => {
   const byUri = new Map<string, RecentDocumentRecord>()
@@ -1577,7 +1565,7 @@ function persistAndroidRecentDocuments(nextDocuments: RecentDocumentRecord[]) {
     const stored = writeStoredAndroidRecentDocuments(nextDocuments)
     if (stored) {
       androidRecentDocuments.value = stored
-      if (!draftReadFailed) requestAndroidDocumentGrantCleanup()
+      requestAndroidDocumentGrantCleanup()
       return
     }
   } catch (error) {
@@ -1731,7 +1719,7 @@ const {
     const message = getAndroidDocumentUserMessage(error)
     return recovered ? `${translateKnownText(message)} ${t('app.notice.androidSaveRecovery')}` : message
   },
-  onFileSaveIssue: issue => { fileSaveIssue.value = issue },
+  fileSaveIssue,
   appLogger: appLog,
   documentLogger: androidDocumentLog,
   draftLogger: draftLog,
@@ -1829,7 +1817,7 @@ const {
   documentLogger: androidDocumentLog,
 })
 async function openDocument(id: string) {
-  const recentDocument = documentItems.value.find(record => record.id === id)
+  const recentDocument = visibleRecentRecords.value.find(record => record.id === id)
   if (!recentDocument) {
     appLog.warn('recent document not found', { id })
     return
@@ -1879,7 +1867,7 @@ async function openDocument(id: string) {
 }
 
 async function openLastEditedDocumentOnStartup() {
-  const recentDocument = recentActivityDocumentItems.value[0]
+  const recentDocument = recentDocumentRecords.value[0]
   if (!recentDocument) {
     return
   }
@@ -2483,7 +2471,7 @@ onMounted(async () => {
 
   // Releases grants left pending by a previous session (for example the app
   // was killed between a recents mutation and its cleanup call).
-  if (!draftReadFailed && recentIndexComplete) requestAndroidDocumentGrantCleanup()
+  requestAndroidDocumentGrantCleanup()
 
   // Restore the only copy of a temporary document before a launch Intent can
   // arrive. Incoming opens must preserve it even while the editor is mounting.
