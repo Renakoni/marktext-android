@@ -67,7 +67,7 @@ const props = defineProps<{
   toolbarSyntax: ToolbarSyntaxOptions
   searchOpen: boolean
   searchQuery: string
-  searchMatchCount: number
+  searchMatchCount: number | null
   searchActiveIndex: number
   searchReplaceOpen: boolean
   searchReplaceValue: string
@@ -358,6 +358,7 @@ const searchCountText = computed(() => {
     return ''
   }
 
+  if (props.searchMatchCount === null) return '…'
   if (props.searchMatchCount === 0) {
     return t('editor.searchNoMatches')
   }
@@ -442,6 +443,7 @@ onBeforeUnmount(() => {
           class="search-count"
           :class="{ 'search-count-empty': searchMatchCount === 0 }"
           data-testid="search-count"
+          :aria-busy="searchMatchCount === null"
           aria-live="polite"
         >
           {{ searchCountText }}
@@ -452,7 +454,7 @@ onBeforeUnmount(() => {
           class="icon-button"
           type="button"
           :aria-label="t('editor.searchPrevious')"
-          :disabled="searchMatchCount === 0"
+          :disabled="!searchMatchCount"
           data-testid="search-previous-button"
           @click="emit('search-previous')"
         >
@@ -464,7 +466,7 @@ onBeforeUnmount(() => {
           class="icon-button"
           type="button"
           :aria-label="t('editor.searchNext')"
-          :disabled="searchMatchCount === 0"
+          :disabled="!searchMatchCount"
           data-testid="search-next-button"
           @click="emit('search-next')"
         >
@@ -537,7 +539,7 @@ onBeforeUnmount(() => {
         <button
           class="search-replace-action"
           type="button"
-          :disabled="searchMatchCount === 0 || searchActiveIndex < 0"
+          :disabled="!searchMatchCount || searchActiveIndex < 0"
           data-testid="search-replace-one-button"
           @click="emit('search-replace-current')"
         >
@@ -546,7 +548,7 @@ onBeforeUnmount(() => {
         <button
           class="search-replace-action"
           type="button"
-          :disabled="searchMatchCount === 0"
+          :disabled="!searchMatchCount"
           data-testid="search-replace-all-button"
           @click="emit('search-replace-all')"
         >

@@ -38,6 +38,7 @@ function createFakeEditor({ matchCounts = {} }: FakeEditorOptions = {}) {
 
   const focus = vi.fn()
   const inner = {
+    scrollPage: { mounting: false },
     searchModule: { value: '', refresh: vi.fn() },
     history: { cutoff: vi.fn() },
     jsonState: { flush: vi.fn() },
@@ -91,6 +92,65 @@ describe('createDocumentSearch', () => {
     expect(editor.search).toHaveBeenCalledTimes(1)
     documentSearch.resetForNewDocument()
     expect(editor.off).toHaveBeenCalledWith(event, refresh)
+  })
+
+  it('waits for the full live tree and keeps only the last query during mounting', () => {
+    const { editor, documentSearch, scrollActiveMatchIntoView } = createSearchHarness({
+      matchCounts: { tail: 1 },
+    })
+    editor.editor.scrollPage.mounting = true
+    documentSearch.openSearch()
+    documentSearch.setQuery('old')
+    const [event, old] = vi.mocked(editor.on).mock.calls[0]
+    expect(event).toBe('muya-mount-complete')
+    documentSearch.setQuery('tail')
+    expect(editor.off).toHaveBeenCalledWith(event, old)
+    documentSearch.refreshAfterEdit()
+    expect(documentSearch.matchCount.value).toBeNull()
+    expect(editor.search).not.toHaveBeenCalled()
+    editor.editor.scrollPage.mounting = false
+    old()
+    expect(editor.search).not.toHaveBeenCalled()
+    const [, current] = vi.mocked(editor.on).mock.calls.at(-1)!
+    current()
+    expect(editor.search).toHaveBeenCalledExactlyOnceWith('tail', { isCaseSensitive: false })
+    expect(documentSearch.matchCount.value).toBe(1)
+    expect(scrollActiveMatchIntoView).toHaveBeenCalledOnce()
+  })
+
+  it('drops delayed results after close or a document switch, even with a reused editor', () => {
+    const { editor, documentSearch } = createSearchHarness({ matchCounts: { tail: 1 } })
+    editor.editor.scrollPage.mounting = true
+    documentSearch.openSearch()
+    documentSearch.setQuery('tail')
+    const [event, resume] = vi.mocked(editor.on).mock.calls[0]
+    documentSearch.closeSearch()
+    expect(editor.off).toHaveBeenCalledWith(event, resume)
+    documentSearch.openSearch()
+    const [, recalled] = vi.mocked(editor.on).mock.calls.at(-1)!
+    documentSearch.resetForNewDocument()
+    editor.editor.scrollPage.mounting = false
+    resume()
+    recalled()
+    expect(editor.search).toHaveBeenCalledExactlyOnceWith('', { selectHighlight: false })
+    expect(documentSearch.matchCount.value).toBe(0)
+  })
+
+  it('does not submit debounced text to a replacement editor', () => {
+    vi.useFakeTimers()
+    try {
+      const outgoing = createFakeEditor()
+      let current = outgoing
+      const search = createDocumentSearch({ getEditor: () => current })
+      search.openSearch()
+      search.setQuery('old')
+      current = createFakeEditor()
+      vi.runAllTimers()
+      expect(current.search).not.toHaveBeenCalled()
+      expect(outgoing.search).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('opens the find bar without touching the editor', () => {
@@ -490,7 +550,9 @@ describe('createDocumentSearch', () => {
     vi.useFakeTimers()
     try {
       const editor = createFakeEditor({ matchCounts: { apple: 2 } })
+      const scrollActiveMatchIntoView = vi.fn()
       const documentSearch = createDocumentSearch({
+        scrollActiveMatchIntoView,
         getEditor: () => editor,
         queryDebounceMs: 120,
       })
@@ -502,6 +564,7 @@ describe('createDocumentSearch', () => {
       expect(editor.search).toHaveBeenCalledWith('apple', { isCaseSensitive: false })
       expect(editor.find).toHaveBeenCalledWith('next')
       expect(documentSearch.activeMatchIndex.value).toBe(1)
+      expect(scrollActiveMatchIntoView).toHaveBeenCalledOnce()
       vi.runAllTimers()
       expect(editor.search).toHaveBeenCalledTimes(1)
     } finally {
