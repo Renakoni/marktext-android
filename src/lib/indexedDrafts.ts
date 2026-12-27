@@ -15,14 +15,14 @@ function snapshotTransaction(
       const db = open.result
       try {
         const tx = db.transaction('snapshots', mode, { durability: 'strict' })
-        tx.onabort = () => reject(tx.error)
+        tx.onabort = () => reject(tx.error ?? new DOMException('Draft transaction aborted', 'AbortError'))
         try {
           const request = issue(tx.objectStore('snapshots'))
           tx.oncomplete = () => resolve(request.result)
         } catch (error) {
           // A synchronous failure queuing the second write must undo the first.
-          tx.abort()
           reject(error)
+          tx.abort()
         }
       } catch (error) {
         reject(error)
@@ -39,7 +39,15 @@ export async function indexedDraftMigrationSource() {
   if (indexedDB.databases && !(await indexedDB.databases()).some(db => db.name === DATABASE_NAME)) {
     return undefined
   }
-  return snapshotTransaction('readonly', store => store.get(MIGRATION_SOURCE))
+  let hasSnapshot = false
+  const source = await snapshotTransaction('readonly', store => {
+    const key = store.getKey('drafts')
+    key.onsuccess = () => { hasSnapshot = key.result !== undefined }
+    return store.get(MIGRATION_SOURCE)
+  })
+  // An older build may have committed data without recording the source.
+  // Distinguish that ambiguous state from a database left empty by an abort.
+  return source === undefined && hasSnapshot ? null : source
 }
 
 export async function indexedDraftSnapshot(value?: string | null, source?: string | null) {
@@ -53,9 +61,8 @@ export async function indexedDraftSnapshot(value?: string | null, source?: strin
       store.delete(MIGRATION_SOURCE)
       return store.delete('drafts')
     }
-    const request = store.put(value, 'drafts')
-    if (source !== undefined) store.put(source, MIGRATION_SOURCE)
-    return request
+    if (source !== undefined) store.add(source, MIGRATION_SOURCE)
+    return store.put(value, 'drafts')
   })
   return null
 }

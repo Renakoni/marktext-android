@@ -133,6 +133,24 @@ for (const source of ['old array', 'missing key', 'conflicting array']) {
   })
 }
 
+test('an unmarked pre-upgrade database cannot silently overwrite or be overwritten by the array', async ({ page }) => {
+  await page.goto('/')
+  const [older, unmarked] = makeDrafts(2, 100)
+  const result = await page.evaluate(async ({ key, older, unmarked }) => {
+    const module = '/src/lib/documentStorage.ts'
+    const { restoreStoredLocalDrafts } = await import(module)
+    const indexed = '/src/lib/indexedDrafts.ts'
+    const { indexedDraftSnapshot } = await import(indexed)
+    localStorage.setItem(key, JSON.stringify([older]))
+    await indexedDraftSnapshot(JSON.stringify([unmarked]))
+    const restored = await restoreStoredLocalDrafts()
+    return { restored, array: localStorage.getItem(key), indexed: await indexedDraftSnapshot() }
+  }, { key: DRAFTS_KEY, older, unmarked })
+  expect(result.restored).toEqual({ status: 'partial', records: [older] })
+  expect(result.array).toBe(JSON.stringify([older]))
+  expect(result.indexed).toBe(JSON.stringify([unmarked]))
+})
+
 test('an aborted legacy import keeps both the old key and the IndexedDB snapshot for retry', async ({ page }) => {
   await page.goto('/')
   const [existing] = makeDrafts(1, 100)
@@ -301,6 +319,11 @@ test('autosave failure at quota keeps stored data and the live edit', async ({ p
 
   // Stored data untouched by the failed write.
   expect(results.stored).toBe(storedBefore)
+  expect(await page.evaluate(async () => {
+    const module = '/src/lib/indexedDrafts.ts'
+    const { indexedDraftMigrationSource } = await import(module)
+    return indexedDraftMigrationSource()
+  })).toBeUndefined()
   // The live edit is still in the editor.
   await expect(page.getByTestId('editor-host')).toContainText('quota probe content survives')
 
