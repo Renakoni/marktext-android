@@ -249,6 +249,17 @@ describe('homeDocumentActions', () => {
     expect(selection.isActive.value).toBe(false)
   })
 
+  it('keeps the incomplete attachment notice after clearing a shared selection', async () => {
+    const { actions, options, selection } = createActions({ selectedIds: ['draft-1', androidRecord.id] })
+    options.shareAndroidMarkdownDocuments.mockResolvedValueOnce({
+      displayName: 'Documents.zip', mimeType: 'application/zip',
+      bytes: 180, sharedFileCount: 1, imageCount: 0, hasMissingImages: true,
+    })
+    await actions.shareSelectedDocuments()
+    expect(options.homeNotice.value).toBe('Some images were left as links')
+    expect(selection.isActive.value).toBe(false)
+  })
+
   it('renames a draft and patches an open editor session for that draft', async () => {
     const openDraftState = {
       ...createUntitledDocument({ markdown: '# Draft one', autosaveTarget: 'local-draft' }),

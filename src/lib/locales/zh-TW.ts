@@ -62,6 +62,8 @@ export const zhTW = {
   'app.status.exportingPdf': '正在匯出 PDF',
   'app.status.openedTemporarily': '暫時開啟',
   'app.status.shareSheetOpened': '已開啟分享面板',
+  'app.status.shareZip': '已開啟 ZIP 分享面板',
+  'app.status.shareMissingImages': '部分圖片僅保留連結',
   'app.notice.transientAndroidSave':
     '已儲存至裝置。因為 Android 未授予長期存取權，已保留本機草稿。',
   'app.notice.transientAndroidSaveWithoutDraft':
@@ -619,6 +621,7 @@ export const zhTW = {
   'settings.option.sort.asc': '遞增',
   'settings.option.sort.desc': '遞減',
   'settings.option.share.attach': '附加圖片',
+  'settings.option.share.archive': 'Markdown 和圖片（ZIP）',
   'settings.option.share.linkOnly': '僅 Markdown',
   'settings.option.language.enUS': '英文（美國）',
   'settings.option.language.zhCN': '中文',

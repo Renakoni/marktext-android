@@ -40,7 +40,7 @@ final class SharePreparation {
     private static final String SHARE_CACHE_DIRECTORY = "shared-markdown";
     private static final String PDF_EXPORT_CACHE_DIRECTORY = "shared-pdf";
     private static final Pattern MARKTEXT_IMAGE_SOURCE_PATTERN = Pattern.compile(
-        "marktext-image://(local|android)/([^\\s/?#\"<>]+)",
+        "marktext-image://(local|android)/([^\\r\\n/?#\"<>]+)",
         Pattern.CASE_INSENSITIVE
     );
 
@@ -50,6 +50,7 @@ final class SharePreparation {
     private ContentResolver linkedResolver;
     private final Set<String> usedImageNames = new HashSet<>();
     final Map<String, File> images = new LinkedHashMap<>();
+    boolean hasMissingImages;
 
     SharePreparation(File directory, File importedImageDirectory) {
         this.directory = directory;
@@ -142,6 +143,10 @@ final class SharePreparation {
     }
 
     String prepareMarkdown(String markdown, JSONArray ranges) {
+        return prepareMarkdown(markdown, ranges, "");
+    }
+
+    String prepareMarkdown(String markdown, JSONArray ranges, String imagePrefix) {
         if (ranges == null || ranges.length() == 0) {
             return markdown;
         }
@@ -160,6 +165,7 @@ final class SharePreparation {
             }
             Matcher matcher = MARKTEXT_IMAGE_SOURCE_PATTERN.matcher(markdown).region(start, end);
             if (!matcher.matches()) {
+                hasMissingImages = true;
                 continue;
             }
             File image;
@@ -169,12 +175,13 @@ final class SharePreparation {
                     : stageLinkedImage(matcher.group(2));
             } catch (IOException | RuntimeException ex) {
                 // A missing attachment must not block sharing the remaining files.
-                continue;
+                image = null;
             }
             if (image == null) {
+                hasMissingImages = true;
                 continue;
             }
-            rewritten.append(markdown, cursor, start).append(relativeImageUrl(image.getName()));
+            rewritten.append(markdown, cursor, start).append(imagePrefix).append(relativeImageUrl(image.getName()));
             cursor = end;
         }
         return cursor == 0 ? markdown : rewritten.append(markdown, cursor, markdown.length()).toString();

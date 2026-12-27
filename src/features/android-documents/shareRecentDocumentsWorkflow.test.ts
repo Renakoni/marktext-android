@@ -53,6 +53,35 @@ function createWorkflowOptions() {
 }
 
 describe('shareRecentDocumentsWorkflow', () => {
+  it('freezes the attachment and encoding choices before the first provider read', async () => {
+    const options = createWorkflowOptions()
+    const pending = shareRecentDocumentsWorkflow({
+      documents: [androidRecord, draftRecord],
+      ...options,
+    })
+    options.imageSharingSettings.shareLinkedImages = true
+    await pending
+    expect(options.shareAndroidMarkdownDocuments).toHaveBeenCalledWith(
+      expect.any(Array), expect.objectContaining({ attachLinkedImages: false }),
+    )
+  })
+
+  it('reports incomplete archives even when the Android chooser opened', async () => {
+    const options = createWorkflowOptions()
+    options.shareAndroidMarkdownDocuments.mockResolvedValue({
+      ...shareResult, mimeType: 'application/zip', hasMissingImages: true,
+    })
+    const result = await shareRecentDocumentsWorkflow({
+      documents: [androidRecord, draftRecord],
+      ...options,
+      imageSharingSettings: { shareImages: 'archive', shareLinkedImages: false },
+    })
+    expect(result).toMatchObject({ kind: 'shared', status: 'Some images were left as links' })
+    expect(options.shareAndroidMarkdownDocuments).toHaveBeenCalledWith(
+      expect.any(Array), { archive: true, attachImages: true, attachLinkedImages: false, encoding: 'utf8' },
+    )
+  })
+
   it('shares a single draft through the image-capable share path', async () => {
     const options = createWorkflowOptions()
 

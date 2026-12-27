@@ -7,6 +7,7 @@ import type {
 import type { RecentDocumentRecord } from '../../lib/recentDocuments'
 import {
   getShareImageOptions,
+  markdownShareStatus,
   type ImageSharingSettings,
 } from './imageSharingSettings'
 import {
@@ -22,7 +23,7 @@ interface WorkflowLogger {
 export type ShareRecentDocumentsResult =
   | {
       kind: 'shared'
-      status: 'Share sheet opened'
+      status: ReturnType<typeof markdownShareStatus>
       shareResult: AndroidShareResult
     }
   | {
@@ -76,8 +77,13 @@ export async function shareRecentDocumentsWorkflow({
 
     // All-or-nothing: a share that silently drops an unreadable file would
     // look complete while losing content.
+    const shareOptions = {
+      ...getShareImageOptions(imageSharingSettings),
+      encoding: markdownSaveSettings.encoding,
+    }
+    const selected = documents.map(record => ({ ...record }))
     const payloads: AndroidShareDocumentPayload[] = []
-    for (const record of documents) {
+    for (const record of selected) {
       const markdown =
         record.kind === 'local-draft'
           ? (record.markdownPreview ?? '')
@@ -86,10 +92,6 @@ export async function shareRecentDocumentsWorkflow({
       payloads.push({ markdown, suggestedName: getShareFileName(record) })
     }
 
-    const shareOptions = {
-      ...getShareImageOptions(imageSharingSettings),
-      encoding: markdownSaveSettings.encoding,
-    }
     const shareResult =
       payloads.length === 1
         ? await shareAndroidMarkdownDocument(payloads[0].markdown, payloads[0].suggestedName, shareOptions)
@@ -101,7 +103,7 @@ export async function shareRecentDocumentsWorkflow({
       bytes: shareResult.bytes,
     })
 
-    return { kind: 'shared', status: 'Share sheet opened', shareResult }
+    return { kind: 'shared', status: markdownShareStatus(shareResult), shareResult }
   } catch (error) {
     logger?.error('Android recent documents share failed', error)
 

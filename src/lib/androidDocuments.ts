@@ -72,11 +72,13 @@ export interface AndroidShareResult {
   bytes: number
   imageCount: number
   sharedFileCount: number
+  hasMissingImages?: boolean
 }
 
 export interface AndroidShareOptions {
   attachImages: boolean
   attachLinkedImages: boolean
+  archive?: boolean
   encoding: MarkdownEncoding
 }
 
@@ -93,6 +95,7 @@ export interface AndroidShareDocumentPayload {
 
 interface AndroidShareDocumentWithImages extends AndroidShareDocumentPayload {
   imageRanges: Array<{ start: number; end: number }>
+  hasExternalImages?: boolean
 }
 
 export interface RenamedAndroidDocument {
@@ -272,9 +275,11 @@ export async function writeAndroidMarkdownDocument(
 }
 
 async function shareImageRanges(markdown: string, attachImages: boolean) {
-  if (!attachImages || !/marktext-image:\/\//i.test(markdown)) return []
+  if (!attachImages || !/!\[|<img\b/i.test(markdown)) return { imageRanges: [] }
   const { managedImageRanges } = await import('@muyajs/core')
-  return managedImageRanges(markdown)
+  let hasExternalImages = false
+  const imageRanges = managedImageRanges(markdown, () => { hasExternalImages = true })
+  return hasExternalImages ? { imageRanges, hasExternalImages } : { imageRanges }
 }
 
 export async function shareAndroidMarkdownDocument(
@@ -287,7 +292,7 @@ export async function shareAndroidMarkdownDocument(
     await AndroidDocuments.shareMarkdownDocument({
       markdown,
       suggestedName,
-      imageRanges: await shareImageRanges(markdown, options.attachImages),
+      ...await shareImageRanges(markdown, options.attachImages),
       ...options,
     }),
   )
@@ -302,7 +307,7 @@ export async function shareAndroidMarkdownDocuments(
     await AndroidDocuments.shareMarkdownDocuments({
       documents: await Promise.all(documents.map(async document => ({
         ...document,
-        imageRanges: await shareImageRanges(document.markdown, options.attachImages),
+        ...await shareImageRanges(document.markdown, options.attachImages),
       }))),
       ...options,
     }),
@@ -637,6 +642,7 @@ function normalizeShareResult(value: AndroidShareResult): AndroidShareResult {
     bytes: value.bytes,
     imageCount: typeof value.imageCount === 'number' ? value.imageCount : 0,
     sharedFileCount: typeof value.sharedFileCount === 'number' ? value.sharedFileCount : 1,
+    ...(value.hasMissingImages && { hasMissingImages: true }),
   }
 }
 

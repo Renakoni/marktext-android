@@ -62,6 +62,8 @@ export const es = {
   'app.status.exportingPdf': 'Exportando PDF',
   'app.status.openedTemporarily': 'Abierto temporalmente',
   'app.status.shareSheetOpened': 'Panel de compartir abierto',
+  'app.status.shareZip': 'Panel para compartir el ZIP abierto',
+  'app.status.shareMissingImages': 'Algunas imágenes solo se incluyen como enlaces',
   'app.notice.transientAndroidSave':
     'Guardado en el dispositivo. Se conservó el borrador local porque Android no concedió acceso permanente.',
   'app.notice.transientAndroidSaveWithoutDraft':
@@ -619,6 +621,7 @@ export const es = {
   'settings.option.sort.asc': 'Asc',
   'settings.option.sort.desc': 'Desc',
   'settings.option.share.attach': 'Adjuntar imágenes',
+  'settings.option.share.archive': 'Markdown e imágenes (ZIP)',
   'settings.option.share.linkOnly': 'Solo Markdown',
   'settings.option.language.enUS': 'Inglés (EE. UU.)',
   'settings.option.language.zhCN': 'Chino',

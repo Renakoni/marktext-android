@@ -19,7 +19,6 @@ import android.provider.OpenableColumns;
 import android.util.Base64;
 import android.util.Log;
 import androidx.activity.result.ActivityResult;
-import androidx.core.content.FileProvider;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -35,7 +34,6 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -202,59 +200,13 @@ public class AndroidDocumentsPlugin extends Plugin {
 
         MarkdownWriteOptions writeOptions = getMarkdownWriteOptions(call);
         try {
-            File shareDirectory = SharePreparation.createShareDirectory(getContext());
             boolean attachImages = call.getBoolean("attachImages", true);
-            SharePreparation share = new SharePreparation(shareDirectory, getImportedImageDirectoryFile());
-            if (attachImages && call.getBoolean("attachLinkedImages", false)) {
-                share.includeLinkedImages(getContext().getContentResolver(), imageGrantLedger());
-            }
-            ArrayList<Uri> streamUris = new ArrayList<>();
-            Set<String> usedNames = new java.util.HashSet<>();
-            long totalBytes = 0;
-            String firstName = null;
-
-            for (int index = 0; index < documents.length(); index++) {
-                org.json.JSONObject document = documents.getJSONObject(index);
-                String markdown = document.optString("markdown", null);
-                if (markdown == null) {
-                    call.reject("Markdown content is required", "INVALID_MARKDOWN");
-                    return;
-                }
-
-                if (attachImages) {
-                    markdown = share.prepareMarkdown(markdown, document.optJSONArray("imageRanges"));
-                }
-                byte[] bytes = MarkdownCodec.encode(markdown, writeOptions);
-                String fileName = SharePreparation.uniqueShareFileName(
-                    SharePreparation.normalizeSuggestedMarkdownName(document.optString("suggestedName", "")),
-                    usedNames
-                );
-                if (firstName == null) {
-                    firstName = fileName;
-                }
-
-                streamUris.add(SharePreparation.writeShareCacheFile(getContext(), shareDirectory, fileName, bytes));
-                totalBytes += bytes.length;
-            }
-
-            // Keep all documents first and advertise each successfully staged image once.
-            for (File image : share.images.values()) {
-                streamUris.add(FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", image));
-            }
-            boolean sharesMultiple = streamUris.size() > 1;
-            Intent shareIntent = new Intent(sharesMultiple ? Intent.ACTION_SEND_MULTIPLE : Intent.ACTION_SEND);
-            shareIntent.setType(share.images.isEmpty() ? "text/markdown" : "*/*");
-            if (sharesMultiple) {
-                shareIntent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, streamUris);
-            } else {
-                shareIntent.putExtra(Intent.EXTRA_STREAM, streamUris.get(0));
-            }
-            shareIntent.putExtra(Intent.EXTRA_TITLE, firstName);
-            shareIntent.putExtra(Intent.EXTRA_SUBJECT, firstName);
-            shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            shareIntent.setClipData(SharePreparation.buildShareClipData(getContext(), firstName, streamUris));
-
-            Intent chooser = Intent.createChooser(shareIntent, "Share Markdown");
+            boolean archive = attachImages && call.getBoolean("archive", false);
+            MarkdownDelivery delivery = MarkdownDelivery.prepare(
+                getContext(), documents, writeOptions, attachImages,
+                attachImages && call.getBoolean("attachLinkedImages", false) ? imageGrantLedger() : null, archive
+            );
+            Intent chooser = Intent.createChooser(delivery.intent, "Share Markdown");
             chooser.putExtra(
                 Intent.EXTRA_EXCLUDE_COMPONENTS,
                 new ComponentName[] { new ComponentName(getContext(), MainActivity.class) }
@@ -263,11 +215,12 @@ public class AndroidDocumentsPlugin extends Plugin {
             activity.startActivity(chooser);
 
             JSObject result = new JSObject();
-            result.put("displayName", firstName);
-            result.put("mimeType", "text/markdown");
-            result.put("bytes", totalBytes);
-            result.put("imageCount", share.images.size());
-            result.put("sharedFileCount", streamUris.size());
+            result.put("displayName", delivery.intent.getStringExtra(Intent.EXTRA_TITLE));
+            result.put("mimeType", archive ? "application/zip" : "text/markdown");
+            result.put("bytes", delivery.bytes);
+            result.put("imageCount", delivery.imageCount);
+            result.put("sharedFileCount", delivery.sharedFileCount);
+            result.put("hasMissingImages", delivery.hasMissingImages);
             Log.i(TAG, "Opened Android share sheet for " + documents.length() + " Markdown documents");
             call.resolve(result);
         } catch (org.json.JSONException ex) {

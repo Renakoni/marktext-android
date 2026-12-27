@@ -64,6 +64,8 @@ const KNOWN_TEXT_MESSAGE_KEYS = {
   'Exporting PDF': 'app.status.exportingPdf',
   'Opened temporarily': 'app.status.openedTemporarily',
   'Share sheet opened': 'app.status.shareSheetOpened',
+  'ZIP share sheet opened': 'app.status.shareZip',
+  'Some images were left as links': 'app.status.shareMissingImages',
   'PDF share sheet opened': 'editor.workspace.pdfShared',
   'Editing the saved copy': 'editor.workspace.editingCopy',
   'This document changed in the cloud. Save a copy before reopening the latest version.': 'editor.workspace.conflictHint',

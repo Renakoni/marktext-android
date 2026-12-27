@@ -62,6 +62,8 @@ export const ja = {
   'app.status.exportingPdf': 'PDF をエクスポート中',
   'app.status.openedTemporarily': '一時的に開いています',
   'app.status.shareSheetOpened': '共有シートを開きました',
+  'app.status.shareZip': 'ZIP の共有シートを開きました',
+  'app.status.shareMissingImages': '一部の画像はリンクのみです',
   'app.notice.transientAndroidSave':
     '端末に保存しました。Android が継続的なアクセスを許可しなかったため、ローカル下書きを残しました。',
   'app.notice.transientAndroidSaveWithoutDraft':
@@ -619,6 +621,7 @@ export const ja = {
   'settings.option.sort.asc': '昇順',
   'settings.option.sort.desc': '降順',
   'settings.option.share.attach': '画像を添付',
+  'settings.option.share.archive': 'Markdown と画像（ZIP）',
   'settings.option.share.linkOnly': 'Markdown のみ',
   'settings.option.language.enUS': '英語 (US)',
   'settings.option.language.zhCN': '中国語',
