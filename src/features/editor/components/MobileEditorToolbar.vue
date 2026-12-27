@@ -821,7 +821,7 @@ function checkCommandOwner(event: MouseEvent) {
 
 .toolbar-stats {
   margin: 2px 4px 0;
-  color: var(--text-faint);
+  color: var(--text-muted);
   font-size: 11px;
   line-height: 1.3;
   font-weight: 400;
@@ -862,6 +862,7 @@ function checkCommandOwner(event: MouseEvent) {
 }
 
 .toolbar-group-option.is-active {
+  box-shadow: inset 0 -3px var(--accent-strong);
   background: var(--accent-soft);
   color: var(--accent-strong);
 }

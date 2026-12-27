@@ -28,8 +28,8 @@
   --surface-raised: #fffdf0;
 
   /* Content */
-  --text: #5c6a72;
-  --text-muted: #606d74;
+  --text: #5b6971;
+  --text-muted: #5c696f;
   --text-faint: #939f91;
   --task-completed-color: #647279;
   --on-accent: #fdf6e3;
@@ -48,8 +48,8 @@
   --accent-tint-11: rgba(141, 161, 1, 0.16);
 
   /* State */
-  --danger: #d60c09;
-  --focus-ring: rgba(141, 161, 1, 0.42);
+  --danger: #cd0c09;
+  --focus-ring: var(--accent-strong);
   --press: rgba(92, 106, 114, 0.1);
   --scrim: rgba(30, 35, 32, 0.42);
 

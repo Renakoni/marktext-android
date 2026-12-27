@@ -186,7 +186,7 @@ onBeforeUnmount(() => {
   background: var(--surface-raised);
   color: var(--text);
   font-weight: 600;
-  box-shadow: var(--shadow-thumb);
+  box-shadow: inset 0 -3px var(--accent-strong), var(--shadow-thumb);
 }
 
 .settings-choice-option:not(.is-active):active {

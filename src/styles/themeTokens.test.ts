@@ -298,6 +298,29 @@ describe('theme token architecture', () => {
     }
   })
 
+  it('keeps text, failures and keyboard focus legible on mobile surfaces', () => {
+    for (const path of themePaths) {
+      const tokens = collectTokenValues(readFileSync(path, 'utf8'))
+      const surface = resolveColor(tokens, '--surface')
+      const paper = resolveColor(tokens, '--editor-bg-color')
+      const name = basename(path)
+      for (const bg of ['--app-bg', '--surface', '--surface-raised', '--surface-muted', '--surface-sunken', '--accent-soft']) {
+        const background = resolveColor(tokens, bg, surface)
+        for (const role of ['--text', '--text-muted', '--danger', '--accent-strong', '--focus-ring']) {
+          const ratio = contrastRatio(resolveColor(tokens, role, background), background)
+          expect.soft(ratio, `${name} ${role} on ${bg}`).toBeGreaterThanOrEqual(role === '--focus-ring' ? 3 : 4.5)
+        }
+      }
+      for (const bg of ['--editor-bg-color', '--code-block-bg-color']) {
+        const background = resolveColor(tokens, bg, paper)
+        for (const role of ['--text-muted', '--focus-ring']) {
+          const ratio = contrastRatio(resolveColor(tokens, role, background), background)
+          expect.soft(ratio, `${name} ${role} on ${bg}`).toBeGreaterThanOrEqual(3)
+        }
+      }
+    }
+  })
+
   it('keeps every raised-surface text role at WCAG AA contrast in every theme', () => {
     // Sheets, menus, and floating toolbars all sit on --surface-raised and
     // render normal-sized copy in these roles: body labels (--text),
@@ -328,25 +351,16 @@ describe('theme token architecture', () => {
   })
 
   it('keeps on-accent contrast on accent fills in every theme', () => {
-    // The resting --accent fill carries normal-sized --on-accent text (the
-    // editor-failure retry action is 15px copy and keeps its fill while
-    // pressed), so that pair needs the full 4.5:1 text contrast. The
-    // pressed --accent-hover fill only ever shows --on-accent glyphs (the
-    // new-document "+" icon), so WCAG 1.4.11's 3:1 non-text minimum
-    // applies there. --accent-strong is deliberately absent: it is the
-    // accent TEXT role and must never be used as a fill.
+    // The new-document button carries text in both resting and pressed states.
     for (const path of themePaths) {
       const tokens = collectTokenValues(readFileSync(path, 'utf8'))
       const onAccent = resolveColor(tokens, '--on-accent')
       const name = relative(process.cwd(), path)
 
-      for (const [fill, minimum] of [
-        ['--accent', 4.5],
-        ['--accent-hover', 3],
-      ] as const) {
+      for (const fill of ['--accent', '--accent-hover']) {
         const ratio = contrastRatio(onAccent, resolveColor(tokens, fill))
         expect(ratio, `${name} on-accent vs ${fill}: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(
-          minimum,
+          4.5,
         )
       }
     }

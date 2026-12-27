@@ -223,6 +223,7 @@
 }
 
 .quickbar-command-button.is-selected {
+  box-shadow: inset 0 -3px var(--accent-strong);
   border-color: transparent;
   background: var(--accent-soft);
   color: var(--accent-strong);
@@ -243,6 +244,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .quickbar-item,
   .quickbar-slot {
     transition: none;
   }

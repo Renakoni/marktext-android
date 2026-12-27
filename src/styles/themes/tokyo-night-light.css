@@ -28,7 +28,7 @@
 
   /* Content */
   --text: #343b58;
-  --text-muted: #4f577f;
+  --text-muted: #434a6c;
   --text-faint: #7c819a;
   --task-completed-color: #4f577f;
   --on-accent: #ffffff;
@@ -47,8 +47,8 @@
   --accent-tint-11: rgba(52, 84, 138, 0.14);
 
   /* State */
-  --danger: #8c4351;
-  --focus-ring: rgba(52, 84, 138, 0.4);
+  --danger: #763844;
+  --focus-ring: var(--accent-strong);
   --press: rgba(52, 59, 88, 0.1);
   --scrim: rgba(26, 27, 38, 0.45);
 

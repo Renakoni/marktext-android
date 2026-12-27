@@ -40,7 +40,7 @@
 
   /* State */
   --danger: #e99e9a;
-  --focus-ring: rgba(64, 158, 255, 0.4);
+  --focus-ring: var(--accent-strong);
   --press: rgba(255, 255, 255, 0.08);
   --scrim: rgba(0, 0, 0, 0.55);
 
