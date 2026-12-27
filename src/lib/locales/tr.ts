@@ -47,6 +47,7 @@ export const tr = {
 
   'app.status.ready': 'Hazır',
   'app.status.edited': 'Düzenlendi',
+  'app.status.savePending': 'Kaydetme bekleniyor',
   'app.status.autosavingLocally': 'Yerel olarak kaydediliyor',
   'app.status.autosavedLocally': 'Yerel olarak kaydedildi',
   'app.status.autosaveFailed': 'Otomatik kaydetme başarısız',
@@ -74,6 +75,7 @@ export const tr = {
   'app.notice.sharedTextImported': 'Paylaşılan metin yerel taslak olarak içe aktarıldı.',
   'app.notice.incomingFileImported': 'Bu dosya yerel taslak olarak içe aktarıldı.',
   'app.notice.draftLoadFailed': 'Taslaklar yüklenemedi. Tekrar denemek için uygulamayı yeniden açın.',
+  'app.notice.documentIndexFailed': 'Bazı belge kayıtları yüklenemediği veya kaydedilemediği için salt okunur durumda. Yeniden denemek için uygulamayı tekrar açın.',
   'app.notice.draftRemoveFailed': 'Yerel taslak silinemedi.',
   'app.notice.androidSaveRecovery': 'Kaydetme başarısız. Yerel bir kurtarma taslağı korundu.',
   'app.notice.androidExitRecovery': 'Kaydedilmemiş değişiklikler kurtarma taslağı olarak korundu.',
@@ -449,6 +451,7 @@ export const tr = {
   'settings.maintenance.cleanImagesAction': 'Temizle',
   'settings.maintenance.cleanImagesConfirm': 'Temizle',
   'settings.maintenance.cleanImagesUnavailable': 'İçe aktarılan görselleri Android uygulamasında temizleyin.',
+  'settings.maintenance.cleanImagesBlocked': 'Tüm belge ve görsel başvuruları doğrulanamadı. Hiçbir görsel silinmedi. Daha sonra tekrar deneyin.',
   'settings.maintenance.cleanImagesUnreadable.one': 'Son kullanılan 1 dosya kontrol edilemedi.',
   'settings.maintenance.cleanImagesUnreadable.other': 'Son kullanılan {count} dosya kontrol edilemedi.',
   'settings.maintenance.cleanImagesNone': 'Temizlenecek bir şey yok.',

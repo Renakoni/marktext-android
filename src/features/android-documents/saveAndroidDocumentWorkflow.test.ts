@@ -28,7 +28,6 @@ function createWorkflowRequest(
 ): SaveAndroidDocumentWorkflowRequest {
   const start = createSaveAndroidDocumentWorkflowStart({
     documentState,
-    markdown: documentState.markdown,
     canWrite: true,
   })
 
@@ -51,31 +50,23 @@ describe('saveAndroidDocumentWorkflow', () => {
 
     expect(createSaveAndroidDocumentWorkflowStart({
       documentState: missingSource,
-      markdown: missingSource.markdown,
       canWrite: true,
     })).toMatchObject({
       kind: 'missing-source',
-      saved: false,
-      status: 'Save failed',
     })
 
     expect(createSaveAndroidDocumentWorkflowStart({
       documentState: readOnlyDirty,
-      markdown: readOnlyDirty.markdown,
       canWrite: false,
     })).toMatchObject({
       kind: 'read-only',
-      saved: false,
-      status: 'This file is read-only.',
     })
 
     expect(createSaveAndroidDocumentWorkflowStart({
       documentState: cleanDocument,
-      markdown: cleanDocument.markdown,
       canWrite: true,
     })).toEqual({
       kind: 'clean',
-      saved: true,
     })
   })
 
@@ -87,17 +78,13 @@ describe('saveAndroidDocumentWorkflow', () => {
 
     const start = createSaveAndroidDocumentWorkflowStart({
       documentState,
-      markdown: 'one\ntwo\nthree\n',
       canWrite: true,
     })
 
     expect(start).toMatchObject({
       kind: 'ready',
-      saved: false,
-      status: 'Saving',
       request: {
         sourceUri: 'content://provider/android.md',
-        saveMarkdown: 'one\ntwo\nthree\n',
         markdownForSave: 'one\r\ntwo\r\nthree\r\n',
         savingDocument: {
           autosaveState: 'saving',
@@ -117,10 +104,7 @@ describe('saveAndroidDocumentWorkflow', () => {
 
     const result = await saveAndroidDocumentWorkflow({
       request,
-      getCurrentDocumentState: () => request.savingDocument,
       writeAndroidMarkdownDocument,
-      getAndroidDocumentUserMessage: () => 'Save failed',
-      recoveryMessage: 'A recovery draft was kept.',
       now: () => '2026-07-02T00:02:00.000Z',
     })
 
@@ -131,10 +115,7 @@ describe('saveAndroidDocumentWorkflow', () => {
     )
     expect(result).toMatchObject({
       kind: 'saved',
-      saved: true,
       savedAt: '2026-07-02T00:02:00.000Z',
-      sourceUri: 'content://provider/android.md',
-      status: 'Saved',
       savedDocument: {
         isDirty: false,
         autosaveState: 'clean',
@@ -143,80 +124,35 @@ describe('saveAndroidDocumentWorkflow', () => {
     })
   })
 
-  it('requests another save when the active document changes during the write', async () => {
+  it('binds an acknowledgement to the requested target when the caller moves on', async () => {
     const request = createWorkflowRequest()
-    const changedDocument = updateDocumentMarkdown(
-      request.savingDocument,
-      '# Android\n\nchanged again',
-      { markDirty: true, now: '2026-07-02T00:03:00.000Z' },
-    )
-
-    const result = await saveAndroidDocumentWorkflow({
-      request,
-      getCurrentDocumentState: () => changedDocument,
-      writeAndroidMarkdownDocument: vi.fn().mockResolvedValue(undefined),
-      getAndroidDocumentUserMessage: () => 'Save failed',
-      recoveryMessage: 'A recovery draft was kept.',
+    const write = vi.fn().mockResolvedValue(undefined)
+    const saving = saveAndroidDocumentWorkflow({ request, writeAndroidMarkdownDocument: write })
+    const next = updateDocumentMarkdown(request.savingDocument, 'later edit')
+    expect(await saving).toMatchObject({
+      kind: 'saved',
+      savedDocument: { markdown: request.savingDocument.markdown, sourceUri: request.sourceUri },
     })
-
-    expect(result).toEqual({
-      kind: 'changed-during-save',
-      saved: false,
-      sourceUri: 'content://provider/android.md',
-      scheduleAnotherSave: true,
-    })
+    expect(next.isDirty).toBe(true)
+    expect(next.markdown).toBe('later edit')
   })
 
-  it('requests another save when the active Android source changes during the write', async () => {
-    const request = createWorkflowRequest()
-    const changedDocument = createUntitledDocument({
-      markdown: request.saveMarkdown,
-      displayName: 'Other.md',
-      sourceUri: 'content://provider/other.md',
-      autosaveTarget: 'android-document',
-    })
-
-    const result = await saveAndroidDocumentWorkflow({
-      request,
-      getCurrentDocumentState: () => changedDocument,
-      writeAndroidMarkdownDocument: vi.fn().mockResolvedValue(undefined),
-      getAndroidDocumentUserMessage: () => 'Save failed',
-      recoveryMessage: 'A recovery draft was kept.',
-    })
-
-    expect(result).toEqual({
-      kind: 'changed-during-save',
-      saved: false,
-      sourceUri: 'content://provider/android.md',
-      scheduleAnotherSave: true,
-    })
-  })
-
-  it('returns a failed document, user status, and recovery draft request on write failure', async () => {
+  it('returns a failed document without claiming recovery', async () => {
     const request = createWorkflowRequest()
 
     const result = await saveAndroidDocumentWorkflow({
       request,
-      getCurrentDocumentState: () => request.savingDocument,
       writeAndroidMarkdownDocument: vi.fn().mockRejectedValue(new Error('permission lost')),
-      getAndroidDocumentUserMessage: error => `message: ${(error as Error).message}`,
-      recoveryMessage: 'A recovery draft was kept.',
     })
 
     expect(result).toMatchObject({
       kind: 'failed',
-      saved: false,
-      sourceUri: 'content://provider/android.md',
-      status: 'message: permission lost A recovery draft was kept.',
       failedDocument: {
         isDirty: true,
         autosaveState: 'save-failed',
         lastSaveError: 'permission lost',
       },
-      recoveryDraft: {
-        sourceUri: 'content://provider/android.md',
-        markdown: '# Android\n\nbody\n\nchanged',
-      },
+      error: expect.any(Error),
     })
   })
 
@@ -225,7 +161,6 @@ describe('saveAndroidDocumentWorkflow', () => {
 
     const start = createSaveAndroidDocumentWorkflowStart({
       documentState,
-      markdown: documentState.markdown,
       canWrite: true,
       markdownSaveSettings: {
         encoding: 'gbk',

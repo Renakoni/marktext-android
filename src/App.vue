@@ -72,7 +72,7 @@ import {
   consumeEditorRecoveryHandoff,
   persistEditorRecoveryHandoff,
 } from './features/editor/editorRecoveryHandoff'
-import { renderMarkdownToPdfExportHtml } from './features/editor/pdfExportHtml'
+import { capturePdfRenderer } from './features/editor/pdfExportHtml'
 import {
   getAppBackButtonAction,
   getShowHomeAfterAndroidSaveAction,
@@ -86,8 +86,9 @@ import { getImageSharingSettings } from './features/android-documents/imageShari
 import {
   ImportedImageCleanupBlockedError,
   cleanupUnusedImportedImages,
+  readCloudMarkdownForImageScan,
 } from './features/android-documents/importedImageMaintenance'
-import { createDocumentGrantSync } from './features/android-documents/documentGrantMaintenance'
+import { createDocumentGrantSync, hasPendingDocumentRecovery } from './features/android-documents/documentGrantMaintenance'
 import {
   protectImportedImagesInAndroidDocument,
   registerImportedImageCopy,
@@ -101,7 +102,10 @@ import {
   getSortedRecentDocumentRecords,
 } from './features/document-session/documentSettings'
 import { createAutosaveScheduler } from './features/document-session/autosaveScheduler'
-import { createCurrentDocumentPersistence } from './features/document-session/currentDocumentPersistence'
+import { createCurrentDocumentPersistence, isSaved } from './features/document-session/currentDocumentPersistence'
+import { createDocumentDelivery } from './features/document-session/documentDelivery'
+import { createDraftCommitQueue } from './features/local-drafts/draftCommitQueue'
+import { sameRevision, type DocumentSnapshot } from './features/document-session/documentSnapshot'
 import {
   createAndroidDocumentOpenResult,
 } from './features/android-documents/androidDocumentOpenWorkflow'
@@ -130,15 +134,11 @@ import {
   destroyMuyaEditor,
   getDiagramThemeOptions,
 } from './features/editor/editorRuntime'
+import type { LocalDraftRecord } from './lib/localDrafts'
 import {
-  assignUntitledDraftNames,
-  type LocalDraftRecord,
-} from './lib/localDrafts'
-import {
-  readLegacyDraft,
-  readStoredAndroidRecentDocuments,
-  readStoredLocalDrafts,
-  readStoredPinnedDocuments,
+  readStoredAndroidRecentDocumentIndex,
+  readStoredPinnedDocumentIndex,
+  restoreStoredLocalDrafts,
   writeStoredAndroidRecentDocuments,
   writeStoredLocalDrafts,
   writeStoredPinnedDocuments,
@@ -225,14 +225,15 @@ const RENAME_TEMPORARY_ACCESS_MESSAGE =
   'Renamed, but Android only kept temporary access. Reopen it from Android to add it back to Recents.'
 const SHARED_TEXT_IMPORTED_MESSAGE = 'Imported shared text as a local draft.'
 const INCOMING_FILE_IMPORTED_MESSAGE = 'Imported this file as a local draft.'
-const ANDROID_SAVE_RECOVERY_MESSAGE = 'Save failed. A local recovery draft was kept.'
 const ANDROID_EXIT_RECOVERY_MESSAGE = 'Unsaved changes were kept as a recovery draft.'
 const ANDROID_EXIT_DISCARD_MESSAGE = 'Unsaved changes were discarded.'
 const documentState = ref(createUntitledDocument())
 const localDrafts = ref<LocalDraftRecord[]>([])
-let committedDrafts = localDrafts.value
 const draftsReady = ref(false)
 let draftReadFailed = false
+let recentIndexComplete = false
+let pinIndexComplete = false
+const documentIndexFailed = ref(false)
 const androidRecentDocuments = ref<RecentDocumentRecord[]>([])
 const pinnedDocuments = ref<PinnedDocumentRecord[]>([])
 const homeSelection = useDocumentSelection()
@@ -308,9 +309,11 @@ const markdownSaveSettings = computed(() =>
 )
 const editorStyleVars = computed(() => getEditorStyleVars(appearanceTextSettings.value))
 const displayStatus = computed(() => translateKnownText(status.value))
-const displayHomeNotice = computed(() =>
-  homeNotice.value ? translateKnownText(homeNotice.value) : null,
-)
+const displayHomeNotice = computed(() => {
+  if (homeNotice.value) return translateKnownText(homeNotice.value)
+  if (draftReadFailed) return t('app.notice.draftLoadFailed')
+  return documentIndexFailed.value ? t('app.notice.documentIndexFailed') : null
+})
 const homeDocumentText = computed<HomeDocumentText>(() => ({
   localDraftSource: t('home.source.localDraft'),
   markdownDocumentSource: t('home.source.markdownDocument'),
@@ -511,11 +514,22 @@ function getAndroidEditorStatus() {
     return 'Read only'
   }
 
-  if (documentState.value.autosaveState === 'saving' || documentState.value.isDirty) {
+  if (documentState.value.autosaveState === 'saving') {
     return 'Saving'
   }
 
-  return 'Saved'
+  if (isSaveScheduled()) return 'Waiting to save'
+  return documentState.value.isDirty ? 'Edited' : 'Saved'
+}
+
+function getLocalDraftStatus() {
+  const draft = documentState.value
+  if (draft.autosaveState === 'save-failed') return 'Autosave failed'
+  if (draft.autosaveState === 'saving') return 'Autosaving locally'
+  if (isSaveScheduled()) return 'Waiting to save'
+  if (draft.isDirty) return 'Edited'
+  return getCommittedDrafts()?.some(record => record.id === draft.id && record.markdown === draft.markdown)
+    ? 'Autosaved locally' : 'Ready'
 }
 
 function isLocalDraftDocument() {
@@ -537,6 +551,7 @@ function canPersistAndroidRecoveryDrafts() {
 }
 
 const {
+  isSaveScheduled,
   canRunIdleLocalDraftAutosave,
   canRunIdleAndroidDocumentAutosave,
   scheduleDraftSave,
@@ -577,6 +592,7 @@ const {
   getEditorElement,
   getEditor,
   hasEditor,
+  captureEditorSnapshot,
   getEditorMarkdownSnapshot,
   syncDocumentFromEditor,
   openEditor: openEditorSessionDocument,
@@ -609,13 +625,7 @@ const {
         : 'Editing'
     editorLog.debug('editor focused')
   },
-  onEditorBlur: () => {
-    status.value =
-      documentState.value.autosaveTarget === 'android-document'
-        ? getAndroidEditorStatus()
-        : 'Ready'
-    editorLog.debug('editor blurred')
-  },
+  onEditorBlur,
   ensureAndroidImageResolver,
   getClipboardText: () =>
     isAndroidSelectionControlAvailable() ? readAndroidClipboardText : undefined,
@@ -665,6 +675,17 @@ function openMediaViewer(media: EditorMedia) {
   viewerMedia.value = media
 }
 
+function onEditorBlur() {
+  // Focusing a link in reading mode must not move it between press and release.
+  if (readingMode.value) return
+  status.value = documentState.value.autosaveTarget === 'android-document'
+    ? getAndroidEditorStatus() : getLocalDraftStatus()
+  editorLog.debug('editor blurred')
+  if (documentSettings.value.autoSave && documentState.value.isDirty) {
+    void flushCurrentDocument('editor blur')
+  }
+}
+
 function toggleReadingMode() {
   const editor = getEditor()
   if (!editorReady.value || !editor || sourceModeActive.value) return
@@ -677,6 +698,7 @@ function toggleReadingMode() {
   dismissEditorKeyboard()
   editor.setReadOnly(!editor.isReadOnly)
   readingMode.value = editor.isReadOnly
+  if (readingMode.value && isSaveScheduled()) void flushCurrentDocument('enter reading mode')
 }
 
 function enterSourceMode(options: { focus: boolean } = { focus: true }) {
@@ -1067,17 +1089,18 @@ async function retryEditorFromRecovery() {
   window.location.reload()
 }
 
-function getTransientAndroidSaveMessage() {
-  return canPersistLocalDrafts()
+function getTransientAndroidSaveMessage(keptDraft: boolean) {
+  return keptDraft
     ? TRANSIENT_ANDROID_DOCUMENT_MESSAGE
     : TRANSIENT_ANDROID_DOCUMENT_WITHOUT_DRAFT_MESSAGE
 }
 
 function hasDraftContent() {
-  return documentState.value.markdown.trim().length > 0
+  return documentState.value.markdown.length > 0
 }
 
 function shouldPromptLocalDraftSaveToDevice() {
+  if (draftReadFailed && isLocalDraftDocument() && documentState.value.isDirty) return true
   return promptLocalDraftSaveOnExit.value && isLocalDraftDocument() && hasDraftContent()
 }
 
@@ -1104,7 +1127,6 @@ function shouldPromptAndroidExitAfterSaveFailure() {
   return (
     documentState.value.autosaveTarget === 'android-document' &&
     documentState.value.isDirty &&
-    hasDraftContent() &&
     (documentState.value.autosaveState === 'save-failed' || !currentAndroidDocumentCanWrite.value)
   )
 }
@@ -1139,23 +1161,20 @@ function syncMarkdown(nextStatus: unknown = 'Edited') {
     notifySelectionToolbarDocumentEdited()
   }
   if (markDirty && documentState.value.autosaveTarget === 'android-document') {
-    status.value = getAndroidEditorStatus()
-    if (currentAndroidDocumentCanWrite.value && canRunIdleAndroidDocumentAutosave()) {
+    if (
+      canRunIdleAndroidDocumentAutosave()
+      && (currentAndroidDocumentCanWrite.value || canPersistAndroidRecoveryDrafts())
+    ) {
       scheduleAndroidDocumentSave()
     }
+    status.value = getAndroidEditorStatus()
+  } else if (markDirty) {
+    if (canRunIdleLocalDraftAutosave()) scheduleDraftSave()
+    status.value = getLocalDraftStatus()
   } else {
-    status.value =
-      markDirty && canRunIdleLocalDraftAutosave() ? 'Autosaving locally' : resolvedStatus
+    status.value = resolvedStatus
   }
   logContentSnapshot(resolvedStatus)
-
-  if (
-    markDirty &&
-    documentState.value.autosaveTarget === 'local-draft' &&
-    canRunIdleLocalDraftAutosave()
-  ) {
-    scheduleDraftSave()
-  }
 }
 
 function getEditorCommandTarget(): MobileEditorCommandTarget | null {
@@ -1515,41 +1534,46 @@ function logContentSnapshot(reason: string) {
   })
 }
 
-async function persistLocalDrafts(nextDrafts: LocalDraftRecord[]) {
-  localDrafts.value = nextDrafts
-  const pending = localDrafts.value
-  try {
-    await writeStoredLocalDrafts(nextDrafts)
-    committedDrafts = pending
-  } catch (error) {
-    // An earlier optimistic edit may have failed while this write was queued.
-    if (localDrafts.value === pending) localDrafts.value = committedDrafts
-    throw error
-  }
-}
+const { persistLocalDrafts, getCommittedDrafts } = createDraftCommitQueue(localDrafts, records => {
+  if (draftReadFailed) throw new Error(t('app.notice.draftLoadFailed'))
+  return writeStoredLocalDrafts(records)
+})
 
 function persistAndroidRecentDocuments(nextDocuments: RecentDocumentRecord[]) {
-  const filteredDocuments = writeStoredAndroidRecentDocuments(nextDocuments)
-  androidRecentDocuments.value = filteredDocuments
-  requestAndroidDocumentGrantCleanup()
+  if (!recentIndexComplete) return
+  try {
+    const stored = writeStoredAndroidRecentDocuments(nextDocuments)
+    if (stored) {
+      androidRecentDocuments.value = stored
+      requestAndroidDocumentGrantCleanup()
+      return
+    }
+  } catch (error) {
+    androidDocumentLog.warn('could not update recent documents', { error })
+  }
+  // A file write may already have succeeded. Keep the last known list and
+  // report the metadata failure separately, without failing the document.
+  recentIndexComplete = false
+  documentIndexFailed.value = true
 }
 
 const syncAndroidDocumentGrants = createDocumentGrantSync()
+
+function documentReferencesComplete() {
+  return draftsReady.value && !draftReadFailed && recentIndexComplete && pinIndexComplete
+    && getCommittedDrafts() !== null && !hasPendingDocumentRecovery()
+}
+
+watch(() => documentState.value.sourceUri, requestAndroidDocumentGrantCleanup)
 
 // Fire-and-forget: grant cleanup is background maintenance and must never
 // block or fail the recents mutation that triggered it.
 function requestAndroidDocumentGrantCleanup() {
   syncAndroidDocumentGrants({
-    currentDocument: {
-      sourceUri: isCloudSourceUri(documentState.value.sourceUri)
-        ? null
-        : documentState.value.sourceUri,
-    },
-    // cloud: source URIs have no SAF grant; keep the referenced set to
-    // real content:// URIs.
-    recentDocuments: androidRecentDocuments.value.filter(
-      record => !isCloudSourceUri(record.sourceUri),
-    ),
+    referencesComplete: documentReferencesComplete(),
+    currentDocument: documentState.value,
+    localDrafts: localDrafts.value,
+    recentDocuments: androidRecentDocuments.value,
   })
     .then(result => {
       if (result && (result.releasedGrantCount > 0 || result.failedReleaseCount > 0)) {
@@ -1562,8 +1586,17 @@ function requestAndroidDocumentGrantCleanup() {
 }
 
 function persistPinnedDocuments(nextPins: PinnedDocumentRecord[]) {
-  pinnedDocuments.value = nextPins
-  writeStoredPinnedDocuments(nextPins)
+  if (!pinIndexComplete) return
+  try {
+    if (writeStoredPinnedDocuments(nextPins)) {
+      pinnedDocuments.value = nextPins
+      return
+    }
+  } catch (error) {
+    appLog.warn('could not update pinned documents', { error })
+  }
+  pinIndexComplete = false
+  documentIndexFailed.value = true
 }
 
 const {
@@ -1611,6 +1644,9 @@ const {
 })
 
 const {
+  captureCurrentDocument,
+  isCurrent: isCurrentRevision,
+  saveSnapshot,
   persistAndroidRecoveryDraft,
   removeStoredDraft,
   removeAndroidRecoveryDraft,
@@ -1618,8 +1654,6 @@ const {
   saveAndroidDocument,
   saveLocalDraftToAndroidDocument,
   saveAndroidDocumentCopy,
-  shareCurrentMarkdownDocument,
-  exportCurrentDocumentPdf,
   flushCurrentDocument,
 } = createCurrentDocumentPersistence({
   currentScreen,
@@ -1634,26 +1668,18 @@ const {
   androidExitPromptOpen,
   savingLocalDraftToAndroid,
   savingAndroidDocumentCopy,
-  sharingCurrentDocument,
-  exportingPdfDocument,
-  hasEditor,
   getSessionId: () => documentSession.id,
-  getEditorMarkdownSnapshot,
-  syncDocumentFromEditor,
+  captureEditorSnapshot,
   closeEditorMenu,
   closeEditorToHome,
   isLocalDraftDocument,
   canSaveAndroidDocumentCopy,
-  canShareCurrentDocument,
   canPersistLocalDrafts,
   canPersistAndroidRecoveryDrafts,
   getTransientAndroidSaveMessage,
   getAndroidEditorStatus,
-  getDraftLogStats: () => ({
-    characters: characterCount.value,
-    words: wordCount.value,
-    lines: lineCount.value,
-  }),
+  getCommittedDrafts,
+  reportIndexFailure: () => { documentIndexFailed.value = true },
   persistLocalDrafts,
   persistAndroidRecentDocuments,
   rememberAndroidDocument,
@@ -1666,22 +1692,38 @@ const {
   // Creates prompt for a destination first (device / OneDrive / Drive);
   // the workflows only ever see the shared create contract.
   createAndroidMarkdownDocument: createMarkdownDocumentAtChosenDestination,
-  shareAndroidMarkdownDocument,
-  // The live editor instance carries the user's rendering settings
-  // (footnotes, super/subscript, GitLab compatibility, diagram options), so
-  // the PDF renders with editor parity.
-  renderPdfExportHtml: options =>
-    renderMarkdownToPdfExportHtml({ ...options, muya: getEditor() }),
-  exportAndroidMarkdownPdf,
-  getPdfTextDirection: () => appearanceTextSettings.value.textDirection,
   getAndroidDocumentUserMessage,
   markdownSaveSettings,
-  imageSharingSettings,
-  androidSaveRecoveryMessage: ANDROID_SAVE_RECOVERY_MESSAGE,
+  getAndroidSaveFailureMessage: (error, recovered) => {
+    const message = getAndroidDocumentUserMessage(error)
+    return recovered ? `${translateKnownText(message)} ${t('app.notice.androidSaveRecovery')}` : message
+  },
   appLogger: appLog,
   documentLogger: androidDocumentLog,
   draftLogger: draftLog,
 })
+
+const { shareCurrentMarkdownDocument, exportCurrentDocumentPdf } = createDocumentDelivery({
+  captureCurrentDocument,
+  saveSnapshot,
+  hasSaveFailure: () => documentState.value.autosaveState === 'save-failed',
+  isCurrent: isCurrentRevision,
+  getSessionId: () => documentSession.id,
+  status,
+  sharingCurrentDocument,
+  exportingPdfDocument,
+  closeEditorMenu,
+  canShareCurrentDocument,
+  markdownSaveSettings,
+  imageSharingSettings,
+  shareAndroidMarkdownDocument,
+  capturePdfRenderer: () => capturePdfRenderer(getEditor()),
+  exportAndroidMarkdownPdf,
+  getPdfTextDirection: () => appearanceTextSettings.value.textDirection,
+  getAndroidDocumentUserMessage,
+  documentLogger: androidDocumentLog,
+})
+
 function protectAndroidDocumentImportedImages(document: OpenedAndroidDocument) {
   if (!protectImportedImagesInAndroidDocument(document.markdown)) {
     androidDocumentLog.warn('imported image protection could not be updated', {
@@ -1719,6 +1761,8 @@ const {
   documentItems,
   selection: homeSelection,
   homeNotice,
+  canChangeDocumentIndexes: includesAndroid =>
+    pinIndexComplete && (!includesAndroid || (recentIndexComplete && !draftReadFailed)),
   localDrafts,
   persistLocalDrafts,
   androidRecentDocuments,
@@ -1870,8 +1914,14 @@ function setSettingsPage(page: SettingsPage) {
   settingsPage.value = page
 }
 
-function readExitMarkdown() {
-  return syncDocumentFromEditor(false, true).markdown
+function readExitSnapshot() {
+  const editor = getEditor()
+  if (editor?.isComposing) editor.finishEditing()
+  return captureCurrentDocument()
+}
+
+async function saveForExit(snapshot: DocumentSnapshot) {
+  return isSaved(await saveSnapshot(snapshot))
 }
 
 async function showHome() {
@@ -1885,13 +1935,7 @@ async function showHome() {
   closeEditorSearch({ restoreCursor: false })
 
   const saveAction = getShowHomeDocumentSaveAction(documentState.value.autosaveTarget)
-  const result = await saveBeforeLeaving(
-    documentSession.beginExit(),
-    readExitMarkdown,
-    saveAction === 'save-android-document'
-      ? () => saveAndroidDocument({ waitForPendingSave: true })
-      : saveDraft,
-  )
+  const result = await saveBeforeLeaving(documentSession.beginExit(), readExitSnapshot, saveForExit)
   if (!result) return
   const { saved } = result
   if (saveAction === 'save-android-document') {
@@ -1927,8 +1971,8 @@ async function keepAndroidRecoveryAndShowHome() {
   const sourceUri = documentState.value.sourceUri
   if (!sourceUri || !canPersistAndroidRecoveryDrafts()) return
   const result = await saveBeforeLeaving(
-    documentSession.beginExit(), readExitMarkdown,
-    () => persistAndroidRecoveryDraft(sourceUri, documentState.value.markdown),
+    documentSession.beginExit(), readExitSnapshot,
+    snapshot => persistAndroidRecoveryDraft(sourceUri, snapshot.document.markdown),
   )
   if (!result) return
   if (!result.saved) {
@@ -1942,8 +1986,10 @@ async function keepAndroidRecoveryAndShowHome() {
 async function discardAndroidChangesAndShowHome() {
   const sourceUri = documentState.value.sourceUri
   const isCurrent = documentSession.beginExit()
+  const before = readExitSnapshot()
   if (sourceUri && !await removeAndroidRecoveryDraft(sourceUri)) return
-  if (!isCurrent()) return
+  const after = isCurrent() && readExitSnapshot()
+  if (!before || !after || !sameRevision(before, after)) return
 
   homeNotice.value = ANDROID_EXIT_DISCARD_MESSAGE
   closeEditorToHome()
@@ -2074,7 +2120,7 @@ async function handleAppBackButton() {
       return
     case 'close-local-draft-exit-prompt':
       draftExitPromptOpen.value = false
-      if (isLocalDraftDocument()) status.value = canPersistLocalDrafts() ? 'Autosaved locally' : 'Edited'
+      if (isLocalDraftDocument()) status.value = getLocalDraftStatus()
       return
     case 'close-link-sheet':
       closeLinkSheet()
@@ -2164,7 +2210,6 @@ const incomingDocuments = createIncomingDocumentOrchestration({
   beginOpen: documentSession.beginOpen,
   hasDocument: () => documentSession.id !== null,
   isChoosingDestination: () => choosingDestination.value,
-  documentState,
   localDrafts,
   homeNotice,
   status,
@@ -2173,10 +2218,8 @@ const incomingDocuments = createIncomingDocumentOrchestration({
   openWithTemporaryAccessMessage: OPEN_WITH_TEMPORARY_ACCESS_MESSAGE,
   shareTemporaryAccessMessage: SHARE_TEMPORARY_ACCESS_MESSAGE,
   protectIncomingDocumentImages: protectAndroidDocumentImportedImages,
-  saveAndroidDocument,
-  saveDraft,
-  syncDocumentFromEditor,
-  persistAndroidRecoveryDraft,
+  saveSnapshot,
+  readExitSnapshot,
   canPersistLocalDrafts,
   persistLocalDrafts,
   confirmIncomingOpenAfterBlockedPreserve,
@@ -2198,26 +2241,32 @@ function removeAppLifecycleListeners() {
 
 async function keepLocalDraftAndShowHome() {
   appLog.info('keep local draft and show recent home')
-  const result = await saveBeforeLeaving(documentSession.beginExit(), readExitMarkdown, saveDraft)
+  const result = await saveBeforeLeaving(documentSession.beginExit(), readExitSnapshot, saveForExit)
   if (!result?.saved) return
   promptLocalDraftSaveOnExit.value = false
   closeEditorToHome()
 }
 
 async function discardLocalDraftAndShowHome() {
+  // When storage is read-only, discard only this session's unsaved edits.
+  if (draftReadFailed) {
+    promptLocalDraftSaveOnExit.value = false
+    return closeEditorToHome()
+  }
   appLog.info('discard local draft and show recent home', { id: documentState.value.id })
   const isCurrent = documentSession.beginExit()
+  const before = readExitSnapshot()
   if (!await removeStoredDraft(documentState.value.id) || !isCurrent()) return
+  const after = readExitSnapshot()
+  if (!before || !after || !sameRevision(before, after)) return
   promptLocalDraftSaveOnExit.value = false
   closeEditorToHome()
 }
 
 async function clearLocalDraftMaintenanceState() {
+  if (draftReadFailed) throw new Error(t('app.notice.draftLoadFailed'))
   clearDraftSaveTimer()
-  await writeStoredLocalDrafts([])
-  draftReadFailed = false
-  localDrafts.value = []
-  committedDrafts = localDrafts.value
+  await persistLocalDrafts(() => [])
   if (documentState.value.autosaveTarget === 'local-draft') {
     documentState.value = createUntitledDocument({ autosaveTarget: 'local-draft' })
     promptLocalDraftSaveOnExit.value = false
@@ -2239,20 +2288,28 @@ async function cleanImportedImagesMaintenanceState() {
     throw new Error(t('settings.maintenance.cleanImagesUnavailable'))
   }
 
-  let result: ImportedAndroidImageCleanupResult
+  const current = documentState.value
+  const { sourceUri, markdown } = current
+  const drafts = localDrafts.value
+  const recents = androidRecentDocuments.value
+  let result: ImportedAndroidImageCleanupResult | null
   try {
     result = await cleanupUnusedImportedImages({
-      currentDocument: {
-        sourceUri: documentState.value.sourceUri,
-        markdown: documentState.value.markdown,
-      },
-      localDrafts: localDrafts.value,
-      recentDocuments: androidRecentDocuments.value,
-      readRecentMarkdown: sourceUri =>
-        readRoutedMarkdownDocument(sourceUri, androidMarkdownSettings.value),
+      currentDocument: { sourceUri, markdown },
+      localDrafts: drafts,
+      recentDocuments: recents,
+      referencesCurrent: () => documentReferencesComplete()
+        && current === documentState.value && current.markdown === markdown && current.sourceUri === sourceUri
+        && drafts === localDrafts.value && recents === androidRecentDocuments.value,
+      readRecentMarkdown: uri => isCloudSourceUri(uri)
+        ? readCloudMarkdownForImageScan(uri, androidMarkdownSettings.value)
+        : readRoutedMarkdownDocument(uri, androidMarkdownSettings.value),
     })
   } catch (error) {
     if (error instanceof ImportedImageCleanupBlockedError) {
+      if (error.code === 'REFERENCES_UNVERIFIED') {
+        throw new Error(t('settings.maintenance.cleanImagesBlocked'), { cause: error })
+      }
       throw new Error(
         t(error.unreadableDocumentCount === 1
           ? 'settings.maintenance.cleanImagesUnreadable.one'
@@ -2265,6 +2322,7 @@ async function cleanImportedImagesMaintenanceState() {
     throw error
   }
 
+  if (!result) return { message: t('settings.maintenance.cleanImagesNone') }
   androidDocumentLog.info('cleaned unused imported images from Advanced maintenance', result)
   if (result.removedFileCount === 0) {
     if (result.failedFileCount > 0) {
@@ -2326,43 +2384,22 @@ onMounted(async () => {
   systemColorSchemeCleanup = watchSystemColorScheme(prefersDark => {
     systemPrefersDark.value = prefersDark
   })
-  // Drafts saved before per-draft numbering shared the generic Untitled-1;
-  // give each genuinely untitled one a distinct, frozen Untitled-N once so
-  // their identities are stable from here on.
-  let storedDrafts: LocalDraftRecord[]
-  try {
-    storedDrafts = await readStoredLocalDrafts()
-  } catch (error) {
-    draftReadFailed = true
-    storedDrafts = []
+  const { status: draftStatus, records: restoredDrafts } = await restoreStoredLocalDrafts()
+  draftReadFailed = draftStatus !== 'complete'
+  if (draftReadFailed) {
     homeNotice.value = 'Could not load drafts. Reopen the app to try again.'
-    draftLog.error('could not load local drafts', error)
+    draftLog.error('could not load all local drafts', { draftStatus })
   }
-  let restoredDrafts = assignUntitledDraftNames(storedDrafts)
-  const restoredRecentDocuments = readStoredAndroidRecentDocuments()
-  const legacyDraft = restoredDrafts.length === 0 && canPersistLocalDrafts() ? readLegacyDraft() : null
+  const recents = readStoredAndroidRecentDocumentIndex()
+  const pins = readStoredPinnedDocumentIndex()
+  recentIndexComplete = recents.status === 'complete'
+  pinIndexComplete = pins.status === 'complete'
+  documentIndexFailed.value = !recentIndexComplete || !pinIndexComplete
 
-  androidRecentDocuments.value = restoredRecentDocuments
-  pinnedDocuments.value = readStoredPinnedDocuments()
-
-  if (legacyDraft?.trim()) {
-    const { id, markdown, createdAt, updatedAt, lastSavedAt } = createUntitledDocument({
-      markdown: legacyDraft,
-      autosaveTarget: 'local-draft',
-    })
-    restoredDrafts = [{ id, markdown, createdAt, updatedAt, lastSavedAt }]
-  }
+  androidRecentDocuments.value = recents.records
+  pinnedDocuments.value = pins.records
 
   localDrafts.value = restoredDrafts
-  committedDrafts = localDrafts.value
-  if (restoredDrafts !== storedDrafts) {
-    try {
-      await writeStoredLocalDrafts(restoredDrafts)
-    } catch (error) {
-      homeNotice.value = 'Autosave failed'
-      draftLog.error('could not migrate local drafts', error)
-    }
-  }
   const visibleDraft = restoredDrafts.find(draft => shouldShowLocalDraftRecord(draft.id))
   documentState.value = visibleDraft
     ? createDocumentStateFromLocalDraft(visibleDraft)
@@ -2375,15 +2412,16 @@ onMounted(async () => {
     ...localDrafts.value.map(draft => draft.id),
     ...androidRecentDocuments.value.map(record => record.id),
   ]
-  if (!draftReadFailed) {
+  if (!draftReadFailed && recentIndexComplete) {
     const prunedPins = prunePinnedDocuments(pinnedDocuments.value, storedDocumentIds)
-    if (prunedPins.length !== pinnedDocuments.value.length) {
+    if (pinIndexComplete && prunedPins.length !== pinnedDocuments.value.length) {
       persistPinnedDocuments(prunedPins)
     }
-    pruneStoredResumePositions(new Set([
+    const positionsUpdated = pruneStoredResumePositions(new Set([
       ...restoredDrafts.map(draft => `local-draft:${draft.id}`),
-      ...restoredRecentDocuments.map(record => `android-document:${record.sourceUri}`),
+      ...recents.records.map(record => `android-document:${record.sourceUri}`),
     ]))
+    if (!positionsUpdated) documentIndexFailed.value = true
   }
 
   draftLog.info('local draft checked', {
@@ -2579,6 +2617,7 @@ onBeforeUnmount(() => {
     :source-focus-on-enter="sourceModeFocusOnEnter"
     @toggle-reading-mode="toggleReadingMode"
     @toggle-source-mode="toggleSourceModeFromScreen"
+    @source-blur="onEditorBlur"
     @update:source-text="
       (value: string, caret: { start: number, end: number } | null) =>
         sourceMode.updateText(value, caret)

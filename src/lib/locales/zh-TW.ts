@@ -47,6 +47,7 @@ export const zhTW = {
 
   'app.status.ready': '就緒',
   'app.status.edited': '已編輯',
+  'app.status.savePending': '等待儲存',
   'app.status.autosavingLocally': '正在自動儲存至本機',
   'app.status.autosavedLocally': '已自動儲存至本機',
   'app.status.autosaveFailed': '自動儲存失敗',
@@ -74,6 +75,7 @@ export const zhTW = {
   'app.notice.sharedTextImported': '已將分享的文字匯入為本機草稿。',
   'app.notice.incomingFileImported': '已將此檔案匯入為本機草稿。',
   'app.notice.draftLoadFailed': '無法載入草稿。請重新開啟應用程式再試。',
+  'app.notice.documentIndexFailed': '部分文件記錄讀寫失敗，已暫停更新這些記錄。請重新開啟應用程式再試。',
   'app.notice.draftRemoveFailed': '無法刪除本機草稿。',
   'app.notice.androidSaveRecovery': '儲存失敗。已保留本機修復草稿。',
   'app.notice.androidExitRecovery': '未儲存的變更已保留為修復草稿。',
@@ -449,6 +451,7 @@ export const zhTW = {
   'settings.maintenance.cleanImagesAction': '清理',
   'settings.maintenance.cleanImagesConfirm': '清理',
   'settings.maintenance.cleanImagesUnavailable': '請在 Android 應用程式版本中清理匯入的圖片。',
+  'settings.maintenance.cleanImagesBlocked': '無法確認所有文件和圖片參照，未刪除任何圖片。請稍後再試。',
   'settings.maintenance.cleanImagesUnreadable.one': '無法檢查 1 個最近檔案。',
   'settings.maintenance.cleanImagesUnreadable.other': '無法檢查 {count} 個最近檔案。',
   'settings.maintenance.cleanImagesNone': '沒有可清理的項目。',

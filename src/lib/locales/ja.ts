@@ -47,6 +47,7 @@ export const ja = {
 
   'app.status.ready': '準備完了',
   'app.status.edited': '編集済み',
+  'app.status.savePending': '保存待ち',
   'app.status.autosavingLocally': 'ローカルに自動保存中',
   'app.status.autosavedLocally': 'ローカルに自動保存しました',
   'app.status.autosaveFailed': '自動保存に失敗しました',
@@ -74,6 +75,7 @@ export const ja = {
   'app.notice.sharedTextImported': '共有されたテキストをローカル下書きとして取り込みました。',
   'app.notice.incomingFileImported': 'このファイルをローカル下書きとして取り込みました。',
   'app.notice.draftLoadFailed': '下書きを読み込めませんでした。アプリを開き直して再試行してください。',
+  'app.notice.documentIndexFailed': '一部の文書の記録を読み込みまたは保存できないため、更新を停止しました。アプリを開き直して再試行してください。',
   'app.notice.draftRemoveFailed': 'ローカルの下書きを削除できませんでした。',
   'app.notice.androidSaveRecovery': '保存に失敗しました。復元用下書きをローカルに残しました。',
   'app.notice.androidExitRecovery': '未保存の変更を復元用下書きとして残しました。',
@@ -449,6 +451,7 @@ export const ja = {
   'settings.maintenance.cleanImagesAction': '整理',
   'settings.maintenance.cleanImagesConfirm': '整理',
   'settings.maintenance.cleanImagesUnavailable': 'Android アプリ版で取り込み画像を整理してください。',
+  'settings.maintenance.cleanImagesBlocked': '文書と画像の参照をすべて確認できなかったため、画像を削除しませんでした。後でもう一度お試しください。',
   'settings.maintenance.cleanImagesUnreadable.one': '最近のファイル 1 件を確認できませんでした。',
   'settings.maintenance.cleanImagesUnreadable.other': '最近のファイル {count} 件を確認できませんでした。',
   'settings.maintenance.cleanImagesNone': '整理する画像はありません。',

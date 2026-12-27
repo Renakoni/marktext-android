@@ -1,5 +1,6 @@
 import { nextTick, ref, type Ref } from 'vue'
 import type { AppScreen } from '../../lib/appExitDecisions'
+import { addAndroidImeVisibilityListener } from '../../lib/androidSelection'
 import { installAndroidSelectionDiagnostics } from '../../lib/androidSelectionDiagnostics'
 import {
   updateDocumentMarkdown,
@@ -7,14 +8,21 @@ import {
 } from '../../lib/documentState'
 import type { AppearanceTextSettings } from '../settings/appearanceSettings'
 import type { EditingSettings } from '../settings/editingSettings'
-import { readEditorMarkdownSnapshot } from './editorMarkdownSnapshot'
+import { readEditorMarkdownSnapshot, type EditorContentSnapshot } from './editorMarkdownSnapshot'
 import { resolveEditorDomNode } from './editorInlineInsert'
+import { observeEditorViewport } from './caretFollow'
 import type { CreateMuyaEditorOptions, MuyaEditor } from './editorRuntime'
 
 const ENABLE_ANDROID_SELECTION_ACTION_MODE_SUPPRESSION = true
 // Heavy per-event selection checkpoints are a debugging tool, not a product
 // behavior: leave off unless actively diagnosing selection lifecycle issues.
 const ENABLE_ANDROID_SELECTION_DIAGNOSTICS = false
+
+const DIAGNOSTIC_INPUT_TYPES = new Set([
+  'insertText', 'insertCompositionText', 'insertReplacementText', 'insertFromPaste',
+  'insertParagraph', 'insertLineBreak', 'deleteContentBackward', 'deleteContentForward',
+  'deleteByCut', 'historyUndo', 'historyRedo',
+])
 
 // Editor init can fail on a transient hiccup (a WebView stall, memory pressure).
 // Retry once transparently before surfacing the failure UI. What a same-page
@@ -80,6 +88,7 @@ export interface EditorSession {
   getEditorElement(): HTMLElement | null
   getEditor(): MuyaEditor | null
   hasEditor(): boolean
+  captureEditorSnapshot(flushPending?: boolean): EditorContentSnapshot | null
   getEditorMarkdownSnapshot(flushPending?: boolean): string
   syncDocumentFromEditor(markDirty?: boolean, flushPending?: boolean): MarkdownDocumentState
   openEditor(markdown: string, focus?: boolean): Promise<void>
@@ -110,6 +119,8 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
   const editorFailed = ref(false)
   const selectedImage = ref<HTMLElement | null>(null)
   let lastOpenedMarkdown = ''
+  let lastSnapshot: EditorContentSnapshot | null = null
+  let collapsedWhitespace = ''
 
   let editor: MuyaEditor | null = null
   let editorInitToken = 0
@@ -119,6 +130,8 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
   let openGeneration = 0
   let editorSelectionDiagnosticCleanup: (() => void) | null = null
   let editorInputDiagnosticCleanup: (() => void) | null = null
+  let inputSequence = 0
+  let stopObservingViewport: (() => void) | undefined
 
   function setEditorElement(element: HTMLElement | null) {
     editorElement.value = element
@@ -136,29 +149,49 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
     return Boolean(editor)
   }
 
-  function getEditorMarkdownSnapshot(flushPending = false) {
-    const override = options.getMarkdownOverride?.()
-    if (override != null) {
-      return normalizeEditorMarkdown(override)
-    }
+  function captureEditorSnapshot(flushPending = true): EditorContentSnapshot | null {
+    const current = editor
+    if (!current) return null
 
-    if (!editor) {
-      return ''
-    }
-
-    return readEditorMarkdownSnapshot(editor, {
-      flushPending,
-      normalizeMarkdown: normalizeEditorMarkdown,
+    const source = options.getMarkdownOverride?.()
+    let markdown = source ?? readEditorMarkdownSnapshot(current, {
+      flushPending, normalizeMarkdown: normalizeEditorMarkdown,
     })
+    // A synchronous flush can dispatch changes and trigger teardown.
+    if (current !== editor) return null
+
+    // Muya can parse a whitespace-only import as one empty paragraph. Keep the
+    // original text across reads, never after an edit that adds and clears text.
+    if (source == null) {
+      if (markdown) collapsedWhitespace = ''
+      else if (!lastSnapshot || lastSnapshot.surface === 'source') {
+        const input = lastSnapshot?.markdown ?? lastOpenedMarkdown
+        collapsedWhitespace = input.trim() ? '' : input
+      }
+      markdown ||= collapsedWhitespace
+    }
+
+    let revision = lastSnapshot?.revision ?? 0
+    if (lastSnapshot && markdown !== lastSnapshot.markdown) revision++
+    lastSnapshot = Object.freeze({
+      editorGeneration: editorInitToken,
+      revision,
+      surface: source != null ? 'source' : current.isReadOnly ? 'reading' : 'editing',
+      markdown,
+      pendingComposition: source == null && current.isComposing,
+    })
+    return lastSnapshot
+  }
+
+  function getEditorMarkdownSnapshot(flushPending = false) {
+    return captureEditorSnapshot(flushPending)?.markdown ?? ''
   }
 
   function syncDocumentFromEditor(markDirty = false, flushPending = false) {
-    if (!editor && options.getMarkdownOverride?.() == null) {
-      return options.documentState.value
-    }
+    const snapshot = captureEditorSnapshot(flushPending)
+    if (!snapshot) return options.documentState.value
 
-    const value = getEditorMarkdownSnapshot(flushPending)
-    options.documentState.value = updateDocumentMarkdown(options.documentState.value, value, {
+    options.documentState.value = updateDocumentMarkdown(options.documentState.value, snapshot.markdown, {
       markDirty,
     })
     return options.documentState.value
@@ -226,6 +259,8 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
       }
 
       editor = nextEditor
+      inputSequence = 0
+      stopObservingViewport = observeEditorViewport(editor, options.logger)
       installEditorSelectionDiagnostics()
       installEditorInputDiagnostics()
       void options.installNativeSelectionTapListener()
@@ -338,11 +373,15 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
     selectedImage.value = null
     options.clearDraftSaveTimer()
     options.clearAndroidDocumentSaveTimer()
+    stopObservingViewport?.()
+    stopObservingViewport = undefined
     uninstallEditorSelectionDiagnostics()
     uninstallEditorInputDiagnostics()
     void options.uninstallNativeSelectionTapListener()
     options.destroyMuyaEditor(editor)
     editor = null
+    lastSnapshot = null
+    collapsedWhitespace = ''
     if (destroyOptions.updateSelectionMenuSuppression !== false) {
       void options.setEditorSelectionMenuSuppression(false, 'editor-destroy')
     }
@@ -375,16 +414,15 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
   function describeEditorInputState() {
     const selection = document.getSelection()
     const anchorNode = selection?.anchorNode ?? null
-    const anchorElement =
-      anchorNode instanceof Element ? anchorNode : anchorNode?.parentElement ?? null
-    const muyaSelection = editor?.editor.selection.getSelection() ?? null
+    const inside = editor?.domNode.contains(anchorNode)
+    const muyaSelection = inside ? editor?.editor.selection.getSelection() : null
 
     return {
-      anchor: anchorNode
-        ? `${anchorNode.nodeName}@${selection?.anchorOffset}`
-        : 'none',
-      anchorInContent: Boolean(anchorElement?.closest?.('span.mu-content')),
-      collapsed: selection?.isCollapsed ?? null,
+      generation: editorInitToken,
+      sequence: ++inputSequence,
+      composing: editor?.editor.isComposing ?? false,
+      anchorOffset: inside ? selection?.anchorOffset : null,
+      collapsed: inside ? selection?.isCollapsed : null,
       muyaSelection: muyaSelection
         ? {
             sameBlock: muyaSelection.isSelectionInSameBlock,
@@ -393,53 +431,62 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
           }
         : null,
       hasActiveBlock: Boolean(editor?.editor.activeContentBlock),
-      modelCharacters: editor?.getMarkdown().length ?? -1,
+      characters: options.documentState.value.stats.characters,
     }
   }
 
   function installEditorInputDiagnostics() {
     uninstallEditorInputDiagnostics()
+    if (!options.androidInputDiagnosticsEnabled.value || !editor) return
 
-    if (!options.androidInputDiagnosticsEnabled.value) {
-      return
-    }
-
-    const root = resolveEditorDomNode(editor, editorElement.value)
-    if (!root) {
-      return
-    }
-
-    const handler = (event: Event) => {
-      const inputEvent = event as InputEvent
-      const inputType = inputEvent.inputType ?? ''
-      const eventText = inputEvent.dataTransfer?.getData('text/plain') ?? inputEvent.data ?? ''
-      const isDelete = inputType.startsWith('delete')
-      // Paste-like inserts (IME clipboard chips commit these) are the known
-      // model-divergence trigger, so keep them in the diagnostic trail too.
-      const isPasteLike =
-        inputType === 'insertFromPaste' ||
-        inputType === 'insertReplacementText' ||
-        (inputType.startsWith('insert') && /[\r\n]/.test(eventText))
-      if (!isDelete && !isPasteLike) {
-        return
-      }
-
-      const target = event.target
-      options.logger.debug('editor input event', {
-        phase: event.type,
-        inputType,
+    const activeEditor = editor
+    const root = activeEditor.domNode
+    const shell = root.parentElement
+    const state = describeEditorInputState
+    const { logger } = options
+    // Fixed event names survive the privacy filter. Do not read key values,
+    // candidate text, clipboard data or the full document to describe a step.
+    const inputState = (event: Event) => {
+      const { inputType } = event as InputEvent
+      return {
+        ...state(),
+        inputType: DIAGNOSTIC_INPUT_TYPES.has(inputType) ? inputType : 'other',
         cancelable: event.cancelable,
-        dataLength: eventText.length,
-        target: target instanceof Element ? target.nodeName : 'none',
-        ...describeEditorInputState(),
-      })
+      }
     }
+    const events: Record<string, EventListener> = {
+      keydown: () => logger.debug('editor keydown', state()),
+      keyup: () => logger.debug('editor keyup', state()),
+      beforeinput: event => logger.debug('editor beforeinput', inputState(event)),
+      input: event => logger.debug('editor input', inputState(event)),
+      compositionstart: () => logger.debug('editor compositionstart', state()),
+      compositionupdate: () => logger.debug('editor compositionupdate', state()),
+      compositionend: () => logger.debug('editor compositionend', state()),
+      focusin: () => logger.debug('editor focusin', state()),
+      focusout: () => logger.debug('editor focusout', state()),
+    }
+    const modelEvents = {
+      'selection-change': () => logger.debug('editor selection changed', state()),
+      'content-change': () => logger.debug('editor content changed', state()),
+      'json-change': () => logger.debug('editor JSON changed', state()),
+    }
+    const onScroll = () => logger.debug('editor scrolled', { ...state(), scrollTop: shell?.scrollTop })
+    for (const [name, listener] of Object.entries(events)) root.addEventListener(name, listener, true)
+    for (const [name, listener] of Object.entries(modelEvents)) activeEditor.on(name, listener)
+    shell?.addEventListener('scroll', onScroll)
+    let active = true
+    const ime = addAndroidImeVisibilityListener(({ visible }) => {
+      if (!active) return
+      if (visible) logger.debug('editor IME shown', state())
+      else logger.debug('editor IME hidden', state())
+    })
 
-    root.addEventListener('beforeinput', handler, true)
-    root.addEventListener('input', handler, true)
     editorInputDiagnosticCleanup = () => {
-      root.removeEventListener('beforeinput', handler, true)
-      root.removeEventListener('input', handler, true)
+      active = false
+      for (const [name, listener] of Object.entries(events)) root.removeEventListener(name, listener, true)
+      for (const [name, listener] of Object.entries(modelEvents)) activeEditor.off(name, listener)
+      shell?.removeEventListener('scroll', onScroll)
+      void ime.then(remove => remove?.()).catch(() => logger.debug('IME diagnostics cleanup failed'))
     }
   }
 
@@ -457,6 +504,7 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
     getEditorElement,
     getEditor,
     hasEditor,
+    captureEditorSnapshot,
     getEditorMarkdownSnapshot,
     syncDocumentFromEditor,
     openEditor,

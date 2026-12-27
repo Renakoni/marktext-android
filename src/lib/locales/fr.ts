@@ -47,6 +47,7 @@ export const fr = {
 
   'app.status.ready': 'Prêt',
   'app.status.edited': 'Modifié',
+  'app.status.savePending': 'En attente d’enregistrement',
   'app.status.autosavingLocally': 'Enregistrement local…',
   'app.status.autosavedLocally': 'Enregistré localement',
   'app.status.autosaveFailed': 'Échec de l’enregistrement automatique',
@@ -74,6 +75,7 @@ export const fr = {
   'app.notice.sharedTextImported': 'Texte partagé importé comme brouillon local.',
   'app.notice.incomingFileImported': 'Fichier importé comme brouillon local.',
   'app.notice.draftLoadFailed': 'Impossible de charger les brouillons. Rouvrez l’application pour réessayer.',
+  'app.notice.documentIndexFailed': 'Certaines données des documents sont en lecture seule suite à un échec de lecture ou d’enregistrement. Rouvrez l’application pour réessayer.',
   'app.notice.draftRemoveFailed': 'Impossible de supprimer le brouillon local.',
   'app.notice.androidSaveRecovery': 'Échec de l’enregistrement. Un brouillon de récupération local a été conservé.',
   'app.notice.androidExitRecovery': 'Les modifications non enregistrées ont été conservées comme brouillon de récupération.',
@@ -449,6 +451,7 @@ export const fr = {
   'settings.maintenance.cleanImagesAction': 'Nettoyer',
   'settings.maintenance.cleanImagesConfirm': 'Nettoyer',
   'settings.maintenance.cleanImagesUnavailable': 'Nettoyez les images importées depuis la version Android de l’application.',
+  'settings.maintenance.cleanImagesBlocked': 'Impossible de vérifier toutes les références aux documents et aux images. Aucune image supprimée. Réessayez plus tard.',
   'settings.maintenance.cleanImagesUnreadable.one': 'Impossible de vérifier 1 fichier récent.',
   'settings.maintenance.cleanImagesUnreadable.other': 'Impossible de vérifier {count} fichiers récents.',
   'settings.maintenance.cleanImagesNone': 'Rien à nettoyer.',

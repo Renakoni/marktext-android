@@ -21,6 +21,7 @@ public class SafeDocumentWriterTest {
     private static final class FakeHandle implements SafeDocumentWriter.WriteHandle {
         IOException writeError;
         IOException syncError;
+        RuntimeException commitError;
         Long lengthOverride; // null = report exactly what was written
 
         byte[] written;
@@ -54,6 +55,7 @@ public class SafeDocumentWriterTest {
 
         @Override
         public void commit() {
+            if (commitError != null) throw commitError;
             committed = true;
         }
 
@@ -91,6 +93,9 @@ public class SafeDocumentWriterTest {
             }
             if (action instanceof IOException) {
                 throw (IOException) action;
+            }
+            if (action instanceof RuntimeException) {
+                throw (RuntimeException) action;
             }
             FakeHandle handle = (FakeHandle) action;
             opened.add(handle);
@@ -266,6 +271,46 @@ public class SafeDocumentWriterTest {
         assertEquals(2, io.openCallCount); // failed open + restore open
         assertArrayEquals(io.existing, restore.written); // original bytes rewritten
         assertTrue(restore.committed);
+    }
+
+    @Test
+    public void restoresAfterProviderThrowsDuringCommit() throws IOException {
+        FakeIo io = new FakeIo();
+        io.existing = new byte[] { 4, 5, 6 };
+        FakeHandle failing = new FakeHandle();
+        failing.commitError = new SecurityException("permission revoked");
+        FakeHandle restore = new FakeHandle();
+        io.handles.add(failing);
+        io.handles.add(restore);
+
+        try {
+            SafeDocumentWriter.write(io, new byte[] { 7 }, true);
+            fail("expected permission failure");
+        } catch (SecurityException error) {
+            assertSame(failing.commitError, error);
+        }
+        assertTrue(failing.aborted);
+        assertArrayEquals(io.existing, restore.written);
+        assertTrue(restore.committed);
+    }
+
+    @Test
+    public void keepsShortWriteAsPrimaryWhenProviderRefusesRestore() {
+        FakeIo io = new FakeIo();
+        io.existing = new byte[] { 9 };
+        FakeHandle shortWrite = new FakeHandle();
+        shortWrite.lengthOverride = 1L;
+        io.handles.add(shortWrite);
+        SecurityException revoked = new SecurityException("permission revoked");
+        io.handles.add(revoked);
+
+        try {
+            SafeDocumentWriter.write(io, new byte[] { 1, 2 }, true);
+            fail("expected verification failure");
+        } catch (IOException error) {
+            assertTrue(error.getMessage().contains("verification failed"));
+            assertSame(revoked, error.getSuppressed()[0]);
+        }
     }
 
     @Test

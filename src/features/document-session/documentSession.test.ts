@@ -85,19 +85,25 @@ describe('document session', () => {
     expect(options.openEditor).toHaveBeenCalledOnce()
   })
 
-  it('saves text typed during a write before allowing exit', async () => {
+  it.each(['first', 'latest'])('saves the latest revision before exit, even after undo to %s', async markdown => {
     const { session } = setup()
-    let text = 'first'
+    let snapshot = {
+      document: createUntitledDocument({ markdown: 'first' }), session: Symbol(),
+      revision: 7, editorGeneration: 1, pendingComposition: false,
+    }
     const save = vi.fn(async () => true)
-    const leaving = saveBeforeLeaving(session.beginExit(), () => text, save)
-    text = 'latest'
-    expect(await leaving).toEqual({ saved: true, markdown: 'latest' })
+    const leaving = saveBeforeLeaving(session.beginExit(), () => snapshot, save)
+    snapshot = { ...snapshot, revision: 9, document: { ...snapshot.document, markdown } }
+    expect(await leaving).toEqual({ saved: true, snapshot })
     expect(save).toHaveBeenCalledTimes(2)
   })
 
   it('does not read or close a newer document after a delayed save', async () => {
     const { session } = setup()
-    const read = vi.fn(() => 'first')
+    const read = vi.fn(() => ({
+      document: createUntitledDocument(), session: Symbol(),
+      revision: 7, editorGeneration: 1, pendingComposition: false,
+    }))
     const leaving = saveBeforeLeaving(session.beginExit(), read, async () => true)
     await session.beginOpen().accept(candidate)
     expect(await leaving).toBeNull()

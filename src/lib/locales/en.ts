@@ -44,6 +44,7 @@ export const en = {
 
   'app.status.ready': 'Ready',
   'app.status.edited': 'Edited',
+  'app.status.savePending': 'Waiting to save',
   'app.status.autosavingLocally': 'Autosaving locally',
   'app.status.autosavedLocally': 'Autosaved locally',
   'app.status.autosaveFailed': 'Autosave failed',
@@ -71,6 +72,7 @@ export const en = {
   'app.notice.sharedTextImported': 'Imported shared text as a local draft.',
   'app.notice.incomingFileImported': 'Imported this file as a local draft.',
   'app.notice.draftLoadFailed': 'Could not load drafts. Reopen the app to try again.',
+  'app.notice.documentIndexFailed': 'Some document records are read-only because they could not be loaded or saved. Reopen the app to retry.',
   'app.notice.draftRemoveFailed': 'Could not remove the local draft.',
   'app.notice.androidSaveRecovery': 'Save failed. A local recovery draft was kept.',
   'app.notice.androidExitRecovery': 'Unsaved changes were kept as a recovery draft.',
@@ -444,6 +446,7 @@ export const en = {
   'settings.maintenance.cleanImagesAction': 'Clean up',
   'settings.maintenance.cleanImagesConfirm': 'Clean up',
   'settings.maintenance.cleanImagesUnavailable': 'Clean imported images from the Android app build.',
+  'settings.maintenance.cleanImagesBlocked': 'Could not verify all document and image references. No images were deleted. Try again later.',
   'settings.maintenance.cleanImagesUnreadable.one': 'Could not check 1 recent file.',
   'settings.maintenance.cleanImagesUnreadable.other': 'Could not check {count} recent files.',
   'settings.maintenance.cleanImagesNone': 'Nothing to clean up.',

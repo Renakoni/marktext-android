@@ -1,6 +1,5 @@
 import {
   getSuggestedMarkdownCopyFileName,
-  markDocumentSaveFailed,
   prepareMarkdownForSave,
   type MarkdownDocumentState,
 } from '../../lib/documentState'
@@ -47,12 +46,10 @@ export type SaveAndroidDocumentCopyResult =
       savedDocument: MarkdownDocumentState
       createdDocument: SavedAndroidDocumentStateSource
       canWrite: boolean
-      removeRecoveryDraftSourceUri: string | null
       closeEditorToHome: boolean
     }
   | {
       kind: 'failed'
-      failedDocument: MarkdownDocumentState
       status: string
       recoveryDraft: AndroidRecoveryDraftRequest | null
       error: unknown
@@ -79,7 +76,7 @@ function createRecoveryDraftRequest(
   originalSourceUri: string | null,
   copySourceDocument: MarkdownDocumentState,
 ): AndroidRecoveryDraftRequest | null {
-  if (!originalSourceUri || !copySourceDocument.isDirty || !copySourceDocument.markdown.trim()) {
+  if (!originalSourceUri || !copySourceDocument.isDirty) {
     return null
   }
 
@@ -128,6 +125,8 @@ export async function saveAndroidDocumentCopyWorkflow({
 
     const createdDocument = {
       ...document,
+      encoding: document.encoding ?? markdownSaveSettings.encoding,
+      hasEncodingBom: document.hasEncodingBom ?? copySourceDocument.hasEncodingBom,
       markdown: copySourceDocument.markdown,
     }
 
@@ -157,10 +156,12 @@ export async function saveAndroidDocumentCopyWorkflow({
 
     return {
       kind: 'saved',
-      savedDocument: createSavedDocumentStateFromAndroidDocument(createdDocument, savedAt),
+      savedDocument: createSavedDocumentStateFromAndroidDocument(
+        createdDocument, savedAt,
+        markdownSaveSettings.lineEnding === 'default' ? copySourceDocument.lineEnding : markdownSaveSettings.lineEnding,
+      ),
       createdDocument,
       canWrite: document.canWrite,
-      removeRecoveryDraftSourceUri: originalSourceUri,
       closeEditorToHome: returnHomeAfterSave,
     }
   } catch (error) {
@@ -171,7 +172,6 @@ export async function saveAndroidDocumentCopyWorkflow({
 
     return {
       kind: 'failed',
-      failedDocument: markDocumentSaveFailed(copySourceDocument, error),
       status: getAndroidDocumentUserMessage(error),
       recoveryDraft: createRecoveryDraftRequest(originalSourceUri, copySourceDocument),
       error,

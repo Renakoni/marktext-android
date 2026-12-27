@@ -45,6 +45,7 @@ export const zhCN = {
 
   'app.status.ready': '就绪',
   'app.status.edited': '已编辑',
+  'app.status.savePending': '等待保存',
   'app.status.autosavingLocally': '本地自动保存中',
   'app.status.autosavedLocally': '已自动保存到本地',
   'app.status.autosaveFailed': '自动保存失败',
@@ -72,6 +73,7 @@ export const zhCN = {
   'app.notice.sharedTextImported': '已将分享文本导入为本地草稿。',
   'app.notice.incomingFileImported': '已将此文件导入为本地草稿。',
   'app.notice.draftLoadFailed': '无法加载草稿。请重新打开应用再试。',
+  'app.notice.documentIndexFailed': '部分文档记录读写失败，已暂停更新这些记录。请重新打开应用再试。',
   'app.notice.draftRemoveFailed': '无法删除本地草稿。',
   'app.notice.androidSaveRecovery': '保存失败。已保留本地恢复草稿。',
   'app.notice.androidExitRecovery': '未保存的更改已保留为恢复草稿。',
@@ -443,6 +445,7 @@ export const zhCN = {
   'settings.maintenance.cleanImagesAction': '清理',
   'settings.maintenance.cleanImagesConfirm': '清理',
   'settings.maintenance.cleanImagesUnavailable': '请在 Android 应用内清理导入图片。',
+  'settings.maintenance.cleanImagesBlocked': '无法核实所有文稿和图片引用，未删除任何图片。请稍后重试。',
   'settings.maintenance.cleanImagesUnreadable.one': '无法检查 1 个最近文件。',
   'settings.maintenance.cleanImagesUnreadable.other': '无法检查 {count} 个最近文件。',
   'settings.maintenance.cleanImagesNone': '没有可清理的图片。',

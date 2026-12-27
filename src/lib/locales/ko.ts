@@ -47,6 +47,7 @@ export const ko = {
 
   'app.status.ready': '준비됨',
   'app.status.edited': '편집됨',
+  'app.status.savePending': '저장 대기 중',
   'app.status.autosavingLocally': '로컬 자동 저장 중',
   'app.status.autosavedLocally': '로컬 자동 저장됨',
   'app.status.autosaveFailed': '자동 저장 실패',
@@ -74,6 +75,7 @@ export const ko = {
   'app.notice.sharedTextImported': '공유된 텍스트를 로컬 초안으로 가져왔습니다.',
   'app.notice.incomingFileImported': '이 파일을 로컬 초안으로 가져왔습니다.',
   'app.notice.draftLoadFailed': '초안을 불러올 수 없습니다. 앱을 다시 열어 시도해 주세요.',
+  'app.notice.documentIndexFailed': '일부 문서 기록을 불러오거나 저장할 수 없어 업데이트를 중지했습니다. 앱을 다시 열어 시도하세요.',
   'app.notice.draftRemoveFailed': '로컬 초안을 삭제할 수 없습니다.',
   'app.notice.androidSaveRecovery': '저장에 실패했습니다. 로컬 복구 초안을 유지했습니다.',
   'app.notice.androidExitRecovery': '저장하지 않은 변경 사항을 복구 초안으로 유지했습니다.',
@@ -449,6 +451,7 @@ export const ko = {
   'settings.maintenance.cleanImagesAction': '정리',
   'settings.maintenance.cleanImagesConfirm': '정리',
   'settings.maintenance.cleanImagesUnavailable': 'Android 앱 빌드에서 가져온 이미지를 정리하세요.',
+  'settings.maintenance.cleanImagesBlocked': '문서와 이미지 참조를 모두 확인할 수 없어 이미지를 삭제하지 않았습니다. 나중에 다시 시도하세요.',
   'settings.maintenance.cleanImagesUnreadable.one': '최근 파일 1개를 확인하지 못했습니다.',
   'settings.maintenance.cleanImagesUnreadable.other': '최근 파일 {count}개를 확인하지 못했습니다.',
   'settings.maintenance.cleanImagesNone': '정리할 항목이 없습니다.',

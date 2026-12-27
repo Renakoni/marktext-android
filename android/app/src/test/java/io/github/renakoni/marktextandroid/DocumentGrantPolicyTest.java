@@ -2,6 +2,7 @@ package io.github.renakoni.marktextandroid;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayDeque;
@@ -92,6 +93,27 @@ public class DocumentGrantPolicyTest {
             Collections.singleton("content://media/linked-image"),
             decision.nextLedger.keySet()
         );
+    }
+
+    @Test
+    public void openingLinkedImageAsMarkdownDoesNotMakeItsGrantReleasable() {
+        String uri = "content://docs/linked";
+        Map<String, DocumentGrantPolicy.Entry> entries = ledger(uri, image(SETTLED));
+        DocumentGrantPolicy.recordTaken(entries, uri, DocumentGrantPolicy.Kind.DOCUMENT, SETTLED);
+        DocumentGrantPolicy.Decision decision = DocumentGrantPolicy.decide(
+            Collections.singletonList(uri), entries, Collections.emptySet(), NOW
+        );
+        assertTrue(decision.releaseUris.isEmpty());
+        assertEquals(DocumentGrantPolicy.Kind.IMAGE, decision.nextLedger.get(uri).kind);
+    }
+
+    @Test
+    public void damagedAndDuplicateLedgerEntriesBlockMutation() {
+        String row = "document|123|content://docs/valid";
+        assertTrue(DocumentGrantPolicy.parseCompleteLedger("").isEmpty());
+        assertEquals(1, DocumentGrantPolicy.parseCompleteLedger(row).size());
+        assertNull(DocumentGrantPolicy.parseCompleteLedger(row + "\nbroken"));
+        assertNull(DocumentGrantPolicy.parseCompleteLedger(row + "\n" + row));
     }
 
     @Test

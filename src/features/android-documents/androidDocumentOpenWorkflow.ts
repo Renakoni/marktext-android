@@ -1,4 +1,4 @@
-import { createUntitledDocument, type AutosaveTarget } from '../../lib/documentState'
+import { createUntitledDocument } from '../../lib/documentState'
 import {
   createDocumentStateFromAndroidDocument,
   createDocumentStateFromLocalDraft,
@@ -58,7 +58,7 @@ export interface CreatedAndroidDocumentOpenResult {
 export interface CreatedImportedIncomingDocumentOpenResult {
   markdown: string
   documentState: ReturnType<typeof createUntitledDocument>
-  /** Null when the file has no content: empty drafts are never persisted. */
+  /** An untouched zero-length import has no draft yet. */
   localDraft: LocalDraftRecord | null
   homeNotice: string | null
   promptLocalDraftSaveOnExit: true
@@ -124,22 +124,6 @@ interface IncomingDocumentActionOptions {
   logger?: WorkflowLogger
 }
 
-export type IncomingDocumentPreservationAction =
-  | {
-      kind: 'none'
-    }
-  | {
-      kind: 'save-android-document'
-    }
-  | {
-      kind: 'save-local-draft'
-    }
-
-interface IncomingDocumentPreservationActionOptions {
-  hasDocument: boolean
-  autosaveTarget: AutosaveTarget
-}
-
 export function createAndroidDocumentOpenResult(
   document: OpenedAndroidDocument,
   { source = 'picker', logger }: CreateAndroidDocumentOpenResultOptions = {},
@@ -177,9 +161,7 @@ export function createAndroidDocumentOpenResult(
  * Two cases never claim an import: with local drafts disabled the session
  * gets a fresh id (stored drafts stay loaded in memory, and reusing one
  * would let this session's Discard delete it) and keeps the temporary-access
- * messaging; an empty file has nothing the draft store would retain (empty
- * drafts are dropped by design), so it opens as a plain named session that
- * only becomes durable once content exists.
+ * messaging. A zero-length file opens as a named session until edited.
  */
 export function createImportedIncomingDocumentOpenResult(
   document: Pick<OpenedAndroidDocument, 'sourceUri' | 'displayName' | 'markdown'>,
@@ -199,7 +181,7 @@ export function createImportedIncomingDocumentOpenResult(
     autosaveTarget: 'local-draft',
     now: openedAt,
   })
-  const hasContent = importedDocument.markdown.trim().length > 0
+  const hasContent = importedDocument.markdown.length > 0
   const willPersistDraft = canPersistLocalDrafts && hasContent
 
   const existingDraft = willPersistDraft
@@ -370,17 +352,7 @@ export function createAndroidShareDocumentEventAction(
   if (event.document.sourceUri) {
     return {
       kind: 'open-document',
-      document: {
-        canceled: false,
-        sourceUri: event.document.sourceUri,
-        displayName: event.document.displayName,
-        providerName: event.document.providerName,
-        pathHint: event.document.pathHint,
-        mimeType: event.document.mimeType,
-        markdown: event.document.markdown,
-        canWrite: event.document.canWrite,
-        persisted: event.document.persisted,
-      },
+      document: { ...event.document, sourceUri: event.document.sourceUri },
       source: 'share',
       remember: event.document.persisted,
     }
@@ -390,33 +362,4 @@ export function createAndroidShareDocumentEventAction(
     kind: 'open-shared-text',
     document: event.document,
   }
-}
-
-export function getIncomingDocumentPreservationAction({
-  hasDocument,
-  autosaveTarget,
-}: IncomingDocumentPreservationActionOptions): IncomingDocumentPreservationAction {
-  if (!hasDocument) {
-    return {
-      kind: 'none',
-    }
-  }
-
-  if (autosaveTarget === 'android-document') {
-    return {
-      kind: 'save-android-document',
-    }
-  }
-
-  return {
-    kind: 'save-local-draft',
-  }
-}
-
-export function shouldKeepAndroidRecoveryAfterPreserveFailure(
-  saved: boolean,
-  sourceUri: string | null,
-  markdown: string,
-) {
-  return !saved && Boolean(sourceUri) && markdown.trim().length > 0
 }

@@ -49,6 +49,7 @@ const MESSAGES: Record<AppLocale, Record<I18nKey, string>> = {
 const KNOWN_TEXT_MESSAGE_KEYS = {
   Ready: 'app.status.ready',
   Edited: 'app.status.edited',
+  'Waiting to save': 'app.status.savePending',
   'Autosaving locally': 'app.status.autosavingLocally',
   'Autosaved locally': 'app.status.autosavedLocally',
   'Autosave failed': 'app.status.autosaveFailed',

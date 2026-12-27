@@ -47,6 +47,7 @@ export const pt = {
 
   'app.status.ready': 'Pronto',
   'app.status.edited': 'Editado',
+  'app.status.savePending': 'Aguardando para salvar',
   'app.status.autosavingLocally': 'Salvando localmente',
   'app.status.autosavedLocally': 'Salvo localmente',
   'app.status.autosaveFailed': 'Falha no salvamento automático',
@@ -74,6 +75,7 @@ export const pt = {
   'app.notice.sharedTextImported': 'Texto compartilhado importado como rascunho local.',
   'app.notice.incomingFileImported': 'Este arquivo foi importado como rascunho local.',
   'app.notice.draftLoadFailed': 'Não foi possível carregar os rascunhos. Reabra o aplicativo para tentar novamente.',
+  'app.notice.documentIndexFailed': 'Alguns registros de documentos estão em modo somente leitura porque não foi possível carregar ou salvar os dados. Reabra o aplicativo para tentar novamente.',
   'app.notice.draftRemoveFailed': 'Não foi possível remover o rascunho local.',
   'app.notice.androidSaveRecovery': 'Falha ao salvar. Um rascunho de recuperação local foi mantido.',
   'app.notice.androidExitRecovery': 'As alterações não salvas foram mantidas como rascunho de recuperação.',
@@ -449,6 +451,7 @@ export const pt = {
   'settings.maintenance.cleanImagesAction': 'Limpar',
   'settings.maintenance.cleanImagesConfirm': 'Limpar',
   'settings.maintenance.cleanImagesUnavailable': 'Limpe as imagens importadas pelo app Android.',
+  'settings.maintenance.cleanImagesBlocked': 'Não foi possível verificar todas as referências a documentos e imagens. Nenhuma imagem foi excluída. Tente novamente mais tarde.',
   'settings.maintenance.cleanImagesUnreadable.one': 'Não foi possível verificar 1 arquivo recente.',
   'settings.maintenance.cleanImagesUnreadable.other': 'Não foi possível verificar {count} arquivos recentes.',
   'settings.maintenance.cleanImagesNone': 'Nada para limpar.',

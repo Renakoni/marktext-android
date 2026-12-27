@@ -53,6 +53,7 @@ function makeState(text: string, type: IDiagramMeta['type'] = 'mermaid'): IDiagr
 function makePreview(text: string, type: IDiagramMeta['type'] = 'mermaid', locale = en) {
     const { muya, i18n } = makeFakeMuya(locale);
     const preview = new DiagramPreview(muya, makeState(text, type));
+    document.body.append(preview.domNode!);
     bootedHosts.push(preview.domNode!);
     return { preview, muya, i18n };
 }
@@ -125,6 +126,20 @@ describe('diagramPreview — invalid / error state', () => {
 });
 
 describe('diagramPreview — async update ordering', () => {
+    it('drops a late failure after a source hand-off replaces the block tree', async () => {
+        const render = deferred();
+        loadRendererMock.mockResolvedValue(async () => {
+            await render.promise;
+            throw new Error('detached preview');
+        });
+        const { preview } = makePreview('', 'vega-lite');
+        const pending = preview.update('{"mark":"bar"}');
+        preview.domNode!.remove();
+        render.resolve();
+        await pending;
+        expect(preview.domNode!.querySelector('.mu-diagram-error')).toBeNull();
+    });
+
     it('keeps the latest render when an older renderer finishes later', async () => {
         const first = deferred();
         const second = deferred();

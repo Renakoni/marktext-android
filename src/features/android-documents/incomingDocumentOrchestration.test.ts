@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { createDocumentSession } from '../document-session/documentSession'
+import type { DocumentSnapshot } from '../document-session/documentSnapshot'
+import type { DocumentSaveResult } from '../document-session/currentDocumentPersistence'
 import { createIncomingDocumentOrchestration } from './incomingDocumentOrchestration'
 import { installAndroidDocumentIntentListeners } from './androidDocumentIntentListeners'
 import { getAndroidDocumentUserMessage, AndroidDocumentError } from '../../lib/androidDocuments'
@@ -48,12 +50,12 @@ function createOrchestration(overrides: {
   canPersistDrafts?: boolean
   localDrafts?: LocalDraftRecord[]
 } = {}) {
+  const documentState = ref(overrides.documentState ?? createUntitledDocument())
+  const id = Symbol()
+  const revision = ref(7)
   const options = {
     currentScreen: ref<AppScreen>(overrides.currentScreen ?? 'home'),
-    documentState: ref(
-      overrides.documentState
-      ?? createUntitledDocument({ markdown: '', autosaveTarget: 'local-draft' }),
-    ),
+    documentState,
     localDrafts: ref<LocalDraftRecord[]>(overrides.localDrafts ?? []),
     homeNotice: ref<string | null>(null),
     status: ref('Ready'),
@@ -74,10 +76,15 @@ function createOrchestration(overrides: {
     closeEditorToolbar: vi.fn(),
     rememberAndroidDocument: vi.fn(),
     protectIncomingDocumentImages: vi.fn(),
-    saveAndroidDocument: vi.fn().mockResolvedValue(overrides.saveResult ?? true),
-    saveDraft: vi.fn(() => overrides.draftSaved ?? true),
-    syncDocumentFromEditor: vi.fn(),
-    persistAndroidRecoveryDraft: vi.fn(() => overrides.recoveryKept ?? true),
+    readExitSnapshot: vi.fn(() => overrides.currentScreen === 'editor' ? {
+      session: id, document: { ...documentState.value }, revision: revision.value,
+      editorGeneration: 1, pendingComposition: false,
+    } : null),
+    saveSnapshot: vi.fn(async (snapshot: DocumentSnapshot): Promise<DocumentSaveResult> => {
+      const local = snapshot.document.autosaveTarget === 'local-draft'
+      if ((local ? overrides.draftSaved : overrides.saveResult) !== false) return { snapshot, kind: 'saved' }
+      return { snapshot, kind: 'failed', recovered: !local && (overrides.recoveryKept ?? true) }
+    }),
     canPersistLocalDrafts: () => overrides.canPersistDrafts ?? true,
     persistLocalDrafts: vi.fn(),
     confirmIncomingOpenAfterBlockedPreserve: vi.fn(),
@@ -96,7 +103,7 @@ function createOrchestration(overrides: {
     },
   })
   const orchestration = createIncomingDocumentOrchestration({ ...options, beginOpen: session.beginOpen })
-  return { orchestration, options, session }
+  return { orchestration, options, session, revision }
 }
 
 describe('incomingDocumentOrchestration', () => {
@@ -112,7 +119,7 @@ describe('incomingDocumentOrchestration', () => {
     expect(options.homeNotice.value).toBe('Open a Markdown file.')
     expect(options.status.value).toBe('Open a Markdown file.')
     expect(options.rememberAndroidDocument).not.toHaveBeenCalled()
-    expect(options.saveDraft).not.toHaveBeenCalled()
+    expect(options.saveSnapshot).not.toHaveBeenCalled()
   })
 
   it('opens an open-with document from home without preserving anything', async () => {
@@ -120,13 +127,34 @@ describe('incomingDocumentOrchestration', () => {
 
     await orchestration.handleOpenWithDocumentEvent({ document: incomingDocument, error: null })
 
-    expect(options.saveDraft).not.toHaveBeenCalled()
-    expect(options.saveAndroidDocument).not.toHaveBeenCalled()
+    expect(options.saveSnapshot).not.toHaveBeenCalled()
     expect(options.draftExitPromptOpen.value).toBe(false)
     expect(options.androidExitPromptOpen.value).toBe(false)
     expect(options.closeEditorMenu).toHaveBeenCalled()
     expect(options.closeEditorToolbar).toHaveBeenCalled()
     expect(options.rememberAndroidDocument).toHaveBeenCalledWith(incomingDocument)
+  })
+
+  it('keeps edits saved after Android read the same URI for an open-with intent', async () => {
+    const { orchestration, options } = createOrchestration({
+      currentScreen: 'editor',
+      documentState: {
+        ...createUntitledDocument({
+          sourceUri: incomingDocument.sourceUri, autosaveTarget: 'android-document', markdown: 'newer',
+        }),
+        isDirty: true,
+      },
+    })
+
+    await orchestration.handleOpenWithDocumentEvent({ document: incomingDocument, error: null })
+
+    expect(options.saveSnapshot).toHaveBeenCalledOnce()
+    expect(options.openEditor).not.toHaveBeenCalled()
+    expect(options.documentState.value.markdown).toBe('newer')
+
+    options.documentState.value.isDirty = false
+    await orchestration.handleOpenWithDocumentEvent({ document: incomingDocument, error: null })
+    expect(options.documentState.value.markdown).toBe(incomingDocument.markdown)
   })
 
   it('preserves an open local draft before an incoming open', async () => {
@@ -137,8 +165,7 @@ describe('incomingDocumentOrchestration', () => {
 
     await orchestration.handleOpenWithDocumentEvent({ document: incomingDocument, error: null })
 
-    expect(options.saveDraft).toHaveBeenCalled()
-    expect(options.saveAndroidDocument).not.toHaveBeenCalled()
+    expect(options.saveSnapshot.mock.calls[0]?.[0].document.markdown).toBe('# Draft')
   })
 
   it('keeps a recovery draft when preserving an Android document fails to save', async () => {
@@ -158,15 +185,10 @@ describe('incomingDocumentOrchestration', () => {
 
     await orchestration.handleOpenWithDocumentEvent({ document: incomingDocument, error: null })
 
-    expect(options.syncDocumentFromEditor).toHaveBeenCalledWith(true, true)
-    expect(options.saveAndroidDocument).toHaveBeenCalledWith({
-      waitForPendingSave: true,
-      persistRecoveryDraftOnFailure: false,
+    expect(options.saveSnapshot).toHaveBeenCalledOnce()
+    expect(options.saveSnapshot.mock.calls[0]?.[0].document).toMatchObject({
+      sourceUri: 'content://test/current.md', markdown: '# Device doc',
     })
-    expect(options.persistAndroidRecoveryDraft).toHaveBeenCalledWith(
-      'content://test/current.md',
-      '# Device doc',
-    )
     // A durable recovery write counts as preserved, so the incoming doc opens.
     expect(options.confirmIncomingOpenAfterBlockedPreserve).not.toHaveBeenCalled()
     expect(options.rememberAndroidDocument).toHaveBeenCalled()
@@ -218,7 +240,7 @@ describe('incomingDocumentOrchestration', () => {
     await orchestration.handleOpenWithDocumentEvent({ document: incomingDocument, error: null })
 
     expect(options.confirmIncomingOpenAfterBlockedPreserve).toHaveBeenCalledTimes(1)
-    expect(options.persistAndroidRecoveryDraft).not.toHaveBeenCalled()
+    expect(options.saveSnapshot.mock.calls[0]?.[0].document.markdown).toBe('')
     expect(options.rememberAndroidDocument).not.toHaveBeenCalled()
   })
 
@@ -231,7 +253,7 @@ describe('incomingDocumentOrchestration', () => {
 
     await orchestration.handleShareDocumentEvent({ document: sharedTextDocument, error: null })
 
-    expect(options.saveDraft).toHaveBeenCalled()
+    expect(options.saveSnapshot).toHaveBeenCalled()
     expect(options.confirmIncomingOpenAfterBlockedPreserve).toHaveBeenCalledTimes(1)
     expect(options.confirmIncomingOpenAfterBlockedPreserve.mock.calls[0][0].incomingName).toBe(
       'Shared text',
@@ -283,21 +305,18 @@ describe('incomingDocumentOrchestration', () => {
     })
     // The provider write is still pending while the user keeps typing: the save
     // reports changed-during-save (false) and the editor now holds newer text.
-    options.saveAndroidDocument.mockImplementation(async () => {
+    options.saveSnapshot.mockImplementationOnce(async snapshot => {
       options.documentState.value = {
         ...options.documentState.value,
         markdown: '# Edited during save',
       }
-      return false
+      return { snapshot, kind: 'superseded' }
     })
 
     await orchestration.handleOpenWithDocumentEvent({ document: incomingDocument, error: null })
 
-    // The recovery payload must be the freshest content, never the stale snapshot.
-    expect(options.persistAndroidRecoveryDraft).toHaveBeenCalledWith(
-      'content://test/current.md',
-      '# Edited during save',
-    )
+    expect(options.saveSnapshot).toHaveBeenCalledTimes(2)
+    expect(options.saveSnapshot.mock.calls[1][0].document.markdown).toBe('# Edited during save')
   })
 
   it('holds a second incoming open while a blocked prompt is still pending', async () => {
@@ -319,7 +338,7 @@ describe('incomingDocumentOrchestration', () => {
     // First intent blocks and shows the prompt.
     await orchestration.handleOpenWithDocumentEvent({ document: incomingDocument, error: null })
     expect(options.confirmIncomingOpenAfterBlockedPreserve).toHaveBeenCalledTimes(1)
-    expect(options.saveAndroidDocument).toHaveBeenCalledTimes(1)
+    expect(options.saveSnapshot).toHaveBeenCalledTimes(1)
 
     // A second intent arrives while the decision is pending. It must neither open
     // behind the prompt nor even run its own preservation yet (serialized).
@@ -330,12 +349,12 @@ describe('incomingDocumentOrchestration', () => {
     }
     await orchestration.handleOpenWithDocumentEvent({ document: secondDocument, error: null })
     expect(options.rememberAndroidDocument).not.toHaveBeenCalled()
-    expect(options.saveAndroidDocument).toHaveBeenCalledTimes(1)
+    expect(options.saveSnapshot).toHaveBeenCalledTimes(1)
 
     // Resolving the first decision drains the queued second intent, which then
     // preserves the current editor (still blocked) and prompts for the new doc.
     await orchestration.resolveIncomingDecision()
-    expect(options.saveAndroidDocument).toHaveBeenCalledTimes(2)
+    expect(options.saveSnapshot).toHaveBeenCalledTimes(2)
     expect(options.confirmIncomingOpenAfterBlockedPreserve).toHaveBeenCalledTimes(2)
     expect(options.confirmIncomingOpenAfterBlockedPreserve.mock.calls[1][0].incomingName).toBe(
       'second.md',
@@ -381,14 +400,16 @@ describe('incomingDocumentOrchestration', () => {
         ...sharedTextDocument,
         sourceUri: 'content://test/shared.md',
         shareKind: 'stream',
+        encoding: 'utf16le',
+        hasEncodingBom: true,
         persisted: true,
       },
       error: null,
     })
 
-    expect(options.rememberAndroidDocument).toHaveBeenCalledWith(
-      expect.objectContaining({ sourceUri: 'content://test/shared.md' }),
-    )
+    expect(options.documentState.value).toMatchObject({
+      sourceUri: 'content://test/shared.md', encoding: 'utf16le', hasEncodingBom: true,
+    })
     expect(options.persistLocalDrafts).not.toHaveBeenCalled()
   })
 
@@ -407,7 +428,7 @@ describe('incomingDocumentOrchestration', () => {
 
     expect(options.rememberAndroidDocument).not.toHaveBeenCalled()
     expect(options.persistLocalDrafts).toHaveBeenCalledTimes(1)
-    const [drafts] = options.persistLocalDrafts.mock.calls[0]
+    const drafts = options.persistLocalDrafts.mock.calls[0][0]([])
     expect(drafts[0]).toMatchObject({
       markdown: '# Shared note',
       displayName: 'Shared Stream.md',
@@ -426,7 +447,7 @@ describe('incomingDocumentOrchestration', () => {
 
     expect(options.rememberAndroidDocument).not.toHaveBeenCalled()
     expect(options.persistLocalDrafts).toHaveBeenCalledTimes(1)
-    const [drafts] = options.persistLocalDrafts.mock.calls[0]
+    const drafts = options.persistLocalDrafts.mock.calls[0][0]([])
     expect(drafts[0]).toMatchObject({
       markdown: '# Incoming',
       displayName: 'incoming.md',
@@ -496,7 +517,7 @@ describe('incomingDocumentOrchestration', () => {
       ...incomingDocument,
       persisted: false,
       canWrite: false,
-      markdown: '   \n\n',
+      markdown: '',
     }
 
     await orchestration.handleOpenWithDocumentEvent({ document: emptyDocument, error: null })
@@ -513,7 +534,7 @@ describe('incomingDocumentOrchestration', () => {
     await orchestration.handleShareDocumentEvent({ document: sharedTextDocument, error: null })
 
     expect(options.persistLocalDrafts).toHaveBeenCalledTimes(1)
-    const [drafts] = options.persistLocalDrafts.mock.calls[0]
+    const drafts = options.persistLocalDrafts.mock.calls[0][0]([])
     expect(drafts[0].markdown).toBe('# Shared note')
     expect(options.documentState.value.autosaveTarget).toBe('local-draft')
     expect(options.promptLocalDraftSaveOnExit.value).toBe(true)
@@ -534,22 +555,26 @@ describe('incomingDocumentOrchestration', () => {
     const { options, orchestration } = createOrchestration({ currentScreen: 'editor', draftSaved: false })
     options.isChoosingDestination.mockReturnValue(true)
     await orchestration.handleOpenWithDocumentEvent({ document: incomingDocument, error: null })
-    expect(options.saveDraft).not.toHaveBeenCalled()
+    expect(options.saveSnapshot).not.toHaveBeenCalled()
     options.isChoosingDestination.mockReturnValue(false)
     await orchestration.resumeAfterSaveAs()
     expect(options.confirmIncomingOpenAfterBlockedPreserve).toHaveBeenCalledOnce()
     expect(options.openEditor).not.toHaveBeenCalled()
   })
 
-  it('rechecks the outgoing draft after edits during import', async () => {
-    const { options, orchestration } = createOrchestration({ currentScreen: 'editor' })
-    options.persistLocalDrafts.mockImplementationOnce(() => {
-      options.documentState.value.markdown = 'typed during import'
+  it.each(['typed during import', ''])('rechecks edits and undo to %j during import', async markdown => {
+    const { options, orchestration, revision } = createOrchestration({
+      currentScreen: 'editor', draftSaved: false,
     })
-    options.saveDraft.mockReturnValueOnce(true).mockReturnValueOnce(false)
+    options.persistLocalDrafts.mockImplementationOnce(() => {
+      options.documentState.value.markdown = markdown
+      revision.value += 2
+    })
+    options.saveSnapshot.mockImplementationOnce(async snapshot => ({ snapshot, kind: 'saved' }))
     await orchestration.handleShareDocumentEvent({ document: sharedTextDocument, error: null })
     expect(options.confirmIncomingOpenAfterBlockedPreserve).toHaveBeenCalledOnce()
-    expect(options.documentState.value.markdown).toBe('typed during import')
+    expect(options.documentState.value.markdown).toBe(markdown)
+    expect(options.saveSnapshot.mock.calls[1][0].revision).toBe(9)
     expect(options.openEditor).not.toHaveBeenCalled()
   })
 

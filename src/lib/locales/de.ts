@@ -47,6 +47,7 @@ export const de = {
 
   'app.status.ready': 'Bereit',
   'app.status.edited': 'Bearbeitet',
+  'app.status.savePending': 'Speichern ausstehend',
   'app.status.autosavingLocally': 'Wird automatisch lokal gespeichert',
   'app.status.autosavedLocally': 'Automatisch lokal gespeichert',
   'app.status.autosaveFailed': 'Automatisches Speichern fehlgeschlagen',
@@ -74,6 +75,7 @@ export const de = {
   'app.notice.sharedTextImported': 'Geteilten Text als lokalen Entwurf importiert.',
   'app.notice.incomingFileImported': 'Diese Datei als lokalen Entwurf importiert.',
   'app.notice.draftLoadFailed': 'Entwürfe konnten nicht geladen werden. Öffne die App erneut, um es noch einmal zu versuchen.',
+  'app.notice.documentIndexFailed': 'Einige Dokumenteinträge konnten nicht geladen oder gespeichert werden und sind schreibgeschützt. Öffne die App erneut, um es noch einmal zu versuchen.',
   'app.notice.draftRemoveFailed': 'Der lokale Entwurf konnte nicht gelöscht werden.',
   'app.notice.androidSaveRecovery':
     'Speichern fehlgeschlagen. Die Änderungen bleiben als lokaler Wiederherstellungsentwurf erhalten.',
@@ -450,6 +452,7 @@ export const de = {
   'settings.maintenance.cleanImagesAction': 'Bereinigen',
   'settings.maintenance.cleanImagesConfirm': 'Bereinigen',
   'settings.maintenance.cleanImagesUnavailable': 'Importierte Bilder im Android-App-Build bereinigen.',
+  'settings.maintenance.cleanImagesBlocked': 'Nicht alle Dokument- und Bildverweise konnten geprüft werden. Es wurden keine Bilder gelöscht. Bitte später erneut versuchen.',
   'settings.maintenance.cleanImagesUnreadable.one': '1 zuletzt verwendete Datei konnte nicht geprüft werden.',
   'settings.maintenance.cleanImagesUnreadable.other': '{count} zuletzt verwendete Dateien konnten nicht geprüft werden.',
   'settings.maintenance.cleanImagesNone': 'Nichts zu bereinigen.',

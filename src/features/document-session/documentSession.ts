@@ -1,6 +1,7 @@
 import type { Ref } from 'vue'
 import type { OpenedAndroidDocument } from '../../lib/androidDocuments'
 import type { MarkdownDocumentState } from '../../lib/documentState'
+import { sameRevision, sameTarget, type DocumentSnapshot } from './documentSnapshot'
 
 export interface DocumentCandidate {
   documentState: MarkdownDocumentState
@@ -30,17 +31,21 @@ interface DocumentSessionOptions {
   onEditorReady(): void
 }
 
-// Re-read after I/O: a successful write only protects the text it captured.
+// An edit followed by undo can produce identical text at a different revision.
 export async function saveBeforeLeaving(
   isCurrent: () => boolean,
-  readMarkdown: () => string,
-  save: () => Promise<boolean>,
+  readSnapshot: () => DocumentSnapshot | null,
+  save: (snapshot: DocumentSnapshot) => Promise<boolean>,
 ) {
-  while (isCurrent()) {
-    const markdown = readMarkdown()
-    const saved = await save()
+  let snapshot = isCurrent() ? readSnapshot() : null
+  while (snapshot && isCurrent()) {
+    const saved = await save(snapshot)
     if (!isCurrent()) return null
-    if (markdown === readMarkdown()) return { saved, markdown }
+    const current = readSnapshot()
+    if (!current || current.pendingComposition) return null
+    if (sameRevision(snapshot, current)) return { saved, snapshot }
+    if (!sameTarget(snapshot, current)) return null
+    snapshot = current
   }
   return null
 }

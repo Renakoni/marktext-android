@@ -2,6 +2,7 @@ package io.github.renakoni.marktextandroid;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -284,6 +285,27 @@ public class OneDriveGraphClientTest {
             assertEquals(size, transport.requests.get(0).body.length);
             assertTrue(transport.requests.get(0).url.endsWith("?@microsoft.graph.conflictBehavior=fail"));
         }
+    }
+
+    @Test
+    public void writeRequiresASpecificVersionBeforeSendingContent() {
+        for (String version : new String[] {null, "", "  ", "*", " * "}) {
+            FakeTransport transport = new FakeTransport();
+            transport.enqueue(200, "{\"eTag\":\"new\"}");
+            CloudProviderException error = assertThrows(CloudProviderException.class, () ->
+                new OneDriveGraphClient(transport).writeFile("AT", "d1", new byte[] {65}, version));
+            assertEquals("CLOUD_VERSION_MISSING", error.code);
+            assertTrue(transport.requests.isEmpty());
+        }
+    }
+
+    @Test
+    public void writePermissionLossDoesNotInvalidateTheAccount() {
+        FakeTransport transport = new FakeTransport();
+        transport.enqueue(403, "{\"error\":{\"code\":\"accessDenied\"}}");
+        CloudProviderException error = assertThrows(CloudProviderException.class, () ->
+            new OneDriveGraphClient(transport).writeFile("AT", "d1", new byte[] {65}, "old"));
+        assertEquals("CLOUD_PERMISSION_DENIED", error.code);
     }
 
     @Test
