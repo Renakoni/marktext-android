@@ -9,7 +9,7 @@ import { injectSentinels, resolveSentinelCursor } from '../selection/offsetCurso
 // legacy muyajs index->block-key cursor conversion (sentinel injection + tree
 // walk) so the WYSIWYG caret lands on the block the source-mode cursor was in.
 
-const bootedHosts: HTMLElement[] = [];
+const editors: Muya[] = [];
 let originalVersion: string | undefined;
 let hadVersion = false;
 
@@ -20,10 +20,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-    while (bootedHosts.length) {
-        const host = bootedHosts.pop()!;
-        host.remove();
-    }
+    // Removing the DOM alone leaves the progressive-mount timer running.
+    for (const editor of editors.splice(0))
+        editor.destroy();
     if (hadVersion)
         window.MUYA_VERSION = originalVersion as string;
     else
@@ -35,7 +34,7 @@ function bootMuya(markdown: string): Muya {
     document.body.appendChild(host);
     const muya = new Muya(host, { markdown } as ConstructorParameters<typeof Muya>[1]);
     muya.init();
-    bootedHosts.push(muya.domNode);
+    editors.push(muya);
     return muya;
 }
 
