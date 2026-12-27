@@ -3,7 +3,9 @@ import { reactive, readonly } from 'vue'
 export type SettingsValue = boolean | number | string
 
 const SETTINGS_STORAGE_KEY = 'marktext-for-android:settings-ui'
-const settingsValues = reactive<Record<string, SettingsValue>>({})
+// Keep unknown entries intact when saving an unrelated preference. Only
+// supported scalar values can cross the getValue boundary into the editor.
+const settingsValues = reactive<Record<string, unknown>>(Object.create(null))
 
 let loaded = false
 
@@ -26,11 +28,7 @@ function loadSettings() {
       return
     }
 
-    for (const [key, value] of Object.entries(parsed)) {
-      if (isSettingsValue(value)) {
-        settingsValues[key] = value
-      }
-    }
+    Object.assign(settingsValues, parsed)
   } catch {
     // Settings controls are front-end-only for now; failed persistence must not break Settings.
   }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import AppearanceSample from './AppearanceSample.vue'
 import SettingsChoiceRow from './SettingsChoiceRow.vue'
 import SettingsRow from './SettingsRow.vue'
 import SettingsSection from './SettingsSection.vue'
@@ -45,7 +46,7 @@ const props = defineProps<{
 }>()
 
 const { locale, localePreference, setLocalePreference, t } = useI18n()
-const { getValue, setValue } = useSettingsState()
+const { values, getValue, hasValue, setValue } = useSettingsState()
 const sections = computed(() => SETTINGS_DETAIL_SECTIONS[props.page] ?? [])
 type MaintenanceActionId = AdvancedMaintenanceActionId
 
@@ -130,7 +131,8 @@ function setLanguage(value: string) {
 }
 
 function getToggleValue(row: SettingsToggleDescriptor) {
-  return getValue(row.id, row.defaultValue)
+  const value = values[row.id]
+  return typeof value === 'boolean' ? value : row.defaultValue
 }
 
 function getChoiceValue(row: SettingsChoiceDescriptor) {
@@ -139,11 +141,15 @@ function getChoiceValue(row: SettingsChoiceDescriptor) {
 }
 
 function getSliderValue(row: SettingsSliderDescriptor) {
-  return getValue(row.id, row.defaultValue)
+  const stored = values[row.id]
+  const number = typeof stored === 'string' ? Number(stored) : stored
+  if (typeof number !== 'number' || !Number.isFinite(number)) return row.defaultValue
+  return Math.min(row.max, Math.max(row.min, number))
 }
 
 function getTextValue(row: SettingsTextDescriptor) {
-  return getValue(row.id, row.defaultValue)
+  const value = values[row.id]
+  return typeof value === 'string' ? value : row.defaultValue
 }
 
 function optionLabels(row: SettingsChoiceDescriptor) {
@@ -308,17 +314,8 @@ watch(
 </script>
 
 <template>
-  <SettingsSection
-    v-if="page === SETTINGS_PAGES.APPEARANCE"
-    :title="t('settings.section.language')"
-  >
-    <SettingsSelectRow
-      :label="t('settings.language.app')"
-      :model-value="localePreference"
-      :options="languageOptions"
-      test-id="settings-language-app"
-      @update:model-value="setLanguage"
-    />
+  <SettingsSection v-if="page === SETTINGS_PAGES.APPEARANCE" :title="t('settings.preview.label')">
+    <AppearanceSample />
   </SettingsSection>
 
   <SettingsSection v-for="section in sections" :key="section.titleKey" :title="t(section.titleKey)">
@@ -390,7 +387,27 @@ watch(
         :value="getStatusValue(row)"
         :test-id="row.testId"
       />
+      <p
+        v-if="row.kind === 'choice' && shouldShowSettingsRow(row.id) && hasValue(row.id) && values[row.id] !== getChoiceValue(row)"
+        class="settings-fallback"
+        :data-testid="row.testId + '-fallback'"
+      >
+        {{ t('settings.compatibility') }}
+      </p>
     </template>
+  </SettingsSection>
+
+  <SettingsSection
+    v-if="page === SETTINGS_PAGES.APPEARANCE"
+    :title="t('settings.section.language')"
+  >
+    <SettingsSelectRow
+      :label="t('settings.language.app')"
+      :model-value="localePreference"
+      :options="languageOptions"
+      test-id="settings-language-app"
+      @update:model-value="setLanguage"
+    />
   </SettingsSection>
 
   <Transition name="editor-sheet">
@@ -441,3 +458,21 @@ watch(
     </section>
   </Transition>
 </template>
+
+<style scoped>
+.settings-fallback {
+  position: relative;
+  margin: 0;
+  padding: 12px 20px;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.draft-save-panel {
+  max-height: 100%;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+</style>
