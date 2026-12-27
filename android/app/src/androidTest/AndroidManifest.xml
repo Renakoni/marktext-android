@@ -9,6 +9,10 @@
       ContentResolver. This is test-only surface with no production exposure.
     -->
     <application>
+        <activity
+            android:name="io.github.renakoni.marktextandroid.ImageShareReceiver"
+            android:theme="@android:style/Theme.NoDisplay"
+            android:exported="true" />
         <provider
             android:name="io.github.renakoni.marktextandroid.TestDocumentProvider"
             android:authorities="io.github.renakoni.marktextandroid.test.documents"
