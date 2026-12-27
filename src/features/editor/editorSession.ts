@@ -7,7 +7,7 @@ import {
 } from '../../lib/documentState'
 import type { AppearanceTextSettings } from '../settings/appearanceSettings'
 import type { EditingSettings } from '../settings/editingSettings'
-import { readEditorMarkdownSnapshot } from './editorMarkdownSnapshot'
+import { readEditorMarkdownSnapshot, type EditorContentSnapshot } from './editorMarkdownSnapshot'
 import { resolveEditorDomNode } from './editorInlineInsert'
 import type { CreateMuyaEditorOptions, MuyaEditor } from './editorRuntime'
 
@@ -80,6 +80,7 @@ export interface EditorSession {
   getEditorElement(): HTMLElement | null
   getEditor(): MuyaEditor | null
   hasEditor(): boolean
+  captureEditorSnapshot(flushPending?: boolean): EditorContentSnapshot | null
   getEditorMarkdownSnapshot(flushPending?: boolean): string
   syncDocumentFromEditor(markDirty?: boolean, flushPending?: boolean): MarkdownDocumentState
   openEditor(markdown: string, focus?: boolean): Promise<void>
@@ -110,6 +111,7 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
   const editorFailed = ref(false)
   const selectedImage = ref<HTMLElement | null>(null)
   let lastOpenedMarkdown = ''
+  let lastSnapshot: EditorContentSnapshot | null = null
 
   let editor: MuyaEditor | null = null
   let editorInitToken = 0
@@ -136,29 +138,38 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
     return Boolean(editor)
   }
 
-  function getEditorMarkdownSnapshot(flushPending = false) {
-    const override = options.getMarkdownOverride?.()
-    if (override != null) {
-      return normalizeEditorMarkdown(override)
-    }
+  function captureEditorSnapshot(flushPending = true): EditorContentSnapshot | null {
+    const current = editor
+    if (!current) return null
 
-    if (!editor) {
-      return ''
-    }
+    const source = options.getMarkdownOverride?.()
+    const markdown = source != null
+      ? normalizeEditorMarkdown(source)
+      : readEditorMarkdownSnapshot(current, { flushPending, normalizeMarkdown: normalizeEditorMarkdown })
+    // A synchronous flush can dispatch changes and trigger teardown.
+    if (current !== editor) return null
 
-    return readEditorMarkdownSnapshot(editor, {
-      flushPending,
-      normalizeMarkdown: normalizeEditorMarkdown,
+    let revision = lastSnapshot?.revision ?? 0
+    if (lastSnapshot && markdown !== lastSnapshot.markdown) revision++
+    lastSnapshot = Object.freeze({
+      editorGeneration: editorInitToken,
+      revision,
+      surface: source != null ? 'source' : current.isReadOnly ? 'reading' : 'editing',
+      markdown,
+      pendingComposition: source == null && current.isComposing,
     })
+    return lastSnapshot
+  }
+
+  function getEditorMarkdownSnapshot(flushPending = false) {
+    return captureEditorSnapshot(flushPending)?.markdown ?? ''
   }
 
   function syncDocumentFromEditor(markDirty = false, flushPending = false) {
-    if (!editor && options.getMarkdownOverride?.() == null) {
-      return options.documentState.value
-    }
+    const snapshot = captureEditorSnapshot(flushPending)
+    if (!snapshot) return options.documentState.value
 
-    const value = getEditorMarkdownSnapshot(flushPending)
-    options.documentState.value = updateDocumentMarkdown(options.documentState.value, value, {
+    options.documentState.value = updateDocumentMarkdown(options.documentState.value, snapshot.markdown, {
       markDirty,
     })
     return options.documentState.value
@@ -327,6 +338,7 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
     void options.uninstallNativeSelectionTapListener()
     options.destroyMuyaEditor(editor)
     editor = null
+    lastSnapshot = null
     if (destroyOptions.updateSelectionMenuSuppression !== false) {
       void options.setEditorSelectionMenuSuppression(false, 'editor-destroy')
     }
@@ -441,6 +453,7 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
     getEditorElement,
     getEditor,
     hasEditor,
+    captureEditorSnapshot,
     getEditorMarkdownSnapshot,
     syncDocumentFromEditor,
     openEditor,
