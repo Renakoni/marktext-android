@@ -40,6 +40,8 @@ PDF 包含正文中可显示的已导入图片和仍有选图授权的图片。�
 ## 验证与回退
 
 - 在 Android 15 模拟器上，测试 APK 以另一个 UID 通过只读 URI 获取 ZIP 和 PDF。先删除合成原图并再次生成同名文件，再延迟读取第一份。解压后核对文档、图片字节、转义路径和重名后缀。用 Android `PdfRenderer` 检查两页 PDF 的第一页有图片，第二页不含直接文件路径指向的图片。
+- 从实际菜单分享 ZIP，解压到独立目录，用 Pandoc 的 GFM 阅读器解析 Markdown。在禁用网络的 Chromium 中打开结果，行内、引用式和 HTML 三处图片均能显示，指向同一份原图，代码示例不变。
 - 另从 Android 15 的实际菜单生成 3 页 A4 样本。用 Poppler 检查链接和提取文字，逐页查看渲染结果。中英混排、图片、表格、勾选状态、代码着色、数学和时序图可见。连续编号 01 至 30 各出现一次，末段和两条脚注完整，脚注按首次引用排序。
+- 同一份带表格的草稿，分别取消和完成导出后逐字核对存储内容。即使编辑器首次展示时补齐表格列宽，原稿也保持不变。首次实际输入后再分享会保存新修订。
 - 回归入口为 `mobile-delivery`、`mobile-share-intent`、`mobile-pdf-code`、`mobile-pdf-images`、`mobile-pdf-tasks`、`mobile-sequence-export` 和 `mobile-table-scroll`。原生测试见 `SharePreparationInstrumentationTest`、`PdfExportInstrumentationTest` 与 `PdfPrintAdapterInstrumentationTest`。
 - 若接收应用不支持 ZIP，可切换回散件或仅分享 Markdown。回退实现时，ZIP 选项、桥接和打包应一起撤回。PDF 入口、请求取消和打印页资源策略可单独作为一组撤回。保留每次交付独立目录及原稿保护，无文稿迁移。

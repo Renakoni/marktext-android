@@ -83,6 +83,21 @@ test('opening a new document cancels printing without a late share notice', asyn
   await expect(page.getByText(/PDF (created|export cancelled|share sheet opened)|Exporting PDF/)).toHaveCount(0)
 })
 
+test('print allows a page break between consecutive peer headings', async ({ page }) => {
+  await installAndroidAppMock(page)
+  await openLocalDraft(page, {
+    id: 'outline', title: /Outline/, markdown: '# Outline\n\n## First\n\n## Second\n\nDetails',
+  })
+  await page.getByTestId('editor-menu-button').click()
+  await page.getByTestId('export-pdf-button').click()
+  const html = await page.waitForFunction(() => (window as MockCapacitorWindow).__lastAndroidPdfHtml)
+  await page.emulateMedia({ media: 'print' })
+  await page.setContent(await html.jsonValue() ?? '')
+  const headings = page.locator('.markdown-body h2')
+  await expect(headings.first()).toHaveCSS('break-after', 'auto')
+  await expect(headings.last()).toHaveCSS('break-after', 'avoid')
+})
+
 test('choosing ZIP persists without opting in to linked images', async ({ page }) => {
   await installAndroidAppMock(page)
   await page.goto('/')

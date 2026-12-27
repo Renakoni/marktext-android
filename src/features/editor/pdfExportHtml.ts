@@ -38,6 +38,12 @@ pre.front-matter {
     break-inside: avoid;
   }
 
+  /* A long outline should not push every heading off the first page. */
+  h1:has(+ h1), h2:has(+ h2), h3:has(+ h3),
+  h4:has(+ h4), h5:has(+ h5), h6:has(+ h6) {
+    break-after: auto;
+  }
+
   /* Both GitHub and Prism set white-space on the code element itself. */
   .markdown-body pre,
   .markdown-body pre code {
