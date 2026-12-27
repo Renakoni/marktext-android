@@ -112,6 +112,7 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
   const selectedImage = ref<HTMLElement | null>(null)
   let lastOpenedMarkdown = ''
   let lastSnapshot: EditorContentSnapshot | null = null
+  let collapsedWhitespace = ''
 
   let editor: MuyaEditor | null = null
   let editorInitToken = 0
@@ -143,11 +144,22 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
     if (!current) return null
 
     const source = options.getMarkdownOverride?.()
-    const markdown = source != null
-      ? normalizeEditorMarkdown(source)
-      : readEditorMarkdownSnapshot(current, { flushPending, normalizeMarkdown: normalizeEditorMarkdown })
+    let markdown = source ?? readEditorMarkdownSnapshot(current, {
+      flushPending, normalizeMarkdown: normalizeEditorMarkdown,
+    })
     // A synchronous flush can dispatch changes and trigger teardown.
     if (current !== editor) return null
+
+    // Muya can parse a whitespace-only import as one empty paragraph. Keep the
+    // original text across reads, never after an edit that adds and clears text.
+    if (source == null) {
+      if (markdown) collapsedWhitespace = ''
+      else if (!lastSnapshot || lastSnapshot.surface === 'source') {
+        const input = lastSnapshot?.markdown ?? lastOpenedMarkdown
+        collapsedWhitespace = input.trim() ? '' : input
+      }
+      markdown ||= collapsedWhitespace
+    }
 
     let revision = lastSnapshot?.revision ?? 0
     if (lastSnapshot && markdown !== lastSnapshot.markdown) revision++
@@ -355,6 +367,7 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
     options.destroyMuyaEditor(editor)
     editor = null
     lastSnapshot = null
+    collapsedWhitespace = ''
     if (destroyOptions.updateSelectionMenuSuppression !== false) {
       void options.setEditorSelectionMenuSuppression(false, 'editor-destroy')
     }
