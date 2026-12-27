@@ -63,21 +63,20 @@ public class CloudDocumentsPlugin extends Plugin {
 
         final String id;
         final String label;
-        final String pendingPrefKey;
-        final String tokensPrefKey;
-        /**
-         * True from the moment a valid redirect is consumed until its token
-         * exchange emitted a result. connect/disconnect reject while set, so
-         * a user cannot interleave a second sign-in (or a sign-out) with an
-         * exchange that will still save tokens when it lands.
-         */
-        volatile boolean exchangeInFlight = false;
+        final CloudAccount account;
+        final CloudAuthFlow flow;
 
         ProviderAuth(String id, String label, String pendingPrefKey, String tokensPrefKey) {
             this.id = id;
             this.label = label;
-            this.pendingPrefKey = pendingPrefKey;
-            this.tokensPrefKey = tokensPrefKey;
+            account = new CloudAccount(
+                () -> cloudPrefs().getString(tokensPrefKey, ""),
+                value -> cloudPrefs().edit().putString(tokensPrefKey, value).apply()
+            );
+            flow = new CloudAuthFlow(
+                () -> cloudPrefs().getString(pendingPrefKey, ""),
+                value -> cloudPrefs().edit().putString(pendingPrefKey, value).apply()
+            );
         }
 
         abstract String clientId();
@@ -175,7 +174,8 @@ public class CloudDocumentsPlugin extends Plugin {
         boolean matchesRedirect(Uri data) {
             // Only auth redirects ever use the reversed-client-id scheme.
             String scheme = GoogleDriveClient.redirectSchemeFor(clientId());
-            return scheme.length() > 0 && scheme.equals(data.getScheme());
+            return !scheme.isEmpty() && scheme.equals(data.getScheme())
+                && data.getAuthority() == null && OAUTH_GOOGLEDRIVE_PATH.equals(data.getPath());
         }
 
         @Override
@@ -220,7 +220,7 @@ public class CloudDocumentsPlugin extends Plugin {
                         Log.w(TAG, "Google Drive did not confirm the token revocation");
                     }
                 } catch (IOException ex) {
-                    Log.w(TAG, "Google Drive token revocation failed", ex);
+                    Log.w(TAG, "Google Drive token revocation failed");
                 }
             });
         }
@@ -243,12 +243,19 @@ public class CloudDocumentsPlugin extends Plugin {
         maybeCompleteAuth(intent);
     }
 
+    @Override
+    protected void handleOnDestroy() {
+        cloudExecutor.shutdown();
+        super.handleOnDestroy();
+    }
+
     @PluginMethod
     public void getCloudAccountState(PluginCall call) {
         String provider = call.getString("provider", "");
         if (PROVIDER_WEBDAV.equals(provider)) {
             JSObject result = new JSObject();
             result.put("connected", false);
+            result.put("accountSession", JSObject.NULL);
             result.put("available", false);
             result.put("accountName", JSObject.NULL);
             call.resolve(result);
@@ -260,9 +267,10 @@ public class CloudDocumentsPlugin extends Plugin {
             return;
         }
 
-        CloudTokenStore tokens = readTokens(auth);
+        CloudTokenStore tokens = auth.account.current();
         JSObject result = new JSObject();
         result.put("connected", tokens != null);
+        result.put("accountSession", tokens == null ? JSObject.NULL : tokens.accountSession);
         result.put("available", auth.clientId().length() > 0);
         result.put(
             "accountName",
@@ -290,11 +298,9 @@ public class CloudDocumentsPlugin extends Plugin {
             );
             return;
         }
-        if (auth.exchangeInFlight) {
-            call.reject(
-                "The " + auth.label + " sign-in is still completing",
-                "CLOUD_AUTH_IN_PROGRESS"
-            );
+        String requestId = call.getString("requestId", "");
+        if (requestId.isEmpty()) {
+            call.reject("A cloud sign-in request id is required", "CLOUD_AUTH_FAILED");
             return;
         }
         Activity activity = getActivity();
@@ -305,20 +311,22 @@ public class CloudDocumentsPlugin extends Plugin {
 
         String verifier = PkceUtil.generateVerifier();
         String state = PkceUtil.generateVerifier();
+        String pickMode = call.getString("pickMode", "document");
+        boolean requiresPick = auth == googleDriveAuth && !"root".equals(pickMode);
         try {
-            JSONObject pending = new JSONObject();
-            pending.put("state", state);
-            pending.put("verifier", verifier);
-            cloudPrefs().edit().putString(auth.pendingPrefKey, pending.toString()).apply();
+            if (!auth.flow.start(requestId, state, verifier, requiresPick)) {
+                call.reject("The " + auth.label + " sign-in is still completing", "CLOUD_AUTH_IN_PROGRESS");
+                return;
+            }
         } catch (JSONException ex) {
-            call.reject("Could not start the " + auth.label + " sign-in", "CLOUD_AUTH_FAILED", ex);
+            call.reject("Could not start the " + auth.label + " sign-in", "CLOUD_AUTH_FAILED");
             return;
         }
 
         String authorizeUrl = auth.authorizeUrl(
             state,
             PkceUtil.challengeFor(verifier),
-            call.getString("pickMode", "document")
+            pickMode
         );
         try {
             // A Custom Tab keeps the browser trip visually inside the app
@@ -331,13 +339,9 @@ public class CloudDocumentsPlugin extends Plugin {
                     .setShowTitle(true)
                     .build();
             customTab.launchUrl(activity, Uri.parse(authorizeUrl));
-        } catch (ActivityNotFoundException ex) {
-            cloudPrefs().edit().remove(auth.pendingPrefKey).apply();
-            call.reject(
-                "No browser is available for the " + auth.label + " sign-in",
-                "CLOUD_BROWSER_UNAVAILABLE",
-                ex
-            );
+        } catch (ActivityNotFoundException | SecurityException ex) {
+            auth.flow.cancel(requestId, false);
+            call.reject("No browser is available for the " + auth.label + " sign-in", "CLOUD_BROWSER_UNAVAILABLE");
             return;
         }
 
@@ -348,32 +352,30 @@ public class CloudDocumentsPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void cancelCloudAuth(PluginCall call) {
+        ProviderAuth auth = requireDocumentProvider(call, call.getString("provider", ""));
+        if (auth == null) return;
+        JSObject result = new JSObject();
+        result.put("canceled", auth.flow.cancel(
+            call.getString("requestId", ""), call.getBoolean("onlyWaiting", false)
+        ));
+        call.resolve(result);
+    }
+
+    @PluginMethod
     public void disconnectCloudAccount(PluginCall call) {
-        String provider = call.getString("provider", "");
-        ProviderAuth auth = providerAuthFor(provider);
-        if (auth == null) {
-            call.reject("Unknown cloud provider", "CLOUD_PROVIDER_UNKNOWN");
-            return;
-        }
-        if (auth.exchangeInFlight) {
-            // A disconnect racing the exchange would be undone the moment
-            // the exchange saves its tokens; keep the lifecycle linear.
-            call.reject(
-                "The " + auth.label + " sign-in is still completing",
-                "CLOUD_AUTH_IN_PROGRESS"
-            );
-            return;
-        }
-        CloudTokenStore tokens = readTokens(auth);
-        cloudPrefs()
-            .edit()
-            .remove(auth.tokensPrefKey)
-            .remove(auth.pendingPrefKey)
-            .apply();
-        Log.i(TAG, "Disconnected the " + auth.label + " account");
-        call.resolve(new JSObject());
-        if (tokens != null) {
+        ProviderAuth auth = requireDocumentProvider(call, call.getString("provider", ""));
+        if (auth == null) return;
+        try {
+            CloudTokenStore tokens;
+            synchronized (CloudAuthFlow.class) {
+                tokens = auth.account.disconnect(call.getString("accountSession", ""));
+                auth.flow.clear();
+            }
+            call.resolve(new JSObject());
             auth.onDisconnect(tokens);
+        } catch (CloudProviderException ex) {
+            call.reject(ex.getMessage(), ex.code);
         }
     }
 
@@ -397,7 +399,7 @@ public class CloudDocumentsPlugin extends Plugin {
 
         cloudExecutor.execute(() -> {
             try {
-                CloudTokenStore tokens = requireFreshTokens(oneDriveAuth);
+                CloudTokenStore tokens = auth.account.fresh(call.getString("accountSession", ""), auth::refresh);
                 List<OneDriveGraphClient.Entry> entries =
                     graphClient.listFolder(tokens.accessToken, folderId);
                 entries.sort(
@@ -416,14 +418,15 @@ public class CloudDocumentsPlugin extends Plugin {
                     values.put(value);
                 }
                 JSObject result = new JSObject();
+                auth.account.require(tokens.accountSession);
                 result.put("entries", values);
                 call.resolve(result);
             } catch (CloudProviderException ex) {
-                Log.w(TAG, "OneDrive folder listing failed: " + ex.getMessage());
-                call.reject(ex.getMessage(), ex.code, ex);
+                Log.w(TAG, "OneDrive folder listing failed: " + ex.code);
+                call.reject(ex.getMessage(), ex.code);
             } catch (IOException ex) {
-                Log.w(TAG, "OneDrive folder listing failed", ex);
-                call.reject("Could not reach OneDrive", "CLOUD_NETWORK_FAILED", ex);
+                Log.w(TAG, "OneDrive folder listing failed");
+                call.reject("Could not reach OneDrive", "CLOUD_NETWORK_FAILED");
             }
         });
     }
@@ -445,7 +448,7 @@ public class CloudDocumentsPlugin extends Plugin {
 
         cloudExecutor.execute(() -> {
             try {
-                CloudTokenStore tokens = requireFreshTokens(auth);
+                CloudTokenStore tokens = auth.account.fresh(call.getString("accountSession", ""), auth::refresh);
                 String name;
                 String versionTag;
                 boolean canWrite;
@@ -479,17 +482,18 @@ public class CloudDocumentsPlugin extends Plugin {
                 result.put("eTag", versionTag);
                 result.put("providerName", auth.label);
                 result.put("canWrite", canWrite);
-                Log.i(TAG, "Read " + auth.label + " document: " + safeForLog(name));
+                auth.account.require(tokens.accountSession);
+                result.put("accountSession", tokens.accountSession);
                 call.resolve(result);
             } catch (CloudProviderException ex) {
-                Log.w(TAG, auth.label + " document read failed: " + ex.getMessage());
-                call.reject(ex.getMessage(), ex.code, ex);
+                Log.w(TAG, auth.label + " document read failed: " + ex.code);
+                call.reject(ex.getMessage(), ex.code);
             } catch (DocumentReadException ex) {
-                Log.w(TAG, auth.label + " document read rejected: " + ex.getMessage());
-                call.reject(ex.getMessage(), ex.code, ex);
+                Log.w(TAG, auth.label + " document read rejected: " + ex.code);
+                call.reject(ex.getMessage(), ex.code);
             } catch (IOException ex) {
-                Log.w(TAG, auth.label + " document read failed", ex);
-                call.reject("Could not reach " + auth.label, "CLOUD_NETWORK_FAILED", ex);
+                Log.w(TAG, auth.label + " document read failed");
+                call.reject("Could not reach " + auth.label, "CLOUD_NETWORK_FAILED");
             }
         });
     }
@@ -523,7 +527,7 @@ public class CloudDocumentsPlugin extends Plugin {
                     markdown,
                     new MarkdownWriteOptions(encoding, writeBom)
                 );
-                CloudTokenStore tokens = requireFreshTokens(auth);
+                CloudTokenStore tokens = auth.account.fresh(call.getString("accountSession", ""), auth::refresh);
                 String fileId;
                 String displayName;
                 String versionTag;
@@ -549,17 +553,18 @@ public class CloudDocumentsPlugin extends Plugin {
                 result.put("displayName", displayName);
                 result.put("eTag", versionTag);
                 result.put("lastModified", lastModified);
-                Log.i(TAG, "Created " + auth.label + " document: " + safeForLog(displayName));
+                auth.account.require(tokens.accountSession);
+                result.put("accountSession", tokens.accountSession);
                 call.resolve(result);
             } catch (CloudProviderException ex) {
-                Log.w(TAG, auth.label + " document create failed: " + ex.getMessage());
-                call.reject(ex.getMessage(), ex.code, ex);
+                Log.w(TAG, auth.label + " document create failed: " + ex.code);
+                call.reject(ex.getMessage(), ex.code);
             } catch (DocumentReadException ex) {
-                Log.w(TAG, auth.label + " document create rejected: " + ex.getMessage());
-                call.reject(ex.getMessage(), ex.code, ex);
+                Log.w(TAG, auth.label + " document create rejected: " + ex.code);
+                call.reject(ex.getMessage(), ex.code);
             } catch (IOException ex) {
-                Log.w(TAG, auth.label + " document create failed", ex);
-                call.reject("Could not reach " + auth.label, "CLOUD_NETWORK_FAILED", ex);
+                Log.w(TAG, auth.label + " document create failed");
+                call.reject("Could not reach " + auth.label, "CLOUD_NETWORK_FAILED");
             }
         });
     }
@@ -591,7 +596,7 @@ public class CloudDocumentsPlugin extends Plugin {
                     markdown,
                     new MarkdownWriteOptions(encoding, writeBom)
                 );
-                CloudTokenStore tokens = requireFreshTokens(auth);
+                CloudTokenStore tokens = auth.account.fresh(call.getString("accountSession", ""), auth::refresh);
                 String name;
                 String versionTag;
                 String lastModified;
@@ -614,17 +619,18 @@ public class CloudDocumentsPlugin extends Plugin {
                 result.put("displayName", name);
                 result.put("eTag", versionTag);
                 result.put("lastModified", lastModified);
-                Log.i(TAG, "Wrote " + auth.label + " document: " + safeForLog(name));
+                auth.account.require(tokens.accountSession);
+                result.put("accountSession", tokens.accountSession);
                 call.resolve(result);
             } catch (CloudProviderException ex) {
-                Log.w(TAG, auth.label + " document write failed: " + ex.getMessage());
-                call.reject(ex.getMessage(), ex.code, ex);
+                Log.w(TAG, auth.label + " document write failed: " + ex.code);
+                call.reject(ex.getMessage(), ex.code);
             } catch (DocumentReadException ex) {
-                Log.w(TAG, auth.label + " document write rejected: " + ex.getMessage());
-                call.reject(ex.getMessage(), ex.code, ex);
+                Log.w(TAG, auth.label + " document write rejected: " + ex.code);
+                call.reject(ex.getMessage(), ex.code);
             } catch (IOException ex) {
-                Log.w(TAG, auth.label + " document write failed", ex);
-                call.reject("Could not reach " + auth.label, "CLOUD_NETWORK_FAILED", ex);
+                Log.w(TAG, auth.label + " document write failed");
+                call.reject("Could not reach " + auth.label, "CLOUD_NETWORK_FAILED");
             }
         });
     }
@@ -657,6 +663,7 @@ public class CloudDocumentsPlugin extends Plugin {
         }
         Uri data = intent.getData();
         ProviderAuth auth;
+        if (!data.isHierarchical()) return;
         if (oneDriveAuth.matchesRedirect(data)) {
             auth = oneDriveAuth;
         } else if (googleDriveAuth.matchesRedirect(data)) {
@@ -665,45 +672,18 @@ public class CloudDocumentsPlugin extends Plugin {
             return;
         }
 
-        String pendingSerialized = cloudPrefs().getString(auth.pendingPrefKey, "");
-        if (pendingSerialized.length() == 0) {
-            return;
-        }
-
-        String expectedState;
-        String verifier;
-        try {
-            JSONObject pending = new JSONObject(pendingSerialized);
-            expectedState = pending.optString("state", "");
-            verifier = pending.optString("verifier", "");
-        } catch (JSONException ex) {
-            cloudPrefs().edit().remove(auth.pendingPrefKey).apply();
-            emitAuthResult(auth, false, null, "CLOUD_AUTH_FAILED",
-                "The " + auth.label + " sign-in state was unreadable", null);
-            return;
-        }
-
-        // The state parameter must match BEFORE the pending record is
-        // consumed, on error responses too: the scheme is public, so any
-        // app could fire a forged redirect (e.g. error=access_denied) to
-        // wipe the in-flight verifier and deny the real sign-in. Redirects
-        // that cannot prove they belong to our request are ignored.
-        String state = data.getQueryParameter("state");
-        if (expectedState.length() == 0 || !expectedState.equals(state)) {
-            Log.w(TAG, "Ignored a " + auth.label + " redirect with a mismatched state");
-            return;
-        }
-        // Consuming the record here also deduplicates delivery: the launch
-        // intent can be observed again after handleOnNewIntent ran.
-        cloudPrefs().edit().remove(auth.pendingPrefKey).apply();
+        JSONObject pending = auth.flow.consume(data.getQueryParameter("state"));
+        if (pending == null) return;
+        String requestId = pending.optString("requestId");
+        String verifier = pending.optString("verifier");
 
         String error = data.getQueryParameter("error");
         if (error != null && error.length() > 0) {
             boolean canceled = "access_denied".equals(error);
-            Log.w(TAG, auth.label + " sign-in was not completed: " + safeForLog(error));
+            Log.w(TAG, auth.label + " sign-in was not completed");
             emitAuthResult(
                 auth,
-                false,
+                requestId,
                 null,
                 canceled ? "CLOUD_AUTH_CANCELED" : "CLOUD_AUTH_FAILED",
                 canceled
@@ -716,7 +696,7 @@ public class CloudDocumentsPlugin extends Plugin {
 
         String code = data.getQueryParameter("code");
         if (code == null || code.length() == 0) {
-            emitAuthResult(auth, false, null, "CLOUD_AUTH_FAILED",
+            emitAuthResult(auth, requestId, null, "CLOUD_AUTH_FAILED",
                 "The " + auth.label + " sign-in response was invalid", null);
             return;
         }
@@ -733,14 +713,21 @@ public class CloudDocumentsPlugin extends Plugin {
             }
         }
 
+        // A picker dismissed without a selection must not replace a login
+        // that still owns the open document. Root sign-in has no picker.
+        if (pending.optBoolean("requiresPick") && pickedFileIds.length() == 0) {
+            emitAuthResult(auth, requestId, null, "CLOUD_AUTH_CANCELED", "No item was selected", null);
+            return;
+        }
+
         // The redirect is real and its token exchange is about to run in the
         // background: tell the web layer NOW, so the sign-in button locks
         // into a "completing" state instead of reviving when the app merely
         // becomes visible again (the visibility signal cannot distinguish
         // "backed out of the browser" from "redirect landed, exchanging").
-        auth.exchangeInFlight = true;
         JSObject pendingEvent = new JSObject();
         pendingEvent.put("provider", auth.id);
+        pendingEvent.put("requestId", requestId);
         notifyListeners(EVENT_AUTH_PENDING, pendingEvent, true);
 
         cloudExecutor.execute(() -> {
@@ -751,18 +738,15 @@ public class CloudDocumentsPlugin extends Plugin {
                     accountName = auth.fetchAccountName(exchanged.accessToken);
                 } catch (CloudProviderException | IOException ex) {
                     // The account label is cosmetic; the connection still works.
-                    Log.w(TAG, "Could not read the " + auth.label + " account name", ex);
+                    Log.w(TAG, "Could not read the " + auth.label + " account name");
                 }
-                saveTokens(auth, exchanged.withAccountName(accountName));
-                Log.i(TAG, "Connected the " + auth.label + " account"
-                    + (pickedFileIds.length() > 0 ? " with a picked document" : ""));
-                emitAuthResult(auth, true, accountName, null, null, pickedFileIds);
+                emitAuthResult(auth, requestId, exchanged.withAccountName(accountName), null, null, pickedFileIds);
             } catch (CloudProviderException ex) {
-                Log.w(TAG, auth.label + " sign-in completion failed: " + ex.getMessage());
-                emitAuthResult(auth, false, null, ex.code, ex.getMessage(), null);
+                Log.w(TAG, auth.label + " sign-in completion failed: " + ex.code);
+                emitAuthResult(auth, requestId, null, ex.code, ex.getMessage(), null);
             } catch (IOException ex) {
-                Log.w(TAG, auth.label + " sign-in completion failed", ex);
-                emitAuthResult(auth, false, null, "CLOUD_NETWORK_FAILED",
+                Log.w(TAG, auth.label + " sign-in completion failed");
+                emitAuthResult(auth, requestId, null, "CLOUD_NETWORK_FAILED",
                     "Could not reach " + auth.label, null);
             }
         });
@@ -770,20 +754,21 @@ public class CloudDocumentsPlugin extends Plugin {
 
     private void emitAuthResult(
         ProviderAuth auth,
-        boolean connected,
-        String accountName,
+        String requestId,
+        CloudTokenStore tokens,
         String errorCode,
         String message,
         JSArray pickedFileIds
     ) {
-        // Every exchange outcome flows through here; releasing the gate
-        // before the event keeps connect/disconnect available the moment
-        // the web layer learns the result.
-        auth.exchangeInFlight = false;
+        if (!auth.flow.finish(requestId, () -> {
+            if (tokens != null) auth.account.set(tokens);
+        })) return;
         JSObject event = new JSObject();
         event.put("provider", auth.id);
-        event.put("connected", connected);
-        event.put("accountName", accountName == null ? JSObject.NULL : accountName);
+        event.put("requestId", requestId);
+        event.put("connected", tokens != null);
+        event.put("accountSession", tokens == null ? JSObject.NULL : tokens.accountSession);
+        event.put("accountName", tokens == null || tokens.accountName == null ? JSObject.NULL : tokens.accountName);
         if (pickedFileIds != null && pickedFileIds.length() > 0) {
             event.put("pickedFileIds", pickedFileIds);
         }
@@ -794,49 +779,7 @@ public class CloudDocumentsPlugin extends Plugin {
         notifyListeners(EVENT_AUTH_COMPLETED, event, true);
     }
 
-    private CloudTokenStore requireFreshTokens(ProviderAuth auth) throws CloudProviderException, IOException {
-        CloudTokenStore tokens = readTokens(auth);
-        if (tokens == null) {
-            throw new CloudProviderException(
-                "CLOUD_NOT_CONNECTED",
-                "No " + auth.label + " account is connected"
-            );
-        }
-        if (tokens.isAccessTokenFresh(System.currentTimeMillis())) {
-            return tokens;
-        }
-
-        try {
-            CloudTokenStore refreshed = auth.refresh(tokens, System.currentTimeMillis());
-            saveTokens(auth, refreshed);
-            return refreshed;
-        } catch (CloudProviderException ex) {
-            if ("CLOUD_AUTH_EXPIRED".equals(ex.code)) {
-                // The refresh token is dead; drop it so the account state
-                // honestly reads disconnected.
-                cloudPrefs().edit().remove(auth.tokensPrefKey).apply();
-            }
-            throw ex;
-        }
-    }
-
-    private CloudTokenStore readTokens(ProviderAuth auth) {
-        return CloudTokenStore.parse(cloudPrefs().getString(auth.tokensPrefKey, ""));
-    }
-
-    private void saveTokens(ProviderAuth auth, CloudTokenStore tokens) {
-        cloudPrefs().edit().putString(auth.tokensPrefKey, tokens.serialize()).apply();
-    }
-
     private SharedPreferences cloudPrefs() {
         return getContext().getSharedPreferences(CLOUD_PREFS, Context.MODE_PRIVATE);
     }
-
-    private String safeForLog(String value) {
-        if (value == null) {
-            return "";
-        }
-        return value.replace('\r', ' ').replace('\n', ' ').trim();
-    }
-
 }
