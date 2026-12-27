@@ -93,13 +93,13 @@ describe('scrollPage chunked mount', () => {
         muya.destroy();
     });
 
-    it('leaves an oversized list after the first screen for the next task', () => {
-        const markdown = 'Intro\n\n' + '- item\n'.repeat(600) + '\n# Tail\n';
+    it('defers a list that exceeds the remaining first-screen budget', () => {
+        const markdown = 'Intro\n\n'.repeat(504) + '- item\n'.repeat(10) + '\n# Tail\n';
         const muya = bootMuya(markdown);
         expect(muya.domNode.querySelector('li')).toBeNull();
         expect(muya.getMarkdown()).toContain('# Tail');
         vi.runAllTimers();
-        expect(muya.domNode.querySelectorAll('li')).toHaveLength(600);
+        expect(muya.domNode.querySelectorAll('li')).toHaveLength(10);
         expect(muya.domNode.querySelector('h1')?.textContent).toContain('Tail');
         muya.destroy();
     });

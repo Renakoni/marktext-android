@@ -173,7 +173,8 @@ export function createDocumentSearch({
     }
     applySearchState(editor.search(value, { isCaseSensitive: caseSensitive.value }))
 
-    if (value && matchCount.value) {
+    // Navigation and replacement scroll to their own final match.
+    if (!immediate && value && matchCount.value) {
       scrollActiveMatchIntoView?.()
     }
   }

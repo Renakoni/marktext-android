@@ -38,7 +38,7 @@ function takeByWeight(state: TState[], from: number, budget: number): number {
     let used = 0;
     while (end < state.length) {
         const weight = stateWeight(state[end]);
-        if (end > from && weight > budget)
+        if (end > from && used + weight > budget)
             break;
         used += weight;
         end += 1;
@@ -377,13 +377,14 @@ export class ScrollPage extends Parent {
         this.muya.editor.jsonState.flush();
         if (pending !== this._pendingMount)
             return;
-        pending.prepared.length = 0;
-
         const states = this.muya.editor.jsonState.rawState;
         if (index >= states.length - 1) {
-            this.flushPendingMount();
+            this.cancelPendingMount();
+            this._appendFromState(states, this.children.length, states.length);
+            this.muya.eventCenter.emit('muya-mount-complete', { total: states.length });
             return;
         }
+        pending.prepared.length = 0;
 
         if (pending.handle !== null) {
             clearTimeout(pending.handle);
@@ -411,22 +412,7 @@ export class ScrollPage extends Parent {
 
     /** Synchronously finish a chunked mount that is still in flight. */
     flushPendingMount() {
-        const pending = this._pendingMount;
-        if (!pending)
-            return;
-
-        // See _mountNextChunk: pending edit ops must land in the state
-        // before the live child count is used as a cursor into it.
-        this.muya.editor.jsonState.flush();
-        if (pending !== this._pendingMount)
-            return;
-        this.cancelPendingMount();
-
-        const states = this.muya.editor.jsonState.rawState;
-        this._appendFromState(states, this.children.length, states.length);
-        this.muya.eventCenter.emit('muya-mount-complete', {
-            total: states.length,
-        });
+        this.ensureMountedThrough(Infinity);
     }
 
     /**

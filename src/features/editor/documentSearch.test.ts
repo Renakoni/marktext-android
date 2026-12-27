@@ -550,7 +550,9 @@ describe('createDocumentSearch', () => {
     vi.useFakeTimers()
     try {
       const editor = createFakeEditor({ matchCounts: { apple: 2 } })
+      const scrollActiveMatchIntoView = vi.fn()
       const documentSearch = createDocumentSearch({
+        scrollActiveMatchIntoView,
         getEditor: () => editor,
         queryDebounceMs: 120,
       })
@@ -562,6 +564,7 @@ describe('createDocumentSearch', () => {
       expect(editor.search).toHaveBeenCalledWith('apple', { isCaseSensitive: false })
       expect(editor.find).toHaveBeenCalledWith('next')
       expect(documentSearch.activeMatchIndex.value).toBe(1)
+      expect(scrollActiveMatchIntoView).toHaveBeenCalledOnce()
       vi.runAllTimers()
       expect(editor.search).toHaveBeenCalledTimes(1)
     } finally {

@@ -5,9 +5,7 @@ import {
   createDocumentOutline,
   currentOutlineIndex,
   projectOutlineItems,
-  resolveOutlineHeadingElement,
   waitForViewportSettle,
-  TOP_LEVEL_HEADING_SELECTOR,
   visibleOutlineItems,
 } from './documentOutline'
 import type { MuyaEditor } from './editorRuntime'
@@ -48,55 +46,6 @@ describe('projectOutlineItems', () => {
     expect(items[0].slug).toBe('first')
     expect(items[1].slug).toBe('second')
     expect(items[0].text).toBe('Foo')
-  })
-})
-
-describe('resolveOutlineHeadingElement', () => {
-  function buildEditorDom() {
-    const root = document.createElement('div')
-    root.innerHTML = `
-      <div class="mu-container">
-        <h1>Alpha</h1>
-        <p>text</p>
-        <blockquote><h2>Quoted heading (not in TOC)</h2></blockquote>
-        <section><div class="mu-container"><h2>Nested HTML heading</h2></div></section>
-        <h2>Beta</h2>
-        <ul><li><h3>Listed heading (not in TOC)</h3></li></ul>
-        <h2>Beta</h2>
-      </div>
-    `
-    return root
-  }
-
-  const toc = [
-    { slug: 'alpha' },
-    { slug: 'beta-1' },
-    { slug: 'beta-2' },
-  ]
-
-  it('maps the flat TOC index onto top-level container headings only', () => {
-    const root = buildEditorDom()
-
-    const alpha = resolveOutlineHeadingElement(root, toc, 'alpha')
-    const beta2 = resolveOutlineHeadingElement(root, toc, 'beta-2')
-
-    expect(alpha?.textContent).toBe('Alpha')
-    // The third TOC entry is the SECOND top-level "Beta" — nested headings
-    // inside the blockquote and list must not shift the index.
-    expect(beta2?.textContent).toBe('Beta')
-    expect(root.querySelectorAll(TOP_LEVEL_HEADING_SELECTOR)).toHaveLength(3)
-    expect(beta2).toBe(root.querySelectorAll(TOP_LEVEL_HEADING_SELECTOR)[2])
-  })
-
-  it('returns null for an unknown slug', () => {
-    expect(resolveOutlineHeadingElement(buildEditorDom(), toc, 'missing')).toBeNull()
-  })
-
-  it('returns null when the DOM has fewer headings than the TOC snapshot', () => {
-    const root = buildEditorDom()
-    root.querySelectorAll('h2').forEach(el => el.remove())
-
-    expect(resolveOutlineHeadingElement(root, toc, 'beta-2')).toBeNull()
   })
 })
 
@@ -259,19 +208,15 @@ describe('createDocumentOutline', () => {
     expect(documentOutline.outlineItems.value).toEqual([])
   })
 
-  it('selecting a heading scrolls to the mapped element and closes', async () => {
+  it('selects the right duplicate without counting nested headings', async () => {
     const { scrollToHeading, documentOutline, editor } = createOutlineHarness({
-      toc: TOC_FIXTURE,
-      headingsHtml: HEADINGS_FIXTURE,
+      toc: [...TOC_FIXTURE, { ...TOC_FIXTURE[1], slug: 'beta-2', index: 4 }],
+      headingsHtml: HEADINGS_FIXTURE + '<blockquote><h2>Beta</h2></blockquote><h2>Beta</h2>',
     })
 
     await documentOutline.openOutline()
-    documentOutline.selectHeading('beta')
-
-    expect(scrollToHeading).toHaveBeenCalledTimes(1)
-    const heading = scrollToHeading.mock.calls[0][0] as Element
-    expect(heading.tagName).toBe('H2')
-    expect(heading).toBe(editor.domNode.querySelectorAll('h1, h2')[1])
+    documentOutline.selectHeading('beta-2')
+    expect(scrollToHeading.mock.calls[0][0]).toBe(editor.domNode.querySelector('.mu-container')!.lastElementChild)
     expect(documentOutline.outlineOpen.value).toBe(false)
     expect(documentOutline.outlineItems.value).toEqual([])
   })
@@ -329,13 +274,15 @@ describe('createDocumentOutline', () => {
     expect(documentOutline.outlineOpen.value).toBe(false)
   })
 
-  it('rejects a stale index even when the document still has as many headings', async () => {
+  it('does not navigate when mounting the target changes the document', async () => {
     const { documentOutline, editor, scrollToHeading } = createOutlineHarness({
       toc: TOC_FIXTURE,
       headingsHtml: HEADINGS_FIXTURE,
     })
     await documentOutline.openOutline()
-    Object.assign(editor.editor.jsonState, { revision: 1 })
+    editor.ensureMountedThrough.mockImplementation(() => {
+      Object.assign(editor.editor.jsonState, { revision: 1 })
+    })
     documentOutline.selectHeading('beta')
     expect(scrollToHeading).not.toHaveBeenCalled()
     expect(documentOutline.outlineOpen.value).toBe(false)
