@@ -19,6 +19,35 @@ async function openFile(page: Page, overrides: Partial<MockAndroidDocument> = {}
   await expect(page.getByTestId('editor-host')).toBeVisible()
 }
 
+test('matches Android bar icons to the system when the editor theme is fixed', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await installAndroidAppMock(page)
+  await page.addInitScript(() => {
+    const bridge = (window as MockCapacitorWindow).Capacitor!
+    const send = bridge.nativePromise!
+    bridge.PluginHeaders!.push({ name: 'SystemBars', methods: [{ name: 'setStyle', rtype: 'promise' }] })
+    bridge.nativePromise = async (plugin, method, options) => {
+      if (plugin === 'SystemBars' && method === 'setStyle') {
+        document.documentElement.dataset.nativeBars = String(options?.style)
+        return
+      }
+      return send(plugin, method, options)
+    }
+    const themeMode = matchMedia('(prefers-color-scheme: dark)').matches ? 'light' : 'dark'
+    localStorage.setItem('marktext-for-android:settings-ui', JSON.stringify({ themeMode }))
+  })
+  await page.goto('/')
+  const root = page.locator('html')
+  await expect(root).toHaveAttribute('data-theme', 'cadmium-dark')
+  await expect(root).toHaveAttribute('data-native-bars', 'LIGHT')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(root).toHaveAttribute('data-native-bars', 'DARK')
+  await expect(root).toHaveAttribute('data-theme', 'cadmium-dark')
+  await page.reload()
+  await expect(root).toHaveAttribute('data-theme', 'graphite-light')
+  await expect(root).toHaveAttribute('data-native-bars', 'DARK')
+})
+
 test('shows the full file name and keeps one editor through reading and source mode', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 590 })
   await openFile(page)
@@ -88,6 +117,23 @@ test('leaves room for both inputs with a long translated no-match count', async 
       expect((await field.boundingBox())!.width).toBeGreaterThanOrEqual(60)
     }
   }
+})
+
+test('keeps enlarged Chinese mode and status labels intact at 320px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 609 })
+  await page.addInitScript(() => localStorage.setItem('marktext-for-android:locale', 'zh-CN'))
+  await openLocalDraft(page, { id: 'large-labels', title: /山地城市/, markdown: '# 山地城市\n\n路线' })
+  await page.addStyleTag({ content: '.document-meta { font-size: 24px } .mode-action { font-size: 30px }' })
+  const labels = page.locator('.document-meta > *')
+  const clipped = () => labels.evaluateAll(items => items.filter(el => el.scrollWidth > el.clientWidth).length)
+  await expect(labels).toHaveText(['本地草稿', '就绪'])
+  expect(await clipped()).toBe(0)
+  await page.getByTestId('document-info-button').click()
+  const source = page.getByTestId('source-mode-toggle-button').locator('.editor-action-label')
+  expect(await source.evaluate(el => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))).toBeLessThan(1.1)
+  await page.getByTestId('reading-mode-toggle-button').click()
+  await expect(labels).toHaveText(['阅读', '就绪'])
+  expect(await clipped()).toBe(0)
 })
 
 test('keeps a reading link under the finger when a draft finishes saving', async ({ page }) => {
