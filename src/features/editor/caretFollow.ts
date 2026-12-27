@@ -1,3 +1,5 @@
+import { getEditorViewport } from './editorViewport'
+
 // Keeps the caret visible after Muya-driven edits (Enter, undo/redo, toolbar
 // commands). The WebView scrolls the caret into view on its own only for
 // native contenteditable input; structural edits rebuild DOM and re-apply the
@@ -18,6 +20,9 @@
 
 interface CaretFollowEditor {
   domNode: HTMLElement
+  isReadOnly?: boolean
+  editor?: { isComposing: boolean }
+  getCaretRect?(): DOMRect | null
 }
 
 interface CaretFollowLogger {
@@ -79,87 +84,90 @@ export function computeCaretFollowScrollDelta({
   return 0
 }
 
-// Muya's `cursorCoords` is null when a collapsed caret has no client rect
-// (empty paragraph text nodes) — recover the rect the way the desktop shell
-// does, by falling back to the caret's nearest element.
-function readCaretRect(): { top: number; bottom: number } | null {
-  const selection = window.getSelection()
-  if (!selection || selection.rangeCount === 0) {
-    return null
-  }
-
-  const range = selection.getRangeAt(0).cloneRange()
-  let rects: DOMRectList | null = range.getClientRects()
-  if (rects.length === 0) {
-    const node = range.startContainer
-    const element = node instanceof Element ? node : node.parentElement
-    rects = element ? element.getClientRects() : null
-  }
-
-  if (!rects || rects.length === 0) {
-    return null
-  }
-
-  const rect = rects[rects.length - 1]
-  return { top: rect.top, bottom: rect.bottom }
-}
-
 interface SelectionChangePayload {
   source?: 'programmatic' | 'user-pointer'
   isCollapsed?: boolean
   cursorCoords?: { top: number; bottom: number } | null
 }
 
+function followCaret(
+  editor: CaretFollowEditor,
+  payload: SelectionChangePayload,
+  logger?: CaretFollowLogger,
+  beforeResize?: ReturnType<typeof getEditorViewport>,
+) {
+  const container = editor.domNode.parentElement
+  if (!container || editor.isReadOnly || editor.editor?.isComposing || !payload.isCollapsed) return
+  const active = document.activeElement
+  if (!(active instanceof HTMLElement) || !editor.domNode.contains(active)) return
+  // A task toggle can leave the last text selection far outside the viewport.
+  if (active instanceof HTMLInputElement && active.type === 'checkbox') return
+
+  const selection = document.getSelection()
+  if (selection?.rangeCount && (!selection.isCollapsed || !editor.domNode.contains(selection.anchorNode))) return
+
+  const rect = payload.cursorCoords ?? editor.getCaretRect?.()
+  if (!rect) return
+  // A caret already outside the old viewport means the user scrolled away.
+  // Only a fresh edit or pointer placement can resume following it.
+  if (beforeResize && (
+    rect.bottom <= beforeResize.top || rect.top >= beforeResize.top + beforeResize.height
+  )) return
+
+  const viewport = getEditorViewport(container)
+  const pointerPlaced = payload.source === 'user-pointer'
+  const revealOnly = pointerPlaced || beforeResize
+  const delta = computeCaretFollowScrollDelta({
+    caretTop: rect.top,
+    caretBottom: rect.bottom,
+    containerTop: viewport.top,
+    containerHeight: viewport.height,
+    margin: revealOnly ? POINTER_CARET_MARGIN_PX : CARET_FOLLOW_MARGIN_PX,
+    activationMargin: revealOnly ? 0 : CARET_FOLLOW_MARGIN_PX,
+  })
+  if (!delta) return
+
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+  if (pointerPlaced && !reducedMotion) {
+    container.scrollBy({ top: delta, behavior: 'smooth' })
+  } else {
+    container.scrollTop += delta
+  }
+  logger?.debug('caret follow scrolled', {
+    delta,
+    source: beforeResize ? 'resize' : payload.source ?? 'programmatic',
+  })
+}
+
 export function createCaretFollow(options: CreateCaretFollowOptions) {
   function onEditorSelectionChange(...args: unknown[]) {
     const editor = options.getEditor()
-    const container = editor?.domNode.parentElement
-    if (!editor || !container) {
-      return
-    }
-
-    const active = document.activeElement
-    if (!(active instanceof HTMLElement) || !editor.domNode.contains(active)) {
-      return
-    }
-    // A task toggle can leave the last text selection far outside the viewport.
-    if (active instanceof HTMLInputElement && active.type === 'checkbox') {
-      return
-    }
-
     const payload = args[0] as SelectionChangePayload | undefined
-    if (payload?.isCollapsed !== true) {
-      return
-    }
-
-    const rect = payload.cursorCoords ?? readCaretRect()
-    if (!rect) {
-      return
-    }
-
-    const pointerPlaced = payload.source === 'user-pointer'
-    const delta = computeCaretFollowScrollDelta({
-      caretTop: rect.top,
-      caretBottom: rect.bottom,
-      containerTop: container.getBoundingClientRect().top,
-      containerHeight: container.clientHeight,
-      margin: pointerPlaced ? POINTER_CARET_MARGIN_PX : CARET_FOLLOW_MARGIN_PX,
-      activationMargin: pointerPlaced ? 0 : CARET_FOLLOW_MARGIN_PX,
-    })
-
-    if (delta !== 0) {
-      const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-      if (pointerPlaced && !reducedMotion) {
-        container.scrollBy({ top: delta, behavior: 'smooth' })
-      } else {
-        container.scrollTop += delta
-      }
-      options.logger?.debug('caret follow scrolled', {
-        delta,
-        source: payload.source ?? 'programmatic',
-      })
-    }
+    if (editor && payload) followCaret(editor, payload, options.logger)
   }
 
   return { onEditorSelectionChange }
+}
+
+// A toolbar or the IME can cover the caret without changing the selection.
+// Observe size only. Ordinary scrolling and viewport growth never recenter it.
+export function observeEditorViewport(editor: CaretFollowEditor, logger: CaretFollowLogger) {
+  const container = editor.domNode.parentElement
+  if (!container) return
+  let previous = getEditorViewport(container)
+  const onResize = () => {
+    const before = previous
+    previous = getEditorViewport(container)
+    if (previous.height > 0 && previous.height < before.height) {
+      followCaret(editor, { isCollapsed: true }, logger, before)
+    }
+  }
+  const observer = new ResizeObserver(onResize)
+  observer.observe(container)
+  const visual = window.visualViewport
+  visual?.addEventListener('resize', onResize)
+  return () => {
+    observer.disconnect()
+    visual?.removeEventListener('resize', onResize)
+  }
 }

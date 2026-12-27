@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { getEditorViewport } from '../editorViewport'
 import {
   caretRangeAtPoint,
   captureNonCollapsedSelectionRange,
@@ -229,14 +230,15 @@ function updateFromSelection() {
         caretSession: props.caretSession,
       })
 
-  if (!nextVisible || !rect) {
+  if (!nextVisible || !rect || !props.host) {
     visible.value = false
     return
   }
 
   hasSelection.value = Boolean(image) || !snapshot?.collapsed
   canWrite.value = readEditorEditability()
-  pageCapacity.value = computeSelectionToolbarPageCapacity(window.innerWidth)
+  const viewport = getEditorViewport(props.host)
+  pageCapacity.value = computeSelectionToolbarPageCapacity(viewport.width)
 
   const box = toolbarElement.value
     ? {
@@ -244,10 +246,7 @@ function updateFromSelection() {
         height: toolbarElement.value.offsetHeight,
       }
     : FALLBACK_TOOLBAR_SIZE
-  const placed = computeSelectionToolbarPlacement(rect, box, {
-    width: window.innerWidth,
-    height: window.innerHeight,
-  }, imageViewport)
+  const placed = computeSelectionToolbarPlacement(rect, box, viewport, imageViewport)
 
   left.value = placed.left
   top.value = placed.top

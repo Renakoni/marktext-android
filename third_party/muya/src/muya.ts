@@ -27,6 +27,7 @@ import { selectedReadingText } from './inlineRenderer/readingText';
 
 import EventCenter from './event/index';
 import I18n from './i18n/index';
+import { getCursorCoords } from './selection/cursorCoords';
 import {
     injectSentinels,
     injectStateSentinels,
@@ -735,6 +736,14 @@ export class Muya {
      */
     getSelection() {
         return this.editor.selection.getSelection();
+    }
+
+    /** Re-measure the live caret after layout changes without moving it. */
+    getCaretRect(): DOMRect | null {
+        const selection = this.domNode.ownerDocument.getSelection();
+        if (!selection?.isCollapsed || !this.domNode.contains(selection.anchorNode))
+            return null;
+        return getCursorCoords();
     }
 
     /** Find matches one block at a time in the current view. */

@@ -10,10 +10,10 @@ export function getCursorCoords(preferEnd = false): DOMRect | null {
         if (range.getClientRects) {
             let rects: DOMRectList | null = range.getClientRects();
             if (rects.length === 0) {
-                rects
-                    = range.startContainer && isElement(range.startContainer)
-                        ? range.startContainer.getClientRects()
-                        : null;
+                // A collapsed text node on an empty line can have no rect.
+                const node = range.startContainer;
+                const element = isElement(node) ? node : range.collapsed ? node.parentElement : null;
+                rects = element?.getClientRects() ?? null;
             }
 
             // Chromium exposes both sides of a soft wrap for a collapsed

@@ -7,6 +7,7 @@ import {
 } from '../../lib/documentState'
 import type { AppearanceTextSettings } from '../settings/appearanceSettings'
 import type { EditingSettings } from '../settings/editingSettings'
+import { observeEditorViewport } from './caretFollow'
 import { readEditorMarkdownSnapshot } from './editorMarkdownSnapshot'
 import { resolveEditorDomNode } from './editorInlineInsert'
 import type { CreateMuyaEditorOptions, MuyaEditor } from './editorRuntime'
@@ -119,6 +120,7 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
   let openGeneration = 0
   let editorSelectionDiagnosticCleanup: (() => void) | null = null
   let editorInputDiagnosticCleanup: (() => void) | null = null
+  let stopObservingViewport: (() => void) | undefined
 
   function setEditorElement(element: HTMLElement | null) {
     editorElement.value = element
@@ -211,6 +213,7 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
       }
 
       editor = nextEditor
+      stopObservingViewport = observeEditorViewport(editor, options.logger)
       installEditorSelectionDiagnostics()
       installEditorInputDiagnostics()
       void options.installNativeSelectionTapListener()
@@ -322,6 +325,8 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
     selectedImage.value = null
     options.clearDraftSaveTimer()
     options.clearAndroidDocumentSaveTimer()
+    stopObservingViewport?.()
+    stopObservingViewport = undefined
     uninstallEditorSelectionDiagnostics()
     uninstallEditorInputDiagnostics()
     void options.uninstallNativeSelectionTapListener()

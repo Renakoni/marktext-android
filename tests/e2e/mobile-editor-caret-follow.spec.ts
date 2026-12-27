@@ -83,6 +83,34 @@ test('keeps the caret visible while Enter appends lines at the bottom', async ({
   expect(final!.scrollTop).toBeGreaterThan(initial!.scrollTop)
 })
 
+test('shrinking the editor reveals a newly clipped caret without undoing manual scrolling', async ({ page }) => {
+  await openLocalDraft(page, {
+    id: 'caret-resize',
+    markdown: MARKDOWN,
+    title: /Caret Follow/,
+  })
+  const shell = page.locator('.editor-host-shell')
+  await shell.evaluate(element => { element.scrollTop = element.scrollHeight })
+  await page.locator('.mu-editor p.mu-paragraph').last().click()
+  const initial = await readCaretMetrics(page)
+  expect(initial!.caretBottom).toBeGreaterThan(420)
+  // Resize only the host, as happens when expanding the bottom toolbar.
+  await shell.evaluate(element => { element.style.height = '240px' })
+  await expect.poll(async () => {
+    const metrics = await readCaretMetrics(page)
+    return metrics!.caretBottom - metrics!.shellBottom
+  }).toBeLessThanOrEqual(1)
+
+  await shell.evaluate(element => {
+    element.scrollTop = 50
+    element.style.height = '190px'
+  })
+  await page.evaluate(() => new Promise<void>(resolve => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+  }))
+  expect(await shell.evaluate(element => element.scrollTop)).toBe(50)
+})
+
 test('does not recenter visible lines when the user taps near the viewport edges', async ({
   page,
 }) => {

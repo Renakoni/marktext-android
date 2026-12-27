@@ -208,6 +208,20 @@ describe('selection toolbar visibility', () => {
 })
 
 describe('selection toolbar placement', () => {
+  it('keeps the toolbar inside a panned visual viewport below the header and above the IME', () => {
+    const viewport = { left: 40, top: 120, width: 320, height: 200 }
+    const placed = computeSelectionToolbarPlacement(
+      createRect({ left: 55, right: 120, top: 130, bottom: 150 }),
+      TOOLBAR,
+      viewport,
+    )
+    expect(placed).toEqual({ left: 48, top: 160, placement: 'below' })
+    const offscreen = computeSelectionToolbarPlacement(
+      createRect({ top: 620, bottom: 650 }), TOOLBAR, viewport,
+    )
+    expect(offscreen.top + TOOLBAR.height).toBeLessThanOrEqual(312)
+  })
+
   it('anchors inside a tall selected image, clear of the preceding heading and editor chrome', () => {
     const editor = { top: 100, bottom: 600 }
     const rect = createRect({ top: 170, height: 180, bottom: 350 })

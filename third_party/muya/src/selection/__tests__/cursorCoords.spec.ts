@@ -50,6 +50,17 @@ describe('caret coordinates at a soft wrap (#3510)', () => {
         expect(getCursorCoords()).toBe(caret);
     });
 
+    it('uses the surrounding line for a collapsed text node without a rect', () => {
+        selectText(0, 0);
+        mockRects([]);
+        const line = new DOMRect(0, 100, 300, 20);
+        const paragraph = document.getSelection()!.anchorNode!.parentElement!;
+        vi.spyOn(paragraph, 'getClientRects').mockReturnValue(
+            Object.assign([line], { item: () => line }),
+        );
+        expect(getCursorCoords()).toBe(line);
+    });
+
     it('returns null when no selection exists', () => {
         expect(getCursorCoords()).toBeNull();
     });
