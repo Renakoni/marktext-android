@@ -38,6 +38,8 @@
 .mu-code .token.operator,
 .mu-code .token.entity,
 .mu-code .token.url,
+.mu-code .language-css .token.string,
+.mu-code .style .token.string,
 .mu-code .token.regex,
 .mu-code .token.important,
 .mu-code .token.variable {

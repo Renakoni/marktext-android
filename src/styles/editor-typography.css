@@ -7,6 +7,12 @@
   text-wrap: pretty;
 }
 
+/* In RTL, Chromium can reserve only half a closing CJK bracket before
+   an emoji, then paint the full glyph and wrap the hidden # onto its own line. */
+.editor-host-shell[dir='rtl'] .mu-container {
+  text-spacing-trim: space-all;
+}
+
 .mu-editor .mu-container h1 {
   font-size: calc(1em + var(--heading-step));
 }

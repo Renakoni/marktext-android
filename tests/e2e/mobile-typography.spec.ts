@@ -10,20 +10,22 @@ const draft = {
   markdown: TYPOGRAPHY_MARKDOWN,
 }
 
-for (const [width, fontSize, lineHeight] of [
+for (const [width, fontSize, lineHeight, textDirection = 'ltr'] of [
   [320, 12, 1.2],
   [412, 16, 1.6],
   [320, 24, 2],
   [360, 32, 1.6],
+  [412, 32, 1.6, 'rtl'],
 ] as const) {
-  test(`fits long headings beside their controls at ${width}px / ${fontSize}px`, async ({ page }) => {
+  test(`fits long headings beside their controls at ${width}px / ${fontSize}px / ${textDirection}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 })
     await openLocalDraft(page, {
       ...draft,
-      settings: { fontSize, lineHeight, themeMode: fontSize === 24 ? 'dark' : 'light' },
+      settings: { fontSize, lineHeight, textDirection, themeMode: fontSize === 24 ? 'dark' : 'light' },
     })
     const host = page.getByTestId('editor-host')
     const body = host.locator('.mu-container > p').first()
+    await expect(body).toHaveCSS('direction', textDirection)
     await expect(body).toHaveCSS('font-size', `${fontSize}px`)
     expect(await body.evaluate(el => parseFloat(getComputedStyle(el).lineHeight)))
       .toBeCloseTo(fontSize * lineHeight)
@@ -47,6 +49,7 @@ for (const [width, fontSize, lineHeight] of [
         return {
           size: parseFloat(style.fontSize),
           leading: parseFloat(style.lineHeight) / parseFloat(style.fontSize),
+          startsOnFirstLine: text.querySelector('.mu-plain-text')!.getBoundingClientRect().top < center,
           clear,
           overflow: text.scrollWidth - text.clientWidth,
         }
@@ -55,6 +58,7 @@ for (const [width, fontSize, lineHeight] of [
     expect(metrics.map(m => m.size)).toEqual([10, 6, 3, 2, 1, 0].map(step => fontSize + step))
     for (const heading of metrics) {
       expect(heading.leading).toBeGreaterThanOrEqual(1.4)
+      expect(heading.startsOnFirstLine).toBe(true)
       expect(heading.clear).toBe(true)
       expect(heading.overflow).toBeLessThanOrEqual(1)
     }
@@ -114,6 +118,17 @@ test('keeps a wrapped CJK caret and undo history across a system theme switch', 
   await expect(title).toContainText(text.replace('步', '夜间步'))
   await page.getByTestId('toolbar-command-edit.undo').tap()
   await expect(title).toContainText(text)
+})
+
+test('keeps embedded CSS strings in the shared Prism palette', async ({ page }) => {
+  await openLocalDraft(page, {
+    ...draft,
+    markdown: [draft.markdown, '', '```html', '<style>p::after { content: "A" }</style>', '```'].join('\n'),
+    settings: { themeMode: 'custom', customTheme: 'sea-glass' },
+  })
+  const code = page.getByTestId('editor-host').locator('.mu-code')
+  const operator = await code.locator('.token.operator').first().evaluate(el => getComputedStyle(el).color)
+  await expect(code.locator('.language-css .token.string')).toHaveCSS('color', operator)
 })
 
 test('Sea Glass keeps a solid page, visible tools and an opaque reduced-transparency menu', async ({ page }) => {
