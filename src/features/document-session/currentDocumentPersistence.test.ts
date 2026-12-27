@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { editorMarkdown } from '../../../tests/fixtures/editorMarkdown'
 import { createDocumentDelivery } from './documentDelivery'
+import { createDocumentStateFromLocalDraft } from './documentSessionState'
 import { createAndroidRecoveryDraft } from '../android-documents/androidRecoveryDrafts'
 import { createCurrentDocumentPersistence, type FileSaveIssue } from './currentDocumentPersistence'
 import type { AppScreen } from '../../lib/appExitDecisions'
@@ -889,6 +890,27 @@ describe('currentDocumentPersistence', () => {
   })
 
   it.each(['shareCurrentMarkdownDocument', 'exportCurrentDocumentPdf'] as const)(
+    'keeps the unedited table source through %s and saves the first real edit', async action => {
+      const now = '2026-07-10T00:00:00.000Z'
+      const stored = { id: 'table', markdown: '| A | B |\n| - | - |\n| x | y |\n', createdAt: now, updatedAt: now, lastSavedAt: now }
+      const normalized = '| A   | B   |\n| --- | --- |\n| x   | y   |\n'
+      const { delivery, options, persistence, revision } = createPersistence({
+        documentState: updateDocumentMarkdown(createDocumentStateFromLocalDraft(stored), normalized, { markDirty: false }),
+        drafts: [stored],
+      })
+      revision.value = 0
+      await delivery[action]()
+      await persistence.saveDraft() // the chooser also backgrounds the editor
+      expect(options.persistLocalDrafts).not.toHaveBeenCalled()
+      expect(options.localDrafts.value[0]?.markdown).toBe(stored.markdown)
+      options.documentState.value = updateDocumentMarkdown(options.documentState.value, normalized + 'new text')
+      await delivery[action]()
+      expect(options.persistLocalDrafts).toHaveBeenCalledOnce()
+      expect(options.localDrafts.value[0]?.markdown).toBe(normalized + 'new text')
+    },
+  )
+
+  it.each(['shareCurrentMarkdownDocument', 'exportCurrentDocumentPdf'] as const)(
     'keeps the draft failure visible after a successful %s', async action => {
       const { delivery, options } = createPersistence({ markdownSnapshot: 'only in memory' })
       options.persistLocalDrafts.mockImplementationOnce(() => { throw new Error('quota') })
@@ -992,5 +1014,53 @@ describe('currentDocumentPersistence', () => {
 
     expect(exported).toBeNull()
     expect(options.capturePdfRenderer).not.toHaveBeenCalled()
+  })
+
+  it('cancels a rendering PDF before it can open the native share sheet', async () => {
+    const { delivery, options, renderPdfExportHtml } = createPersistence({ documentState: dirtyAndroidDocumentState() })
+    renderPdfExportHtml.mockImplementationOnce(async () => {
+      delivery.cancelCurrentPdfExport()
+      return '<p>cancelled</p>'
+    })
+    expect(await delivery.exportCurrentDocumentPdf()).toMatchObject({ kind: 'cancelled' })
+    expect(options.exportAndroidMarkdownPdf).not.toHaveBeenCalled()
+    expect(options.exportingPdfDocument.value).toBe(false)
+    expect(options.deliveryStatus.value).toBe('PDF export cancelled')
+    expect(options.documentState.value.isDirty).toBe(true)
+  })
+
+  it('keeps printing the chosen revision while edits continue without leaving a stale busy message', async () => {
+    const { delivery, options, renderPdfExportHtml } = createPersistence({ documentState: dirtyAndroidDocumentState('first') })
+    renderPdfExportHtml.mockImplementationOnce(async ({ markdown }: { markdown: string }) => {
+      options.documentState.value = dirtyAndroidDocumentState('next')
+      return '<p>' + markdown + '</p>'
+    })
+    await delivery.exportCurrentDocumentPdf()
+    expect(options.exportAndroidMarkdownPdf.mock.calls[0]?.[0]).toBe('<p>first</p>')
+    expect(options.deliveryStatus.value).toBe('PDF share sheet opened')
+    expect(options.documentState.value.markdown).toBe('next')
+  })
+
+  it('ignores a late print failure after switching documents and starting a new export', async () => {
+    const { delivery, options } = createPersistence({ documentState: dirtyAndroidDocumentState() })
+    let fail!: () => void
+    options.exportAndroidMarkdownPdf.mockImplementationOnce((_html, _name, signal) =>
+      new Promise((_, reject) => {
+        fail = () => {
+          expect(signal.aborted).toBe(true)
+          reject(new Error('old adapter closed'))
+        }
+      }))
+    const old = delivery.exportCurrentDocumentPdf()
+    await vi.waitFor(() => expect(options.exportAndroidMarkdownPdf).toHaveBeenCalledOnce())
+    delivery.cancelCurrentPdfExport()
+    options.getSessionId.mockReturnValue(Symbol())
+    options.documentState.value = dirtyAndroidDocumentState('new file')
+    options.exportAndroidMarkdownPdf.mockResolvedValueOnce({ hasMissingImages: true })
+    await delivery.exportCurrentDocumentPdf()
+    fail()
+    expect(await old).toMatchObject({ kind: 'cancelled' })
+    expect(options.deliveryStatus.value).toBe('PDF created with missing images')
+    expect(options.exportingPdfDocument.value).toBe(false)
   })
 })

@@ -19,7 +19,6 @@ import android.provider.OpenableColumns;
 import android.util.Base64;
 import android.util.Log;
 import androidx.activity.result.ActivityResult;
-import androidx.core.content.FileProvider;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -35,13 +34,13 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 @CapacitorPlugin(name = "AndroidDocuments")
 public class AndroidDocumentsPlugin extends Plugin {
@@ -73,6 +72,8 @@ public class AndroidDocumentsPlugin extends Plugin {
     private String defaultMarkdownEncoding = "utf8";
     private boolean autoDetectMarkdownEncoding = true;
     private final CharsetSniffer markdownCharsetSniffer = new IcuCharsetSniffer();
+    private PdfExporter activePdf;
+    private String activePdfId;
 
     @Override
     public void load() {
@@ -206,59 +207,13 @@ public class AndroidDocumentsPlugin extends Plugin {
 
         MarkdownWriteOptions writeOptions = getMarkdownWriteOptions(call);
         try {
-            File shareDirectory = SharePreparation.createShareDirectory(getContext());
             boolean attachImages = call.getBoolean("attachImages", true);
-            SharePreparation share = new SharePreparation(shareDirectory, getImportedImageDirectoryFile());
-            if (attachImages && call.getBoolean("attachLinkedImages", false)) {
-                share.includeLinkedImages(getContext().getContentResolver(), imageGrantLedger());
-            }
-            ArrayList<Uri> streamUris = new ArrayList<>();
-            Set<String> usedNames = new java.util.HashSet<>();
-            long totalBytes = 0;
-            String firstName = null;
-
-            for (int index = 0; index < documents.length(); index++) {
-                org.json.JSONObject document = documents.getJSONObject(index);
-                String markdown = document.optString("markdown", null);
-                if (markdown == null) {
-                    call.reject("Markdown content is required", "INVALID_MARKDOWN");
-                    return;
-                }
-
-                if (attachImages) {
-                    markdown = share.prepareMarkdown(markdown, document.optJSONArray("imageRanges"));
-                }
-                byte[] bytes = MarkdownCodec.encode(markdown, writeOptions);
-                String fileName = SharePreparation.uniqueShareFileName(
-                    SharePreparation.normalizeSuggestedMarkdownName(document.optString("suggestedName", "")),
-                    usedNames
-                );
-                if (firstName == null) {
-                    firstName = fileName;
-                }
-
-                streamUris.add(SharePreparation.writeShareCacheFile(getContext(), shareDirectory, fileName, bytes));
-                totalBytes += bytes.length;
-            }
-
-            // Keep all documents first and advertise each successfully staged image once.
-            for (File image : share.images.values()) {
-                streamUris.add(FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", image));
-            }
-            boolean sharesMultiple = streamUris.size() > 1;
-            Intent shareIntent = new Intent(sharesMultiple ? Intent.ACTION_SEND_MULTIPLE : Intent.ACTION_SEND);
-            shareIntent.setType(share.images.isEmpty() ? "text/markdown" : "*/*");
-            if (sharesMultiple) {
-                shareIntent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, streamUris);
-            } else {
-                shareIntent.putExtra(Intent.EXTRA_STREAM, streamUris.get(0));
-            }
-            shareIntent.putExtra(Intent.EXTRA_TITLE, firstName);
-            shareIntent.putExtra(Intent.EXTRA_SUBJECT, firstName);
-            shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            shareIntent.setClipData(SharePreparation.buildShareClipData(getContext(), firstName, streamUris));
-
-            Intent chooser = Intent.createChooser(shareIntent, "Share Markdown");
+            boolean archive = attachImages && call.getBoolean("archive", false);
+            MarkdownDelivery delivery = MarkdownDelivery.prepare(
+                getContext(), documents, writeOptions, attachImages,
+                call.getBoolean("attachLinkedImages", false) ? imageLinksForRequest() : null, archive
+            );
+            Intent chooser = Intent.createChooser(delivery.intent, "Share Markdown");
             chooser.putExtra(
                 Intent.EXTRA_EXCLUDE_COMPONENTS,
                 new ComponentName[] { new ComponentName(getContext(), MainActivity.class) }
@@ -267,11 +222,12 @@ public class AndroidDocumentsPlugin extends Plugin {
             activity.startActivity(chooser);
 
             JSObject result = new JSObject();
-            result.put("displayName", firstName);
-            result.put("mimeType", "text/markdown");
-            result.put("bytes", totalBytes);
-            result.put("imageCount", share.images.size());
-            result.put("sharedFileCount", streamUris.size());
+            result.put("displayName", delivery.intent.getStringExtra(Intent.EXTRA_TITLE));
+            result.put("mimeType", archive ? "application/zip" : "text/markdown");
+            result.put("bytes", delivery.bytes);
+            result.put("imageCount", delivery.imageCount);
+            result.put("sharedFileCount", delivery.sharedFileCount);
+            result.put("hasMissingImages", delivery.hasMissingImages);
             Log.i(TAG, "Opened Android share sheet for " + documents.length() + " Markdown documents");
             call.resolve(result);
         } catch (org.json.JSONException ex) {
@@ -317,30 +273,69 @@ public class AndroidDocumentsPlugin extends Plugin {
             return;
         }
 
-        final File pdfFile = outputFile;
-        activity.runOnUiThread(() ->
-            PdfExporter.export(activity, html, suggestedName, pdfFile, new PdfExporter.Callback() {
+        String requestId = call.getString("requestId", "");
+        activity.runOnUiThread(() -> {
+            if (activity.isFinishing() || activity.isDestroyed()) {
+                call.reject("PDF export cancelled", "PDF_EXPORT_CANCELLED");
+                return;
+            }
+            if (activePdf != null) activePdf.cancel();
+            activePdfId = requestId;
+            activePdf = new PdfExporter(activity, outputFile, imageLinksForRequest(), new PdfExporter.Callback() {
                 @Override
-                public void onSuccess() {
-                    shareExport(call, activity, pdfFile, "application/pdf", "Share PDF", "PDF_WRITE_FAILED");
+                public void onSuccess(boolean hasMissingImages) {
+                    activePdf = null;
+                    shareExport(call, activity, outputFile, "application/pdf", "Share PDF", "PDF_WRITE_FAILED", hasMissingImages);
                 }
 
                 @Override
                 public void onFailure(String code, String message) {
+                    activePdf = null;
                     call.reject(message, code);
                 }
-            })
-        );
+            });
+            activePdf.start(html);
+        });
     }
 
-    private Map<String, DocumentGrantPolicy.Entry> imageGrantLedger() {
-        SharedPreferences prefs = getContext().getSharedPreferences(DOCUMENT_GRANTS_PREFS, Context.MODE_PRIVATE);
-        return DocumentGrantPolicy.parseLedger(prefs.getString(PREF_GRANT_LEDGER, ""));
+    @PluginMethod
+    public void cancelMarkdownPdf(PluginCall call) {
+        String requestId = call.getString("requestId", "");
+        Activity activity = getActivity();
+        if (activity != null) {
+            activity.runOnUiThread(() -> {
+                if (activePdf != null && requestId.equals(activePdfId)) activePdf.cancel();
+            });
+        }
+        call.resolve();
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        if (activePdf != null) activePdf.cancel();
+        super.handleOnDestroy();
+    }
+
+    // One lookup per delivery, even when WebView requests linked images concurrently.
+    // A new request must see revoked grants. Imported images need no ledger at all.
+    private Supplier<Map<String, Uri>> imageLinksForRequest() {
+        return new Supplier<>() {
+            private Map<String, Uri> links;
+
+            @Override
+            public synchronized Map<String, Uri> get() {
+                if (links == null) {
+                    SharedPreferences prefs = getContext().getSharedPreferences(DOCUMENT_GRANTS_PREFS, Context.MODE_PRIVATE);
+                    links = SharePreparation.readableImageLinks(getContext().getContentResolver(),
+                        DocumentGrantPolicy.parseLedger(prefs.getString(PREF_GRANT_LEDGER, "")));
+                }
+                return links;
+            }
+        };
     }
 
     private Uri originalImageUri(PluginCall call) {
-        return SharePreparation.originalImageUri(getContext(), call.getString("source", ""),
-            () -> SharePreparation.readableImageLinks(getContext().getContentResolver(), imageGrantLedger()));
+        return SharePreparation.originalImageUri(getContext(), call.getString("source", ""), imageLinksForRequest());
     }
 
     @PluginMethod
@@ -364,7 +359,7 @@ public class AndroidDocumentsPlugin extends Plugin {
 
         try {
             ImageShare image = ImageShare.prepare(getContext(), originalImageUri(call));
-            shareExport(call, activity, image.file, image.mimeType, "Share image", "SHARE_WRITE_FAILED");
+            shareExport(call, activity, image.file, image.mimeType, "Share image", "SHARE_WRITE_FAILED", false);
         } catch (IOException | RuntimeException ex) {
             call.reject("Could not share the original image", "SHARE_WRITE_FAILED");
         }
@@ -381,7 +376,7 @@ public class AndroidDocumentsPlugin extends Plugin {
         try {
             byte[] png = Base64.decode(call.getString("base64", ""), Base64.DEFAULT);
             File image = SharePreparation.writeSharePng(getContext(), png);
-            shareExport(call, activity, image, "image/png", "Share image", "SHARE_WRITE_FAILED");
+            shareExport(call, activity, image, "image/png", "Share image", "SHARE_WRITE_FAILED", false);
         } catch (IOException | IllegalArgumentException | SecurityException ex) {
             call.reject("Could not prepare the image for sharing", "SHARE_WRITE_FAILED");
         }
@@ -393,7 +388,8 @@ public class AndroidDocumentsPlugin extends Plugin {
         File file,
         String mimeType,
         String title,
-        String failureCode
+        String failureCode,
+        boolean hasMissingImages
     ) {
         String displayName = file.getName();
         try {
@@ -410,6 +406,7 @@ public class AndroidDocumentsPlugin extends Plugin {
             result.put("displayName", displayName);
             result.put("mimeType", mimeType);
             result.put("bytes", file.length());
+            if (hasMissingImages) result.put("hasMissingImages", true);
             Log.i(TAG, "Opened Android share sheet for export, bytes=" + file.length());
             call.resolve(result);
         } catch (ActivityNotFoundException ex) {

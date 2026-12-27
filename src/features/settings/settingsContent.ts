@@ -226,6 +226,7 @@ const sortOrderOptions = [
 
 const imageShareOptions = [
   { id: 'attach', labelKey: 'settings.option.share.attach' },
+  { id: 'archive', labelKey: 'settings.option.share.archive' },
   { id: 'link-only', labelKey: 'settings.option.share.linkOnly' },
 ] as const satisfies readonly SettingsOption[]
 

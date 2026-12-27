@@ -1,7 +1,7 @@
 import type { SettingsValue } from '../settings/settingsState'
 
 export type ImageSharingSettingKey = 'imageCopyImages' | 'shareImages' | 'shareLinkedImages'
-export type ImageShareMode = 'attach' | 'link-only'
+export type ImageShareMode = 'attach' | 'link-only' | 'archive'
 
 export interface ImageSharingSettings {
   imageCopyImages: boolean
@@ -21,7 +21,7 @@ export const DEFAULT_IMAGE_SHARING_SETTINGS = {
   shareLinkedImages: false,
 } as const satisfies ImageSharingSettings
 
-const IMAGE_SHARE_MODES = new Set<ImageShareMode>(['attach', 'link-only'])
+const IMAGE_SHARE_MODES = new Set<ImageShareMode>(['attach', 'link-only', 'archive'])
 
 function normalizeBoolean(value: unknown, fallback: boolean) {
   return typeof value === 'boolean' ? value : fallback
@@ -68,9 +68,16 @@ export function getImageSharingSettings(
 export function getShareImageOptions(
   settings: Pick<ImageSharingSettings, 'shareImages' | 'shareLinkedImages'>,
 ) {
-  const attachImages = settings.shareImages === 'attach'
+  const archive = settings.shareImages === 'archive'
+  const attachImages = settings.shareImages === 'attach' || archive
   return {
     attachImages,
     attachLinkedImages: attachImages && settings.shareLinkedImages,
+    ...(archive && { archive: true }),
   }
+}
+
+export function markdownShareStatus(result: { mimeType: string; hasMissingImages?: boolean }) {
+  if (result.hasMissingImages) return 'Some images were left as links'
+  return result.mimeType === 'application/zip' ? 'ZIP share sheet opened' : 'Share sheet opened'
 }

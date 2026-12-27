@@ -64,6 +64,8 @@ export const tr = {
   'app.status.exportingPdf': 'PDF dışa aktarılıyor',
   'app.status.openedTemporarily': 'Geçici olarak açıldı',
   'app.status.shareSheetOpened': 'Paylaşım paneli açıldı',
+  'app.status.shareZip': 'ZIP paylaşım paneli açıldı',
+  'app.status.shareMissingImages': 'Bazı görseller yalnızca bağlantı olarak kaldı',
   'app.notice.transientAndroidSave':
     'Cihaza kaydedildi. Android kalıcı erişim vermediği için yerel taslak korundu.',
   'app.notice.transientAndroidSaveWithoutDraft':
@@ -125,6 +127,8 @@ export const tr = {
   'editor.workspace.conflict': 'Sürüm çakışması',
   'editor.workspace.conflictHint': 'Belge bulutta değişti. Son sürümü yeniden açmadan önce bir kopya kaydedin.',
   'editor.workspace.pdfShared': 'PDF paylaşım menüsü açıldı',
+  'editor.workspace.pdfMissingImages': 'PDF oluşturuldu, bazı görseller eksik',
+  'editor.workspace.pdfCancelled': 'PDF dışa aktarma iptal edildi',
   'editor.workspace.editingCopy': 'Kaydedilen kopya düzenleniyor',
   'editor.workspace.copyFailed': 'Panoya kopyalanamadı',
   'editor.actions.documentActions': 'Belge işlemleri',
@@ -149,6 +153,7 @@ export const tr = {
   'editor.actions.exitSourceMode': 'Kaynak modundan çık',
   'editor.sourceMode.aria': 'Markdown kaynağı',
   'editor.actions.exportPdf': 'PDF olarak dışa aktar',
+  'editor.actions.cancelPdf': 'PDF dışa aktarmayı iptal et',
   'editor.actions.saveToDevice': 'Farklı kaydet…',
   'editor.actions.saveCopy': 'Bir kopya kaydet',
   'editor.selection.toolbarLabel': 'Metin seçimi işlemleri',
@@ -641,6 +646,7 @@ export const tr = {
   'settings.option.sort.asc': 'Artan',
   'settings.option.sort.desc': 'Azalan',
   'settings.option.share.attach': 'Görselleri ekle',
+  'settings.option.share.archive': 'Markdown ve görseller (ZIP)',
   'settings.option.share.linkOnly': 'Yalnızca Markdown',
   'settings.option.language.enUS': 'İngilizce (ABD)',
   'settings.option.language.zhCN': 'Çince',

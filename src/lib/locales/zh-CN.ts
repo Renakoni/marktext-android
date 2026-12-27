@@ -64,6 +64,8 @@ export const zhCN = {
   'app.status.exportingPdf': '正在导出 PDF',
   'app.status.openedTemporarily': '临时打开',
   'app.status.shareSheetOpened': '已打开分享面板',
+  'app.status.shareZip': '已打开 ZIP 分享面板',
+  'app.status.shareMissingImages': '部分图片仅保留了链接',
   'app.notice.transientAndroidSave':
     '已保存到设备。Android 未授予长期访问权限，已保留本地草稿。',
   'app.notice.transientAndroidSaveWithoutDraft':
@@ -124,6 +126,8 @@ export const zhCN = {
   'editor.workspace.conflict': '版本冲突',
   'editor.workspace.conflictHint': '云端文件已更新。请先保存副本，再重新打开最新版本。',
   'editor.workspace.pdfShared': '已打开 PDF 分享面板',
+  'editor.workspace.pdfMissingImages': '已生成 PDF，部分图片缺失',
+  'editor.workspace.pdfCancelled': '已取消 PDF 导出',
   'editor.workspace.editingCopy': '正在编辑已保存的副本',
   'editor.workspace.copyFailed': '未能复制到剪贴板',
   'editor.actions.documentActions': '文档操作',
@@ -148,6 +152,7 @@ export const zhCN = {
   'editor.actions.exitSourceMode': '退出源代码模式',
   'editor.sourceMode.aria': 'Markdown 源码',
   'editor.actions.exportPdf': '导出为 PDF',
+  'editor.actions.cancelPdf': '取消导出 PDF',
   'editor.actions.saveToDevice': '另存为…',
   'editor.actions.saveCopy': '保存副本',
   'editor.selection.toolbarLabel': '文本选择操作',
@@ -630,6 +635,7 @@ export const zhCN = {
   'settings.option.sort.asc': '升序',
   'settings.option.sort.desc': '降序',
   'settings.option.share.attach': '附带图片',
+  'settings.option.share.archive': 'Markdown 和图片（ZIP）',
   'settings.option.share.linkOnly': '仅分享 Markdown',
   'settings.option.language.enUS': '英语（美国）',
   'settings.option.language.zhCN': '中文',

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { shareRecentDocumentsWorkflow } from './shareRecentDocumentsWorkflow'
 import { AndroidDocumentError, getAndroidDocumentUserMessage } from '../../lib/androidDocuments'
 import type { RecentDocumentRecord } from '../../lib/recentDocuments'
+import { DEFAULT_MARKDOWN_SAVE_SETTINGS, type MarkdownSaveSettings } from '../settings/advancedSettings'
 
 const draftRecord: RecentDocumentRecord = {
   id: 'draft-1',
@@ -53,6 +54,41 @@ function createWorkflowOptions() {
 }
 
 describe('shareRecentDocumentsWorkflow', () => {
+  it('freezes the attachment and encoding choices before the first provider read', async () => {
+    const options = createWorkflowOptions()
+    const draft = { ...draftRecord }
+    const markdownSaveSettings: MarkdownSaveSettings = { ...DEFAULT_MARKDOWN_SAVE_SETTINGS }
+    const pending = shareRecentDocumentsWorkflow({
+      documents: [androidRecord, draft],
+      markdownSaveSettings,
+      ...options,
+    })
+    options.imageSharingSettings.shareLinkedImages = true
+    markdownSaveSettings.encoding = 'ascii'
+    draft.markdownPreview = 'later edit'
+    await pending
+    expect(options.shareAndroidMarkdownDocuments).toHaveBeenCalledWith(
+      [expect.anything(), expect.objectContaining({ markdown: draftRecord.markdownPreview })],
+      expect.objectContaining({ attachLinkedImages: false, encoding: 'utf8' }),
+    )
+  })
+
+  it('reports incomplete archives even when the Android chooser opened', async () => {
+    const options = createWorkflowOptions()
+    options.shareAndroidMarkdownDocuments.mockResolvedValue({
+      ...shareResult, mimeType: 'application/zip', hasMissingImages: true,
+    })
+    const result = await shareRecentDocumentsWorkflow({
+      documents: [androidRecord, draftRecord],
+      ...options,
+      imageSharingSettings: { shareImages: 'archive', shareLinkedImages: false },
+    })
+    expect(result).toMatchObject({ kind: 'shared', status: 'Some images were left as links' })
+    expect(options.shareAndroidMarkdownDocuments).toHaveBeenCalledWith(
+      expect.any(Array), { archive: true, attachImages: true, attachLinkedImages: false, encoding: 'utf8' },
+    )
+  })
+
   it('shares a single draft through the image-capable share path', async () => {
     const options = createWorkflowOptions()
 

@@ -21,6 +21,7 @@ The receiving app gets a [temporary read grant](https://developer.android.com/re
 
 - Opening, undoing, editing and saving keep the original image references. A reference removed in the editor may return through undo. Image cleanup is a separate maintenance operation. Cleanup keeps files referenced by drafts, copies protected by external documents and unregistered legacy files. The grant ledger marks linked images separately from documents.
 - Single and batch Markdown shares use `getShareImageOptions`, `managedImageRanges` and `SharePreparation.prepareMarkdown`. Pass UTF-16 ranges for the exact text being delivered. Only successfully staged destinations are replaced in that copy. Link-only mode overrides the linked-image setting. A recipient needs the attachment layout to resolve relative URLs.
+- Choose **Markdown and images (ZIP)** to keep the folder layout in one file. Extract the entire archive before opening a document. See [Markdown and PDF delivery](MARKDOWN_DELIVERY.md) for naming, missing images and cancellation.
 - [#347](https://github.com/Renakoni/marktext-android/pull/347) covers linked Markdown attachments. [#220](https://github.com/Renakoni/marktext-android/pull/220) tracks separate SAF tree authorization. Standalone sharing acquires no directory grant.
 
 ## Verification

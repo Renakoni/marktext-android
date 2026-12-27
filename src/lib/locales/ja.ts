@@ -64,6 +64,8 @@ export const ja = {
   'app.status.exportingPdf': 'PDF をエクスポート中',
   'app.status.openedTemporarily': '一時的に開いています',
   'app.status.shareSheetOpened': '共有シートを開きました',
+  'app.status.shareZip': 'ZIP の共有シートを開きました',
+  'app.status.shareMissingImages': '一部の画像はリンクのみです',
   'app.notice.transientAndroidSave':
     '端末に保存しました。Android が継続的なアクセスを許可しなかったため、ローカル下書きを残しました。',
   'app.notice.transientAndroidSaveWithoutDraft':
@@ -125,6 +127,8 @@ export const ja = {
   'editor.workspace.conflict': 'バージョンの競合',
   'editor.workspace.conflictHint': 'クラウド上の文書が変更されました。コピーを保存してから最新のバージョンを開いてください。',
   'editor.workspace.pdfShared': 'PDF の共有メニューを開きました',
+  'editor.workspace.pdfMissingImages': '一部の画像がない状態で PDF を作成しました',
+  'editor.workspace.pdfCancelled': 'PDF の書き出しをキャンセルしました',
   'editor.workspace.editingCopy': '保存したコピーを編集中',
   'editor.workspace.copyFailed': 'クリップボードにコピーできませんでした',
   'editor.actions.documentActions': 'ドキュメントの操作',
@@ -149,6 +153,7 @@ export const ja = {
   'editor.actions.exitSourceMode': 'ソースコードモードを終了',
   'editor.sourceMode.aria': 'Markdown ソース',
   'editor.actions.exportPdf': 'PDF としてエクスポート',
+  'editor.actions.cancelPdf': 'PDF の書き出しをキャンセル',
   'editor.actions.saveToDevice': '名前を付けて保存…',
   'editor.actions.saveCopy': 'コピーを保存',
   'editor.selection.toolbarLabel': 'テキスト選択の操作',
@@ -636,6 +641,7 @@ export const ja = {
   'settings.option.sort.asc': '昇順',
   'settings.option.sort.desc': '降順',
   'settings.option.share.attach': '画像を添付',
+  'settings.option.share.archive': 'Markdown と画像（ZIP）',
   'settings.option.share.linkOnly': 'Markdown のみ',
   'settings.option.language.enUS': '英語 (US)',
   'settings.option.language.zhCN': '中国語',

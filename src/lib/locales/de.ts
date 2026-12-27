@@ -64,6 +64,8 @@ export const de = {
   'app.status.exportingPdf': 'PDF wird exportiert',
   'app.status.openedTemporarily': 'Temporär geöffnet',
   'app.status.shareSheetOpened': 'Teilen-Dialog geöffnet',
+  'app.status.shareZip': 'Teilen-Dialog für ZIP geöffnet',
+  'app.status.shareMissingImages': 'Einige Bilder sind nur als Links enthalten',
   'app.notice.transientAndroidSave':
     'Auf dem Gerät gespeichert. Der lokale Entwurf bleibt erhalten, weil Android keinen dauerhaften Zugriff gewährt hat.',
   'app.notice.transientAndroidSaveWithoutDraft':
@@ -126,6 +128,8 @@ export const de = {
   'editor.workspace.conflict': 'Versionskonflikt',
   'editor.workspace.conflictHint': 'Die Datei wurde in der Cloud geändert. Sichere eine Kopie, bevor du die aktuelle Version öffnest.',
   'editor.workspace.pdfShared': 'Dialog zum Teilen der PDF geöffnet',
+  'editor.workspace.pdfMissingImages': 'PDF erstellt, einige Bilder fehlen',
+  'editor.workspace.pdfCancelled': 'PDF-Export abgebrochen',
   'editor.workspace.editingCopy': 'Gespeicherte Kopie in Bearbeitung',
   'editor.workspace.copyFailed': 'Kopieren in die Zwischenablage fehlgeschlagen',
   'editor.actions.documentActions': 'Dokumentaktionen',
@@ -150,6 +154,7 @@ export const de = {
   'editor.actions.exitSourceMode': 'Quelltextmodus verlassen',
   'editor.sourceMode.aria': 'Markdown-Quelltext',
   'editor.actions.exportPdf': 'Als PDF exportieren',
+  'editor.actions.cancelPdf': 'PDF-Export abbrechen',
   'editor.actions.saveToDevice': 'Speichern unter …',
   'editor.actions.saveCopy': 'Kopie speichern',
   'editor.selection.toolbarLabel': 'Aktionen für Textauswahl',
@@ -645,6 +650,7 @@ export const de = {
   'settings.option.sort.asc': 'Aufsteigend',
   'settings.option.sort.desc': 'Absteigend',
   'settings.option.share.attach': 'Bilder anhängen',
+  'settings.option.share.archive': 'Markdown und Bilder (ZIP)',
   'settings.option.share.linkOnly': 'Nur Markdown',
   'settings.option.language.enUS': 'Englisch (US)',
   'settings.option.language.zhCN': 'Chinesisch',

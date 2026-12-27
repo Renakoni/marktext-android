@@ -31,4 +31,21 @@ describe('managed attachment locations', () => {
         const markdown = `[unused]: ${linked}\n\n<!-- <img src="${src}"> -->\n\n![web](https://example.org)`;
         expect(managedImageRanges(markdown)).toEqual([]);
     });
+
+    it('identifies images left as links without flagging examples or embedded bytes', () => {
+        const markdown = [
+            '![a](yyy.png)', '![b][remote]', '[remote]: https://example.org/photo.png',
+            '<img src="relative/photo (1).png">', '![inline](data:image/png;base64,AA==)',
+            '`![example](yyy.png)`', '~~~\n<img src="yyy.png">\n~~~', '[example](yyy.png)',
+        ].join('\n\n');
+        let external = 0;
+        expect(managedImageRanges(markdown, () => external++)).toEqual([]);
+        expect(external).toBe(3);
+    });
+
+    it('keeps literal spaces and parentheses in reference and HTML destinations', () => {
+        const photo = 'marktext-image://local/Report (2).png';
+        const markdown = `![a][x] ![b][x]\r\n\r\n[x]: <${photo}>\r\n\r\n<img src="${photo}">`;
+        expect(managedImageRanges(markdown).map(({ start, end }) => markdown.slice(start, end))).toEqual([photo, photo]);
+    });
 });

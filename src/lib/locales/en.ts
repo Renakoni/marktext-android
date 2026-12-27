@@ -62,6 +62,8 @@ export const en = {
   'app.status.exportingPdf': 'Exporting PDF',
   'app.status.openedTemporarily': 'Opened temporarily',
   'app.status.shareSheetOpened': 'Share sheet opened',
+  'app.status.shareZip': 'ZIP share sheet opened',
+  'app.status.shareMissingImages': 'Some images were left as links',
   'app.notice.transientAndroidSave':
     'Saved to device. Kept local draft because Android did not grant long-term access.',
   'app.notice.transientAndroidSaveWithoutDraft':
@@ -122,6 +124,8 @@ export const en = {
   'editor.workspace.conflict': 'Version conflict',
   'editor.workspace.conflictHint': 'This document changed in the cloud. Save a copy before reopening the latest version.',
   'editor.workspace.pdfShared': 'PDF share sheet opened',
+  'editor.workspace.pdfMissingImages': 'PDF created with missing images',
+  'editor.workspace.pdfCancelled': 'PDF export cancelled',
   'editor.workspace.editingCopy': 'Editing the saved copy',
   'editor.workspace.copyFailed': 'Could not copy to the clipboard',
   'editor.actions.documentActions': 'Document actions',
@@ -146,6 +150,7 @@ export const en = {
   'editor.actions.exitSourceMode': 'Exit source code mode',
   'editor.sourceMode.aria': 'Markdown source',
   'editor.actions.exportPdf': 'Export as PDF',
+  'editor.actions.cancelPdf': 'Cancel PDF export',
   'editor.actions.saveToDevice': 'Save as…',
   'editor.actions.saveCopy': 'Save a copy',
   'editor.selection.toolbarLabel': 'Text selection actions',
@@ -636,6 +641,7 @@ export const en = {
   'settings.option.sort.asc': 'Asc',
   'settings.option.sort.desc': 'Desc',
   'settings.option.share.attach': 'Attach images',
+  'settings.option.share.archive': 'Markdown and images (ZIP)',
   'settings.option.share.linkOnly': 'Markdown only',
   'settings.option.language.enUS': 'English (US)',
   'settings.option.language.zhCN': 'Chinese',

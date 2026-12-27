@@ -64,6 +64,8 @@ export const fr = {
   'app.status.exportingPdf': 'Export PDF…',
   'app.status.openedTemporarily': 'Ouvert temporairement',
   'app.status.shareSheetOpened': 'Menu de partage ouvert',
+  'app.status.shareZip': 'Menu de partage du ZIP ouvert',
+  'app.status.shareMissingImages': 'Certaines images restent sous forme de liens',
   'app.notice.transientAndroidSave':
     'Enregistré sur l’appareil. Brouillon local conservé car Android n’a pas accordé d’accès permanent.',
   'app.notice.transientAndroidSaveWithoutDraft':
@@ -125,6 +127,8 @@ export const fr = {
   'editor.workspace.conflict': 'Conflit de versions',
   'editor.workspace.conflictHint': 'Le document en ligne a changé. Enregistrez une copie avant de rouvrir la dernière version.',
   'editor.workspace.pdfShared': 'Menu de partage du PDF ouvert',
+  'editor.workspace.pdfMissingImages': 'PDF créé avec des images manquantes',
+  'editor.workspace.pdfCancelled': 'Export PDF annulé',
   'editor.workspace.editingCopy': 'Modification de la copie enregistrée',
   'editor.workspace.copyFailed': 'Impossible de copier dans le presse-papiers',
   'editor.actions.documentActions': 'Actions du document',
@@ -149,6 +153,7 @@ export const fr = {
   'editor.actions.exitSourceMode': 'Quitter le mode source',
   'editor.sourceMode.aria': 'Source Markdown',
   'editor.actions.exportPdf': 'Exporter en PDF',
+  'editor.actions.cancelPdf': 'Annuler l’export PDF',
   'editor.actions.saveToDevice': 'Enregistrer sous…',
   'editor.actions.saveCopy': 'Enregistrer une copie',
   'editor.selection.toolbarLabel': 'Actions sur la sélection de texte',
@@ -642,6 +647,7 @@ export const fr = {
   'settings.option.sort.asc': 'Croissant',
   'settings.option.sort.desc': 'Décroissant',
   'settings.option.share.attach': 'Joindre les images',
+  'settings.option.share.archive': 'Markdown et images (ZIP)',
   'settings.option.share.linkOnly': 'Markdown seul',
   'settings.option.language.enUS': 'Anglais (US)',
   'settings.option.language.zhCN': 'Chinois',

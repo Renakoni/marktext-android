@@ -64,6 +64,8 @@ export const ko = {
   'app.status.exportingPdf': 'PDF 내보내는 중',
   'app.status.openedTemporarily': '임시로 열림',
   'app.status.shareSheetOpened': '공유 시트 열림',
+  'app.status.shareZip': 'ZIP 공유 시트 열림',
+  'app.status.shareMissingImages': '일부 이미지는 링크로만 남았습니다',
   'app.notice.transientAndroidSave':
     '기기에 저장했습니다. Android가 지속적인 접근을 허용하지 않아 로컬 초안을 유지했습니다.',
   'app.notice.transientAndroidSaveWithoutDraft':
@@ -125,6 +127,8 @@ export const ko = {
   'editor.workspace.conflict': '버전 충돌',
   'editor.workspace.conflictHint': '클라우드의 문서가 변경되었습니다. 사본을 저장한 후 최신 버전을 다시 여세요.',
   'editor.workspace.pdfShared': 'PDF 공유 메뉴가 열렸습니다',
+  'editor.workspace.pdfMissingImages': '일부 이미지가 빠진 PDF가 생성되었습니다',
+  'editor.workspace.pdfCancelled': 'PDF 내보내기를 취소했습니다',
   'editor.workspace.editingCopy': '저장된 사본 편집 중',
   'editor.workspace.copyFailed': '클립보드에 복사하지 못했습니다',
   'editor.actions.documentActions': '문서 작업',
@@ -149,6 +153,7 @@ export const ko = {
   'editor.actions.exitSourceMode': '소스 모드 종료',
   'editor.sourceMode.aria': 'Markdown 소스',
   'editor.actions.exportPdf': 'PDF로 내보내기',
+  'editor.actions.cancelPdf': 'PDF 내보내기 취소',
   'editor.actions.saveToDevice': '다른 이름으로 저장…',
   'editor.actions.saveCopy': '사본 저장',
   'editor.selection.toolbarLabel': '텍스트 선택 작업',
@@ -636,6 +641,7 @@ export const ko = {
   'settings.option.sort.asc': '오름차순',
   'settings.option.sort.desc': '내림차순',
   'settings.option.share.attach': '이미지 첨부',
+  'settings.option.share.archive': 'Markdown과 이미지(ZIP)',
   'settings.option.share.linkOnly': 'Markdown만',
   'settings.option.language.enUS': '영어(미국)',
   'settings.option.language.zhCN': '중국어',

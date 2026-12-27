@@ -182,7 +182,7 @@ export function createHomeDocumentActions(options: HomeDocumentActionsOptions): 
       return
     }
 
-    options.homeNotice.value = null
+    options.homeNotice.value = result.status === 'Share sheet opened' ? null : result.status
     options.selection.clear()
   }
 

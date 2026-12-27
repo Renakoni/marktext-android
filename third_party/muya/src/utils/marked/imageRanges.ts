@@ -6,7 +6,7 @@ import { walkTokensLinear } from './lexBlock';
 import { DEFAULT_OPTIONS } from './options';
 
 /** UTF-16 offsets into the original document, including CRLFs and list prefixes. */
-export function managedImageRanges(markdown: string) {
+export function managedImageRanges(markdown: string, onExternalImage?: () => void) {
     // Marked strips block prefixes and resolves reference definitions. Tag
     // candidate destinations in a temporary copy so identical URLs in examples,
     // plain links or code can never be substituted for the actual image.
@@ -15,12 +15,17 @@ export function managedImageRanges(markdown: string) {
     const ranges = new Map<number, number>();
     function add(src: string) {
         const match = /^(marktext-image:\/\/(?:local|android)\/)(\d+)-(.+)$/i.exec(src);
-        if (!match)
+        if (!match) {
+            if (!/^data:image\//i.test(src))
+                onExternalImage?.();
             return;
+        }
         const start = Number(match[2]);
         const original = match[1] + match[3];
         if (markdown.startsWith(original, start))
             ranges.set(start, start + original.length);
+        else
+            onExternalImage?.();
     }
 
     const marked = new Marked(mathExtension(DEFAULT_OPTIONS));

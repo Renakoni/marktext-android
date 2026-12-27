@@ -7,6 +7,15 @@ import {
 } from './imageSharingSettings'
 
 describe('imageSharingSettings', () => {
+  it('requires a separate opt-in for linked images in ZIP copies', () => {
+    expect(normalizeImageSharingSettingValue('shareImages', 'archive')).toBe('archive')
+    for (const shareLinkedImages of [true, false]) {
+      expect(getShareImageOptions({ shareImages: 'archive', shareLinkedImages })).toEqual({
+        archive: true, attachImages: true, attachLinkedImages: shareLinkedImages,
+      })
+    }
+  })
+
   it('normalizes image and share setting values', () => {
     expect(normalizeImageSharingSettingValue('imageCopyImages', false)).toBe(false)
     expect(normalizeImageSharingSettingValue('imageCopyImages', 'false')).toBe(true)

@@ -53,7 +53,9 @@ function sanitizeExport(html: string, resolveImageSource?: ImageSourceResolver) 
 
         try {
             const uri = resolveImageSource(attr.attrValue);
-            if (uri && /^(?:file|content):\/\//i.test(uri)) {
+            if (uri && /^https:\/\//i.test(uri))
+                attr.attrValue = uri;
+            else if (uri && /^(?:file|content):\/\//i.test(uri)) {
                 node.setAttribute('src', uri);
                 attr.forceKeepAttr = true;
             }
@@ -413,7 +415,21 @@ export class MarkdownToHtml {
         exportContainer.classList.add('mu-render-container');
         // SVG renderers need a connected, measurable host outside the editor layout.
         exportContainer.style.cssText = 'position: fixed; inset: 0; overflow: hidden; visibility: hidden';
+        // The print WebView owns image loading. Parse in an inert document so
+        // mounting the diagram host never fetches these images in the editor.
+        const staging = resolveImageSource && document.createElement('template').content;
+        const sources: [Element, Attr][] = [];
+        staging?.appendChild(exportContainer);
         exportContainer.innerHTML = html;
+        if (staging) {
+            for (const image of exportContainer.querySelectorAll('img, source')) {
+                for (const name of ['src', 'srcset']) {
+                    const attr = image.getAttributeNode(name);
+                    if (attr)
+                        sources.push([image, image.removeAttributeNode(attr)]);
+                }
+            }
+        }
         document.body.appendChild(exportContainer);
 
         let result: string;
@@ -436,6 +452,9 @@ export class MarkdownToHtml {
             // renderer (`renderToStaticHTML`) is deliberately left untouched.
             this._injectHeadingIds(exportContainer);
 
+            staging?.appendChild(exportContainer);
+            for (const [image, attr] of sources)
+                image.setAttributeNode(attr);
             result = exportContainer.innerHTML;
         }
         finally {

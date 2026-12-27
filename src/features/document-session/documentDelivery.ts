@@ -27,6 +27,16 @@ interface DocumentDeliveryOptions {
 }
 
 export function createDocumentDelivery(options: DocumentDeliveryOptions) {
+  let activePdf: AbortController | null = null
+
+  function cancelCurrentPdfExport() {
+    if (!activePdf) return
+    activePdf.abort()
+    activePdf = null
+    options.exportingPdfDocument.value = false
+    options.deliveryStatus.value = 'PDF export cancelled'
+  }
+
   async function deliver(format: 'markdown' | 'pdf') {
     options.closeEditorMenu()
     const pdf = format === 'pdf'
@@ -41,7 +51,9 @@ export function createDocumentDelivery(options: DocumentDeliveryOptions) {
       getAndroidDocumentUserMessage: options.getAndroidDocumentUserMessage,
       logger: options.documentLogger,
     }
-    const settings = pdf ? {
+    const controller = pdf ? new AbortController() : null
+    const settings = controller ? {
+      signal: controller.signal,
       textDirection: options.getPdfTextDirection(),
       renderPdfExportHtml: options.capturePdfRenderer(),
       exportAndroidMarkdownPdf: options.exportAndroidMarkdownPdf,
@@ -51,25 +63,35 @@ export function createDocumentDelivery(options: DocumentDeliveryOptions) {
       shareAndroidMarkdownDocument: options.shareAndroidMarkdownDocument,
     }
 
+    const pendingStatus = pdf ? 'Exporting PDF' : 'Sharing'
+    if (controller) activePdf = controller
     busy.value = true
+    options.deliveryStatus.value = pendingStatus
     try {
       if (snapshot.document.autosaveTarget === 'local-draft') await options.saveSnapshot(snapshot)
-      if (!options.isCurrent(snapshot)) return null
-      options.deliveryStatus.value = pdf ? 'Exporting PDF' : 'Sharing'
+      if (snapshot.session !== options.getSessionId()) return null
+      if (!pdf && !options.isCurrent(snapshot)) return null
       const result = settings.renderPdfExportHtml
         ? await exportAndroidPdfWorkflow({ ...common, ...settings })
         : await shareAndroidMarkdownDocumentWorkflow({ ...common, ...settings })
-      if (options.isCurrent(snapshot)) {
-        options.deliveryStatus.value = result.kind === 'exported' ? 'PDF share sheet opened' : result.status
+      if (snapshot.session === options.getSessionId() && !controller?.signal.aborted
+        && options.deliveryStatus.value === pendingStatus) {
+        options.deliveryStatus.value = result.kind === 'exported' && result.status === 'Share sheet opened'
+          ? 'PDF share sheet opened' : result.status
       }
       return result
     } finally {
-      if (snapshot.session === options.getSessionId()) busy.value = false
+      if (snapshot.session === options.getSessionId() && !controller?.signal.aborted) {
+        busy.value = false
+        if (options.deliveryStatus.value === pendingStatus) options.deliveryStatus.value = ''
+      }
+      if (controller === activePdf) activePdf = null
     }
   }
 
   return {
     shareCurrentMarkdownDocument: () => deliver('markdown'),
     exportCurrentDocumentPdf: () => deliver('pdf'),
+    cancelCurrentPdfExport,
   }
 }

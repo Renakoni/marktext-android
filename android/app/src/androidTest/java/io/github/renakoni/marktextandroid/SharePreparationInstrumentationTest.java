@@ -21,17 +21,22 @@ import android.util.Base64;
 import androidx.core.content.FileProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Supplier;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
@@ -45,7 +50,8 @@ public final class SharePreparationInstrumentationTest {
     private static final byte[] GIF = Base64.decode(
         "R0lGODlhAgACAIAAAP8zAEJmmSH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAAgACAAACAoRRACH5BAAKAAAALAAAAAACAAIAAAICjFMAOw==", Base64.DEFAULT);
 
-    private Bundle receive(Intent intent) throws InterruptedException {
+    static Bundle receive(Intent intent) throws InterruptedException {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         CountDownLatch done = new CountDownLatch(1);
         Bundle result = new Bundle();
         intent.setClassName(InstrumentationRegistry.getInstrumentation().getContext().getPackageName(),
@@ -64,6 +70,98 @@ public final class SharePreparationInstrumentationTest {
         assertFalse(result.getBoolean("write"));
         assertNull(result.getString("error"));
         return result;
+    }
+
+    private static JSONObject document(String name, String markdown, String... sources) throws Exception {
+        JSONArray ranges = new JSONArray();
+        int offset = 0;
+        for (String src : sources) {
+            int start = markdown.indexOf(src, offset);
+            assertTrue(start >= 0);
+            offset = start + src.length();
+            ranges.put(new JSONObject().put("start", start).put("end", offset));
+        }
+        return new JSONObject().put("suggestedName", name).put("markdown", markdown).put("imageRanges", ranges);
+    }
+
+    private static Map<String, byte[]> unzip(Bundle result) throws IOException {
+        assertEquals("application/zip", result.getString("type"));
+        Map<String, byte[]> files = new LinkedHashMap<>();
+        try (ZipInputStream input = new ZipInputStream(new ByteArrayInputStream(result.getByteArray("bytes")))) {
+            ZipEntry entry;
+            while ((entry = input.getNextEntry()) != null) {
+                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                int value;
+                while ((value = input.read()) != -1) bytes.write(value);
+                assertNull(files.put(entry.getName(), bytes.toByteArray()));
+            }
+        }
+        return files;
+    }
+
+    @Test
+    public void offlineCopySharesOneReadOnlyZipWithWorkingRelativeImagesAndIsolatedNames() throws Exception {
+        File imports = new File(context.getFilesDir(), AndroidDocumentsPlugin.IMPORTED_IMAGE_DIRECTORY);
+        assertTrue(imports.isDirectory() || imports.mkdirs());
+        File first = File.createTempFile("Picture (1) ", ".gif", imports);
+        File other = new File(imports, first.getName().toLowerCase(java.util.Locale.US));
+        assertTrue(other.createNewFile());
+        String a = "marktext-image://local/" + first.getName();
+        String b = "marktext-image://local/" + Uri.encode(other.getName());
+        String md = "![figure][p]\r\n\r\n[p]: <" + a + ">\r\n\r\n`" + a + "`";
+        String html = "<img src=\"" + b + "\">\n\n![again](<" + a + ">)";
+        JSONArray documents = new JSONArray().put(document("Note.md", md, a)).put(document("note.md", html, b, a));
+        MarkdownWriteOptions options = new MarkdownWriteOptions("utf8", false);
+        try {
+            byte[] changed = GIF.clone();
+            changed[13] = 0;
+            try (OutputStream out = new FileOutputStream(first)) { out.write(GIF); }
+            try (OutputStream out = new FileOutputStream(other)) { out.write(changed); }
+            MarkdownDelivery earlier = MarkdownDelivery.prepare(context, documents, options, true, () -> {
+                throw new AssertionError("Imported images do not require provider grants");
+            }, true);
+            assertFalse(earlier.hasMissingImages);
+            assertEquals(2, earlier.imageCount);
+            assertEquals(1, earlier.sharedFileCount);
+            assertEquals(Intent.ACTION_SEND, earlier.intent.getAction());
+            assertEquals("Documents.zip", earlier.intent.getStringExtra(Intent.EXTRA_TITLE));
+            assertEquals(md, documents.getJSONObject(0).getString("markdown"));
+            assertTrue(first.delete());
+            assertTrue(other.delete());
+            MarkdownDelivery later = MarkdownDelivery.prepare(context, documents, options, true, null, true);
+            assertTrue(later.hasMissingImages);
+            assertEquals(0, later.imageCount);
+            assertNotEquals(earlier.intent.getClipData().getItemAt(0).getUri(), later.intent.getClipData().getItemAt(0).getUri());
+            assertEquals(md, new String(unzip(receive(later.intent)).get("Note.md"), StandardCharsets.UTF_8));
+
+            Map<String, byte[]> files = unzip(receive(earlier.intent));
+            assertEquals(4, files.size());
+            String firstPath = "assets/" + SharePreparation.relativeImageUrl(first.getName());
+            String otherPath = "assets/" + SharePreparation.relativeImageUrl(other.getName().replace(".gif", " 2.gif"));
+            assertEquals("![figure][p]\r\n\r\n[p]: <" + firstPath + ">\r\n\r\n`" + a + "`",
+                new String(files.get("Note.md"), StandardCharsets.UTF_8));
+            assertEquals("<img src=\"" + otherPath + "\">\n\n![again](<" + firstPath + ">)",
+                new String(files.get("note 2.md"), StandardCharsets.UTF_8));
+            assertArrayEquals(GIF, files.get(Uri.decode(firstPath)));
+            assertArrayEquals(changed, files.get(Uri.decode(otherPath)));
+            assertEquals(2, BitmapFactory.decodeStream(new ByteArrayInputStream(files.get(Uri.decode(firstPath)))).getWidth());
+        } finally {
+            first.delete();
+            other.delete();
+        }
+    }
+
+    @Test
+    public void unmanagedImagesWarnOnlyWhenAttachmentsWereRequested() throws Exception {
+        String markdown = "![example](yyy.png)";
+        JSONArray documents = new JSONArray().put(document("test.md", markdown).put("hasExternalImages", true));
+        MarkdownWriteOptions options = new MarkdownWriteOptions("utf8", false);
+        MarkdownDelivery archive = MarkdownDelivery.prepare(context, documents, options, true, null, true);
+        assertTrue(archive.hasMissingImages);
+        assertEquals(markdown, new String(unzip(receive(archive.intent)).get("test.md"), StandardCharsets.UTF_8));
+        MarkdownDelivery plain = MarkdownDelivery.prepare(context, documents, options, false, null, false);
+        assertFalse(plain.hasMissingImages);
+        assertArrayEquals(markdown.getBytes(StandardCharsets.UTF_8), receive(plain.intent).getByteArray("bytes"));
     }
 
     private static void removeCopy(ImageShare image) {
@@ -329,12 +427,12 @@ public final class SharePreparationInstrumentationTest {
 
             SharePreparation disabled = new SharePreparation(directory, directory);
             assertEquals(markdown, disabled.prepareMarkdown(markdown, ranges));
-            disabled.includeLinkedImages(resolver, Collections.singletonMap(
-                source.toString(), new DocumentGrantPolicy.Entry(DocumentGrantPolicy.Kind.DOCUMENT, 1L)));
+            disabled.includeLinkedImages(resolver, () -> SharePreparation.readableImageLinks(resolver, Collections.singletonMap(
+                source.toString(), new DocumentGrantPolicy.Entry(DocumentGrantPolicy.Kind.DOCUMENT, 1L))));
             assertEquals(markdown, disabled.prepareMarkdown(markdown, ranges));
 
             SharePreparation batch = new SharePreparation(directory, directory);
-            batch.includeLinkedImages(resolver, images);
+            batch.includeLinkedImages(resolver, links);
             assertEquals("![](Image.png)", batch.prepareMarkdown(markdown, ranges));
             assertEquals("![](Image.png) again", batch.prepareMarkdown(markdown + " again", ranges));
             assertEquals(1, batch.images.size());
@@ -343,11 +441,24 @@ public final class SharePreparationInstrumentationTest {
             try (OutputStream output = resolver.openOutputStream(source, "wt")) {
                 output.write(GIF);
             }
+            JSONArray documents = new JSONArray().put(document("linked.md", markdown, src));
+            MarkdownWriteOptions options = new MarkdownWriteOptions("utf8", false);
+            MarkdownDelivery excluded = MarkdownDelivery.prepare(context, documents, options, true, null, true);
+            assertTrue(excluded.hasMissingImages);
+            Map<String, byte[]> linksOnly = unzip(receive(excluded.intent));
+            assertEquals(1, linksOnly.size());
+            assertEquals(markdown, new String(linksOnly.get("linked.md"), StandardCharsets.UTF_8));
+            MarkdownDelivery included = MarkdownDelivery.prepare(context, documents, options, true, links, true);
+            assertFalse(included.hasMissingImages);
+
             ImageShare copyOfLink = ImageShare.prepare(context, SharePreparation.originalImageUri(context, src, links));
             resolver.releasePersistableUriPermission(source, Intent.FLAG_GRANT_READ_URI_PERMISSION);
             taken = false;
             try {
                 assertNull(SharePreparation.originalImageUri(context, src, links));
+                Map<String, byte[]> offline = unzip(receive(included.intent));
+                assertEquals("![](assets/Image.png)", new String(offline.get("linked.md"), StandardCharsets.UTF_8));
+                assertArrayEquals(GIF, offline.get("assets/Image.png"));
                 Intent intent = SharePreparation.buildExportIntent(context, copyOfLink.file, copyOfLink.mimeType);
                 assertNotEquals(source, intent.getParcelableExtra(Intent.EXTRA_STREAM));
                 assertArrayEquals(GIF, receive(intent).getByteArray("bytes"));
@@ -355,7 +466,7 @@ public final class SharePreparationInstrumentationTest {
                 removeCopy(copyOfLink);
             }
             SharePreparation afterRelease = new SharePreparation(directory, directory);
-            afterRelease.includeLinkedImages(resolver, images);
+            afterRelease.includeLinkedImages(resolver, links);
             assertEquals(markdown, afterRelease.prepareMarkdown(markdown, ranges));
             Uri copy = FileProvider.getUriForFile(context, context.getPackageName() + ".fileprovider", staged);
             try (InputStream input = resolver.openInputStream(copy)) {

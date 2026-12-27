@@ -72,11 +72,13 @@ export interface AndroidShareResult {
   bytes: number
   imageCount: number
   sharedFileCount: number
+  hasMissingImages?: boolean
 }
 
 export interface AndroidShareOptions {
   attachImages: boolean
   attachLinkedImages: boolean
+  archive?: boolean
   encoding: MarkdownEncoding
 }
 
@@ -84,6 +86,7 @@ export interface AndroidPdfExportResult {
   displayName: string
   mimeType: string
   bytes: number
+  hasMissingImages?: boolean
 }
 
 export interface AndroidShareDocumentPayload {
@@ -93,6 +96,7 @@ export interface AndroidShareDocumentPayload {
 
 interface AndroidShareDocumentWithImages extends AndroidShareDocumentPayload {
   imageRanges: Array<{ start: number; end: number }>
+  hasExternalImages?: boolean
 }
 
 export interface RenamedAndroidDocument {
@@ -155,7 +159,9 @@ interface AndroidDocumentsPlugin {
   exportMarkdownPdf(options: {
     html: string
     suggestedName: string
+    requestId: string
   }): Promise<AndroidPdfExportResult>
+  cancelMarkdownPdf(options: { requestId: string }): Promise<void>
   renameMarkdownDocument(options: {
     sourceUri: string
     newName: string
@@ -272,9 +278,11 @@ export async function writeAndroidMarkdownDocument(
 }
 
 async function shareImageRanges(markdown: string, attachImages: boolean) {
-  if (!attachImages || !/marktext-image:\/\//i.test(markdown)) return []
+  if (!attachImages || !/!\[|<img\b/i.test(markdown)) return { imageRanges: [] }
   const { managedImageRanges } = await import('@muyajs/core')
-  return managedImageRanges(markdown)
+  let hasExternalImages = false
+  const imageRanges = managedImageRanges(markdown, () => { hasExternalImages = true })
+  return hasExternalImages ? { imageRanges, hasExternalImages } : { imageRanges }
 }
 
 export async function shareAndroidMarkdownDocument(
@@ -287,7 +295,7 @@ export async function shareAndroidMarkdownDocument(
     await AndroidDocuments.shareMarkdownDocument({
       markdown,
       suggestedName,
-      imageRanges: await shareImageRanges(markdown, options.attachImages),
+      ...await shareImageRanges(markdown, options.attachImages),
       ...options,
     }),
   )
@@ -302,18 +310,32 @@ export async function shareAndroidMarkdownDocuments(
     await AndroidDocuments.shareMarkdownDocuments({
       documents: await Promise.all(documents.map(async document => ({
         ...document,
-        imageRanges: await shareImageRanges(document.markdown, options.attachImages),
+        ...await shareImageRanges(document.markdown, options.attachImages),
       }))),
       ...options,
     }),
   )
 }
 
-export async function exportAndroidMarkdownPdf(html: string, suggestedName: string) {
+let pdfRequest = 0
+
+export async function exportAndroidMarkdownPdf(html: string, suggestedName: string, signal?: AbortSignal) {
   ensureAndroidDocumentsAvailable()
-  return normalizePdfExportResult(
-    await AndroidDocuments.exportMarkdownPdf({ html, suggestedName }),
-  )
+  if (signal?.aborted) throw new AndroidDocumentError('PDF_EXPORT_CANCELLED', 'PDF export cancelled')
+  const requestId = String(++pdfRequest)
+  const cancel = () => {
+    void AndroidDocuments.cancelMarkdownPdf({ requestId }).catch(() => {
+      // The export promise still owns the terminal result.
+    })
+  }
+  signal?.addEventListener('abort', cancel, { once: true })
+  try {
+    return normalizePdfExportResult(
+      await AndroidDocuments.exportMarkdownPdf({ html, suggestedName, requestId }),
+    )
+  } finally {
+    signal?.removeEventListener('abort', cancel)
+  }
 }
 
 export async function renameAndroidMarkdownDocument(sourceUri: string, newName: string) {
@@ -630,6 +652,7 @@ function normalizeShareResult(value: AndroidShareResult): AndroidShareResult {
     bytes: value.bytes,
     imageCount: typeof value.imageCount === 'number' ? value.imageCount : 0,
     sharedFileCount: typeof value.sharedFileCount === 'number' ? value.sharedFileCount : 1,
+    ...(value.hasMissingImages && { hasMissingImages: true }),
   }
 }
 
@@ -642,6 +665,7 @@ function normalizePdfExportResult(value: AndroidPdfExportResult): AndroidPdfExpo
     displayName: value.displayName,
     mimeType: value.mimeType,
     bytes: value.bytes,
+    ...(value.hasMissingImages && { hasMissingImages: true }),
   }
 }
 
