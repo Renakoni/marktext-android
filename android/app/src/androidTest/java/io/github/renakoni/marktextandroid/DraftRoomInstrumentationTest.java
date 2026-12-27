@@ -8,7 +8,9 @@ import static org.junit.Assert.assertTrue;
 import android.content.Context;
 import android.database.Cursor;
 import android.util.Base64;
+import android.webkit.WebView;
 import androidx.annotation.NonNull;
+import androidx.lifecycle.Lifecycle;
 import androidx.room.Dao;
 import androidx.room.Database;
 import androidx.room.Entity;
@@ -18,13 +20,24 @@ import androidx.room.PrimaryKey;
 import androidx.room.Query;
 import androidx.room.Room;
 import androidx.room.RoomDatabase;
+import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
+import com.getcapacitor.CapConfig;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Logger;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.WebViewListener;
+import com.getcapacitor.annotation.CapacitorPlugin;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -208,5 +221,75 @@ public class DraftRoomInstrumentationTest {
         reopen();
         assertEquals("after", read(db.drafts().header("small")).getString("markdown"));
         assertTrue(text.equals(read(db.drafts().header("large")).getString("markdown")));
+    }
+
+    // Only registered on the instrumentation activity. The normal app has no
+    // probe plugin, Room dependency or access to this temporary database.
+    @CapacitorPlugin(name = "DraftProbe")
+    public class DraftProbe extends Plugin {
+        final CountDownLatch done = new CountDownLatch(1);
+        boolean matches;
+
+        @PluginMethod
+        public void roundTrip(PluginCall call) throws JSONException {
+            JSONObject record = draft("bridge", call.getString("markdown"));
+            db.runInTransaction(() -> { replace(record); return null; });
+            reopen();
+            JSObject result = new JSObject();
+            result.put("markdown", read(db.drafts().header("bridge")).getString("markdown"));
+            call.resolve(result);
+        }
+
+        @PluginMethod
+        public void report(PluginCall call) {
+            matches = call.getBoolean("matches", false);
+            call.resolve();
+            done.countDown();
+        }
+    }
+
+    @Test
+    public void largeInlineImageRoundTripsThroughTheWebViewBridge() throws InterruptedException {
+        assertTrue(context.getPackageName().endsWith(".debug"));
+        DraftProbe probe = new DraftProbe();
+        CountDownLatch loaded = new CountDownLatch(1);
+        CapConfig original = Logger.config;
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            // Capacitor registers permission callbacks before the activity starts.
+            scenario.moveToState(Lifecycle.State.CREATED);
+            scenario.onActivity(activity -> {
+                Logger.init(new CapConfig.Builder(activity).setLoggingEnabled(false).create());
+                var bridge = activity.getBridge();
+                bridge.registerPluginInstance(probe);
+                bridge.addWebViewListener(new WebViewListener() {
+                    @Override public void onPageLoaded(WebView view) { loaded.countDown(); }
+                });
+                if (bridge.getWebView().getProgress() == 100) loaded.countDown();
+            });
+            scenario.moveToState(Lifecycle.State.RESUMED);
+            assertTrue("WebView did not load", loaded.await(30, TimeUnit.SECONDS));
+            scenario.onActivity(activity -> activity.getBridge().eval("""
+                (async () => {
+                  const cap = window.Capacitor
+                  cap.isLoggingEnabled = false
+                  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1">'
+                    + ' '.repeat(4800000) + '</svg>'
+                  const markdown = '\\uFEFF# 大稿  \\r\\n\\r\\n![photo](data:image/svg+xml;base64,'
+                    + btoa(svg) + ')\\r\\n尾 🚲\\r\\n'
+                  let matches = false
+                  try {
+                    const saved = await cap.nativePromise('DraftProbe', 'roundTrip', { markdown })
+                    matches = saved.markdown === markdown
+                  } finally {
+                    await cap.nativePromise('DraftProbe', 'report', { matches })
+                  }
+                })()
+                """, null));
+            assertTrue("Bridge did not return", probe.done.await(60, TimeUnit.SECONDS));
+            assertTrue("WebView received different text", probe.matches);
+            assertTrue(db.drafts().header("bridge").bytes > 6 * 1024 * 1024);
+        } finally {
+            Logger.init(original);
+        }
     }
 }
