@@ -1,14 +1,17 @@
 package io.github.renakoni.marktextandroid;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
 import android.os.SystemClock;
+import androidx.core.view.WindowCompat;
 import androidx.lifecycle.Lifecycle;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -29,6 +32,39 @@ public class AndroidHostInstrumentationTest {
             .setType("text/plain")
             .putExtra(Intent.EXTRA_TEXT, body)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    }
+
+    private Intent redirect(String destination) {
+        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(destination))
+            .addCategory(Intent.CATEGORY_BROWSABLE)
+            .setPackage(context.getPackageName())
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        var component = intent.resolveActivity(context.getPackageManager());
+        assertNotNull(component);
+        assertEquals(MainActivity.class.getName(), component.getClassName());
+        return intent;
+    }
+
+    @Test
+    public void debugPackageRoutesBothCallbacksAndReceivesGoogleCancellationOnLaunch() {
+        String pkg = context.getPackageName();
+        assertTrue(pkg.endsWith(".debug"));
+        var provider = context.getPackageManager().resolveContentProvider(pkg + ".fileprovider", 0);
+        assertNotNull(provider);
+        assertFalse(provider.exported);
+        assertTrue(provider.grantUriPermissions);
+        redirect(pkg + "://oauth/onedrive");
+        String scheme = GoogleDriveClient.redirectSchemeFor(context.getString(R.string.googledrive_client_id));
+        Intent canceled = redirect(scheme + ":/oauth2redirect?state=host-test&error=access_denied");
+        var prefs = context.getSharedPreferences("cloud_documents", Context.MODE_PRIVATE);
+        String key = "googledrive_pending_auth";
+        assertFalse(prefs.contains(key));
+        prefs.edit().putString(key, "{\"state\":\"host-test\"}").apply();
+        try (ActivityScenario<MainActivity> ignored = ActivityScenario.launch(canceled)) {
+            assertFalse("Cold callback did not consume the pending request", prefs.contains(key));
+        } finally {
+            prefs.edit().remove(key).apply();
+        }
     }
 
     private static String evaluate(ActivityScenario<MainActivity> scenario, String expression) throws Exception {
@@ -101,6 +137,27 @@ public class AndroidHostInstrumentationTest {
             awaitPage(scenario, "Warm share did not replace the cold share after resume",
                 editor + "?.innerText.includes('Second delivery') && !" + editor + ".innerText.includes('First delivery')");
             assertEquals(Lifecycle.State.RESUMED, scenario.getState());
+
+            String menu = "document.querySelector('[data-testid=editor-menu-button]')";
+            evaluate(scenario, menu + ".click()");
+            awaitPage(scenario, "Editor menu did not open", menu + "?.getAttribute('aria-expanded') === 'true'");
+            scenario.onActivity(activity -> activity.getOnBackPressedDispatcher().onBackPressed());
+            awaitPage(scenario, "Back did not close the menu in the same document",
+                menu + "?.getAttribute('aria-expanded') === 'false' && " + editor + "?.innerText.includes('Second delivery')");
+
+            for (String style : new String[] { "DARK", "LIGHT" }) {
+                evaluate(scenario, "window.Capacitor.nativePromise('SystemBars', 'setStyle', { style: '" + style +
+                    "' }).then(() => window.hostStyle = '" + style + "')");
+                awaitPage(scenario, "System bar update did not complete", "window.hostStyle === '" + style + "'");
+                scenario.onActivity(activity -> {
+                    var window = activity.getWindow();
+                    var bars = WindowCompat.getInsetsController(window, window.getDecorView());
+                    assertEquals(style.equals("LIGHT"), bars.isAppearanceLightStatusBars());
+                    if (Build.VERSION.SDK_INT >= 26) {
+                        assertEquals(style.equals("LIGHT"), bars.isAppearanceLightNavigationBars());
+                    }
+                });
+            }
         }
     }
 }

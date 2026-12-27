@@ -62,11 +62,8 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      # Old stock WebViews can only render the static update page.
       - name: Run instrumentation smoke
         uses: reactivecircus/android-emulator-runner@v2
-        env:
-          TEST_FILTER: ${{ (inputs.api-level || 35) < 35 && '-Pandroid.testInstrumentationRunnerArguments.class=io.github.renakoni.marktextandroid.AndroidHostInstrumentationTest' || '' }}
         with:
           api-level: ${{ inputs.api-level || 35 }}
           # google_apis carries a System WebView, which the PDF export test
@@ -86,7 +83,7 @@ jobs:
             # builds the androidTest variant of capacitor-cordova-android-plugins,
             # whose kotlin-stdlib graph has a duplicate-classes conflict we do
             # not need to touch — only app carries our instrumentation tests.
-            ./android/gradlew -p android :app:connectedDebugAndroidTest --no-daemon $TEST_FILTER
+            ./android/gradlew -p android :app:connectedDebugAndroidTest --no-daemon
 
       - name: Upload test report
         if: ${{ always() }}
