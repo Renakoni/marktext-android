@@ -29,7 +29,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [24, 25, 37]
+        # sdkmanager names the Android 17 platform and image android-37.0.
+        api: ["24", "25", "37.0"]
     uses: ./.github/workflows/android-connected.yml
     with:
       api-level: ${{ matrix.api }}

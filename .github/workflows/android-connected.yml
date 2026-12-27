@@ -11,7 +11,7 @@ on:
   workflow_call:
     inputs:
       api-level:
-        type: number
+        type: string
         required: true
   pull_request:
     types: [opened, synchronize, reopened]
@@ -77,6 +77,10 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: |
+            adb shell getprop ro.build.version.sdk
+            adb shell dumpsys webviewupdate | sed -n '/Current WebView package/p'
+            adb shell settings get system font_scale
+            adb shell settings get secure default_input_method
             chmod +x android/gradlew
             # Scope to the app module: a bare connectedDebugAndroidTest also
             # builds the androidTest variant of capacitor-cordova-android-plugins,
