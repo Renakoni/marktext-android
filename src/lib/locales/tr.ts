@@ -74,6 +74,7 @@ export const tr = {
   'app.notice.sharedTextImported': 'Paylaşılan metin yerel taslak olarak içe aktarıldı.',
   'app.notice.incomingFileImported': 'Bu dosya yerel taslak olarak içe aktarıldı.',
   'app.notice.draftLoadFailed': 'Taslaklar yüklenemedi. Tekrar denemek için uygulamayı yeniden açın.',
+  'app.notice.documentIndexFailed': 'Bazı belge kayıtları yüklenemediği veya kaydedilemediği için salt okunur durumda. Yeniden denemek için uygulamayı tekrar açın.',
   'app.notice.draftRemoveFailed': 'Yerel taslak silinemedi.',
   'app.notice.androidSaveRecovery': 'Kaydetme başarısız. Yerel bir kurtarma taslağı korundu.',
   'app.notice.androidExitRecovery': 'Kaydedilmemiş değişiklikler kurtarma taslağı olarak korundu.',

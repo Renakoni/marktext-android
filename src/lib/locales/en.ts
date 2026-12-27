@@ -71,6 +71,7 @@ export const en = {
   'app.notice.sharedTextImported': 'Imported shared text as a local draft.',
   'app.notice.incomingFileImported': 'Imported this file as a local draft.',
   'app.notice.draftLoadFailed': 'Could not load drafts. Reopen the app to try again.',
+  'app.notice.documentIndexFailed': 'Some document records are read-only because they could not be loaded or saved. Reopen the app to retry.',
   'app.notice.draftRemoveFailed': 'Could not remove the local draft.',
   'app.notice.androidSaveRecovery': 'Save failed. A local recovery draft was kept.',
   'app.notice.androidExitRecovery': 'Unsaved changes were kept as a recovery draft.',

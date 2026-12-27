@@ -74,6 +74,7 @@ export const de = {
   'app.notice.sharedTextImported': 'Geteilten Text als lokalen Entwurf importiert.',
   'app.notice.incomingFileImported': 'Diese Datei als lokalen Entwurf importiert.',
   'app.notice.draftLoadFailed': 'Entwürfe konnten nicht geladen werden. Öffne die App erneut, um es noch einmal zu versuchen.',
+  'app.notice.documentIndexFailed': 'Einige Dokumenteinträge konnten nicht geladen oder gespeichert werden und sind schreibgeschützt. Öffne die App erneut, um es noch einmal zu versuchen.',
   'app.notice.draftRemoveFailed': 'Der lokale Entwurf konnte nicht gelöscht werden.',
   'app.notice.androidSaveRecovery':
     'Speichern fehlgeschlagen. Die Änderungen bleiben als lokaler Wiederherstellungsentwurf erhalten.',
