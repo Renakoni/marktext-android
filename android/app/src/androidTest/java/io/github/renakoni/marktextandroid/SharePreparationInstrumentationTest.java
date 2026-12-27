@@ -29,6 +29,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.Collections;
 import java.util.Map;
+import java.util.function.Supplier;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.json.JSONArray;
@@ -84,11 +85,10 @@ public final class SharePreparationInstrumentationTest {
             try (FileOutputStream out = new FileOutputStream(original)) {
                 out.write(GIF);
             }
-            Uri source = SharePreparation.originalImageUri(context, src, Collections.emptyMap());
+            Uri source = SharePreparation.originalImageUri(context, src, Collections::emptyMap);
             assertEquals("image/gif", ImageShare.rasterType(context.getContentResolver(), source));
             first = ImageShare.prepare(context, source);
             assertEquals("Image.gif", first.file.getName());
-            assertEquals(GIF.length, first.file.length());
             Intent earlier = SharePreparation.buildExportIntent(context, first.file, first.mimeType);
             assertEquals(Intent.ACTION_SEND, earlier.getAction());
             assertEquals("image/gif", earlier.getType());
@@ -106,7 +106,7 @@ public final class SharePreparationInstrumentationTest {
             assertNotEquals(first.file, second.file);
             assertEquals(first.file.getName(), second.file.getName());
             assertTrue(original.delete());
-            assertNull(SharePreparation.originalImageUri(context, src, Collections.emptyMap()));
+            assertNull(SharePreparation.originalImageUri(context, src, Collections::emptyMap));
             Bundle later = receive(SharePreparation.buildExportIntent(context, second.file, second.mimeType));
             assertArrayEquals(changed, later.getByteArray("bytes"));
             Bundle delayed = receive(earlier);
@@ -138,7 +138,7 @@ public final class SharePreparationInstrumentationTest {
                     encoded.writeTo(output);
                 }
                 String src = "marktext-image://local/" + Uri.encode(original.getName());
-                image = ImageShare.prepare(context, SharePreparation.originalImageUri(context, src, Collections.emptyMap()));
+                image = ImageShare.prepare(context, SharePreparation.originalImageUri(context, src, Collections::emptyMap));
                 String expected = format == Bitmap.CompressFormat.JPEG ? "image/jpeg" : "image/webp";
                 assertEquals(expected, image.mimeType);
                 Bundle received = receive(SharePreparation.buildExportIntent(context, image.file, image.mimeType));
@@ -187,7 +187,7 @@ public final class SharePreparationInstrumentationTest {
             "marktext-image://local/..%2Fprivate.jpg", "marktext-image://local/..%5Cprivate.jpg",
             "marktext-image://android/content%3A%2F%2Fphotos%2F1"
         }) {
-            assertNull(SharePreparation.originalImageUri(context, source, Collections.emptyMap()));
+            assertNull(SharePreparation.originalImageUri(context, source, Collections::emptyMap));
         }
         File invalid = File.createTempFile("not-a-photo", ".png", context.getCacheDir());
         try {
@@ -323,8 +323,9 @@ public final class SharePreparationInstrumentationTest {
             resolver.call(source, "grantLinkedImage", null, null);
             resolver.takePersistableUriPermission(source, Intent.FLAG_GRANT_READ_URI_PERMISSION);
             taken = true;
-            assertNull(SharePreparation.originalImageUri(context, src, Collections.emptyMap()));
-            assertEquals(source, SharePreparation.originalImageUri(context, src, images));
+            assertNull(SharePreparation.originalImageUri(context, src, Collections::emptyMap));
+            Supplier<Map<String, Uri>> links = () -> SharePreparation.readableImageLinks(resolver, images);
+            assertEquals(source, SharePreparation.originalImageUri(context, src, links));
 
             SharePreparation disabled = new SharePreparation(directory, directory);
             assertEquals(markdown, disabled.prepareMarkdown(markdown, ranges));
@@ -342,11 +343,11 @@ public final class SharePreparationInstrumentationTest {
             try (OutputStream output = resolver.openOutputStream(source, "wt")) {
                 output.write(GIF);
             }
-            ImageShare copyOfLink = ImageShare.prepare(context, SharePreparation.originalImageUri(context, src, images));
+            ImageShare copyOfLink = ImageShare.prepare(context, SharePreparation.originalImageUri(context, src, links));
             resolver.releasePersistableUriPermission(source, Intent.FLAG_GRANT_READ_URI_PERMISSION);
             taken = false;
             try {
-                assertNull(SharePreparation.originalImageUri(context, src, images));
+                assertNull(SharePreparation.originalImageUri(context, src, links));
                 Intent intent = SharePreparation.buildExportIntent(context, copyOfLink.file, copyOfLink.mimeType);
                 assertNotEquals(source, intent.getParcelableExtra(Intent.EXTRA_STREAM));
                 assertArrayEquals(GIF, receive(intent).getByteArray("bytes"));

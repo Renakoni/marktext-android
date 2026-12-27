@@ -335,7 +335,8 @@ public class AndroidDocumentsPlugin extends Plugin {
     }
 
     private Uri originalImageUri(PluginCall call) {
-        return SharePreparation.originalImageUri(getContext(), call.getString("source", ""), imageGrantLedger());
+        return SharePreparation.originalImageUri(getContext(), call.getString("source", ""),
+            () -> SharePreparation.readableImageLinks(getContext().getContentResolver(), imageGrantLedger()));
     }
 
     @PluginMethod

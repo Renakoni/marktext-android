@@ -23,6 +23,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
@@ -113,9 +114,10 @@ final class SharePreparation {
         readableLinks = readableImageLinks(resolver, ledger);
     }
 
-    private static Map<String, Uri> readableImageLinks(
+    static Map<String, Uri> readableImageLinks(
         ContentResolver resolver, Map<String, DocumentGrantPolicy.Entry> ledger
     ) {
+        if (ledger.isEmpty()) return Collections.emptyMap();
         Map<String, Uri> readableLinks = new LinkedHashMap<>();
         for (UriPermission permission : resolver.getPersistedUriPermissions()) {
             Uri uri = permission.getUri();
@@ -128,7 +130,7 @@ final class SharePreparation {
         return readableLinks;
     }
 
-    static Uri originalImageUri(Context context, String source, Map<String, DocumentGrantPolicy.Entry> ledger) {
+    static Uri originalImageUri(Context context, String source, Supplier<Map<String, Uri>> links) {
         Matcher matcher = MARKTEXT_IMAGE_SOURCE_PATTERN.matcher(source);
         if (!matcher.matches()) {
             return null;
@@ -138,7 +140,7 @@ final class SharePreparation {
             File file = importedImageFile(imports, matcher.group(2));
             return file == null ? null : Uri.fromFile(file);
         }
-        return readableImageLinks(context.getContentResolver(), ledger).get(Uri.decode(matcher.group(2)));
+        return links.get().get(Uri.decode(matcher.group(2)));
     }
 
     String prepareMarkdown(String markdown, JSONArray ranges) {
