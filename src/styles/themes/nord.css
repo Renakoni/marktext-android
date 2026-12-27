@@ -93,11 +93,11 @@
   --link-color: #88c0d0;
   --h1-color: #88c0d0;
   --h2-color: #81a1c1;
-  --h3-color: #5e81ac;
-  --h4-color: #b48ead;
+  --h3-color: #88a2c2;
+  --h4-color: #b995b2;
   --h5-color: #a3be8c;
   --h6-color: #ebcb8b;
-  --blockquote-text-color: rgba(216, 222, 233, 0.6);
+  --blockquote-text-color: var(--text-muted);
   --blockquote-border-color: #5e81ac;
   /* Emphasis keeps the ink color — see graphite-light.css. */
   --strong-color: inherit;

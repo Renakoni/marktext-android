@@ -11,7 +11,7 @@
 [data-theme='tokyo-night-light'] .token.prolog,
 [data-theme='tokyo-night-light'] .token.doctype,
 [data-theme='tokyo-night-light'] .token.cdata {
-  color: #9699a3;
+  color: var(--editor-note-color);
 }
 
 [data-theme='tokyo-night-light'] .token.punctuation {
@@ -27,7 +27,7 @@
 
 [data-theme='tokyo-night-light'] .token.boolean,
 [data-theme='tokyo-night-light'] .token.number {
-  color: #965027;
+  color: #864723;
 }
 
 [data-theme='tokyo-night-light'] .token.selector,
@@ -39,12 +39,12 @@
 }
 
 [data-theme='tokyo-night-light'] .token.inserted {
-  color: #485e30;
+  color: #40542b;
   background: rgba(72, 94, 48, 0.12);
 }
 
 [data-theme='tokyo-night-light'] .token.deleted {
-  color: #8c4351;
+  color: #7b3b47;
   background: rgba(140, 67, 81, 0.1);
 }
 
@@ -53,7 +53,7 @@
 [data-theme='tokyo-night-light'] .token.url,
 [data-theme='tokyo-night-light'] .language-css .token.string,
 [data-theme='tokyo-night-light'] .style .token.string {
-  color: #166775;
+  color: #14606d;
 }
 
 [data-theme='tokyo-night-light'] .token.atrule,
@@ -70,5 +70,5 @@
 [data-theme='tokyo-night-light'] .token.regex,
 [data-theme='tokyo-night-light'] .token.important,
 [data-theme='tokyo-night-light'] .token.variable {
-  color: #8f5e15;
+  color: #784f12;
 }

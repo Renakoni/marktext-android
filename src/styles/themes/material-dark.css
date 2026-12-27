@@ -91,17 +91,17 @@
   --float-border-color: rgba(0, 0, 0, 0.03);
   --float-shadow: var(--shadow-float);
   --link-color: #61afef;
-  --h1-color: #f48237;
+  --h1-color: #f58a43;
   --h2-color: #56b6c2;
-  --h3-color: #c678dd;
+  --h3-color: #cf8ee2;
   --h4-color: #98c379;
   --h5-color: #e5c07b;
   --h6-color: #61afef;
-  --blockquote-text-color: rgba(171, 178, 191, 0.7);
+  --blockquote-text-color: var(--text-muted);
   --blockquote-border-color: #f48237;
   /* Emphasis keeps the ink color — see graphite-light.css. */
   --strong-color: inherit;
   --em-color: inherit;
-  --list-marker-color: #f48237;
+  --list-marker-color: var(--h1-color);
   --hr-color: rgba(171, 178, 191, 0.3);
 }

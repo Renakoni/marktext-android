@@ -11,7 +11,7 @@
 [data-theme='cyberdream'] .token.prolog,
 [data-theme='cyberdream'] .token.doctype,
 [data-theme='cyberdream'] .token.cdata {
-  color: #7b8496;
+  color: var(--editor-note-color);
 }
 
 [data-theme='cyberdream'] .token.punctuation {
