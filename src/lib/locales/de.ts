@@ -451,6 +451,7 @@ export const de = {
   'settings.maintenance.cleanImagesAction': 'Bereinigen',
   'settings.maintenance.cleanImagesConfirm': 'Bereinigen',
   'settings.maintenance.cleanImagesUnavailable': 'Importierte Bilder im Android-App-Build bereinigen.',
+  'settings.maintenance.cleanImagesBlocked': 'Nicht alle Dokument- und Bildverweise konnten geprüft werden. Es wurden keine Bilder gelöscht. Bitte später erneut versuchen.',
   'settings.maintenance.cleanImagesUnreadable.one': '1 zuletzt verwendete Datei konnte nicht geprüft werden.',
   'settings.maintenance.cleanImagesUnreadable.other': '{count} zuletzt verwendete Dateien konnten nicht geprüft werden.',
   'settings.maintenance.cleanImagesNone': 'Nichts zu bereinigen.',
