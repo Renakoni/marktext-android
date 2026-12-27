@@ -60,7 +60,7 @@ const pageCapacity = ref(6)
 
 // Used for the first placement pass before the toolbar has rendered; the
 // update loop re-measures the real element right after it becomes visible.
-const FALLBACK_TOOLBAR_SIZE = { width: 211, height: 58 }
+const FALLBACK_TOOLBAR_SIZE = { width: 211, height: 54 }
 let frameId: number | null = null
 // Last non-collapsed editor selection, kept so commands can restore it if the
 // tap that pressed a toolbar button still managed to collapse the selection.
@@ -649,7 +649,7 @@ watch(
   display: flex;
   align-items: center;
   gap: 3px;
-  padding: 4px;
+  padding: 2px 4px;
   border: var(--hairline) solid var(--float-border-color);
   border-radius: var(--radius);
   background: var(--surface-raised);

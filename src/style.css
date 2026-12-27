@@ -2055,8 +2055,8 @@ textarea::placeholder {
 
 @media (max-width: 340px) {
   .top-bar {
-    padding-inline: 6px;
-    column-gap: 4px;
+    padding-inline: 4px;
+    column-gap: 2px;
   }
 }
 
