@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { installAndroidAppMock, type MockAndroidDocument, type MockCapacitorWindow } from './helpers/androidAppMock'
 import { chooseThisPhoneSaveDestination } from './helpers/saveAs'
-import { openLocalDraft } from './helpers/drafts'
+import { getStoredDraftMarkdown, openLocalDraft } from './helpers/drafts'
 
 const file = {
   sourceUri: 'content://test/workspace',
@@ -141,19 +141,24 @@ test('keeps a reading link under the finger when a draft finishes saving', async
   await openLocalDraft(page, {
     id: 'workspace-reading', title: /Walk/,
     markdown: '# Walk\n\nA path\n\n[Guide](https://example.org/guide)',
+    // Keep the idle timer out of the way while the menu triggers a blur save.
+    settings: { autoSaveDelay: 10 },
   })
   const host = page.getByTestId('editor-host')
+  const status = page.locator('.document-meta').getByRole('status')
   const paragraph = host.locator('p').filter({ hasText: 'Guide' }).first()
   const position = () => paragraph.evaluate(el => el.getBoundingClientRect().top)
   const start = await position()
   await host.getByText('A path', { exact: true }).click()
   await page.keyboard.press('End')
   await page.keyboard.insertText(' outside')
-  await expect(host).toContainText('outside')
+  await expect(status).toHaveText('Waiting to save')
   await page.getByTestId('editor-menu-button').click()
   await page.getByTestId('reading-mode-toggle-button').click()
   await expect(page.getByTestId('editor-action-sheet')).toBeHidden()
-  await expect(page.getByText('Autosaved locally', { exact: true })).toBeVisible()
+  await expect.poll(() => getStoredDraftMarkdown(page)).toContain('A path outside')
+  await expect(status).toHaveText('Autosaved locally')
+  await expect(status).toBeVisible()
   await expect(host.getByRole('link', { name: 'Guide' })).toBeInViewport()
   expect(Math.abs(await position() - start)).toBeLessThan(2)
 })
