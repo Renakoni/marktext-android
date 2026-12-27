@@ -17,6 +17,10 @@ def releaseSigningConfigured = missingReleaseSigningVariables.isEmpty()
 android {
     namespace = "io.github.renakoni.marktextandroid"
     compileSdk = rootProject.ext.compileSdkVersion
+    buildFeatures {
+        // Each build type has its own registered Google Drive OAuth client.
+        resValues = true
+    }
     defaultConfig {
         applicationId "io.github.renakoni.marktextandroid"
         minSdkVersion rootProject.ext.minSdkVersion
