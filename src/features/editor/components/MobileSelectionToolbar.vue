@@ -360,6 +360,23 @@ function onEditorContextMenu(event: MouseEvent) {
   scheduleUpdate()
 }
 
+function dismissFromKeyboard(event: KeyboardEvent) {
+  const host = props.host
+  if (!host || event.isComposing || event.defaultPrevented) return
+  event.preventDefault()
+  event.stopPropagation()
+  if (event.repeat) return
+
+  // Focus the scroll container. Restoring an editable caret here reopens
+  // the Android keyboard after a switch or hardware keyboard dismissal.
+  const selection = document.getSelection()
+  if (selection && host.contains(selection.anchorNode)) selection.removeAllRanges()
+  lastEditorSelectionRange = null
+  visible.value = false
+  host.focus({ preventScroll: true })
+  emit('dismissSelection', null)
+}
+
 function dismissSelectionAtPoint(x: number, y: number) {
   if (!props.host) {
     return
@@ -497,6 +514,7 @@ watch(
     role="toolbar"
     :aria-label="t('editor.selection.toolbarLabel')"
     data-testid="mobile-selection-toolbar"
+    @keydown.esc="dismissFromKeyboard"
     @touchstart.prevent
     @mousedown.prevent
     @click="selectedImage && $event.stopPropagation()"

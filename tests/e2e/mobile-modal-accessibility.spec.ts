@@ -135,6 +135,7 @@ test('incoming-open safety prompt isolates the unsaved editor', async ({ page })
 })
 
 test('delete and rename dialogs isolate the document home and bottom navigation', async ({ page }) => {
+  await installAndroidAppMock(page)
   await page.goto('/')
   await page.evaluate(() => {
     localStorage.clear()
@@ -147,6 +148,23 @@ test('delete and rename dialogs isolate the document home and bottom navigation'
   })
   await page.reload()
   await longPress(page, page.getByRole('button', { name: /Modal home draft/ }))
+
+  await expect(page.getByTestId('home-selection-count')).toHaveAccessibleName('1 selected')
+  const more = page.getByTestId('home-selection-menu')
+  await more.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('home-selection-share')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByTestId('home-selection-rename')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(more).toBeFocused()
+  await expect(more).toHaveAttribute('aria-expanded', 'false')
+  await more.click()
+  await expect(page.getByTestId('home-selection-share')).toBeFocused()
+  await page.evaluate(() => (window as MockCapacitorWindow).__emitCapacitorAppBackButton!())
+  await expect(more).toBeFocused()
+  await expect(more).toHaveAttribute('aria-expanded', 'false')
+  await expectBackgroundRestored(page)
 
   const deleteButton = page.getByTestId('home-selection-delete')
   await deleteButton.click()
@@ -166,6 +184,8 @@ test('delete and rename dialogs isolate the document home and bottom navigation'
   await expect(renameSheet).toHaveCount(0)
   await expect(page.getByTestId('home-selection-menu')).toBeFocused()
   await expectBackgroundRestored(page)
+  await page.evaluate(() => (window as MockCapacitorWindow).__emitCapacitorAppBackButton!())
+  await expect(page.getByTestId('home-selection-bar')).toBeHidden()
 })
 
 test('maintenance dialogs isolate settings navigation and restore the trigger', async ({ page }) => {

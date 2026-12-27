@@ -110,6 +110,32 @@ test('the editor title, toolbar and outline have reachable, distinct targets', a
   await checkTargets(outline.locator('button:visible'))
 })
 
+test('large text gives a full line to the settled save without shifting the editor', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 540 })
+  await page.addInitScript(() => localStorage.setItem('marktext-for-android:locale', 'zh-CN'))
+  await openLocalDraft(page, { id: 'large-save', title: /山路/, markdown: '# 山路\n\n步行' })
+  await page.addStyleTag({ content: 'html { font-size: 32px }' })
+  const line = page.getByTestId('editor-host').getByText('步行', { exact: true })
+  await line.click()
+  await page.keyboard.press('End')
+  const top = () => page.locator('.editor-pane').evaluate(el => el.getBoundingClientRect().top)
+  const before = await top()
+  await page.keyboard.insertText('一公里')
+  await expect(page.locator('.document-meta p')).toHaveText('已自动保存到本地')
+  expect(await top()).toBe(before)
+  for (const width of [360, 320]) {
+    await page.setViewportSize({ width, height: 540 })
+    await expect(page.getByTestId('outline-open-button')).toHaveCount(width === 360 ? 1 : 0)
+    await checkTargets(page.locator('.top-bar button:visible'))
+    const clipped = await page.locator('.document-meta > *').evaluateAll(items =>
+      items.filter(el => el.scrollWidth > el.clientWidth).map(el => el.textContent),
+    )
+    expect(clipped).toEqual([])
+  }
+  await page.getByTestId('document-info-button').click()
+  await expect(page.getByTestId('editor-action-sheet')).toBeVisible()
+})
+
 test('pressing near the edge keeps the full action under the pointer', async ({ page }) => {
   await newBlankDocument(page)
   const search = page.getByTestId('search-open-button')

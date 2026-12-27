@@ -145,6 +145,54 @@ test('keeps enlarged Chinese mode and status labels intact across the outline br
   await checkWidths()
 })
 
+test('exposes only the settled autosave to a live region', async ({ page }) => {
+  await openLocalDraft(page, {
+    id: 'spoken-save', title: /Walk/, markdown: '# Walk\n\nAlong the path',
+  })
+  const status = page.locator('.document-meta p')
+  const spoken = page.locator('.document-meta [role=status]')
+  await page.getByTestId('editor-host').getByText('Along the path', { exact: true }).click()
+  await page.keyboard.press('End')
+  await spoken.evaluate(el => {
+    new MutationObserver(() => {
+      if (el.textContent) el.dataset.spoken = (el.dataset.spoken || '') + el.textContent
+    }).observe(el, { subtree: true, characterData: true, childList: true })
+  })
+  await page.keyboard.insertText(' by')
+  await expect(status).toHaveText('Autosaved locally')
+  await expect(spoken).toBeEmpty()
+  await page.keyboard.insertText(' the lake')
+  await expect(status).toHaveText('Autosaved locally')
+  await expect(spoken).toHaveText('Autosaved locally', { timeout: 8000 })
+  await expect(spoken).toHaveAttribute('data-spoken', 'Autosaved locally')
+})
+
+test('never announces a saved prefix while the IME still holds the rest', async ({ page }) => {
+  await openLocalDraft(page, { id: 'ime-save', title: /Walk/, markdown: '# Walk\n\nAlong' })
+  const line = page.getByTestId('editor-host').getByText('Along', { exact: true })
+  await line.click()
+  await page.keyboard.press('End')
+  await page.keyboard.insertText(' a')
+  const paragraph = page.locator('.mu-editor p').last()
+  await paragraph.dispatchEvent('compositionstart', { bubbles: true })
+  await page.keyboard.insertText(' path')
+  const status = page.locator('.document-meta p')
+  const spoken = status.getByRole('status')
+  await expect.poll(() => getStoredDraftMarkdown(page)).toMatch(/Along a\s*$/)
+  await expect(status).toHaveText('Editing')
+  await expect(spoken).toBeEmpty()
+  await paragraph.dispatchEvent('compositionend', { bubbles: true, data: ' path' })
+  await expect.poll(() => getStoredDraftMarkdown(page)).toContain('Along a path')
+  await expect(spoken).toHaveText('Autosaved locally', { timeout: 8000 })
+
+  // An IME can start and discard a new word without a document change.
+  await paragraph.dispatchEvent('compositionstart', { bubbles: true })
+  await expect(status).toHaveText('Editing')
+  await expect(spoken).toBeEmpty()
+  await paragraph.dispatchEvent('compositionend', { bubbles: true, data: '' })
+  await expect(status).toHaveText('Autosaved locally')
+})
+
 test('keeps a reading link under the finger when a draft finishes saving', async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 740 })
   await openLocalDraft(page, {
@@ -162,6 +210,7 @@ test('keeps a reading link under the finger when a draft finishes saving', async
   await page.keyboard.press('End')
   await page.keyboard.insertText(' outside')
   await expect(status).toHaveText('Waiting to save')
+  await expect(status.getByRole('status')).toBeEmpty()
   await page.getByTestId('editor-menu-button').click()
   await page.getByTestId('reading-mode-toggle-button').click()
   await expect(page.getByTestId('editor-action-sheet')).toBeHidden()
@@ -228,13 +277,22 @@ test('keeps the document usable under translated warnings and enlarged controls'
   await page.addInitScript(() => localStorage.setItem('marktext-for-android:locale', 'fr'))
   await blockDraftWrites(page)
   await openFile(page, { writeError: { code: 'DOCUMENT_PERMISSION_LOST', message: 'internal' } })
-  await page.getByTestId('editor-host').click()
-  await page.keyboard.insertText('latest')
-  await page.getByTestId('back-button').click()
-  await page.getByTestId('cancel-exit-button').click()
+  const host = page.getByTestId('editor-host')
+  await host.getByText('Keep this line visible.', { exact: true }).click()
+  await page.keyboard.press('End')
+  await page.keyboard.insertText(' latest')
+  await expect(host).toContainText('Keep this line visible. latest')
+  const back = page.getByTestId('back-button')
+  await back.click()
+  const prompt = page.getByTestId('android-exit-prompt')
+  await expect(prompt.getByTestId('prompt-save-copy-button')).toBeFocused()
+  await prompt.getByTestId('cancel-exit-button').click()
+  await expect(back).toBeFocused()
   await page.getByTestId('editor-menu-button').click()
   await page.getByTestId('share-document-button').click()
-  await expect(page.locator('.workspace-notice [role="status"]')).toHaveCount(2)
+  await expect(page.getByTestId('save-issue')).toHaveRole('alert')
+  await expect(page.locator('.workspace-notice [role="status"]')).toHaveCount(1)
+  await expect(page.locator('.document-meta [role=status]')).toBeEmpty()
   await page.evaluate(() => (window as MockCapacitorWindow).__emitAndroidImeVisibility!(true))
   const body = page.locator('.editor-pane')
   await page.setViewportSize({ width: 712, height: 97 })
@@ -251,7 +309,7 @@ test('keeps the document usable under translated warnings and enlarged controls'
   const save = page.locator('.workspace-notice button').first()
   await save.scrollIntoViewIfNeeded()
   await expect(save).toBeInViewport({ ratio: 1 })
-  await expect(page.getByTestId('editor-host')).toContainText('latest')
+  await expect(host).toContainText('Keep this line visible. latest')
 })
 
 test('keeps the selection and visible paragraph on menu dismissal in both rendered modes', async ({ page }) => {
@@ -366,6 +424,7 @@ for (const recovered of [true, false]) {
     const issue = page.getByTestId('save-issue')
     const protection = recovered ? 'Recovery draft saved' : 'Changes only in this window'
     await expect(issue).toContainText(protection)
+    await expect(issue).toHaveAccessibleName('Save failed ' + protection)
     await expect(issue).not.toContainText('private detail')
     await page.getByTestId('editor-menu-button').click()
     await page.getByTestId('share-document-button').click()

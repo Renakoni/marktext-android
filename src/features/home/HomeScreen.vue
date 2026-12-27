@@ -9,6 +9,8 @@ import { HOME_TABS, type HomeTab } from './homeNavigation'
 import { SETTINGS_PAGES, type SettingsPage } from '../settings/settingsNavigation'
 import type { AdvancedMaintenanceActionHandler } from '../settings/advancedSettings'
 
+const selectionMenuOpen = defineModel<boolean>('selectionMenuOpen', { required: true })
+
 interface Props {
   activeTab: HomeTab
   settingsPage: SettingsPage
@@ -97,6 +99,7 @@ watch(
     <div ref="homeMain" class="home-main">
       <DocumentHome
         v-if="activeTab === HOME_TABS.DOCUMENTS"
+        v-model:selection-menu-open="selectionMenuOpen"
         :continue-document="continueDocument"
         :pinned-documents="pinnedDocuments"
         :earlier-documents="earlierDocuments"

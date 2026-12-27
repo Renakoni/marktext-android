@@ -76,6 +76,45 @@ async function selectParagraph(page: Page, needle: string) {
   }, needle)
 }
 
+test('keeps numbers and URLs intact when copying a right-to-left paragraph', async ({ page }) => {
+  const text = 'رحلة 42 https://example.org/maps/12?x=3 بعد 2026'
+  const markdown = '# مسار 2026\n\n' + text
+  await page.addInitScript(() => localStorage.setItem('marktext-for-android:locale', 'de'))
+  await page.setViewportSize({ width: 320, height: 640 })
+  await openLocalDraft(page, {
+    id: 'rtl-copy', markdown, title: /2026/, settings: { textDirection: 'rtl' },
+  })
+  const host = page.getByTestId('editor-host')
+  await expect(page.locator('.top-bar')).toHaveCSS('direction', 'ltr')
+  await expect(host.locator('.mu-paragraph').first()).toHaveCSS('direction', 'rtl')
+  const url = host.locator('a.mu-auto-link-extension')
+  await expect(url).toHaveText('https://example.org/maps/12?x=3')
+  await expect(url).toHaveCSS('unicode-bidi', 'isolate')
+  await expect(url).toHaveCSS('direction', 'ltr')
+  await selectParagraph(page, 'رحلة')
+  const toolbar = page.getByTestId('mobile-selection-toolbar')
+  await expect(toolbar).toBeInViewport({ ratio: 1 })
+  await expect(toolbar).toHaveCSS('direction', 'ltr')
+  expect(await page.evaluate(() => document.getSelection()?.toString())).toBe(text)
+  await toolbar.getByTestId('selection-command-copy').tap()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(text)
+  await expect(toolbar).toBeHidden()
+  expect(await getStoredDraftMarkdown(page)).toBe(markdown)
+})
+
+test('Escape dismisses the selection toolbar without focusing the editable surface', async ({ page }) => {
+  await openDraft(page)
+  await selectParagraph(page, 'Alpha bravo')
+  const toolbar = page.getByTestId('mobile-selection-toolbar')
+  await expect(toolbar).toBeVisible()
+  await toolbar.getByTestId('selection-command-copy').focus()
+  await expect(toolbar).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(toolbar).toBeHidden()
+  await expect(page.getByTestId('editor-host')).toBeFocused()
+  await expect(page.getByTestId('editor-host').locator('.mu-editor')).not.toBeFocused()
+})
+
 test('copy places the selected text on the real clipboard', async ({ page }) => {
   await openDraft(page)
   await page.evaluate(() => navigator.clipboard.writeText('sentinel-before-copy'))

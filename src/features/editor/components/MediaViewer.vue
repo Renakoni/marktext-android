@@ -127,7 +127,7 @@ onBeforeUnmount(() => {
       >
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
       </button>
-      <strong>{{ media.label }}</strong>
+      <strong dir="auto">{{ media.label }}</strong>
       <button
         v-if="canShare"
         class="icon-button share-png"
@@ -198,8 +198,15 @@ onBeforeUnmount(() => {
       >
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
       </button>
-      <button class="viewer-fit" type="button" :aria-label="t('editor.viewer.fit')" data-testid="viewer-fit" @click="reset">
-        {{ Math.round(view.scale * 100) }}%
+      <button
+        class="viewer-fit"
+        type="button"
+        :aria-label="t('editor.viewer.fit')"
+        aria-describedby="viewer-zoom-level"
+        data-testid="viewer-fit"
+        @click="reset"
+      >
+        <span id="viewer-zoom-level">{{ Math.round(view.scale * 100) }}%</span>
       </button>
       <button
         class="icon-button"
