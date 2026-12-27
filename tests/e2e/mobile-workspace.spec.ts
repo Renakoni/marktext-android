@@ -119,21 +119,30 @@ test('leaves room for both inputs with a long translated no-match count', async 
   }
 })
 
-test('keeps enlarged Chinese mode and status labels intact at 320px', async ({ page }) => {
+test('keeps enlarged Chinese mode and status labels intact across the outline breakpoint', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 609 })
   await page.addInitScript(() => localStorage.setItem('marktext-for-android:locale', 'zh-CN'))
   await openLocalDraft(page, { id: 'large-labels', title: /山地城市/, markdown: '# 山地城市\n\n路线' })
   await page.addStyleTag({ content: '.document-meta { font-size: 24px } .mode-action { font-size: 30px }' })
   const labels = page.locator('.document-meta > *')
-  const clipped = () => labels.evaluateAll(items => items.filter(el => el.scrollWidth > el.clientWidth).length)
+  const checkWidths = async () => {
+    for (const width of [360, 320]) {
+      await page.setViewportSize({ width, height: 609 })
+      await expect(page.getByTestId('outline-open-button')).toHaveCount(width === 360 ? 1 : 0)
+      const clipped = await labels.evaluateAll(items =>
+        items.filter(el => el.scrollWidth > el.clientWidth).map(el => el.textContent),
+      )
+      expect(clipped, `clipped labels at ${width}px`).toEqual([])
+    }
+  }
   await expect(labels).toHaveText(['本地草稿', '就绪'])
-  expect(await clipped()).toBe(0)
+  await checkWidths()
   await page.getByTestId('document-info-button').click()
   const source = page.getByTestId('source-mode-toggle-button').locator('.editor-action-label')
   expect(await source.evaluate(el => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))).toBeLessThan(1.1)
   await page.getByTestId('reading-mode-toggle-button').click()
   await expect(labels).toHaveText(['阅读', '就绪'])
-  expect(await clipped()).toBe(0)
+  await checkWidths()
 })
 
 test('keeps a reading link under the finger when a draft finishes saving', async ({ page }) => {
