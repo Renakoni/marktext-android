@@ -1008,44 +1008,37 @@ textarea {
 }
 
 .document-heading h1 {
-  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 4px;
   margin: 0;
   color: var(--text);
   font-size: var(--ui-title-size);
   line-height: 1.35;
   font-weight: 600;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.document-heading h1 span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Android exposes the button's own bounds to TalkBack, ignoring pseudo-elements. */
 .document-heading button {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 100%;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   padding: 0;
   border: 0;
   background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: start;
-}
-
-.document-heading button::after {
-  content: '';
-  position: absolute;
-  inset: 0;
   border-radius: var(--radius-sm);
 }
 
-.document-heading button:focus-visible::after {
+.document-heading button:focus-visible {
   outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
-.document-heading button span {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  outline-offset: -2px;
 }
 
 .document-heading svg {
@@ -2031,10 +2024,21 @@ textarea {
 
 /* --------------------------------------------------------- breakpoints */
 
-@media (max-width: 340px) {
-  .top-bar {
+/* The outline action reappears at 360px. Preserve space for enlarged status text. */
+@media (max-width: 380px) {
+  .top-bar:not(.search-bar) {
     padding-inline: 4px;
-    column-gap: 2px;
+    column-gap: 0;
+  }
+
+  .top-bar .editor-actions {
+    gap: 0;
+  }
+}
+
+@media (max-width: 340px) {
+  .top-bar.search-bar {
+    padding-inline: 4px;
   }
 }
 

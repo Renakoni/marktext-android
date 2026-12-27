@@ -2,11 +2,10 @@ import { expect, test, type Locator } from '@playwright/test'
 import { installAndroidAppMock, longPress } from './helpers/androidAppMock'
 import { newBlankDocument, openLocalDraft } from './helpers/drafts'
 
-// Measure the interactive box, including the label or stretched title covering
-// its metadata. Scroll strips may clip a button until the user scrolls to it.
+// Scroll strips may clip a button until the user scrolls to it.
 async function checkTargets(controls: Locator) {
   const measurements = await controls.evaluateAll(nodes => nodes.map(node => {
-    const target = node.closest('label') ?? node.closest('.document-heading') ?? node
+    const target = node.closest('label') ?? node
     const { x, y, width, height } = target.getBoundingClientRect()
     const strip = node.closest('.toolbar-quick-strip, .toolbar-command-strip')?.getBoundingClientRect()
     const name = node.getAttribute('data-testid') || node.className
@@ -83,8 +82,10 @@ test('the editor title, toolbar and outline have reachable, distinct targets', a
   await checkTargets(tasks)
   await checkTargets(page.locator('.mu-code-copy:visible'))
   const title = page.getByTestId('document-info-button')
+  await expect(title).toHaveAccessibleName(/Trail/)
+  await expect(title).toHaveAccessibleDescription(/Ready/)
   const misses = await title.evaluate(button => {
-    const r = button.closest('.document-heading')!.getBoundingClientRect()
+    const r = button.getBoundingClientRect()
     const cx = r.left + r.width / 2
     const cy = r.top + r.height / 2
     return [[cx, r.top + 1], [cx, r.top + 47], [r.left + 1, cy], [r.right - 1, cy]]
