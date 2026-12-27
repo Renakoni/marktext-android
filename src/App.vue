@@ -1956,7 +1956,8 @@ async function saveForExit(snapshot: DocumentSnapshot) {
 
 async function showHome() {
   appLog.info('show recent home')
-  setSaveAsStatus('')
+  // An exit prompt may leave the same workspace and its delivery active.
+  saveAsStatus.value = ''
   closeEditorMenu()
   closeEditorToolbar()
   closeEditorOutline()
