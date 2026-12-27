@@ -11,11 +11,11 @@
 [data-theme='rose-pine-moon'] .token.prolog,
 [data-theme='rose-pine-moon'] .token.doctype,
 [data-theme='rose-pine-moon'] .token.cdata {
-  color: #6e6a86;
+  color: var(--editor-note-color);
 }
 
 [data-theme='rose-pine-moon'] .token.punctuation {
-  color: #908caa;
+  color: #9491ad;
 }
 
 [data-theme='rose-pine-moon'] .token.property,
@@ -44,7 +44,7 @@
 }
 
 [data-theme='rose-pine-moon'] .token.deleted {
-  color: #eb6f92;
+  color: #ed7f9e;
   background: rgba(235, 111, 146, 0.12);
 }
 
@@ -60,7 +60,7 @@
 [data-theme='rose-pine-moon'] .token.attr-value,
 [data-theme='rose-pine-moon'] .token.function,
 [data-theme='rose-pine-moon'] .token.class-name {
-  color: #3e8fb0;
+  color: #559cb9;
 }
 
 [data-theme='rose-pine-moon'] .token.keyword {

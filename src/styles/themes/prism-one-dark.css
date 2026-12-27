@@ -12,7 +12,7 @@
 [data-theme='one-dark'] .token.prolog,
 [data-theme='one-dark'] .token.doctype,
 [data-theme='one-dark'] .token.cdata {
-  color: #5c6370;
+  color: var(--editor-note-color);
 }
 
 [data-theme='one-dark'] .token.punctuation {
@@ -21,7 +21,7 @@
 
 [data-theme='one-dark'] .token.selector,
 [data-theme='one-dark'] .token.tag {
-  color: #e06c75;
+  color: #e9979d;
 }
 
 [data-theme='one-dark'] .token.property,
@@ -30,7 +30,7 @@
 [data-theme='one-dark'] .token.constant,
 [data-theme='one-dark'] .token.symbol,
 [data-theme='one-dark'] .token.attr-name {
-  color: #d19a66;
+  color: #d5a374;
 }
 
 [data-theme='one-dark'] .token.string,
@@ -41,12 +41,12 @@
 }
 
 [data-theme='one-dark'] .token.inserted {
-  color: #98c379;
+  color: #aed095;
   background: rgba(152, 195, 121, 0.15);
 }
 
 [data-theme='one-dark'] .token.deleted {
-  color: #d19a66;
+  color: #ddb48e;
   background: rgba(224, 108, 117, 0.15);
 }
 
@@ -55,21 +55,21 @@
 [data-theme='one-dark'] .token.url,
 [data-theme='one-dark'] .language-css .token.string,
 [data-theme='one-dark'] .style .token.string {
-  color: #56b6c2;
+  color: #5ebac5;
 }
 
 [data-theme='one-dark'] .token.atrule,
 [data-theme='one-dark'] .token.keyword {
-  color: #c678dd;
+  color: #d397e5;
 }
 
 [data-theme='one-dark'] .token.function,
 [data-theme='one-dark'] .token.class-name {
-  color: #61afef;
+  color: #69b3f0;
 }
 
 [data-theme='one-dark'] .token.regex,
 [data-theme='one-dark'] .token.important,
 [data-theme='one-dark'] .token.variable {
-  color: #c678dd;
+  color: #d397e5;
 }

@@ -59,6 +59,12 @@ export const THEME_CATALOG = [
     swatches: ['#faf4ed', '#907aa9', '#d7827e', '#575279'],
   },
   {
+    id: 'sea-glass',
+    label: 'Sea Glass',
+    appearance: 'light',
+    swatches: ['#f8fcfc', '#007470', '#225578', '#21383f'],
+  },
+  {
     id: 'solarized-light',
     label: 'Solarized Light',
     appearance: 'light',

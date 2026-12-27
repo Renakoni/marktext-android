@@ -885,6 +885,19 @@ function onToolbarPointerDownCapture() {
   display: none;
 }
 
+/* Six 44px commands, the expand handle and two 6px insets fit at 320px.
+   Longer custom command sets keep the strip's horizontal scrolling. */
+@media (max-width: 350px) {
+  .toolbar-quick-strip {
+    gap: 0;
+    padding-inline: 0;
+  }
+
+  .toolbar-quick-strip .toolbar-button {
+    padding-inline: 10px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .toolbar-group-menu {
     animation: none;

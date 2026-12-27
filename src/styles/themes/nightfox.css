@@ -92,7 +92,7 @@
   --float-border-color: rgba(0, 0, 0, 0.05);
   --float-shadow: var(--shadow-float);
   --link-color: #719cd6;
-  --h1-color: #c94f6d;
+  --h1-color: #d36f87;
   --h2-color: #dbc074;
   --h3-color: #81b29a;
   --h4-color: #63cdcf;
@@ -103,6 +103,6 @@
   /* Emphasis keeps the ink color — see graphite-light.css. */
   --strong-color: inherit;
   --em-color: inherit;
-  --list-marker-color: #c94f6d;
+  --list-marker-color: var(--h1-color);
   --hr-color: #29394d;
 }
