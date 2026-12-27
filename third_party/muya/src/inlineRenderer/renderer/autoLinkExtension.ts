@@ -14,9 +14,9 @@ export default function autoLinkExtension(
     const content = this.highlight(h, block, start, end, token);
     const hyperlink
         = linkType === 'www'
-            ? encodeURI(`http://${www}`)
+            ? `http://${www}`
             : linkType === 'url'
-                ? encodeURI(url)
+                ? url
                 : `mailto:${email}`;
 
     return [
