@@ -192,6 +192,10 @@ export class Muya {
         return this.options.readOnly;
     }
 
+    get isComposing(): boolean {
+        return this.editor.isComposing;
+    }
+
     get canMutate() {
         return !this.isReadOnly || this._documentUpdateDepth > 0;
     }
@@ -216,8 +220,9 @@ export class Muya {
             return;
         this._cancelReadingLink();
         if (readOnly)
-            this.editor.finishEditing();
-        this.flush();
+            this.finishEditing();
+        else
+            this.flush();
         const selected = this.hasFocus() ? this.getSelection() : null;
         this.editor.activeContentBlock = null;
         this.options.readOnly = readOnly;
@@ -327,6 +332,12 @@ export class Muya {
     // (e.g. a tab switch) so a same-frame keystroke isn't lost (#2938).
     flush() {
         this.editor.jsonState.flush();
+    }
+
+    /** Commit the last DOM composition before another surface takes over. */
+    finishEditing() {
+        this.editor.finishEditing();
+        this.flush();
     }
 
     getTOC(): ITocItem[] {

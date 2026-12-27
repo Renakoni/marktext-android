@@ -72,7 +72,7 @@ import {
   consumeEditorRecoveryHandoff,
   persistEditorRecoveryHandoff,
 } from './features/editor/editorRecoveryHandoff'
-import { renderMarkdownToPdfExportHtml } from './features/editor/pdfExportHtml'
+import { capturePdfRenderer } from './features/editor/pdfExportHtml'
 import {
   getAppBackButtonAction,
   getShowHomeAfterAndroidSaveAction,
@@ -1690,11 +1690,7 @@ const {
   // the workflows only ever see the shared create contract.
   createAndroidMarkdownDocument: createMarkdownDocumentAtChosenDestination,
   shareAndroidMarkdownDocument,
-  // The live editor instance carries the user's rendering settings
-  // (footnotes, super/subscript, GitLab compatibility, diagram options), so
-  // the PDF renders with editor parity.
-  renderPdfExportHtml: options =>
-    renderMarkdownToPdfExportHtml({ ...options, muya: getEditor() }),
+  capturePdfRenderer: () => capturePdfRenderer(getEditor()),
   exportAndroidMarkdownPdf,
   getPdfTextDirection: () => appearanceTextSettings.value.textDirection,
   getAndroidDocumentUserMessage,

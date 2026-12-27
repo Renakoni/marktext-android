@@ -15,6 +15,7 @@ function createFakeMuyaEditor(markdown: string) {
   return {
     markdown,
     domNode,
+    isComposing: false,
     flush: vi.fn(),
     focus: vi.fn(),
     getMarkdown() {
@@ -270,6 +271,37 @@ describe('editorSession', () => {
     // …and is re-established by the new initialization.
     expect(harness.session.getEditorMarkdownSnapshot()).toBe('second')
     expect(harness.session.editorReady.value).toBe(true)
+  })
+
+  it('versions text independently of the view and invalidates snapshots on reopen', async () => {
+    let source: string | null = null
+    const { session, createdEditors } = createHarness({ getMarkdownOverride: () => source })
+    expect(session.captureEditorSnapshot()).toBeNull()
+    await session.openEditor('draft')
+    const first = session.captureEditorSnapshot()!
+    expect(first).toMatchObject({ surface: 'editing', revision: 0, markdown: 'draft' })
+    expect(Object.isFrozen(first)).toBe(true)
+    createdEditors[0].isComposing = true
+    expect(session.captureEditorSnapshot()).toMatchObject({ pendingComposition: true, revision: 0 })
+    createdEditors[0].isComposing = false
+    Object.assign(createdEditors[0], { isReadOnly: true })
+    expect(session.captureEditorSnapshot()).toMatchObject({ surface: 'reading', revision: 0 })
+    Object.assign(createdEditors[0], { isReadOnly: false })
+    source = 'draft'
+    expect(session.captureEditorSnapshot()).toMatchObject({ surface: 'source', revision: 0 })
+    source = 'next'
+    const second = session.captureEditorSnapshot()!
+    expect(second).toMatchObject({ editorGeneration: first.editorGeneration, revision: 1, markdown: 'next' })
+    expect(first.markdown).toBe('draft')
+    source = ''
+    expect(session.captureEditorSnapshot()).toMatchObject({ revision: 2, markdown: '' })
+    source = null
+    await session.openEditor('draft')
+    const reopened = session.captureEditorSnapshot()!
+    expect(reopened.editorGeneration).not.toBe(first.editorGeneration)
+    expect(reopened.revision).toBe(0)
+    session.destroyEditor()
+    expect(session.captureEditorSnapshot()).toBeNull()
   })
 
   it('reads snapshots and syncs the document state from the editor', async () => {
