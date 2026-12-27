@@ -1,6 +1,9 @@
 /* Android writing surface. Muya's stylesheet arrives with the lazy editor
    import, so use the host boundary for overrides shared by read and edit. */
-.mu-editor .mu-container p.mu-paragraph {
+
+/* A Markdown hard break can carry trailing spaces. Pretty wrapping can
+   otherwise add an extra visual row before the explicit newline. */
+.mu-editor .mu-container p.mu-paragraph:not(:has(.mu-hard-line-break, .mu-soft-line-break)) {
   text-wrap: pretty;
 }
 
