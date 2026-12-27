@@ -75,16 +75,26 @@ export async function openLocalDraft(
 }
 
 export function getDraftStorage(page: Page) {
-  return page.evaluate(key => localStorage.getItem(key) ?? '', DRAFTS_STORAGE_KEY)
+  return page.evaluate(async key => {
+    const raw = localStorage.getItem(key)
+    if (raw !== 'indexeddb:v1') return raw ?? ''
+    const module = '/src/lib/indexedDrafts.ts'
+    const { indexedDraftSnapshot } = await import(module)
+    return await indexedDraftSnapshot() as string
+  }, DRAFTS_STORAGE_KEY)
 }
 
-export function getStoredDraftMarkdown(page: Page) {
-  return page.evaluate(key => {
-    const raw = localStorage.getItem(key)
-    if (!raw) {
-      return ''
-    }
-    const [draft] = JSON.parse(raw) as Array<{ markdown: string }>
-    return draft?.markdown ?? ''
-  }, DRAFTS_STORAGE_KEY)
+export async function getDocumentStorage(page: Page) {
+  const drafts = await getDraftStorage(page)
+  const recentDocuments = await page.evaluate(
+    () => localStorage.getItem('marktext-for-android:recent-documents') ?? '',
+  )
+  return { drafts, recentDocuments }
+}
+
+export async function getStoredDraftMarkdown(page: Page) {
+  const raw = await getDraftStorage(page)
+  if (!raw) return ''
+  const [draft] = JSON.parse(raw) as Array<{ markdown: string }>
+  return draft?.markdown ?? ''
 }

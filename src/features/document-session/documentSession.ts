@@ -42,8 +42,9 @@ export async function saveBeforeLeaving(
     const saved = await save(snapshot)
     if (!isCurrent()) return null
     const current = readSnapshot()
-    if (!current || current.pendingComposition || !sameTarget(snapshot, current)) return null
+    if (!current || current.pendingComposition) return null
     if (sameRevision(snapshot, current)) return { saved, snapshot }
+    if (!sameTarget(snapshot, current)) return null
     snapshot = current
   }
   return null

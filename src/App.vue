@@ -1541,7 +1541,7 @@ function persistAndroidRecentDocuments(nextDocuments: RecentDocumentRecord[]) {
     const stored = writeStoredAndroidRecentDocuments(nextDocuments)
     if (stored) {
       androidRecentDocuments.value = stored
-      if (!draftReadFailed) requestAndroidDocumentGrantCleanup()
+      requestAndroidDocumentGrantCleanup()
       return
     }
   } catch (error) {
@@ -2429,7 +2429,7 @@ onMounted(async () => {
 
   // Releases grants left pending by a previous session (for example the app
   // was killed between a recents mutation and its cleanup call).
-  if (!draftReadFailed && recentIndexComplete) requestAndroidDocumentGrantCleanup()
+  requestAndroidDocumentGrantCleanup()
 
   // Restore the only copy of a temporary document before a launch Intent can
   // arrive. Incoming opens must preserve it even while the editor is mounting.

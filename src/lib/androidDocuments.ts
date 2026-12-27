@@ -168,8 +168,8 @@ interface AndroidDocumentsPlugin {
   getImportedImageDirectory(): Promise<{ fileUri: string; webBaseUri?: string }>
   getImportedImageStorageStats(): Promise<{ fileCount: number; bytes: number }>
   cleanupImportedImages(options: {
-    referencedFileNames: string[]
-    managedFileNames: string[]
+    referencedFileNames: readonly string[]
+    managedFileNames: readonly string[]
   }): Promise<{
     fileCount: number
     bytes: number
@@ -178,7 +178,7 @@ interface AndroidDocumentsPlugin {
     failedFileCount: number
   }>
   cleanupDocumentGrants(options: {
-    referencedUris: string[]
+    referencedUris: readonly string[]
   }): Promise<{
     grantCount: number
     releasedGrantCount: number
@@ -331,14 +331,7 @@ export async function cleanupAndroidDocumentGrants(
   referencedUris: readonly string[],
 ): Promise<AndroidDocumentGrantCleanupResult> {
   ensureAndroidDocumentsAvailable()
-  const result = await AndroidDocuments.cleanupDocumentGrants({
-    referencedUris: [...new Set(referencedUris)],
-  })
-  return {
-    grantCount: result.grantCount,
-    releasedGrantCount: result.releasedGrantCount,
-    failedReleaseCount: result.failedReleaseCount,
-  }
+  return AndroidDocuments.cleanupDocumentGrants({ referencedUris })
 }
 
 export async function addAndroidOpenWithDocumentListener(
@@ -380,7 +373,15 @@ export function getAndroidDocumentUserMessage(error: unknown) {
 
   // Provider-neutral: the same codes flow from OneDrive and Google Drive.
   if (code === 'CLOUD_NOT_CONNECTED' || code === 'CLOUD_AUTH_EXPIRED') {
-    return 'Sign in to the cloud account to open this document.'
+    return 'Sign in to the cloud account again. Save a copy first if you have unsaved changes.'
+  }
+
+  if (code === 'CLOUD_ACCOUNT_CHANGED') {
+    return 'The cloud account changed. Save a copy or reopen this file with the original account.'
+  }
+
+  if (code === 'CLOUD_PERMISSION_DENIED') {
+    return 'You no longer have permission for this item. Check access or save a copy elsewhere.'
   }
 
   if (code === 'CLOUD_AUTH_FAILED' || code === 'CLOUD_AUTH_CANCELED') {
@@ -400,7 +401,11 @@ export function getAndroidDocumentUserMessage(error: unknown) {
   }
 
   if (code === 'CLOUD_DOCUMENT_CONFLICT') {
-    return 'This document changed in the cloud since it was opened.'
+    return 'This document changed in the cloud. Save a copy before reopening the latest version.'
+  }
+
+  if (code === 'CLOUD_VERSION_MISSING') {
+    return 'Could not verify the cloud version. Save a copy before reopening the document.'
   }
 
   if (code === 'CLOUD_DOCUMENT_NOT_FOUND') {

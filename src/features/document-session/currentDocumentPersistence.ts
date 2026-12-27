@@ -147,8 +147,9 @@ export function createCurrentDocumentPersistence(
   }
 
   async function removeStoredDraft(id: string) {
+    const records = options.getCommittedDrafts()
+    if (records && !records.some(draft => draft.id === id)) return true
     const snapshot = captureCurrentDocument()
-    if (options.getCommittedDrafts() && !committedDraft(id)) return true
     try {
       await options.persistLocalDrafts(records => removeLocalDraft(records, id))
       return true
