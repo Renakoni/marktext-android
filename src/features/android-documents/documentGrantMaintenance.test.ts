@@ -5,11 +5,13 @@ import {
   createDocumentGrantSync,
 } from './documentGrantMaintenance'
 
+const complete = { referencesComplete: true, localDrafts: [] }
 const CLEAN_RESULT = { grantCount: 3, releasedGrantCount: 0, failedReleaseCount: 0 }
 
 describe('collectReferencedDocumentUris', () => {
   it('unions the current document with recents, dropping nulls and duplicates', () => {
     const referenced = collectReferencedDocumentUris({
+      localDrafts: [],
       currentDocument: { sourceUri: 'content://docs/current' },
       recentDocuments: [
         { sourceUri: 'content://docs/b' },
@@ -29,6 +31,7 @@ describe('collectReferencedDocumentUris', () => {
   it('handles a local-draft current document', () => {
     expect(
       collectReferencedDocumentUris({
+        localDrafts: [],
         currentDocument: { sourceUri: null },
         recentDocuments: [],
       }),
@@ -42,7 +45,7 @@ describe('createDocumentGrantSync', () => {
     const sync = createDocumentGrantSync({ cleanup, isAvailable: () => false })
 
     await expect(
-      sync({ currentDocument: { sourceUri: 'content://docs/a' }, recentDocuments: [] }),
+      sync({ ...complete, currentDocument: { sourceUri: 'content://docs/a' }, recentDocuments: [] }),
     ).resolves.toBeNull()
     expect(cleanup).not.toHaveBeenCalled()
   })
@@ -52,18 +55,21 @@ describe('createDocumentGrantSync', () => {
     const sync = createDocumentGrantSync({ cleanup, isAvailable: () => true })
 
     const result = await sync({
+      ...complete,
       currentDocument: { sourceUri: 'content://docs/current' },
-      recentDocuments: [{ sourceUri: 'content://docs/a' }],
+      localDrafts: [{ id: 'android-recovery:content://docs/b' }, { id: 'android-recovery:cloud:onedrive:2' }],
+      recentDocuments: [{ sourceUri: 'content://docs/a' }, { sourceUri: 'cloud:onedrive:1' }],
     })
 
     expect(result).toEqual(CLEAN_RESULT)
-    expect(cleanup).toHaveBeenCalledWith(['content://docs/a', 'content://docs/current'])
+    expect(cleanup).toHaveBeenCalledWith(['content://docs/a', 'content://docs/b', 'content://docs/current'])
   })
 
   it('suppresses repeat calls for an unchanged referenced set', async () => {
     const cleanup = vi.fn().mockResolvedValue(CLEAN_RESULT)
     const sync = createDocumentGrantSync({ cleanup, isAvailable: () => true })
     const options = {
+      ...complete,
       currentDocument: { sourceUri: null },
       recentDocuments: [{ sourceUri: 'content://docs/a' }],
     }
@@ -73,15 +79,34 @@ describe('createDocumentGrantSync', () => {
     expect(cleanup).toHaveBeenCalledTimes(1)
   })
 
+  it('ignores a late cleanup result when deciding what to retry', async () => {
+    let resolveFirst!: (result: typeof CLEAN_RESULT) => void
+    const cleanup = vi.fn()
+      .mockReturnValueOnce(new Promise<typeof CLEAN_RESULT>(resolve => { resolveFirst = resolve }))
+      .mockResolvedValue(CLEAN_RESULT)
+    const sync = createDocumentGrantSync({ cleanup, isAvailable: () => true })
+    const empty = { ...complete, currentDocument: { sourceUri: null }, recentDocuments: [] }
+    const first = sync(empty)
+    await sync({ ...empty, currentDocument: { sourceUri: 'content://docs/new' } })
+    resolveFirst(CLEAN_RESULT)
+    await first
+
+    await sync(empty)
+    expect(cleanup).toHaveBeenCalledTimes(3)
+    expect(cleanup).toHaveBeenLastCalledWith([])
+  })
+
   it('fires again when the referenced set changes', async () => {
     const cleanup = vi.fn().mockResolvedValue(CLEAN_RESULT)
     const sync = createDocumentGrantSync({ cleanup, isAvailable: () => true })
 
     await sync({
+      ...complete,
       currentDocument: { sourceUri: null },
       recentDocuments: [{ sourceUri: 'content://docs/a' }],
     })
     await sync({
+      ...complete,
       currentDocument: { sourceUri: null },
       recentDocuments: [{ sourceUri: 'content://docs/a' }, { sourceUri: 'content://docs/b' }],
     })
@@ -97,6 +122,7 @@ describe('createDocumentGrantSync', () => {
       .mockResolvedValue(CLEAN_RESULT)
     const sync = createDocumentGrantSync({ cleanup, isAvailable: () => true })
     const options = {
+      ...complete,
       currentDocument: { sourceUri: null },
       recentDocuments: [{ sourceUri: 'content://docs/a' }],
     }
@@ -117,6 +143,7 @@ describe('createDocumentGrantSync', () => {
       .mockResolvedValue(CLEAN_RESULT)
     const sync = createDocumentGrantSync({ cleanup, isAvailable: () => true })
     const options = {
+      ...complete,
       currentDocument: { sourceUri: null },
       recentDocuments: [{ sourceUri: 'content://docs/a' }],
     }

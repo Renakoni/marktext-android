@@ -11,7 +11,7 @@
 [data-theme='monokai-pro'] .token.prolog,
 [data-theme='monokai-pro'] .token.doctype,
 [data-theme='monokai-pro'] .token.cdata {
-  color: #727072;
+  color: var(--editor-note-color);
 }
 
 [data-theme='monokai-pro'] .token.punctuation {
@@ -22,12 +22,12 @@
 [data-theme='monokai-pro'] .token.tag,
 [data-theme='monokai-pro'] .token.constant,
 [data-theme='monokai-pro'] .token.symbol {
-  color: #ff6188;
+  color: #ff87a5;
 }
 
 [data-theme='monokai-pro'] .token.boolean,
 [data-theme='monokai-pro'] .token.number {
-  color: #ab9df2;
+  color: #afa2f3;
 }
 
 [data-theme='monokai-pro'] .token.selector,
@@ -44,7 +44,7 @@
 }
 
 [data-theme='monokai-pro'] .token.deleted {
-  color: #ff6188;
+  color: #ff9db5;
   background: rgba(255, 97, 136, 0.12);
 }
 
@@ -64,7 +64,7 @@
 }
 
 [data-theme='monokai-pro'] .token.keyword {
-  color: #ff6188;
+  color: #ff87a5;
 }
 
 [data-theme='monokai-pro'] .token.regex,

@@ -231,10 +231,10 @@ function appendPartialState(
         }
     }
 
-    // A block-quote or list endpoint is partially selected: carry only the
+    // A quote, footnote or list endpoint is partially selected: carry only the
     // selected side of the container, with the boundary item's own text
     // truncated to the caret, rather than the whole container/item.
-    if (/github-alert|block-quote|bullet-list|order-list|task-list/.test(outBlock!.blockName)) {
+    if (/github-alert|block-quote|footnote|bullet-list|order-list|task-list/.test(outBlock!.blockName)) {
         const partial = buildPartialContainerState(outBlock, block, offset, position);
         if (partial.name === 'github-alert')
             copyState.push(...partial.children);

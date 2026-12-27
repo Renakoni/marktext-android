@@ -25,17 +25,18 @@ const { onModalKeydown } = useModalFocus({
 <template>
   <section
     ref="modalRoot"
-    class="draft-save-sheet"
+    class="draft-save-sheet editor-exit-sheet"
     role="dialog"
     aria-modal="true"
     aria-labelledby="incoming-open-title"
+    aria-describedby="incoming-open-description"
     tabindex="-1"
     data-testid="incoming-open-prompt"
     @keydown="onModalKeydown"
   >
     <div class="draft-save-panel">
       <h2 id="incoming-open-title">{{ t('editor.incomingOpen.title') }}</h2>
-      <p>{{ t('editor.incomingOpen.body', { name: incomingName }) }}</p>
+      <p id="incoming-open-description">{{ t('editor.incomingOpen.body', { name: incomingName }) }}</p>
       <div class="draft-save-actions">
         <button
           ref="keepButton"

@@ -1,6 +1,5 @@
 import {
   getSuggestedMarkdownFileName,
-  markDocumentSaveFailed,
   prepareMarkdownForSave,
   type MarkdownDocumentState,
 } from '../../lib/documentState'
@@ -29,10 +28,6 @@ interface WorkflowLogger {
 
 export type SaveLocalDraftToAndroidDocumentResult =
   | {
-      kind: 'empty'
-      status: 'Ready'
-    }
-  | {
       kind: 'canceled'
       status: 'Autosaved locally'
       reopenPrompt: boolean
@@ -54,7 +49,6 @@ export type SaveLocalDraftToAndroidDocumentResult =
     }
   | {
       kind: 'failed'
-      failedDocument: MarkdownDocumentState
       status: string
       reopenPrompt: boolean
       error: unknown
@@ -87,13 +81,6 @@ export async function saveLocalDraftToAndroidDocumentWorkflow({
   now = () => new Date().toISOString(),
   logger,
 }: SaveLocalDraftToAndroidDocumentWorkflowOptions): Promise<SaveLocalDraftToAndroidDocumentResult> {
-  if (!draftDocument.markdown.trim()) {
-    return {
-      kind: 'empty',
-      status: 'Ready',
-    }
-  }
-
   try {
     const markdownForSave = prepareMarkdownForSave(draftDocument.markdown, draftDocument, markdownSaveSettings)
     const suggestedName = getSuggestedMarkdownFileName(
@@ -115,6 +102,8 @@ export async function saveLocalDraftToAndroidDocumentWorkflow({
 
     const createdDocument = {
       ...document,
+      encoding: document.encoding ?? markdownSaveSettings.encoding,
+      hasEncodingBom: document.hasEncodingBom ?? draftDocument.hasEncodingBom,
       markdown: draftDocument.markdown,
     }
 
@@ -143,7 +132,10 @@ export async function saveLocalDraftToAndroidDocumentWorkflow({
 
     return {
       kind: 'saved',
-      savedDocument: createSavedDocumentStateFromAndroidDocument(createdDocument, savedAt),
+      savedDocument: createSavedDocumentStateFromAndroidDocument(
+        createdDocument, savedAt,
+        markdownSaveSettings.lineEnding === 'default' ? draftDocument.lineEnding : markdownSaveSettings.lineEnding,
+      ),
       createdDocument,
       removeLocalDraftId: draftDocument.id,
       canWrite: document.canWrite,
@@ -153,7 +145,6 @@ export async function saveLocalDraftToAndroidDocumentWorkflow({
     logger?.error('local draft save to Android document failed', error)
     return {
       kind: 'failed',
-      failedDocument: markDocumentSaveFailed(draftDocument, error),
       status: getAndroidDocumentUserMessage(error),
       reopenPrompt: reopenPromptOnCancel,
       error,

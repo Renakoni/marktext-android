@@ -4,7 +4,7 @@
  * Heritage: desktop MarkText ulysses theme — soft gray paper (#f3f3f3),
  * Ulysses blue #0c8bba, gentle single-hue ink, centered blue headings, a
  * filled gray blockquote panel, and a centered half-width dashed divider.
- * The structural signatures ride along below the palette; values are plain
+ * Layout lives in editor-typography.css. Palette values are plain
  * hex/rgba so every WebView the app can meet renders them identically.
  *
  * Product deviations from the desktop palette, matching the fixed themes:
@@ -75,7 +75,7 @@
   --editor-bg-color: var(--surface);
   --delete-color: #ff6969;
   --icon-color: rgba(101, 101, 101, 0.8);
-  --code-block-bg-color: #e7eef1;
+  --code-block-bg-color: #e8eff2;
   --table-border-color: #e0e0e0;
   --input-bg-color: #e9e9e9;
   --button-font-color: rgba(101, 101, 101, 0.85);
@@ -91,45 +91,17 @@
   --float-border-color: rgba(0, 0, 0, 0.03);
   --float-shadow: var(--shadow-float);
   --link-color: var(--accent);
-  /* Structural rule below centers headings in the theme blue; these keep
-     outline/list projections on the same hue. */
-  --h1-color: #0c8bba;
-  --h2-color: #0c8bba;
-  --h3-color: #0c8bba;
-  --h4-color: #0c8bba;
-  --h5-color: #0c8bba;
-  --h6-color: #0c8bba;
-  --blockquote-text-color: rgba(101, 101, 101, 0.65);
+  --h1-color: var(--accent);
+  --h2-color: var(--accent);
+  --h3-color: var(--accent);
+  --h4-color: var(--accent);
+  --h5-color: var(--accent);
+  --h6-color: var(--accent);
+  --blockquote-text-color: var(--editor-color);
   --blockquote-border-color: #0c8bba;
   /* Emphasis keeps the ink color — see graphite-light.css. */
   --strong-color: inherit;
   --em-color: inherit;
-  --list-marker-color: #0c8bba;
+  --list-marker-color: var(--h1-color);
   --hr-color: rgba(101, 101, 101, 0.1);
-}
-
-/* Ulysses structural signatures (mobile-safe subset of the desktop theme). */
-
-/* Every heading sits centered in the theme blue. */
-[data-theme='ulysses'] .mu-container h1,
-[data-theme='ulysses'] .mu-container h2,
-[data-theme='ulysses'] .mu-container h3,
-[data-theme='ulysses'] .mu-container h4,
-[data-theme='ulysses'] .mu-container h5,
-[data-theme='ulysses'] .mu-container h6 {
-  color: var(--theme-color);
-  text-align: center;
-}
-
-/* Blockquotes render as a filled panel instead of a bare bar. */
-[data-theme='ulysses'] .mu-container blockquote {
-  background: #e9e9e9;
-}
-
-/* The divider is a centered half-width dashed rule. */
-[data-theme='ulysses'] .mu-thematic-break:not(.mu-active)::before {
-  width: 50%;
-  left: 50%;
-  border-top: 2px dashed var(--editor-color-50);
-  transform: translateX(-50%) translateY(-50%);
 }

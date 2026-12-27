@@ -14,6 +14,7 @@ export interface AutosaveSchedulerOptions {
 }
 
 export interface AutosaveScheduler {
+  isSaveScheduled(): boolean
   canRunIdleLocalDraftAutosave(): boolean
   canRunIdleAndroidDocumentAutosave(): boolean
   scheduleDraftSave(): void
@@ -36,6 +37,11 @@ export function createAutosaveScheduler(options: AutosaveSchedulerOptions): Auto
   let draftSaveTimer: ReturnType<typeof setTimeout> | null = null
   let androidSaveTimer: ReturnType<typeof setTimeout> | null = null
 
+  function isSaveScheduled() {
+    return options.documentState.value.autosaveTarget === 'android-document'
+      ? androidSaveTimer !== null : draftSaveTimer !== null
+  }
+
   function canRunIdleLocalDraftAutosave() {
     return options.documentSettings.value.autoSave && options.canPersistLocalDrafts()
   }
@@ -53,7 +59,10 @@ export function createAutosaveScheduler(options: AutosaveSchedulerOptions): Auto
       clearTimeout(draftSaveTimer)
     }
 
-    draftSaveTimer = setTimeout(options.saveDraft, options.documentSettings.value.autoSaveDelayMs)
+    draftSaveTimer = setTimeout(() => {
+      draftSaveTimer = null
+      options.saveDraft()
+    }, options.documentSettings.value.autoSaveDelayMs)
   }
 
   function clearDraftSaveTimer() {
@@ -73,6 +82,7 @@ export function createAutosaveScheduler(options: AutosaveSchedulerOptions): Auto
     }
 
     androidSaveTimer = setTimeout(() => {
+      androidSaveTimer = null
       void options.saveAndroidDocument()
     }, options.documentSettings.value.autoSaveDelayMs)
   }
@@ -114,6 +124,7 @@ export function createAutosaveScheduler(options: AutosaveSchedulerOptions): Auto
   }
 
   return {
+    isSaveScheduled,
     canRunIdleLocalDraftAutosave,
     canRunIdleAndroidDocumentAutosave,
     scheduleDraftSave,

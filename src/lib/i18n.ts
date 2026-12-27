@@ -49,6 +49,7 @@ const MESSAGES: Record<AppLocale, Record<I18nKey, string>> = {
 const KNOWN_TEXT_MESSAGE_KEYS = {
   Ready: 'app.status.ready',
   Edited: 'app.status.edited',
+  'Waiting to save': 'app.status.savePending',
   'Autosaving locally': 'app.status.autosavingLocally',
   'Autosaved locally': 'app.status.autosavedLocally',
   'Autosave failed': 'app.status.autosaveFailed',
@@ -63,6 +64,9 @@ const KNOWN_TEXT_MESSAGE_KEYS = {
   'Exporting PDF': 'app.status.exportingPdf',
   'Opened temporarily': 'app.status.openedTemporarily',
   'Share sheet opened': 'app.status.shareSheetOpened',
+  'PDF share sheet opened': 'editor.workspace.pdfShared',
+  'Editing the saved copy': 'editor.workspace.editingCopy',
+  'This document changed in the cloud. Save a copy before reopening the latest version.': 'editor.workspace.conflictHint',
   'Saved to device. Kept local draft because Android did not grant long-term access.':
     'app.notice.transientAndroidSave',
   'Saved to device. Reopen it from Android to keep editing later.':

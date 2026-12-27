@@ -26,14 +26,17 @@ import {
   type ToolbarSyntaxOptions,
 } from '../../lib/mobileToolbarConfig'
 import { useI18n } from '../../lib/i18n'
+import type { AppBackButtonAction } from '../../lib/appExitDecisions'
+import type { EditorWorkspace } from './editorWorkspace'
 
 const props = defineProps<{
   documentTitle: string
-  status: string
+  workspace: EditorWorkspace
+  deliveryStatus: string
+  backAction: AppBackButtonAction
   editorReady: boolean
   editorFailed: boolean
-  showEditorActions: boolean
-  editorMenuOpen: boolean
+  recoveryReloadBlocked: boolean
   toolbarVisible: boolean
   toolbarExpanded: boolean
   toolbarPanel: MobileEditorToolbarPanel
@@ -43,30 +46,15 @@ const props = defineProps<{
   wordCount: number
   characterCount: number
   lineCount: number
-  canShare: boolean
-  canExportPdf: boolean
-  canSaveToDevice: boolean
-  canSaveCopy: boolean
   sharing: boolean
   exportingPdf: boolean
   savingToDevice: boolean
   savingCopy: boolean
-  linkSheetOpen: boolean
   linkText: string
   linkUrl: string
-  tableSheetOpen: boolean
   tableRows: number
   tableColumns: number
-  draftExitPromptOpen: boolean
-  draftCanSaveToDevice: boolean
-  draftCanKeepLocal: boolean
-  draftSaving: boolean
-  androidExitPromptOpen: boolean
-  androidExitMessage: string
-  androidCanSaveCopy: boolean
-  androidCanKeepRecovery: boolean
-  androidSaving: boolean
-  incomingOpenPromptOpen: boolean
+  exitMessage: string
   incomingOpenName: string
   textDirection: 'ltr' | 'rtl'
   editorStyleVars: CSSProperties
@@ -85,12 +73,9 @@ const props = defineProps<{
   searchReplaceValue: string
   searchCaseSensitive: boolean
   searchReplaceAllCount: number | null
-  outlineOpen: boolean
   outlineItems: OutlineItem[]
   resumeCardVisible: boolean
   resumeCardText: string
-  readingMode: boolean
-  sourceModeActive: boolean
   sourceText: string
   sourceEntryCaret: number
   /** False for setting-driven auto-entry: opening a document must not pop the keyboard. */
@@ -99,6 +84,9 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   back: []
+  'cancel-exit': []
+  'retry-save': []
+  'dismiss-delivery': []
   'retry-editor': []
   search: []
   'close-search': []
@@ -148,6 +136,7 @@ const emit = defineEmits<{
   'editor-host-change': [element: HTMLElement | null]
   'toggle-reading-mode': []
   'toggle-source-mode': [caret: { start: number, end: number } | null]
+  'source-blur': []
   'update:source-text': [value: string, caret: { start: number, end: number } | null]
 }>()
 
@@ -157,6 +146,23 @@ const editorHost = ref<HTMLElement | null>(null)
 // is the stable containment root for selection checks.
 const editorShell = ref<HTMLElement | null>(null)
 const { t } = useI18n()
+const readingMode = computed(() => props.workspace.mode === 'reading')
+const sourceModeActive = computed(() => props.workspace.mode === 'source')
+const editorMenuOpen = computed(() => props.backAction === 'close-editor-menu')
+const outlineOpen = computed(() => props.backAction === 'close-editor-outline')
+const linkSheetOpen = computed(() => props.backAction === 'close-link-sheet')
+const tableSheetOpen = computed(() => props.backAction === 'close-table-sheet')
+const draftExitPromptOpen = computed(() => props.backAction === 'close-local-draft-exit-prompt')
+const androidExitPromptOpen = computed(() => props.backAction === 'close-android-exit-prompt')
+const incomingOpenPromptOpen = computed(() => props.backAction === 'close-incoming-open-prompt')
+const deliveryNotice = computed(() => props.deliveryStatus === props.workspace.status ? '' : props.deliveryStatus)
+const compactBar = window.matchMedia('(max-width: 359px)')
+const compact = ref(compactBar.matches)
+function syncCompactBar() {
+  compact.value = compactBar.matches
+}
+compactBar.addEventListener('change', syncCompactBar)
+onBeforeUnmount(() => compactBar.removeEventListener('change', syncCompactBar))
 
 // Source code mode: the raw-Markdown textarea replacing the WYSIWYG surface.
 const sourceTextarea = ref<HTMLTextAreaElement | null>(null)
@@ -179,11 +185,11 @@ function onSourceInput(event: Event) {
 
 function onToggleSourceMode() {
   // Entering: no textarea caret exists yet. Exiting: hand the current one up.
-  emit('toggle-source-mode', props.sourceModeActive ? readSourceCaret() : null)
+  emit('toggle-source-mode', sourceModeActive.value ? readSourceCaret() : null)
 }
 
 watch(
-  () => props.sourceModeActive,
+  sourceModeActive,
   active => {
     if (!active) {
       return
@@ -217,14 +223,14 @@ const visibleQuickCommands = computed(() =>
 )
 const selectionToolbarSuspended = computed(
   () =>
-    props.editorMenuOpen ||
+    editorMenuOpen.value ||
     props.searchOpen ||
-    props.outlineOpen ||
-    props.linkSheetOpen ||
-    props.tableSheetOpen ||
-    props.draftExitPromptOpen ||
-    props.androidExitPromptOpen ||
-    props.incomingOpenPromptOpen,
+    outlineOpen.value ||
+    linkSheetOpen.value ||
+    tableSheetOpen.value ||
+    draftExitPromptOpen.value ||
+    androidExitPromptOpen.value ||
+    incomingOpenPromptOpen.value,
 )
 
 // Capture before image selection replaces the link's DOM and consumes the click.
@@ -232,7 +238,7 @@ function followModifiedLink(event: MouseEvent) {
   if (
     !event.isTrusted || event.defaultPrevented || event.button !== 0 ||
     !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey ||
-    !props.editorReady || props.sourceModeActive || selectionToolbarSuspended.value ||
+    !props.editorReady || sourceModeActive.value || selectionToolbarSuspended.value ||
     !(event.target instanceof Element) || event.target.closest('.mu-image-icon-close')
   ) {
     return
@@ -253,7 +259,7 @@ function followModifiedLink(event: MouseEvent) {
 const linkInsertDispatching = ref(false)
 const linkInsertSheet = ref<InstanceType<typeof LinkInsertSheet> | null>(null)
 const linkSheetBackgroundAriaHidden = computed(() =>
-  props.linkSheetOpen && !linkInsertDispatching.value ? 'true' : undefined,
+  linkSheetOpen.value && !linkInsertDispatching.value ? 'true' : undefined,
 )
 
 async function dispatchLinkInsert() {
@@ -269,7 +275,7 @@ async function dispatchLinkInsert() {
     emit('insert-link')
     await nextTick()
   } finally {
-    if (props.linkSheetOpen) {
+    if (linkSheetOpen.value) {
       linkInsertSheet.value?.focusInitialInput()
     }
     linkInsertDispatching.value = false
@@ -278,19 +284,19 @@ async function dispatchLinkInsert() {
 
 const searchInput = ref<HTMLInputElement | null>(null)
 const outlineButton = ref<HTMLButtonElement | null>(null)
+const menuButton = ref<HTMLButtonElement | null>(null)
 
 // Restore accessibility focus to the Outline trigger after the sheet closes
 // (any path: close button, scrim, Escape, Android Back, heading selection).
 // DOM focus only — a button focus never reopens the soft keyboard and never
 // touches Muya's cached editing selection.
 watch(
-  () => props.outlineOpen,
+  outlineOpen,
   (open, wasOpen) => {
     if (!open && wasOpen) {
       void nextTick(() => {
-        if (outlineButton.value?.isConnected) {
-          outlineButton.value.focus({ preventScroll: true })
-        }
+        const trigger = outlineButton.value ?? menuButton.value
+        trigger?.focus({ preventScroll: true })
       })
     }
   },
@@ -319,7 +325,7 @@ function rescueFocusAfterSheetClose(sheetTestId: string) {
 }
 
 watch(
-  () => props.tableSheetOpen,
+  tableSheetOpen,
   (open, wasOpen) => {
     if (!open && wasOpen) {
       rescueFocusAfterSheetClose('table-insert-sheet')
@@ -328,7 +334,7 @@ watch(
 )
 
 watch(
-  () => props.linkSheetOpen,
+  linkSheetOpen,
   (open, wasOpen) => {
     if (!open && wasOpen) {
       rescueFocusAfterSheetClose('link-insert-sheet')
@@ -560,10 +566,41 @@ onBeforeUnmount(() => {
         </svg>
       </button>
       <div class="document-heading">
-        <h1>{{ documentTitle }}</h1>
-        <p><span v-if="readingMode">{{ t('editor.actions.readingMode') }} · </span>{{ status }}</p>
+        <h1>
+          <button
+            v-if="editorReady"
+            type="button"
+            data-testid="document-info-button"
+            aria-haspopup="dialog"
+            aria-describedby="document-meta"
+            :aria-expanded="editorMenuOpen"
+            @click="emit('toggle-menu')"
+          >
+            <span dir="auto">{{ documentTitle }}</span>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
+          </button>
+          <template v-else>{{ documentTitle }}</template>
+        </h1>
+        <div id="document-meta" class="document-meta" :class="{ 'wrap-status': workspace.wrapStatus }">
+          <span :class="{ 'mode-label': readingMode || sourceModeActive }">
+            {{ readingMode ? t('editor.workspace.reading') : sourceModeActive ? t('editor.workspace.source') : workspace.location }}
+          </span>
+          <p role="status">{{ workspace.status }}</p>
+        </div>
       </div>
       <div v-if="editorReady" class="editor-actions">
+        <button
+          v-if="readingMode || sourceModeActive"
+          class="icon-button exit-mode-button"
+          type="button"
+          :aria-label="readingMode ? t('editor.actions.exitReadingMode') : t('editor.actions.exitSourceMode')"
+          :data-testid="readingMode ? 'exit-reading-mode-button' : 'exit-source-mode-button'"
+          @click="readingMode ? emit('toggle-reading-mode') : onToggleSourceMode()"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="m4 16 11.7-11.7a2 2 0 0 1 2.8 0l1.2 1.2a2 2 0 0 1 0 2.8L8 20l-5 1zM14 6l4 4" />
+          </svg>
+        </button>
         <button
           v-if="!sourceModeActive"
           class="icon-button"
@@ -579,7 +616,7 @@ onBeforeUnmount(() => {
           </svg>
         </button>
         <button
-          v-if="!sourceModeActive"
+          v-if="!sourceModeActive && !compact"
           ref="outlineButton"
           class="icon-button"
           type="button"
@@ -599,9 +636,10 @@ onBeforeUnmount(() => {
           </svg>
         </button>
         <button
-          v-if="showEditorActions"
+          ref="menuButton"
           class="icon-button"
           type="button"
+          aria-haspopup="dialog"
           :aria-label="t('editor.moreActions')"
           :aria-expanded="editorMenuOpen"
           data-testid="editor-menu-button"
@@ -612,6 +650,44 @@ onBeforeUnmount(() => {
             <circle cx="12" cy="12" r="1.6" />
             <circle cx="12" cy="19" r="1.6" />
           </svg>
+        </button>
+      </div>
+      <div
+        v-if="editorReady && (workspace.protection || deliveryNotice)"
+        class="workspace-notice"
+        :class="{ 'save-issue': workspace.protection }"
+      >
+        <div>
+          <div v-if="workspace.protection" id="save-protection" role="status" data-testid="save-issue">
+            {{ workspace.protection }}
+          </div>
+          <div v-if="deliveryNotice" role="status">{{ deliveryNotice }}</div>
+        </div>
+        <template v-if="workspace.protection">
+          <button
+            v-if="workspace.saveAction === 'save-copy'"
+            type="button"
+            aria-describedby="save-protection"
+            :disabled="savingCopy"
+            @click="emit('save-copy')"
+          >
+            {{ t('editor.actions.saveCopy') }}
+          </button>
+          <button v-else-if="workspace.canKeep" type="button" @click="emit('retry-save')">
+            {{ t('editor.failure.retry') }}
+          </button>
+          <button
+            v-else-if="workspace.saveAction === 'save-to-device'"
+            type="button"
+            aria-describedby="save-protection"
+            :disabled="savingToDevice"
+            @click="emit('save-to-device')"
+          >
+            {{ t('editor.actions.saveToDevice') }}
+          </button>
+        </template>
+        <button v-if="deliveryNotice" type="button" :aria-label="t('editor.workspace.dismiss')" @click="emit('dismiss-delivery')">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
         </button>
       </div>
     </header>
@@ -650,6 +726,7 @@ onBeforeUnmount(() => {
         autocorrect="off"
         spellcheck="false"
         @input="onSourceInput"
+        @blur="emit('source-blur')"
       />
 
       <!-- Non-modal offer: never blocks the editor, never scrolls on its own. -->
@@ -666,9 +743,12 @@ onBeforeUnmount(() => {
            the empty host, never a silent dead editor. -->
       <EditorFailurePanel
         v-if="editorFailed"
+        :protection="workspace.protection"
+        :reload-blocked="recoveryReloadBlocked"
         @retry="emit('retry-editor')"
         @back="emit('back')"
       />
+      <p v-else-if="!editorReady" class="editor-loading" role="status">{{ t('editor.workspace.loading') }}</p>
     </section>
 
     <MobileSelectionToolbar
@@ -703,7 +783,7 @@ onBeforeUnmount(() => {
     />
 
     <MobileEditorToolbar
-      v-if="toolbarVisible && !editorFailed && !sourceModeActive && !readingMode"
+      v-if="toolbarVisible && editorReady && workspace.mode === 'editing'"
       :aria-hidden="linkSheetBackgroundAriaHidden"
       :expanded="toolbarExpanded"
       :active-panel="toolbarPanel"
@@ -725,17 +805,15 @@ onBeforeUnmount(() => {
     <Transition name="editor-sheet">
       <EditorActionSheet
         v-if="editorMenuOpen"
-        :can-share="canShare"
-        :can-export-pdf="canExportPdf"
-        :can-save-to-device="canSaveToDevice"
-        :can-save-copy="canSaveCopy"
+        :document-title="documentTitle"
+        :workspace="workspace"
+        :compact="compact"
         :sharing="sharing"
         :exporting-pdf="exportingPdf"
         :saving-to-device="savingToDevice"
         :saving-copy="savingCopy"
-        :source-mode-active="sourceModeActive"
-        :reading-mode="readingMode"
         @close="emit('close-menu')"
+        @open-outline="emit('open-outline')"
         @toggle-reading-mode="emit('toggle-reading-mode')"
         @toggle-source-mode="onToggleSourceMode"
         @share="emit('share')"
@@ -783,9 +861,12 @@ onBeforeUnmount(() => {
     <Transition name="editor-sheet">
       <LocalDraftExitPrompt
         v-if="draftExitPromptOpen"
-        :can-save-to-device="draftCanSaveToDevice"
-        :can-keep-draft="draftCanKeepLocal"
-        :saving="draftSaving"
+        :can-save-to-device="workspace.saveAction === 'save-to-device'"
+        :can-keep-draft="workspace.canKeep"
+        :protection="workspace.protection"
+        :message="exitMessage"
+        :saving="savingToDevice"
+        @cancel="emit('cancel-exit')"
         @save-to-device="emit('save-draft-to-device')"
         @keep="emit('keep-local-draft')"
         @discard="emit('discard-local-draft')"
@@ -795,10 +876,12 @@ onBeforeUnmount(() => {
     <Transition name="editor-sheet">
       <AndroidExitPrompt
         v-if="androidExitPromptOpen"
-        :message="androidExitMessage"
-        :can-save-copy="androidCanSaveCopy"
-        :can-keep-recovery="androidCanKeepRecovery"
-        :saving="androidSaving"
+        :message="exitMessage"
+        :protection="workspace.protection"
+        :can-save-copy="workspace.saveAction === 'save-copy'"
+        :can-keep-recovery="workspace.canKeep"
+        :saving="savingCopy"
+        @cancel="emit('cancel-exit')"
         @save-copy="emit('save-android-copy')"
         @keep-recovery="emit('keep-android-recovery')"
         @discard="emit('discard-android-changes')"

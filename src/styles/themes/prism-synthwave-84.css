@@ -11,7 +11,7 @@
 [data-theme='synthwave-84'] .token.prolog,
 [data-theme='synthwave-84'] .token.doctype,
 [data-theme='synthwave-84'] .token.cdata {
-  color: #848bbd;
+  color: var(--editor-note-color);
 }
 
 [data-theme='synthwave-84'] .token.punctuation {

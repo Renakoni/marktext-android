@@ -4,24 +4,23 @@ import {
   type AndroidDocumentIntentListeners,
 } from './androidDocumentIntentListeners'
 import {
+  createAndroidDocumentOpenResult,
   createAndroidOpenWithDocumentEventAction,
   createAndroidShareDocumentEventAction,
   createImportedIncomingDocumentOpenResult,
   createSharedTextDocumentOpenResult,
-  getIncomingDocumentPreservationAction,
-  shouldKeepAndroidRecoveryAfterPreserveFailure,
-  type AndroidDocumentOpenSource,
+  type AndroidIncomingDocumentAction,
 } from './androidDocumentOpenWorkflow'
 import type {
   AndroidOpenWithDocumentEvent,
   AndroidShareDocumentEvent,
   OpenedAndroidDocument,
-  SharedAndroidDocument,
 } from '../../lib/androidDocuments'
-import type { AppScreen } from '../../lib/appExitDecisions'
-import type { MarkdownDocumentState } from '../../lib/documentState'
+import { saveBeforeLeaving, type DocumentOpenRequest } from '../document-session/documentSession'
+import { sameRevision, type DocumentSnapshot } from '../document-session/documentSnapshot'
 import { upsertLocalDraft, type LocalDraftRecord } from '../../lib/localDrafts'
-import type { SaveAndroidDocumentOptions } from '../document-session/currentDocumentPersistence'
+import type { DraftChange } from '../local-drafts/draftCommitQueue'
+import { isSaved, type DocumentSaveResult } from '../document-session/currentDocumentPersistence'
 
 interface OrchestrationLogger {
   info(message: string, context?: unknown): void
@@ -29,12 +28,7 @@ interface OrchestrationLogger {
   error(message: string, context?: unknown): void
 }
 
-/**
- * Whether the current document was durably preserved before replacing it with
- * an incoming one. `blocked` means it holds unsaved content that could not be
- * saved or recovered, so the editor must stay mounted and the user decides.
- */
-type IncomingPreservationResult = { kind: 'preserved' } | { kind: 'blocked' }
+type IncomingOpen = Exclude<AndroidIncomingDocumentAction, { kind: 'rejected' }>
 
 export interface BlockedIncomingOpenRequest {
   /** Display name of the incoming document, for the confirmation copy. */
@@ -45,39 +39,25 @@ export interface BlockedIncomingOpenRequest {
 
 export interface IncomingDocumentOrchestrationOptions {
   // App-owned state the incoming flows read and write.
-  currentScreen: Ref<AppScreen>
-  documentState: Ref<MarkdownDocumentState>
+  beginOpen: () => DocumentOpenRequest
+  hasDocument: () => boolean
+  isChoosingDestination: () => boolean
   localDrafts: Ref<LocalDraftRecord[]>
   homeNotice: Ref<string | null>
   status: Ref<string>
-  draftExitPromptOpen: Ref<boolean>
-  androidExitPromptOpen: Ref<boolean>
-  promptLocalDraftSaveOnExit: Ref<boolean>
-  currentAndroidDocumentCanWrite: Ref<boolean>
   sharedTextImportedMessage: string
   incomingFileImportedMessage: string
   openWithTemporaryAccessMessage: string
   shareTemporaryAccessMessage: string
-  // Collaborators that stay in App: shared open/save paths and editor chrome.
-  hasEditor: () => boolean
-  openEditor: (markdown: string) => Promise<void>
-  closeEditorMenu: () => void
-  closeEditorToolbar: () => void
-  openAndroidDocumentResult: (
-    document: OpenedAndroidDocument,
-    options?: { source?: AndroidDocumentOpenSource },
-  ) => Promise<void>
   // Marks imported images referenced by the incoming Markdown as protected
   // from cleanup: the external file keeps referencing them even after the
   // imported draft is deleted, so the protection registry — not the draft —
   // is what keeps them alive.
   protectIncomingDocumentImages: (document: OpenedAndroidDocument) => void
-  saveAndroidDocument: (options?: SaveAndroidDocumentOptions) => Promise<boolean>
-  saveDraft: () => boolean | Promise<boolean>
-  syncDocumentFromEditor: (markDirty: boolean, flushPending: boolean) => void
-  persistAndroidRecoveryDraft: (sourceUri: string, markdown: string) => boolean | Promise<boolean>
+  readExitSnapshot: () => DocumentSnapshot | null
+  saveSnapshot: (snapshot: DocumentSnapshot) => Promise<DocumentSaveResult>
   canPersistLocalDrafts: () => boolean
-  persistLocalDrafts: (drafts: LocalDraftRecord[]) => void | Promise<void>
+  persistLocalDrafts: (change: DraftChange) => void | Promise<void>
   // Called instead of replacing the editor when preservation was blocked: keep
   // the current editor mounted and let the user keep editing or discard + open.
   confirmIncomingOpenAfterBlockedPreserve: (request: BlockedIncomingOpenRequest) => void
@@ -93,6 +73,7 @@ export interface IncomingDocumentOrchestration {
   handleShareDocumentEvent(event: AndroidShareDocumentEvent): Promise<void>
   /** Resume the incoming-open queue after the blocked prompt is answered. */
   resolveIncomingDecision(): Promise<void>
+  resumeAfterSaveAs(): Promise<void>
 }
 
 /**
@@ -105,112 +86,41 @@ export function createIncomingDocumentOrchestration(
 ): IncomingDocumentOrchestration {
   let listeners: AndroidDocumentIntentListeners | null = null
 
-  async function openSharedTextDocument(document: SharedAndroidDocument) {
-    const openResult = createSharedTextDocumentOpenResult(document, {
-      sharedTextImportedMessage: options.sharedTextImportedMessage,
-      logger: options.documentLogger,
-    })
-
-    if (options.canPersistLocalDrafts()) {
-      await options.persistLocalDrafts(upsertLocalDraft(options.localDrafts.value, openResult.localDraft))
+  function prepareCandidate(action: IncomingOpen) {
+    if (action.kind === 'open-shared-text') {
+      return createSharedTextDocumentOpenResult(action.document, {
+        sharedTextImportedMessage: options.sharedTextImportedMessage,
+        logger: options.documentLogger,
+      })
     }
-    options.homeNotice.value = openResult.homeNotice
-    options.promptLocalDraftSaveOnExit.value = openResult.promptLocalDraftSaveOnExit
-    options.currentAndroidDocumentCanWrite.value = openResult.currentAndroidDocumentCanWrite
-    options.documentState.value = openResult.documentState
-    await options.openEditor(openResult.markdown)
-    options.status.value = openResult.statusAfterOpen
-  }
 
-  // Non-persistable incoming files land here: the one-shot grant cannot be
-  // remembered, so the content is imported as a named local draft — that is
-  // the durable history entry the URI can never be.
-  async function openImportedIncomingDocument(
-    document: OpenedAndroidDocument,
-    source: Extract<AndroidDocumentOpenSource, 'open-with' | 'share'>,
-  ) {
-    const openResult = createImportedIncomingDocumentOpenResult(document, {
+    if (action.remember) {
+      return createAndroidDocumentOpenResult(action.document, {
+        source: action.source,
+        logger: options.documentLogger,
+      })
+    }
+
+    // Without a durable grant, the named draft is the only reopenable copy.
+    options.protectIncomingDocumentImages(action.document)
+    return createImportedIncomingDocumentOpenResult(action.document, {
       existingDrafts: options.localDrafts.value,
       canPersistLocalDrafts: options.canPersistLocalDrafts(),
       incomingFileImportedMessage: options.incomingFileImportedMessage,
-      temporaryAccessMessage:
-        source === 'open-with'
-          ? options.openWithTemporaryAccessMessage
-          : options.shareTemporaryAccessMessage,
+      temporaryAccessMessage: action.source === 'open-with'
+        ? options.openWithTemporaryAccessMessage
+        : options.shareTemporaryAccessMessage,
       logger: options.documentLogger,
     })
-
-    options.protectIncomingDocumentImages(document)
-    if (openResult.localDraft && options.canPersistLocalDrafts()) {
-      await options.persistLocalDrafts(upsertLocalDraft(options.localDrafts.value, openResult.localDraft))
-    }
-    options.homeNotice.value = openResult.homeNotice
-    options.promptLocalDraftSaveOnExit.value = openResult.promptLocalDraftSaveOnExit
-    options.currentAndroidDocumentCanWrite.value = openResult.currentAndroidDocumentCanWrite
-    options.documentState.value = openResult.documentState
-    await options.openEditor(openResult.markdown)
-    options.status.value = openResult.statusAfterOpen
   }
 
-  async function preserveCurrentDocumentBeforeIncomingOpen(): Promise<IncomingPreservationResult> {
-    const preservationAction = getIncomingDocumentPreservationAction({
-      currentScreen: options.currentScreen.value,
-      hasEditor: options.hasEditor(),
-      autosaveTarget: options.documentState.value.autosaveTarget,
+  async function preserveCurrentDocument(request: DocumentOpenRequest): Promise<boolean> {
+    if (!options.hasDocument()) return true
+    const result = await saveBeforeLeaving(request.isCurrent, options.readExitSnapshot, async snapshot => {
+      const outcome = await options.saveSnapshot(snapshot)
+      return isSaved(outcome) || ('recovered' in outcome && outcome.recovered)
     })
-
-    if (preservationAction.kind === 'none') {
-      return { kind: 'preserved' }
-    }
-
-    options.appLogger.info('preserve current document before incoming Android document')
-
-    if (preservationAction.kind === 'save-android-document') {
-      options.syncDocumentFromEditor(options.documentState.value.isDirty, true)
-      const saved = await options.saveAndroidDocument({
-        waitForPendingSave: true,
-        persistRecoveryDraftOnFailure: false,
-      })
-
-      // Read the payload AFTER the awaited save. A `changed-during-save` result
-      // returns false while the editor already holds newer text than the
-      // snapshot the save used, so flush and re-read the current content — the
-      // recovery draft and the block decision must reflect the latest edits,
-      // never the pre-save snapshot.
-      options.syncDocumentFromEditor(options.documentState.value.isDirty, true)
-      const sourceUri = options.documentState.value.sourceUri
-      const markdown = options.documentState.value.markdown
-
-      // A blank snapshot can still be an unsaved deletion of previously
-      // persisted content. Only the save result proves that the current editor
-      // state reached the provider.
-      if (saved) {
-        return { kind: 'preserved' }
-      }
-
-      // The save failed with unsaved content: keep it as a recovery draft when
-      // we can. Only a durable recovery write counts as preserved.
-      if (
-        shouldKeepAndroidRecoveryAfterPreserveFailure(saved, sourceUri, markdown)
-        && sourceUri
-        && await options.persistAndroidRecoveryDraft(sourceUri, markdown)
-        && options.documentState.value.sourceUri === sourceUri
-        && options.documentState.value.markdown === markdown
-      ) {
-        return { kind: 'preserved' }
-      }
-
-      options.appLogger.warn('incoming open would drop unsaved Android document edits')
-      return { kind: 'blocked' }
-    }
-
-    // Local draft: saveDraft reports whether the content is durably safe.
-    if (await options.saveDraft()) {
-      return { kind: 'preserved' }
-    }
-
-    options.appLogger.warn('incoming open would drop an unsaved local draft')
-    return { kind: 'blocked' }
+    return result?.saved ?? false
   }
 
   // Incoming opens are serialized so two intents can never race or replace the
@@ -220,16 +130,20 @@ export function createIncomingDocumentOrchestration(
   // by resolveIncomingDecision when the user keeps or discards.
   let transactionActive = false
   let awaitingDecision = false
-  let queuedTransaction: (() => Promise<void>) | null = null
+  let queuedTransaction: IncomingOpen | null = null
 
-  function scheduleIncomingTransaction(transaction: () => Promise<void>) {
-    // Latest-wins: only the newest waiting intent survives.
-    queuedTransaction = transaction
+  function scheduleIncomingTransaction(action: AndroidIncomingDocumentAction) {
+    if (action.kind === 'rejected') {
+      options.homeNotice.value = action.message
+      options.status.value = action.message
+      return Promise.resolve()
+    }
+    queuedTransaction = action
     return drainIncomingTransactions()
   }
 
   async function drainIncomingTransactions(): Promise<void> {
-    if (transactionActive || awaitingDecision) {
+    if (transactionActive || awaitingDecision || options.isChoosingDestination()) {
       return
     }
 
@@ -240,12 +154,15 @@ export function createIncomingDocumentOrchestration(
     }
 
     transactionActive = true
+    const request = options.beginOpen()
     try {
-      await next()
+      await runIncomingTransaction(request, next)
     } catch (error) {
-      const message = options.getAndroidDocumentUserMessage(error)
-      options.homeNotice.value = message
-      options.status.value = message
+      if (request.isCurrent()) {
+        const message = options.getAndroidDocumentUserMessage(error)
+        options.homeNotice.value = message
+        options.status.value = message
+      }
       options.documentLogger.error('incoming Android document transaction failed', error)
     } finally {
       transactionActive = false
@@ -260,14 +177,39 @@ export function createIncomingDocumentOrchestration(
 
   // Runs one incoming open: replace the editor now when the current document is
   // preserved, or keep it mounted and ask (freezing the queue) when it is not.
-  async function runIncomingTransaction(incomingName: string, proceed: () => Promise<void>) {
-    const preservation = await preserveCurrentDocumentBeforeIncomingOpen()
-    if (preservation.kind === 'blocked') {
+  async function runIncomingTransaction(request: DocumentOpenRequest, action: IncomingOpen) {
+    const incomingName = action.document.displayName
+    const proceed = async () => {
+      if (!request.isCurrent()) return
+      const candidate = prepareCandidate(action)
+      if ('localDraft' in candidate && candidate.localDraft && options.canPersistLocalDrafts()) {
+        const before = options.readExitSnapshot()
+        const draft = candidate.localDraft
+        await options.persistLocalDrafts(records => upsertLocalDraft(records, draft))
+        if (!request.isCurrent()) return
+        // The outgoing editor is still live during the import's IndexedDB write.
+        const after = options.readExitSnapshot()
+        if (after && (!before || !sameRevision(before, after) || after.pendingComposition)
+          && !await preserveCurrentDocument(request)) {
+          if (request.isCurrent()) {
+            awaitingDecision = true
+            options.confirmIncomingOpenAfterBlockedPreserve({
+              incomingName, proceed: () => request.accept(candidate),
+            })
+          }
+          return
+        }
+      }
+      await request.accept(candidate)
+    }
+
+    const preserved = await preserveCurrentDocument(request)
+    if (!request.isCurrent()) return
+    if (!preserved) {
       awaitingDecision = true
       options.confirmIncomingOpenAfterBlockedPreserve({ incomingName, proceed })
       return
     }
-
     await proceed()
   }
 
@@ -278,69 +220,18 @@ export function createIncomingDocumentOrchestration(
     return drainIncomingTransactions()
   }
 
-  function closeEditorChromeForIncomingOpen() {
-    options.draftExitPromptOpen.value = false
-    options.androidExitPromptOpen.value = false
-    options.closeEditorMenu()
-    options.closeEditorToolbar()
-  }
-
-  async function handleOpenWithDocumentEvent(event: AndroidOpenWithDocumentEvent) {
-    const action = createAndroidOpenWithDocumentEventAction(event, {
+  function handleOpenWithDocumentEvent(event: AndroidOpenWithDocumentEvent) {
+    return scheduleIncomingTransaction(createAndroidOpenWithDocumentEventAction(event, {
       getAndroidDocumentUserMessage: options.getAndroidDocumentUserMessage,
       logger: options.documentLogger,
-    })
-
-    if (action.kind === 'rejected') {
-      options.homeNotice.value = action.message
-      options.status.value = action.message
-      return
-    }
-
-    await scheduleIncomingTransaction(() =>
-      runIncomingTransaction(action.document.displayName, async () => {
-        closeEditorChromeForIncomingOpen()
-        if (action.remember) {
-          await options.openAndroidDocumentResult(action.document, { source: action.source })
-        } else {
-          await openImportedIncomingDocument(action.document, action.source)
-        }
-      }),
-    )
+    }))
   }
 
-  async function handleShareDocumentEvent(event: AndroidShareDocumentEvent) {
-    const action = createAndroidShareDocumentEventAction(event, {
+  function handleShareDocumentEvent(event: AndroidShareDocumentEvent) {
+    return scheduleIncomingTransaction(createAndroidShareDocumentEventAction(event, {
       getAndroidDocumentUserMessage: options.getAndroidDocumentUserMessage,
       logger: options.documentLogger,
-    })
-
-    if (action.kind === 'rejected') {
-      options.homeNotice.value = action.message
-      options.status.value = action.message
-      return
-    }
-
-    if (action.kind === 'open-document') {
-      await scheduleIncomingTransaction(() =>
-        runIncomingTransaction(action.document.displayName, async () => {
-          closeEditorChromeForIncomingOpen()
-          if (action.remember) {
-            await options.openAndroidDocumentResult(action.document, { source: action.source })
-          } else {
-            await openImportedIncomingDocument(action.document, action.source)
-          }
-        }),
-      )
-      return
-    }
-
-    await scheduleIncomingTransaction(() =>
-      runIncomingTransaction(action.document.displayName, async () => {
-        closeEditorChromeForIncomingOpen()
-        await openSharedTextDocument(action.document)
-      }),
-    )
+    }))
   }
 
   function installListeners() {
@@ -370,5 +261,6 @@ export function createIncomingDocumentOrchestration(
     handleOpenWithDocumentEvent,
     handleShareDocumentEvent,
     resolveIncomingDecision,
+    resumeAfterSaveAs: drainIncomingTransactions,
   }
 }

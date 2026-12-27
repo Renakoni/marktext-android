@@ -46,14 +46,12 @@ for (const entry of THEME_CATALOG) {
       settings: { themeMode: 'custom', customTheme: entry.id },
     })
 
-    // The runtime stamped the palette and the palette actually resolved:
-    // the editor surface shows the catalog's paper color.
+    // Compare rendered paper, since production CSS can shorten #ffffff to #fff.
     await expect(page.locator('html')).toHaveAttribute('data-theme', entry.id)
-    const surface = await page.evaluate(() =>
-      getComputedStyle(document.documentElement).getPropertyValue('--surface').trim(),
-    )
-    expect(surface).toBe(entry.swatches[0])
-    await expect(page.getByTestId('editor-host')).toContainText('lanterns')
+    const editor = page.getByTestId('editor-host')
+    const paper = entry.swatches[0].match(/[\da-f]{2}/gi)!.map(hex => Number.parseInt(hex, 16))
+    await expect(editor).toHaveCSS('background-color', `rgb(${paper.join(', ')})`)
+    await expect(editor).toContainText('lanterns')
 
     await page.screenshot({
       path: `test-results/theme-gallery/${entry.id}.png`,

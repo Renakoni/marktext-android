@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { installAndroidAppMock, type MockCapacitorWindow } from './helpers/androidAppMock'
 
 test.describe.configure({ timeout: 60000 })
 
@@ -81,6 +82,10 @@ test('surfaces a calm recovery panel instead of a silent dead editor when init f
   await expect(page.getByTestId('mobile-editor-toolbar')).toBeHidden()
   await expect(page.getByTestId('editor-host')).toBeHidden()
 
+  await page.setViewportSize({ width: 672, height: 192 })
+  await expect(page.getByTestId('editor-failure-retry')).toBeInViewport({ ratio: 1 })
+  await expect(page.getByTestId('editor-failure-back')).toBeInViewport({ ratio: 1 })
+
   // Back to files: the user is never trapped on the failure screen.
   await page.getByTestId('editor-failure-back').click()
   await expect(page.getByRole('heading', { name: 'MarkText' })).toBeVisible()
@@ -136,6 +141,30 @@ test('keeps the recovery panel when the reload handoff cannot be persisted', asy
   }), RECOVERY_HANDOFF_KEY)
   expect(pageState.sentinel).toBe(true)
   expect(pageState.handoff).toBeNull()
+  await expect(page.getByText(/This window will stay open/)).toBeVisible()
+})
+
+test('an Intent during Retry supersedes the old reload handoff', async ({ page }) => {
+  await installAndroidAppMock(page)
+  await openWithBrokenEditor(page)
+  await page.getByTestId('editor-failure-retry').evaluate(button => {
+    // Deliver the Intent in the same turn as the retry, during the host remount.
+    button.click()
+    const win = window as unknown as MockCapacitorWindow
+    win.__emitAndroidOpenWithDocument!({
+      document: {
+        sourceUri: 'content://test/retry', displayName: 'New Intent.md',
+        markdown: '# New Intent', persisted: true,
+      },
+    })
+  })
+
+  await expect(page.locator('.document-heading')).toContainText('New Intent')
+  await expect(page.getByTestId('editor-failure-panel')).toBeVisible()
+  expect(await page.evaluate(key => localStorage.getItem(key), RECOVERY_HANDOFF_KEY)).toBeNull()
+  await page.unroute(EDITOR_ENTRY)
+  await page.getByTestId('editor-failure-retry').click()
+  await expect(page.getByTestId('editor-host')).toContainText('New Intent', { timeout: 30000 })
 })
 
 test('reopens a temporary document carried across a recovery reload', async ({ page }) => {

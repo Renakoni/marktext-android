@@ -1,6 +1,7 @@
-import { expect, test } from '@playwright/test'
-import { longPress } from './helpers/androidAppMock'
+import { expect, test, type Page } from '@playwright/test'
+import { installAndroidAppMock, longPress, type MockCapacitorWindow } from './helpers/androidAppMock'
 import { expectEditorReady } from './helpers/editor'
+import { legacyMarkdown } from '../../src/lib/documentStorage.fixtures'
 
 // A failed migration must leave both the previous draft store and the live
 // edit intact. A successful migration must survive a full page reload.
@@ -81,10 +82,53 @@ test('a save and a clear queued during migration cannot resurrect old drafts', a
     const pending = writeStoredLocalDrafts(drafts)
     const clear = writeStoredLocalDrafts([])
     await Promise.all([pending, clear])
-    return { saved, remaining: await readStoredLocalDrafts() }
+    return { saved, remaining: await readStoredLocalDrafts(), marker: localStorage.getItem(key) }
   }, { key: DRAFTS_KEY, drafts })
   expect(persisted.saved).toEqual([drafts[1], { ...drafts[0], markdown: '# Renamed' }])
   expect(persisted.remaining).toEqual([])
+  expect(persisted.marker).toBe('indexeddb:v1')
+  await page.reload()
+  await expect(page.getByTestId('new-document-button')).toBeVisible()
+  await expect(page.getByText(/Could not load drafts/)).toBeHidden()
+})
+
+test('an aborted legacy import keeps both the old key and the IndexedDB snapshot for retry', async ({ page }) => {
+  await page.goto('/')
+  const [existing] = makeDrafts(1, 100)
+  const failed = await page.evaluate(async ({ legacyMarkdown, existing }) => {
+    const module = '/src/lib/documentStorage.ts'
+    const { restoreStoredLocalDrafts, readStoredLocalDrafts } = await import(module)
+    const indexedModule = '/src/lib/indexedDrafts.ts'
+    const { indexedDraftSnapshot } = await import(indexedModule)
+    await indexedDraftSnapshot(JSON.stringify([existing]))
+    localStorage.setItem('marktext-for-android:drafts', 'indexeddb:v1')
+    localStorage.setItem('marktext-for-android:draft', legacyMarkdown)
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (...args) {
+      const request = put.apply(this, args)
+      if (this.name === 'snapshots') this.transaction.abort()
+      return request
+    }
+    const { status } = await restoreStoredLocalDrafts()
+    return {
+      status,
+      legacy: localStorage.getItem('marktext-for-android:draft'),
+      snapshot: await readStoredLocalDrafts(),
+    }
+  }, { legacyMarkdown, existing })
+  expect(failed).toEqual({ status: 'partial', legacy: legacyMarkdown, snapshot: [existing] })
+  await page.reload()
+  await expect(page.getByTestId('new-document-button')).toBeVisible()
+  const restored = await page.evaluate(async () => {
+    const module = '/src/lib/documentStorage.ts'
+    const { readStoredLocalDrafts } = await import(module)
+    return {
+      legacy: localStorage.getItem('marktext-for-android:draft'),
+      snapshot: await readStoredLocalDrafts(),
+    }
+  })
+  expect(restored.legacy).toBeNull()
+  expect(restored.snapshot).toMatchObject([{ markdown: legacyMarkdown }, existing])
 })
 
 test('an aborted IndexedDB save leaves the last committed draft intact', async ({ page }) => {
@@ -132,22 +176,15 @@ for (const [failure, snapshot] of [
   })
 }
 
-test('two failed deletes restore the committed list, including the first deleted draft', async ({ page }) => {
-  await page.goto('/')
-  await page.evaluate(({ key, drafts }) => {
-    localStorage.setItem(key, JSON.stringify(drafts))
-  }, { key: DRAFTS_KEY, drafts: makeDrafts(3, 150) })
-  await page.reload()
-  const first = page.getByRole('button', { name: /Probe 0/ })
-  const second = page.getByRole('button', { name: /Probe 1/ })
-  await expect(first).toBeVisible()
-  await page.evaluate(key => {
+async function blockDraftMigration(page: Page, failSecond: boolean) {
+  await page.evaluate(({ key, failSecond }) => {
     const set = Storage.prototype.setItem
+    let writes = 0
     Storage.prototype.setItem = function (name, value) {
-      if (name === key) throw new DOMException('full', 'QuotaExceededError')
+      if (name === key && (++writes === 1 || failSecond)) throw new DOMException('full', 'QuotaExceededError')
       set.call(this, name, value)
     }
-    // Hold the first migration until both optimistic edits are visible.
+    // Hold migration while the optimistic list is visible.
     let blocked = true
     indexedDB.open = () => {
       const request = { error: new DOMException('unavailable') } as IDBOpenDBRequest
@@ -160,7 +197,19 @@ test('two failed deletes restore the committed list, including the first deleted
       }
       return request
     }
-  }, DRAFTS_KEY)
+  }, { key: DRAFTS_KEY, failSecond })
+}
+
+async function checkQueuedDeletes(page: Page, failSecond: boolean) {
+  await page.goto('/')
+  await page.evaluate(({ key, drafts }) => {
+    localStorage.setItem(key, JSON.stringify(drafts))
+  }, { key: DRAFTS_KEY, drafts: makeDrafts(3, 150) })
+  await page.reload()
+  const first = page.getByRole('button', { name: /Probe 0/ })
+  const second = page.getByRole('button', { name: /Probe 1/ })
+  await expect(first).toBeVisible()
+  await blockDraftMigration(page, failSecond)
 
   for (const row of [first, second]) {
     await expect(page.getByTestId('open-file-button')).toBeVisible()
@@ -170,8 +219,64 @@ test('two failed deletes restore the committed list, including the first deleted
     await expect(row).toBeHidden()
   }
   await page.evaluate(() => window.dispatchEvent(new Event('fail-migration')))
-  await expect(second).toBeVisible()
   await expect(first).toBeVisible()
+  await expect(second).toBeVisible({ visible: failSecond })
+  await page.reload()
+  await expect(first).toBeVisible()
+  await expect(second).toBeVisible({ visible: failSecond })
+}
+
+test('two failed deletes restore the committed list, including the first deleted draft', async ({ page }) => {
+  await checkQueuedDeletes(page, true)
+})
+
+test('a failed delete stays rolled back when the next delete commits', async ({ page }) => {
+  await checkQueuedDeletes(page, false)
+})
+
+test('a pending recovery deletion cannot release the original file grant', async ({ page }) => {
+  const original = 'content://test/protected'
+  const drafts = makeDrafts(2, 150)
+  drafts[0].id = `android-recovery:${original}`
+  await installAndroidAppMock(page)
+  await page.goto('/')
+  await page.evaluate(({ key, drafts }) => localStorage.setItem(key, JSON.stringify(drafts)), {
+    key: DRAFTS_KEY, drafts,
+  })
+  await page.reload()
+  const recovery = page.getByRole('button', { name: /Probe 0/ })
+  await expect(recovery).toBeVisible()
+  await blockDraftMigration(page, false)
+  await page.evaluate(() => {
+    const bridge = (window as MockCapacitorWindow).Capacitor!
+    const native = bridge.nativePromise!
+    bridge.nativePromise = (plugin, name, options) => {
+      if (name === 'cleanupDocumentGrants') sessionStorage.setItem('references', JSON.stringify(options))
+      return native(plugin, name, options)
+    }
+  })
+  await longPress(page, recovery)
+  await page.getByTestId('home-selection-delete').click()
+  await page.getByTestId('home-delete-confirm').click()
+  await expect(recovery).toBeHidden()
+
+  const openFile = async (title: string) => {
+    await page.evaluate(title => {
+      (window as MockCapacitorWindow).__emitAndroidOpenWithDocument!({
+        document: {
+          sourceUri: `content://test/${title}`, displayName: `${title}.md`,
+          markdown: title, canWrite: true, persisted: true,
+        },
+      })
+    }, title)
+    await expect(page.getByTestId('editor-host')).toContainText(title)
+  }
+  const references = () => page.evaluate(() => sessionStorage.getItem('references'))
+  await openFile('During')
+  expect(await references()).toBeNull()
+  await page.evaluate(() => window.dispatchEvent(new Event('fail-migration')))
+  await openFile('After')
+  await expect.poll(references).toContain(original)
 })
 
 test('autosave failure at quota keeps stored data and the live edit', async ({ page }) => {

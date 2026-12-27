@@ -50,11 +50,26 @@ describe('autosaveScheduler', () => {
     const { scheduler, saveDraft } = createScheduler()
 
     scheduler.scheduleDraftSave()
+    expect(scheduler.isSaveScheduled()).toBe(true)
     vi.advanceTimersByTime(DEFAULT_DOCUMENT_SETTINGS.autoSaveDelayMs - 1)
     expect(saveDraft).not.toHaveBeenCalled()
 
     vi.advanceTimersByTime(1)
     expect(saveDraft).toHaveBeenCalledTimes(1)
+    expect(scheduler.isSaveScheduled()).toBe(false)
+  })
+
+  it('reports only the active target and forgets canceled and fired timers', () => {
+    const { scheduler } = createScheduler({ autosaveTarget: 'android-document' })
+    scheduler.scheduleDraftSave()
+    expect(scheduler.isSaveScheduled()).toBe(false)
+    scheduler.scheduleAndroidDocumentSave()
+    expect(scheduler.isSaveScheduled()).toBe(true)
+    scheduler.clearAndroidDocumentSaveTimer()
+    expect(scheduler.isSaveScheduled()).toBe(false)
+    scheduler.scheduleAndroidDocumentSave()
+    vi.runAllTimers()
+    expect(scheduler.isSaveScheduled()).toBe(false)
   })
 
   it('debounces rescheduling instead of stacking timers', () => {

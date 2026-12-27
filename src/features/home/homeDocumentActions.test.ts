@@ -10,6 +10,7 @@ import {
   serializeRecentDocuments,
 } from '../../lib/recentDocuments'
 import type { LocalDraftRecord } from '../../lib/localDrafts'
+import type { DraftChange } from '../local-drafts/draftCommitQueue'
 import { prunePinnedDocuments, type PinnedDocumentRecord } from '../../lib/pinnedDocuments'
 import type { RecentDocumentRecord } from '../../lib/recentDocuments'
 import type { ImageSharingSettings } from '../android-documents/imageSharingSettings'
@@ -75,10 +76,11 @@ function createActions(overrides: {
   const options = {
     documentItems,
     selection,
+    canChangeDocumentIndexes: vi.fn(() => true),
     homeNotice: ref<string | null>('stale notice'),
     localDrafts,
-    persistLocalDrafts: vi.fn((drafts: LocalDraftRecord[]) => {
-      localDrafts.value = drafts
+    persistLocalDrafts: vi.fn((change: DraftChange) => {
+      localDrafts.value = change(localDrafts.value)
     }),
     androidRecentDocuments,
     persistAndroidRecentDocuments: vi.fn((records: RecentDocumentRecord[]) => {
@@ -131,6 +133,18 @@ function createActions(overrides: {
 }
 
 describe('homeDocumentActions', () => {
+  it('blocks mixed deletion, pin changes and native rename before touching an incomplete index', async () => {
+    const { actions, options } = createActions({ selectedIds: ['draft-1', androidRecord.id] })
+    options.canChangeDocumentIndexes.mockReturnValue(false)
+    actions.pinSelectedDocuments()
+    await actions.deleteSelectedDocuments()
+    await actions.renameSelectedDocument(androidRecord.id, 'Renamed')
+    expect(options.renameAndroidMarkdownDocument).not.toHaveBeenCalled()
+    expect(options.persistLocalDrafts).not.toHaveBeenCalled()
+    expect(options.persistAndroidRecentDocuments).not.toHaveBeenCalled()
+    expect(options.persistPinnedDocuments).not.toHaveBeenCalled()
+  })
+
   it('toggles pins for the selection and exits selection without touching notices', () => {
     const { actions, options, selection } = createActions({ selectedIds: ['draft-1'] })
 

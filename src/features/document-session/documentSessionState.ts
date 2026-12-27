@@ -1,4 +1,4 @@
-import { createUntitledDocument, markDocumentSaved } from '../../lib/documentState'
+import { createUntitledDocument, markDocumentSaved, type LineEnding } from '../../lib/documentState'
 import type { OpenedAndroidDocument } from '../../lib/androidDocuments'
 import type { LocalDraftRecord } from '../../lib/localDrafts'
 
@@ -39,10 +39,14 @@ export function createDocumentStateFromAndroidDocument(document: OpenedAndroidDo
 export function createSavedDocumentStateFromAndroidDocument(
   document: SavedAndroidDocumentStateSource,
   savedAt: string,
+  writtenLineEnding: LineEnding,
 ) {
   return markDocumentSaved(
     {
       ...createDocumentStateFromAndroidDocument(document),
+      // The editor snapshot is LF-normalized regardless of the bytes just written.
+      lineEnding: writtenLineEnding,
+      adjustLineEndingOnSave: writtenLineEnding === 'crlf',
       updatedAt: savedAt,
       lastSavedAt: savedAt,
     },

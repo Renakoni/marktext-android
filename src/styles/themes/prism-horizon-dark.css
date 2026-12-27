@@ -11,7 +11,7 @@
 [data-theme='horizon-dark'] .token.prolog,
 [data-theme='horizon-dark'] .token.doctype,
 [data-theme='horizon-dark'] .token.cdata {
-  color: #6c6f93;
+  color: var(--editor-note-color);
 }
 
 [data-theme='horizon-dark'] .token.punctuation {
@@ -22,7 +22,7 @@
 [data-theme='horizon-dark'] .token.tag,
 [data-theme='horizon-dark'] .token.constant,
 [data-theme='horizon-dark'] .token.symbol {
-  color: #e95678;
+  color: #ea6080;
 }
 
 [data-theme='horizon-dark'] .token.boolean,
@@ -44,7 +44,7 @@
 }
 
 [data-theme='horizon-dark'] .token.deleted {
-  color: #e95678;
+  color: #ed738f;
   background: rgba(233, 86, 120, 0.12);
 }
 

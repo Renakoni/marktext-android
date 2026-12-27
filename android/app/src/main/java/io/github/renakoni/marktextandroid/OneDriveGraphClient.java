@@ -284,18 +284,17 @@ final class OneDriveGraphClient {
         }
         return new FileContent(
             metadata.optString("name", ""),
-            metadata.optString("eTag", ""),
+            CloudDocumentVersion.read(metadata, "eTag"),
             bytes
         );
     }
 
     WriteResult writeFile(String accessToken, String itemId, byte[] bytes, String expectedETag)
         throws IOException, CloudProviderException {
+        CloudDocumentVersion.require(expectedETag);
         Map<String, String> headers = bearerHeaders(accessToken);
         headers.put("Content-Type", "application/octet-stream");
-        if (expectedETag != null && expectedETag.length() > 0) {
-            headers.put("If-Match", expectedETag);
-        }
+        headers.put("If-Match", expectedETag);
 
         HttpTransport.Response response = transport.execute(new HttpTransport.Request(
             "PUT",
@@ -319,7 +318,7 @@ final class OneDriveGraphClient {
         }
         return new WriteResult(
             json.optString("name", ""),
-            json.optString("eTag", ""),
+            CloudDocumentVersion.read(json, "eTag"),
             json.optString("lastModifiedDateTime", "")
         );
     }
@@ -361,7 +360,7 @@ final class OneDriveGraphClient {
         return new CreateResult(
             json.optString("id", ""),
             json.optString("name", ""),
-            json.optString("eTag", ""),
+            CloudDocumentVersion.read(json, "eTag"),
             json.optString("lastModifiedDateTime", "")
         );
     }
@@ -403,11 +402,14 @@ final class OneDriveGraphClient {
         String fallbackCode,
         String fallbackMessage
     ) {
-        if (response.status == 401 || response.status == 403) {
+        if (response.status == 401) {
             return new CloudProviderException(
                 "CLOUD_AUTH_EXPIRED",
                 "OneDrive access is no longer authorized; connect the account again"
             );
+        }
+        if (response.status == 403) {
+            return new CloudProviderException("CLOUD_PERMISSION_DENIED", "OneDrive denied access to this item");
         }
         if (response.status == 404) {
             return new CloudProviderException(

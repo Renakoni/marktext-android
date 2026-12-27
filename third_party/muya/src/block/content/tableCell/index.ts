@@ -10,8 +10,6 @@ import Format from '../../base/format';
 import { ScrollPage } from '../../scrollPage';
 
 class TableCellContent extends Format {
-    private _hasZeroWidthSpaceAtBeginning: boolean = false;
-
     static override blockName = 'table.cell.content';
 
     static create(muya: Muya, text: string) {
@@ -255,26 +253,6 @@ class TableCellContent extends Format {
 
         if (cursorBlock)
             cursorBlock.setCursor(0, 0, true);
-    }
-
-    // The following code is used to fix a bug in Safari,
-    // entering Chinese in an empty table cell will cause
-    // the table to be messed up, so we insert a zero-width
-    // character before entering the Chinese, and remove the
-    // zero-width character after entering the Chinese.
-    override composeHandler(event: Event) {
-        super.composeHandler(event);
-        if (event.type === 'compositionstart' && this.text === '') {
-            this._hasZeroWidthSpaceAtBeginning = true;
-            this.domNode!.textContent = '\u200B';
-        }
-        else if (event.type === 'compositionend' && this._hasZeroWidthSpaceAtBeginning) {
-            this._hasZeroWidthSpaceAtBeginning = false;
-            const { text } = this;
-            const offset = text.length - 1;
-            this.text = text.substring(0, offset);
-            this.setCursor(offset, offset, true);
-        }
     }
 }
 
