@@ -68,28 +68,30 @@ interface DocumentGrantSyncDependencies {
 export function createDocumentGrantSync(dependencies: DocumentGrantSyncDependencies = {}) {
   const cleanup = dependencies.cleanup ?? cleanupAndroidDocumentGrants
   const isAvailable = dependencies.isAvailable ?? isAndroidDocumentAccessAvailable
-  let lastSyncedKey: string | null = null
-  let generation = 0
+  let lastSync: { key: string } | null = null
 
   return async function syncDocumentGrants(
     options: DocumentGrantSyncOptions,
   ): Promise<AndroidDocumentGrantCleanupResult | null> {
     if (!isAvailable() || !options.referencesComplete) {
-      generation++
-      lastSyncedKey = null
+      lastSync = null
       return null
     }
 
     const referencedUris = collectReferencedDocumentUris(options).filter(uri => !isCloudSourceUri(uri))
     const key = JSON.stringify(referencedUris)
-    if (key === lastSyncedKey) {
-      return null
-    }
+    if (key === lastSync?.key) return null
 
-    const request = ++generation
-    lastSyncedKey = null
-    const result = await cleanup(referencedUris)
-    if (generation === request && result.failedReleaseCount === 0) lastSyncedKey = key
-    return result
+    // A URI change and its recents update can arrive in the same tick.
+    const request = { key }
+    lastSync = request
+    let succeeded = false
+    try {
+      const result = await cleanup(referencedUris)
+      succeeded = result.failedReleaseCount === 0
+      return result
+    } finally {
+      if (!succeeded && lastSync === request) lastSync = null
+    }
   }
 }

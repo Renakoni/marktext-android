@@ -9,6 +9,7 @@ export default function loadImageAsync(
     imageInfo: {
         isUnknownType: boolean;
         src: string;
+        originalSrc?: string;
     },
     attrs: Record<string, string>,
     className?: string,
@@ -51,6 +52,8 @@ export default function loadImageAsync(
                 const imageText: HTMLElement | null = document.querySelector(`#${id}`);
                 const img = document.createElement('img');
                 img.src = url;
+                if (imageInfo.originalSrc)
+                    img.dataset.originalSrc = imageInfo.originalSrc;
 
                 if (attrs.alt)
                     img.alt = attrs.alt.replace(/[`*{}[\]()#+\-.!_>~:|<$]/g, '');

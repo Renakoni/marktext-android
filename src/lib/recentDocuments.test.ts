@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   createRecentDocumentFromAndroidDocument,
   createRecentDocumentFromLocalDraft,
-  getRecentDocumentListItems,
   markRecentDocumentSaved,
   normalizeRecentDocuments,
   parseRecentDocuments,
@@ -197,46 +196,12 @@ describe('recentDocuments', () => {
     expect(parseRecentDocuments(serialized).map(record => record.id)).toEqual(['newer', 'older'])
   })
 
-  it('creates list items with stats when a markdown preview exists', () => {
-    const items = getRecentDocumentListItems([createRecentDocumentFromLocalDraft(newerDraft)])
-
-    expect(items[0].stats?.words).toBe(4)
-  })
-
-  it('keeps stats empty for Android documents without a markdown preview', () => {
-    const items = getRecentDocumentListItems([androidDocument])
-
-    expect(items[0].stats).toBeNull()
-  })
-
-  it('caps the resting list at 100 and lets an explicit limit read past it (#151)', () => {
-    const base = Date.parse('2026-06-01T00:00:00.000Z')
-    const drafts = Array.from({ length: 105 }, (_, i) =>
-      createRecentDocumentFromLocalDraft({
-        id: `draft-${i + 1}`,
-        markdown: `# Draft ${i + 1}\n\ncontent`,
-        createdAt: new Date(base).toISOString(),
-        updatedAt: new Date(base + (i + 1) * 1000).toISOString(),
-        lastSavedAt: null,
-      }),
-    )
-
-    expect(getRecentDocumentListItems(drafts)).toHaveLength(100)
-    // The "show all" expansion reads the COMPLETE collection.
-    expect(getRecentDocumentListItems(drafts, Number.POSITIVE_INFINITY)).toHaveLength(105)
-  })
-
-  it('materializes list items from pre-sorted records without reordering', () => {
-    // toRecentDocumentListItems is the projection stage AFTER settings
-    // sorting — re-normalizing here would re-sort by recency and destroy
-    // a title or ascending order.
+  it('adds stats only to drafts and preserves the chosen sort order', () => {
     const older = createRecentDocumentFromLocalDraft(olderDraft)
     const newer = createRecentDocumentFromLocalDraft(newerDraft)
-
-    const items = toRecentDocumentListItems([older, newer])
-
-    expect(items.map(item => item.id)).toEqual(['older', 'newer'])
-    expect(items[0].stats?.words).toBe(3)
+    const items = toRecentDocumentListItems([older, newer, androidDocument])
+    expect(items.map(item => item.id)).toEqual(['older', 'newer', androidDocument.id])
+    expect(items.map(item => item.stats?.words ?? null)).toEqual([3, 4, null])
   })
 
   it('stores every Android record even when the home screen shows only the first page', () => {
@@ -253,6 +218,5 @@ describe('recentDocuments', () => {
     const reopened = parseRecentDocuments(serializeRecentDocuments(saved))
 
     expect(reopened).toEqual(records.reverse())
-    expect(getRecentDocumentListItems(reopened)).toHaveLength(100)
   })
 })

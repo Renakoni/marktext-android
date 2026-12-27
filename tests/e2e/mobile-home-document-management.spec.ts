@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { getDraftStorage } from './helpers/drafts'
 import { installAndroidAppMock, longPress } from './helpers/androidAppMock'
 
 test.describe.configure({ timeout: 60000 })
@@ -146,13 +147,13 @@ test('drops a renamed Android recent when only temporary access remains', async 
 
   const storage = await page.evaluate(() => ({
     recents: localStorage.getItem('marktext-for-android:recent-documents') ?? '',
-    drafts: localStorage.getItem('marktext-for-android:drafts') ?? '',
     pins: localStorage.getItem('marktext-for-android:pinned-documents') ?? '',
   }))
+  const drafts = await getDraftStorage(page)
   expect(storage.recents).not.toContain(oldUri)
   expect(storage.recents).not.toContain(newUri)
-  expect(storage.drafts).not.toContain(`android-recovery:${oldUri}`)
-  expect(storage.drafts).toContain(`android-recovery:${newUri}`)
+  expect(drafts).not.toContain(`android-recovery:${oldUri}`)
+  expect(drafts).toContain(`android-recovery:${newUri}`)
   expect(storage.pins).not.toContain(oldUri)
   expect(storage.pins).not.toContain(newUri)
 })
@@ -200,7 +201,9 @@ test('keeps recovery content when removing an Android document from Recents', as
   }, { sourceUri, now })
   await page.reload()
 
-  const row = page.getByRole('button', { name: /Device note/ })
+  const row = page.getByRole('button', { name: /^Device note/ })
+  const recovery = page.getByRole('button', { name: /^Unsaved recovery/ })
+  await expect(recovery).toContainText('Device note.md')
   await longPress(page, row)
 
   const deleteButton = page.getByTestId('home-selection-delete')
@@ -222,4 +225,6 @@ test('keeps recovery content when removing an Android document from Recents', as
   expect(storage.recents).not.toContain(sourceUri)
   expect(storage.drafts).toContain(`android-recovery:${sourceUri}`)
   expect(storage.drafts).toContain('Only local copy.')
+  await expect(recovery).toContainText('Local recovery copy')
+  await expect(recovery).not.toContainText(sourceUri)
 })

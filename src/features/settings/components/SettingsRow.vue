@@ -98,6 +98,17 @@ const actionTestId = computed(() =>
   padding-right: 16px;
 }
 
+.settings-row.is-action.has-chevron {
+  grid-template-columns: minmax(0, 1fr);
+  padding-inline-end: 44px;
+  gap: 3px;
+}
+
+.settings-row[aria-current="page"] {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+
 .settings-row.has-chevron::after {
   position: absolute;
   top: 50%;
@@ -136,7 +147,7 @@ const actionTestId = computed(() =>
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
   touch-action: manipulation;
   transition:
@@ -172,7 +183,7 @@ const actionTestId = computed(() =>
 }
 
 .settings-row-label {
-  font-size: 15px;
+  font-size: var(--ui-title-size);
   font-weight: 500;
   letter-spacing: -0.006em;
 }
@@ -180,11 +191,17 @@ const actionTestId = computed(() =>
 .settings-row-value {
   max-width: 46vw;
   color: var(--text-muted);
-  font-size: 13.5px;
+  font-size: 0.875rem;
   font-weight: 400;
   text-align: right;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.settings-row.is-action .settings-row-value {
+  max-width: none;
+  text-align: start;
+  white-space: normal;
 }
 </style>

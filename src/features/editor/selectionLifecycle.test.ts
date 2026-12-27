@@ -2,6 +2,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
+import { copyTextToClipboard } from '../../lib/clipboard'
 import { createEditorSelectionLifecycle } from './selectionLifecycle'
 import type { MuyaEditor } from './editorRuntime'
 import {
@@ -23,6 +24,8 @@ vi.mock('../../lib/androidSelection', () => ({
   setAndroidEditorSelectionMenuSuppressed: vi.fn(async () => ({ native: true })),
   writeAndroidClipboardText: vi.fn(async () => true),
 }))
+
+vi.mock('../../lib/clipboard', () => ({ copyTextToClipboard: vi.fn() }))
 
 vi.mock('./selectionToolbar', () => ({
   caretRangeAtPoint: vi.fn(() => null),
@@ -48,7 +51,6 @@ function createFakeEditor(root: HTMLElement) {
       clipboard: {
         getClipboardData: vi.fn(() => ({ text: 'copied text' })),
         cutSelectionToClipboardData: vi.fn(() => ({ text: 'cut text' })),
-        cutHandler: vi.fn(),
         pasteFromClipboard: vi.fn(async () => {}),
       },
     },
@@ -64,6 +66,7 @@ function createHarness(overrides: { editorReady?: boolean, screen?: string, diag
   document.body.appendChild(root)
   const fakeEditor = createFakeEditor(root)
   const onSelectionContextRequest = vi.fn()
+  const onCopyResult = vi.fn()
 
   const lifecycle = createEditorSelectionLifecycle({
     currentScreen: ref(overrides.screen ?? 'editor'),
@@ -71,12 +74,13 @@ function createHarness(overrides: { editorReady?: boolean, screen?: string, diag
     androidInputDiagnosticsEnabled: ref(overrides.diagnostics ?? false),
     getEditor: () => fakeEditor,
     getEditorElement: () => root,
+    onCopyResult,
     describeEditorInputState: () => ({}),
     onSelectionContextRequest,
     logger,
   })
 
-  return { lifecycle, root, fakeEditor, onSelectionContextRequest }
+  return { lifecycle, root, fakeEditor, onSelectionContextRequest, onCopyResult }
 }
 
 function selectAllOf(root: HTMLElement) {
@@ -150,14 +154,24 @@ describe('selectionLifecycle', () => {
   })
 
   it('copies through execCommand on the web path and dismisses the action mode', async () => {
-    const { lifecycle, root } = createHarness()
+    const { lifecycle, root, onCopyResult } = createHarness()
     const range = selectAllOf(root)
 
     await lifecycle.runSelectionToolbarCommand('copy', range)
 
     expect(document.execCommand).toHaveBeenCalledWith('copy')
+    expect(onCopyResult).toHaveBeenCalledWith(true)
     expect(finishAndroidEditorSelectionActionMode).toHaveBeenCalledWith('selection-toolbar-copy')
     expect(document.getSelection()!.isCollapsed).toBe(true)
+  })
+
+  it('reports a denied native copy without clearing the selection', async () => {
+    vi.mocked(isAndroidSelectionControlAvailable).mockReturnValue(true)
+    vi.mocked(writeAndroidClipboardText).mockResolvedValueOnce(false)
+    const { lifecycle, root, onCopyResult } = createHarness()
+    await lifecycle.runSelectionToolbarCommand('copy', selectAllOf(root))
+    expect(onCopyResult).toHaveBeenCalledWith(false)
+    expect(document.getSelection()?.toString()).toBe('selected words here')
   })
 
   function selectImage() {
@@ -254,19 +268,20 @@ describe('selectionLifecycle', () => {
     expect(fakeEditor.editor.clipboard.cutSelectionToClipboardData).not.toHaveBeenCalled()
   })
 
-  it('skips the clipboard write when the payload and fallback are both empty', async () => {
-    vi.mocked(isAndroidSelectionControlAvailable).mockReturnValue(true)
+  it('cuts the selected text on the web only after the clipboard fallback succeeds', async () => {
     const { lifecycle, root, fakeEditor } = createHarness()
+    vi.mocked(document.execCommand).mockReturnValue(false)
     vi.mocked(fakeEditor.editor.clipboard.getClipboardData).mockReturnValue({ html: '', text: '' })
-    root.textContent = ''
+    vi.mocked(copyTextToClipboard).mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    const range = selectAllOf(root)
+    await lifecycle.runSelectionToolbarCommand('cut', range)
+    expect(document.getSelection()?.toString()).toBe('selected words here')
+    expect(fakeEditor.editor.clipboard.cutSelectionToClipboardData).not.toHaveBeenCalled()
 
-    await lifecycle.runSelectionToolbarCommand('copy', null)
-
-    expect(writeAndroidClipboardText).not.toHaveBeenCalled()
-    expect(logger.warn).toHaveBeenCalledWith(
-      'selection clipboard payload empty, command skipped',
-      expect.objectContaining({ commandId: 'copy' }),
-    )
+    await lifecycle.runSelectionToolbarCommand('cut', range)
+    expect(copyTextToClipboard).toHaveBeenCalledWith('selected words here')
+    expect(fakeEditor.editor.clipboard.cutSelectionToClipboardData)
+      .toHaveBeenCalledWith({ html: '', text: 'selected words here' })
   })
 
   it('pastes as plain text after restoring the target range', async () => {

@@ -49,7 +49,7 @@ defineEmits<{
 
 .settings-text-label {
   min-width: 0;
-  font-size: 15px;
+  font-size: var(--ui-title-size);
   font-weight: 500;
   line-height: 1.35;
   letter-spacing: -0.006em;
@@ -58,14 +58,14 @@ defineEmits<{
 
 .settings-text-input {
   width: 100%;
-  min-height: 42px;
+  min-height: 44px;
   padding: 8px 12px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: var(--surface-muted);
   color: var(--text);
   font: inherit;
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.35;
   transition:
     border-color var(--dur-standard) var(--ease-out),

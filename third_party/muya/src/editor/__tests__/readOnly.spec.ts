@@ -5,6 +5,7 @@ import Frontmatter from '../../block/extra/frontmatter';
 import TableBodyCell from '../../block/gfm/table/cell';
 import * as locales from '../../locales';
 import { Muya } from '../../muya';
+import * as images from '../../utils/image';
 
 const editors: Muya[] = [];
 function boot(markdown: string, readOnly = false) {
@@ -67,6 +68,40 @@ describe('reading mode', () => {
         expect(muya.domNode.getAttribute('aria-label')).toBe(locale.resource.Document);
     });
 
+    it('keeps mapped inline and reference destinations on first load and cached previews', async () => {
+        const local = 'marktext-image://local/photo.jpg';
+        const linked = 'marktext-image://android/content%3A%2F%2Fphotos%2F1';
+        const markdown = `![photo](${local})\n\n![ref][id]\n\n[id]: ${linked}\n`;
+        const urls = new Map([[local, 'https://localhost/photo.jpg'], [linked, 'https://localhost/linked.gif']]);
+        const previous = window.MarkTextAndroidImageResolver;
+        window.MarkTextAndroidImageResolver = src => urls.get(src) ?? null;
+        vi.spyOn(images, 'loadImage').mockImplementation(async url => ({ url, width: 80, height: 60 }));
+        try {
+            const muya = boot(markdown, true);
+            const preview = vi.fn();
+            muya.on('preview-image', preview);
+            for (const cached of [false, true]) {
+                if (cached) {
+                    muya.setReadOnly(false);
+                    muya.setReadOnly(true);
+                }
+                for (const [originalSrc, data] of urls) {
+                    const img = await vi.waitFor(() => {
+                        const node = muya.domNode.querySelector<HTMLImageElement>(`img[src="${data}"]`);
+                        expect(node).toBeTruthy();
+                        return node!;
+                    });
+                    img.click();
+                    expect(preview).toHaveBeenLastCalledWith({ data, originalSrc, label: img.alt });
+                }
+            }
+            expect(muya.getMarkdown()).toBe(markdown);
+        }
+        finally {
+            window.MarkTextAndroidImageResolver = previous;
+        }
+    });
+
     it('leaves diagram images and links to the diagram preview handler', () => {
         const muya = boot('Paragraph', true);
         const preview = vi.fn();
@@ -109,9 +144,11 @@ describe('reading mode', () => {
         const selection = document.getSelection()!;
         vi.useFakeTimers();
         try {
-            link.click();
-            muya.domNode.parentElement!.dispatchEvent(new Event('scroll'));
-            vi.advanceTimersByTime(300);
+            for (const container of [muya.domNode.parentElement!, link.parentElement!]) {
+                link.click();
+                container.dispatchEvent(new Event('scroll'));
+                vi.advanceTimersByTime(300);
+            }
             link.click();
             selection.selectAllChildren(link);
             vi.advanceTimersByTime(300);

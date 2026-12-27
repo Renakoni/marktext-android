@@ -150,6 +150,8 @@ interface AndroidDocumentsPlugin {
     documents: AndroidShareDocumentWithImages[]
   }): Promise<AndroidShareResult>
   sharePng(options: { base64: string }): Promise<{ displayName: string; mimeType: string; bytes: number }>
+  getOriginalImageType(options: { source: string }): Promise<{ mimeType?: string }>
+  shareOriginalImage(options: { source: string }): Promise<{ displayName: string; mimeType: string; bytes: number }>
   exportMarkdownPdf(options: {
     html: string
     suggestedName: string
@@ -168,8 +170,8 @@ interface AndroidDocumentsPlugin {
   getImportedImageDirectory(): Promise<{ fileUri: string; webBaseUri?: string }>
   getImportedImageStorageStats(): Promise<{ fileCount: number; bytes: number }>
   cleanupImportedImages(options: {
-    referencedFileNames: string[]
-    managedFileNames: string[]
+    referencedFileNames: readonly string[]
+    managedFileNames: readonly string[]
   }): Promise<{
     fileCount: number
     bytes: number
@@ -178,7 +180,7 @@ interface AndroidDocumentsPlugin {
     failedFileCount: number
   }>
   cleanupDocumentGrants(options: {
-    referencedUris: string[]
+    referencedUris: readonly string[]
   }): Promise<{
     grantCount: number
     releasedGrantCount: number
@@ -331,14 +333,7 @@ export async function cleanupAndroidDocumentGrants(
   referencedUris: readonly string[],
 ): Promise<AndroidDocumentGrantCleanupResult> {
   ensureAndroidDocumentsAvailable()
-  const result = await AndroidDocuments.cleanupDocumentGrants({
-    referencedUris: [...new Set(referencedUris)],
-  })
-  return {
-    grantCount: result.grantCount,
-    releasedGrantCount: result.releasedGrantCount,
-    failedReleaseCount: result.failedReleaseCount,
-  }
+  return AndroidDocuments.cleanupDocumentGrants({ referencedUris })
 }
 
 export async function addAndroidOpenWithDocumentListener(

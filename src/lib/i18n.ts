@@ -64,6 +64,9 @@ const KNOWN_TEXT_MESSAGE_KEYS = {
   'Exporting PDF': 'app.status.exportingPdf',
   'Opened temporarily': 'app.status.openedTemporarily',
   'Share sheet opened': 'app.status.shareSheetOpened',
+  'PDF share sheet opened': 'editor.workspace.pdfShared',
+  'Editing the saved copy': 'editor.workspace.editingCopy',
+  'This document changed in the cloud. Save a copy before reopening the latest version.': 'editor.workspace.conflictHint',
   'Saved to device. Kept local draft because Android did not grant long-term access.':
     'app.notice.transientAndroidSave',
   'Saved to device. Reopen it from Android to keep editing later.':
@@ -97,6 +100,14 @@ const KNOWN_TEXT_MESSAGE_KEYS = {
   'Enter a name for this file.': 'android.message.renameNameRequired',
   'This file’s storage location does not support renaming.': 'android.message.renameUnsupported',
   'Could not rename this Markdown file.': 'android.message.renameFailed',
+  [en['cloud.message.signIn']]: 'cloud.message.signIn',
+  [en['cloud.message.accountChanged']]: 'cloud.message.accountChanged',
+  [en['cloud.message.permission']]: 'cloud.message.permission',
+  [en['cloud.message.conflict']]: 'cloud.message.conflict',
+  [en['cloud.message.versionMissing']]: 'cloud.message.versionMissing',
+  'This cloud document was moved or deleted.': 'cloud.message.notFound',
+  [en['cloud.message.network']]: 'cloud.message.network',
+  [en['cloud.message.nameExists']]: 'cloud.message.nameExists',
   'Renamed, but Android only kept temporary access. Reopen it from Android to add it back to Recents.':
     'app.notice.renameTemporaryAccess',
   'Could not read this Markdown file.': 'android.message.readFailed',

@@ -772,6 +772,13 @@ textarea {
   z-index: 20;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
+  /* Large WebView text and translated errors must leave room to write.
+     Let the bar scroll through whole rows before it covers the document. */
+  grid-auto-rows: max-content;
+  max-height: 55vh;
+  max-height: 55dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   align-items: center;
   gap: 10px;
   min-height: 60px;
@@ -783,6 +790,16 @@ textarea {
 /* A save error can wrap between pointerdown and click when the editor blurs. */
 .top-bar:not(.search-bar) > :is(.nav-button, .editor-actions) {
   align-self: start;
+}
+
+.top-bar :is(.nav-button, .icon-button) {
+  width: 44px;
+  height: 44px;
+}
+
+.top-bar .exit-mode-button {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
 }
 
 .nav-button,
@@ -884,13 +901,27 @@ textarea {
   display: none;
 }
 
+.search-bar > .search-field {
+  flex-wrap: wrap;
+  row-gap: 0;
+  border-radius: 22px;
+}
+
+.search-input[type='search'] {
+  flex-basis: min(78px, 100%);
+  min-height: 40px;
+}
+
 .search-count {
-  flex: none;
+  flex: 0 1 auto;
+  max-width: 100%;
+  padding-block: 2px;
   color: var(--text-muted);
   font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
 }
 
 .search-count-empty {
@@ -918,6 +949,7 @@ textarea {
    smallest targets elsewhere are the 40px top-bar icons). */
 .search-replace-row .search-field {
   flex: 1;
+  min-width: 90px;
   min-height: 44px;
 }
 
@@ -952,7 +984,7 @@ textarea {
 }
 
 .search-replace-action {
-  flex: none;
+  flex: 0 1 auto;
   min-width: 44px;
   min-height: 44px;
   padding: 0 11px;
@@ -963,6 +995,8 @@ textarea {
   font: inherit;
   font-size: 14px;
   font-weight: 600;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
   letter-spacing: -0.006em;
   touch-action: manipulation;
   transition: background-color var(--dur-standard) var(--ease-out);
@@ -990,7 +1024,9 @@ textarea {
 }
 
 .document-heading {
+  position: relative;
   min-width: 0;
+  align-self: start;
 }
 
 .document-heading h1 {
@@ -1004,13 +1040,177 @@ textarea {
   white-space: nowrap;
 }
 
-.document-heading p {
+.document-heading button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+.document-heading button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  min-height: 44px;
+  border-radius: var(--radius-sm);
+}
+
+.document-heading button:focus-visible::after {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.document-heading button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.document-heading svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  stroke: var(--text-muted);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+
+.document-meta {
+  display: flex;
+  align-items: baseline;
+  column-gap: 4px;
   margin: 2px 0 0;
   color: var(--ui-status-color);
   font-size: var(--ui-status-size);
   line-height: 1.4;
   overflow-wrap: anywhere;
   font-weight: 400;
+}
+
+/* A routine autosave must not move a link between pointerdown and click.
+   The document sheet repeats both labels in full. Warnings can wrap here. */
+.document-meta:not(.wrap-status) > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.document-meta:not(.wrap-status) > span {
+  flex: none;
+  max-width: 70%;
+}
+
+.document-meta.wrap-status {
+  flex-wrap: wrap;
+  column-gap: 8px;
+}
+
+.document-meta p {
+  margin: 0;
+}
+
+.document-meta:not(.wrap-status) > span::after {
+  content: '·';
+  margin-inline-start: 4px;
+}
+
+.document-meta .mode-label {
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+
+.workspace-notice {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  min-height: 44px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.save-issue {
+  border-inline-start: 3px solid var(--danger);
+}
+
+.workspace-notice > div {
+  flex: 1 1 10em;
+  min-width: 0;
+  padding-block: 4px;
+  padding-inline-start: 12px;
+  text-wrap: balance;
+}
+
+.workspace-notice [role='status'] + [role='status'] {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.workspace-notice button {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  max-width: calc(100% - 44px);
+  padding: 4px 12px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--accent-strong);
+  font: inherit;
+  font-weight: 600;
+}
+
+.workspace-notice button:active {
+  background: var(--press);
+}
+
+.workspace-notice svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.editor-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 14px;
+  pointer-events: none;
+}
+
+@media (max-width: 400px) {
+  .top-bar {
+    padding-inline: 6px;
+    column-gap: 4px;
+  }
+
+  .search-field {
+    gap: 4px;
+    padding-inline: 8px;
+  }
+
+  .search-replace-action {
+    padding-inline: 6px;
+    max-width: 26vw;
+  }
 }
 
 /* --------------------------------------------------------- editor pane */
@@ -1151,6 +1351,7 @@ textarea {
   inset: 0;
   z-index: 40;
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   align-items: end;
   background: var(--scrim);
 }
@@ -1181,6 +1382,9 @@ textarea {
 
 .editor-action-panel {
   width: min(100%, 520px);
+  max-height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
   margin: 0 auto;
   padding: 10px 14px calc(env(safe-area-inset-bottom, 0px) + 14px);
   border: 0;
@@ -1206,18 +1410,46 @@ textarea {
   text-transform: uppercase;
 }
 
+.editor-action-info {
+  margin: 14px 10px 18px;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.editor-action-info h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.editor-action-info p {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.editor-action-info .editor-action-reason {
+  margin-top: 8px;
+  color: var(--text);
+}
+
 .editor-action-list {
   display: grid;
-  gap: 2px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 10px;
 }
 
 .editor-action-row {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr);
+  grid-column: 1 / -1;
+  grid-template-columns: 28px minmax(0, 1fr);
   align-items: center;
   gap: 14px;
   width: 100%;
-  min-height: 54px;
+  min-height: 50px;
   padding: 8px 12px;
   border: 0;
   border-radius: var(--radius-sm);
@@ -1230,6 +1462,31 @@ textarea {
   text-align: left;
   touch-action: manipulation;
   transition: background-color var(--dur-standard) var(--ease-out);
+}
+
+.editor-action-row.mode-action {
+  margin-bottom: 10px;
+  background: var(--surface-muted);
+  border-radius: var(--radius);
+  gap: 8px;
+}
+
+@media (min-width: 360px) {
+  .editor-action-list:has(.mode-action + .mode-action) .mode-action {
+    grid-column: auto;
+  }
+}
+
+.editor-action-row.save-action {
+  position: relative;
+  margin-top: 4px;
+}
+
+.editor-action-row.save-action::before {
+  content: '';
+  position: absolute;
+  inset: -2px 12px auto;
+  border-top: var(--hairline) solid var(--separator);
 }
 
 .editor-action-row:active {
@@ -1523,10 +1780,6 @@ textarea {
 .editor-action-icon {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 999px;
-  background: var(--surface-muted);
   color: var(--accent-strong);
 }
 
@@ -1546,9 +1799,9 @@ textarea {
 
 .editor-action-label {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  line-height: 1.35;
 }
 
 /* -------------------------------------------------------- exit prompts */
@@ -1560,6 +1813,26 @@ textarea {
   display: grid;
   align-items: end;
   background: var(--scrim);
+}
+
+.editor-exit-sheet {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.editor-exit-sheet .draft-save-panel {
+  max-height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+
+.editor-exit-sheet .exit-protection {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.editor-exit-sheet .draft-save-actions button {
+  border-radius: 0;
 }
 
 /* ---------------------------------------------------------- save-as flow */
@@ -1781,6 +2054,129 @@ textarea {
 
 /* --------------------------------------------------------- breakpoints */
 
+@media (max-height: 360px) {
+  .search-bar ~ .mobile-editor-toolbar {
+    display: none;
+  }
+
+  .top-bar {
+    min-height: 48px;
+    padding-block: calc(env(safe-area-inset-top, 0px) + 2px) 2px;
+    row-gap: 2px;
+  }
+
+  .editor-pane {
+    padding-block: 0;
+  }
+
+  .editor-exit-sheet .draft-save-actions {
+    margin-top: 8px;
+  }
+
+  .editor-action-info {
+    margin-block: 6px 12px;
+  }
+}
+
+@media (max-height: 360px) and (min-width: 700px) {
+  .top-bar.search-bar:has(.search-replace-row) {
+    grid-template-columns: auto minmax(0, 2fr) auto minmax(0, 3fr);
+  }
+
+  .search-replace-row {
+    grid-column: auto;
+    padding-bottom: 0;
+  }
+
+  .search-replace-action {
+    padding-inline: 6px;
+  }
+}
+
+@media (max-height: 360px) and (min-width: 600px) {
+  .top-bar:has(.workspace-notice) {
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 2.5fr) auto;
+    column-gap: 6px;
+  }
+
+  .top-bar:has(.workspace-notice) .editor-actions {
+    grid-column: 4;
+    grid-row: 1;
+  }
+
+  .workspace-notice {
+    grid-column: 3;
+    grid-row: 1;
+    align-self: start;
+    flex-wrap: nowrap;
+    font-size: 13px;
+  }
+
+  .workspace-notice button {
+    padding-inline: 6px;
+    max-width: 36%;
+  }
+
+  .editor-action-list {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .editor-action-list .editor-action-row:not(.mode-action) {
+    grid-column: span 2;
+  }
+
+  .editor-action-list:has(.mode-action + .mode-action) .mode-action {
+    grid-column: span 3;
+  }
+
+  .editor-action-row {
+    padding-inline: 8px;
+    gap: 6px;
+  }
+
+  .editor-action-row:is(.mode-action, .save-action) {
+    margin: 0;
+  }
+
+  .editor-action-row.save-action::before {
+    display: none;
+  }
+
+  .editor-exit-sheet .draft-save-actions {
+    grid-template-columns: 1fr 1fr;
+    column-gap: 8px;
+  }
+}
+
+/* With a landscape keyboard, give a warning the title's space. The full
+   document details and recovery status remain in the document menu. */
+@media (max-height: 216px) and (min-width: 600px) {
+  .top-bar:has(.workspace-notice) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .top-bar:has(.workspace-notice) .document-heading {
+    display: none;
+  }
+
+  .top-bar:has(.workspace-notice) .editor-actions {
+    grid-column: 3;
+  }
+
+  .workspace-notice {
+    grid-column: 2;
+  }
+}
+
+@media (max-height: 152px) {
+  .top-bar.search-bar,
+  .workspace-notice,
+  .search-replace-row {
+    align-items: start;
+  }
+}
+
 @media (max-width: 720px) {
   .home-screen {
     padding-right: 20px;
@@ -1805,5 +2201,12 @@ textarea {
   .status-bar {
     justify-content: space-between;
     gap: 10px;
+  }
+}
+
+@media (max-height: 360px) {
+  .editor-host-shell .mu-editor,
+  .source-mode-editor {
+    padding-block: 10px 24px;
   }
 }

@@ -74,7 +74,7 @@ describe('createDocumentGrantSync', () => {
       recentDocuments: [{ sourceUri: 'content://docs/a' }],
     }
 
-    await sync(options)
+    await Promise.all([sync(options), sync(options)])
     await expect(sync(options)).resolves.toBeNull()
     expect(cleanup).toHaveBeenCalledTimes(1)
   })

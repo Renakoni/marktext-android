@@ -8,6 +8,11 @@ name: Android Connected Tests
 
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      api-level:
+        type: string
+        required: true
   pull_request:
     types: [opened, synchronize, reopened]
     paths:
@@ -21,7 +26,7 @@ on:
       - ".github/workflows/android-connected.yml"
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.api-level || 35 }}
   cancel-in-progress: true
 
 jobs:
@@ -45,7 +50,7 @@ jobs:
       # The debug APK bundles the built web assets, so produce and sync them
       # before assembling the app under test.
       - name: Build web shell
-        run: pnpm build
+        run: pnpm exec vite build
 
       - name: Sync Capacitor Android assets
         run: pnpm exec cap sync android
@@ -60,7 +65,7 @@ jobs:
       - name: Run instrumentation smoke
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: ${{ inputs.api-level || 35 }}
           # google_apis carries a System WebView, which the PDF export test
           # needs; the bare "default" target does not ship one.
           target: google_apis
@@ -69,6 +74,10 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: |
+            adb shell getprop ro.build.version.sdk
+            adb shell dumpsys webviewupdate | sed -n '/Current WebView package/p'
+            adb shell settings get system font_scale
+            adb shell settings get secure default_input_method
             chmod +x android/gradlew
             # Scope to the app module: a bare connectedDebugAndroidTest also
             # builds the androidTest variant of capacitor-cordova-android-plugins,
@@ -80,7 +89,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v7
         with:
-          name: instrumentation-test-report
+          name: ${{ inputs.api-level && format('host-api-{0}', inputs.api-level) || 'instrumentation-test-report' }}
           path: android/app/build/reports/androidTests/connected/
           retention-days: 14
           if-no-files-found: warn

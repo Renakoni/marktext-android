@@ -58,7 +58,7 @@ function updateValue(value: string) {
 
 .settings-slider-label {
   min-width: 0;
-  font-size: 15px;
+  font-size: var(--ui-title-size);
   font-weight: 500;
   line-height: 1.35;
   letter-spacing: -0.006em;
@@ -67,7 +67,7 @@ function updateValue(value: string) {
 
 .settings-slider-value {
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
