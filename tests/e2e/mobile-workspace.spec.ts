@@ -1,0 +1,208 @@
+import { expect, test, type Page } from '@playwright/test'
+import { installAndroidAppMock, type MockAndroidDocument, type MockCapacitorWindow } from './helpers/androidAppMock'
+import { chooseThisPhoneSaveDestination } from './helpers/saveAs'
+
+const file = {
+  sourceUri: 'content://test/workspace',
+  displayName: 'Hillside routes and field notes (December revision).md',
+  markdown: '# Hillside routes\n\nKeep this line visible.',
+  canWrite: true,
+}
+
+async function openFile(page: Page, overrides: Partial<MockAndroidDocument> = {}) {
+  const document = { ...file, ...overrides }
+  await installAndroidAppMock(page, document, {
+    pendingOpenWithEvent: { document: { ...document, persisted: true } },
+  })
+  await page.goto('/')
+  await expect(page.getByTestId('editor-host')).toBeVisible()
+}
+
+test('shows the full file name and keeps one editor through reading and source mode', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 590 })
+  await openFile(page)
+  const host = await page.getByTestId('editor-host').elementHandle()
+  await page.getByTestId('document-info-button').click()
+  const sheet = page.getByTestId('editor-action-sheet')
+  await expect(sheet).toContainText(file.displayName)
+  await expect(sheet).toContainText('Original file')
+  await page.getByTestId('menu-outline-button').click()
+  await expect(page.getByTestId('outline-sheet')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('editor-menu-button')).toBeFocused()
+  await page.getByTestId('editor-menu-button').click()
+  await page.getByTestId('reading-mode-toggle-button').click()
+  await expect(page.getByTestId('mobile-editor-toolbar')).toBeHidden()
+  await page.getByTestId('editor-menu-button').click()
+  await expect(page.getByTestId('source-mode-toggle-button')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await page.getByTestId('exit-reading-mode-button').click()
+  await page.getByTestId('editor-menu-button').click()
+  await page.getByTestId('source-mode-toggle-button').click()
+  await expect(page.getByTestId('source-mode-editor')).toHaveValue(/Keep this line/)
+  await page.getByTestId('exit-source-mode-button').click()
+  await expect(page.getByTestId('editor-host')).toBeVisible()
+  expect(await host.evaluate(node => node === document.querySelector('[data-testid="editor-host"]'))).toBe(true)
+})
+
+test('keeps search results and all document actions reachable above a landscape keyboard', async ({ page }) => {
+  await openFile(page)
+  await page.setViewportSize({ width: 740, height: 234 })
+  await page.getByTestId('search-open-button').click()
+  await page.getByTestId('search-input').fill('line')
+  await page.getByTestId('search-replace-toggle').click()
+  await expect(page.getByTestId('mobile-editor-toolbar')).toBeHidden()
+  expect(await page.locator('.editor-pane').evaluate(el => el.clientHeight)).toBeGreaterThan(150)
+  await page.getByTestId('search-close-button').click()
+  await page.getByTestId('editor-menu-button').click()
+  const panel = page.locator('.editor-action-panel')
+  expect(await panel.evaluate(el => el.getBoundingClientRect().height)).toBeLessThanOrEqual(234)
+  const copy = page.getByTestId('save-copy-button')
+  await expect(copy).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Escape')
+  await expect(panel).toBeHidden()
+})
+
+test('announces a failed copy inside the keyboard dialog without losing the original edit', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 520 })
+  await openFile(page, {
+    writeError: { code: 'DOCUMENT_PERMISSION_LOST', message: 'internal' },
+    createError: { code: 'DOCUMENT_CREATOR_UNAVAILABLE', message: 'internal' },
+  })
+  const host = page.getByTestId('editor-host')
+  await host.click()
+  await page.keyboard.press('End')
+  await page.keyboard.insertText(' latest')
+  await page.getByTestId('back-button').press('Enter')
+  const prompt = page.getByTestId('android-exit-prompt')
+  const save = prompt.getByTestId('prompt-save-copy-button')
+  await expect(save).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(prompt.getByTestId('prompt-discard-android-changes-button')).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(save).toBeFocused()
+  await page.keyboard.press('Enter')
+  await chooseThisPhoneSaveDestination(page)
+  await expect(prompt).toContainText('Could not create a Markdown file on this device.')
+  await expect(prompt).toContainText('Recovery draft saved')
+  await page.keyboard.press('Escape')
+  await expect(prompt).toBeHidden()
+  await expect(host).toContainText('latest')
+  await expect(page.getByTestId('back-button')).toBeFocused()
+})
+
+test('keeps the selection and visible paragraph on menu dismissal in both rendered modes', async ({ page }) => {
+  const markdown = Array.from({ length: 60 }, (_, index) => 'Walk along **route ' + index + '**.').join('\n\n')
+  await openFile(page, { markdown })
+  const host = page.getByTestId('editor-host')
+  const word = host.locator('strong').nth(30)
+  await word.scrollIntoViewIfNeeded()
+  const position = () => host.evaluate(node => node.scrollTop)
+  const top = await position()
+  expect(top).toBeGreaterThan(0)
+  for (const mode of ['editing', 'reading']) {
+    await word.selectText()
+    await page.getByTestId('editor-menu-button').click()
+    await expect(page.getByTestId('reading-mode-toggle-button')).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('editor-action-sheet')).toBeHidden()
+    expect(await page.evaluate(() => document.getSelection()?.toString())).toBe('route 30')
+    if (mode === 'editing') {
+      await page.getByTestId('document-info-button').click()
+      await page.getByTestId('reading-mode-toggle-button').click()
+    } else {
+      await page.getByTestId('exit-reading-mode-button').click()
+    }
+    await expect(word).toBeInViewport()
+    expect(await position()).toBe(top)
+  }
+})
+
+function incoming(page: Page, name: string) {
+  return page.evaluate(title => {
+    (window as MockCapacitorWindow).__emitAndroidOpenWithDocument!({
+      document: {
+        sourceUri: 'content://test/' + title, displayName: title + '.md',
+        markdown: '# ' + title, persisted: true, canWrite: true,
+      },
+    })
+  }, name)
+}
+
+test('clears reading, hidden search and its query when an external file replaces the document', async ({ page }) => {
+  await openFile(page)
+  await page.getByTestId('editor-menu-button').click()
+  await page.getByTestId('reading-mode-toggle-button').click()
+  await page.getByTestId('search-open-button').click()
+  await page.getByTestId('search-input').fill('line')
+  await incoming(page, 'Next')
+  await expect(page.getByTestId('editor-host')).toContainText('Next')
+  await expect(page.getByTestId('search-input')).toHaveCount(0)
+  await expect(page.getByTestId('mobile-editor-toolbar')).toBeVisible()
+  await page.getByTestId('search-open-button').click()
+  await expect(page.getByTestId('search-input')).toHaveValue('')
+})
+
+test('protects source input and undo from two incoming files when both writes fail', async ({ page }) => {
+  await blockDraftWrites(page)
+  await openFile(page, { writeError: { code: 'DOCUMENT_PERMISSION_LOST', message: 'private detail' } })
+  await page.getByTestId('editor-menu-button').click()
+  await page.getByTestId('source-mode-toggle-button').click()
+  const source = page.getByTestId('source-mode-editor')
+  const original = await source.inputValue()
+  await source.fill(original + ' only here')
+  await page.getByTestId('editor-menu-button').click()
+  await incoming(page, 'First')
+  const prompt = page.getByTestId('incoming-open-prompt')
+  await expect(prompt).toContainText('First.md')
+  await expect(page.getByTestId('editor-action-sheet')).toBeHidden()
+  await expect(page.getByTestId('prompt-keep-editing-button')).toBeFocused()
+  await page.keyboard.type('background input')
+  await incoming(page, 'Second')
+  await page.evaluate(() => (window as MockCapacitorWindow).__emitCapacitorAppBackButton!())
+  await expect(prompt).toContainText('Second.md')
+  await page.keyboard.press('Escape')
+  await expect(prompt).toBeHidden()
+  await expect(source).toHaveValue(original + ' only here')
+  await page.getByTestId('exit-source-mode-button').click()
+  const host = page.getByTestId('editor-host')
+  await expect(host).toContainText('only here')
+  await page.getByTestId('toolbar-command-edit.undo').click()
+  await expect(host).not.toContainText('only here')
+  await expect(host).toContainText('Keep this line visible.')
+})
+
+function blockDraftWrites(page: Page) {
+  return page.addInitScript(() => {
+    const set = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'marktext-for-android:drafts') throw new DOMException('full', 'QuotaExceededError')
+      set.call(this, key, value)
+    }
+  })
+}
+
+for (const recovered of [true, false]) {
+  test(`keeps save protection separate from focus and sharing (recovered=${recovered})`, async ({ page }) => {
+    if (!recovered) await blockDraftWrites(page)
+    await openFile(page, { writeError: { code: 'DOCUMENT_PERMISSION_LOST', message: 'private detail' } })
+    const host = page.getByTestId('editor-host')
+    await host.click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' new words')
+    await page.getByTestId('back-button').click()
+    const prompt = page.getByTestId('android-exit-prompt')
+    await expect(prompt).toBeVisible()
+    await prompt.getByTestId('cancel-exit-button').click()
+    await host.click()
+    const issue = page.getByTestId('save-issue')
+    const protection = recovered ? 'Recovery draft saved' : 'Changes only in this window'
+    await expect(issue).toContainText(protection)
+    await expect(issue).not.toContainText('private detail')
+    await page.getByTestId('editor-menu-button').click()
+    await page.getByTestId('share-document-button').click()
+    await expect(page.getByText('Share sheet opened', { exact: true })).toBeVisible()
+    await expect(issue).toContainText(protection)
+    await expect(host).toContainText('new words')
+  })
+}
