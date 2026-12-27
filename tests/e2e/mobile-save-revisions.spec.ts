@@ -3,19 +3,29 @@ import { installAndroidAppMock, type MockCapacitorWindow } from './helpers/andro
 import { expectEditorReady } from './helpers/editor'
 import { getDraftStorage, openLocalDraft } from './helpers/drafts'
 
+test('opening and leaving a whitespace draft without editing preserves the original text', async ({ page }) => {
+  await openLocalDraft(page, { id: 'spaces', markdown: '   ', title: /Untitled/ })
+  await page.getByTestId('back-button').click()
+  await expect(page.getByTestId('new-document-button')).toBeVisible()
+  expect(JSON.parse(await getDraftStorage(page))).toMatchObject([{ id: 'spaces', markdown: '   ' }])
+})
+
 test('a background save distinguishes whitespace, deliberate clearing and a fresh empty draft', async ({ page }) => {
   await openLocalDraft(page, {
     id: 'retained', markdown: '# Before', title: /Before/,
     settings: { sourceCodeModeEnabled: true }, waitFor: 'source-mode',
   })
   const source = page.getByTestId('source-mode-editor')
-  for (const markdown of ['   ', '']) {
+  for (const markdown of ['   ', '\n', '']) {
     await source.fill(markdown)
     await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
     await expect.poll(async () => JSON.parse(await getDraftStorage(page) || '[]'))
       .toMatchObject([{ id: 'retained', markdown }])
   }
   await page.reload()
+  await page.getByRole('button', { name: /Untitled/ }).click()
+  await expect(source).toHaveValue('')
+  await page.getByTestId('back-button').click()
   await page.getByTestId('new-document-button').click()
   await expect(source).toBeVisible()
   await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))

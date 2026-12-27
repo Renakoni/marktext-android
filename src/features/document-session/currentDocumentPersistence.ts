@@ -121,6 +121,17 @@ export function createCurrentDocumentPersistence(
     return options.getCommittedDrafts()?.find(draft => draft.id === id)
   }
 
+  // An optimistic record can veto a stale replacement, but cannot confirm a save.
+  function currentDraft(id: string) {
+    return options.localDrafts.value.find(draft => draft.id === id)
+  }
+
+  function canAdopt(snapshot: DocumentSnapshot) {
+    if (snapshot.session !== options.getSessionId()) return false
+    const current = captureCurrentDocument()
+    return current && !current.pendingComposition && sameRevision(snapshot, current)
+  }
+
   async function persistAndroidRecoveryDraft(sourceUri: string, markdown: string) {
     if (!options.canPersistAndroidRecoveryDrafts()) return false
     const draft = createAndroidRecoveryDraft(sourceUri, markdown, new Date().toISOString())
@@ -226,7 +237,8 @@ export function createCurrentDocumentPersistence(
 
     const { sourceUri } = start.request
     const recoveryId = getAndroidRecoveryDraftId(sourceUri)
-    const previousRecovery = committedDraft(recoveryId)
+    const previousRecovery = currentDraft(recoveryId)
+    const confirmedRecovery = committedDraft(recoveryId)
     options.documentState.value = start.request.savingDocument
     options.status.value = 'Saving'
     const result = await saveAndroidDocumentWorkflow({
@@ -238,7 +250,7 @@ export function createCurrentDocumentPersistence(
     if (result.kind !== 'saved') {
       options.documentLogger.warn('Android document save failed', { kind: result.kind, revision: snapshot.revision })
       options.documentState.value = result.failedDocument
-      const recovered = committedDraft(recoveryId) === previousRecovery
+      const recovered = currentDraft(recoveryId) === previousRecovery
         && await persistAndroidRecoveryDraft(sourceUri, document.markdown)
       if (!isCurrent(snapshot)) return { snapshot, kind: 'superseded' }
       options.status.value = options.getAndroidSaveFailureMessage(result.error, recovered)
@@ -248,7 +260,7 @@ export function createCurrentDocumentPersistence(
     options.documentState.value = result.savedDocument
     updateRecentDocument(sourceUri, document.markdown, result.savedAt)
     // A successful original write covers only the recovery present when it began.
-    if (previousRecovery && committedDraft(recoveryId) === previousRecovery) {
+    if (confirmedRecovery && committedDraft(recoveryId) === confirmedRecovery) {
       await removeStoredDraft(recoveryId)
       if (!isCurrent(snapshot)) return { snapshot, kind: 'superseded' }
     }
@@ -315,8 +327,13 @@ export function createCurrentDocumentPersistence(
 
     options.savingLocalDraftToAndroid.value = true
     try {
-      const savedLocally = isSaved(await saveSnapshot(snapshot))
-      if (!isCurrent(snapshot)) return false
+      const save = await saveSnapshot(snapshot)
+      if (!canAdopt(snapshot)) return false
+      if (save.kind === 'empty') {
+        options.status.value = 'Ready'
+        return false
+      }
+      const savedLocally = isSaved(save)
       const draftDocument = options.documentState.value
       const local = committedDraft(draftDocument.id)
 
@@ -336,11 +353,7 @@ export function createCurrentDocumentPersistence(
         logger: options.documentLogger,
       })
 
-      if (!isCurrent(snapshot)) return false
-      if (result.kind === 'empty') {
-        options.status.value = result.status
-        return false
-      }
+      if (!canAdopt(snapshot)) return false
 
       if (result.kind === 'canceled') {
         options.status.value = !options.canPersistLocalDrafts() ? 'Edited'
@@ -365,7 +378,7 @@ export function createCurrentDocumentPersistence(
         if (savedLocally && local && committedDraft(result.removeLocalDraftId) === local) {
           await removeStoredDraft(result.removeLocalDraftId)
         }
-        if (!isCurrent(snapshot)) return false
+        if (!canAdopt(snapshot)) return false
         options.rememberAndroidDocument(result.createdDocument)
         options.currentAndroidDocumentCanWrite.value = result.canWrite
         options.promptLocalDraftSaveOnExit.value = false
@@ -401,7 +414,7 @@ export function createCurrentDocumentPersistence(
 
     const copySourceDocument = snapshot.document
     const originalSourceUri = copySourceDocument.sourceUri
-    const previousRecovery = originalSourceUri && committedDraft(getAndroidRecoveryDraftId(originalSourceUri))
+    const previousRecovery = originalSourceUri && currentDraft(getAndroidRecoveryDraftId(originalSourceUri))
     options.savingAndroidDocumentCopy.value = true
     options.status.value = 'Choose a location'
 
@@ -420,7 +433,7 @@ export function createCurrentDocumentPersistence(
         logger: options.documentLogger,
       })
 
-      if (!isCurrent(snapshot)) return false
+      if (!canAdopt(snapshot)) return false
       if (result.kind === 'canceled') {
         options.status.value = options.getAndroidEditorStatus()
         return false
@@ -441,7 +454,7 @@ export function createCurrentDocumentPersistence(
 
       let recovered = false
       if (result.recoveryDraft && options.documentState.value.isDirty
-        && committedDraft(getAndroidRecoveryDraftId(result.recoveryDraft.sourceUri)) === previousRecovery) {
+        && currentDraft(getAndroidRecoveryDraftId(result.recoveryDraft.sourceUri)) === previousRecovery) {
         recovered = await persistAndroidRecoveryDraft(result.recoveryDraft.sourceUri, result.recoveryDraft.markdown)
         if (!isCurrent(snapshot)) return false
       }

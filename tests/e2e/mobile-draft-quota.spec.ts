@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { longPress } from './helpers/androidAppMock'
+import { installAndroidAppMock, longPress, type MockCapacitorWindow } from './helpers/androidAppMock'
 import { expectEditorReady } from './helpers/editor'
 import { legacyMarkdown } from '../../src/lib/documentStorage.fixtures'
 
@@ -176,15 +176,7 @@ for (const [failure, snapshot] of [
   })
 }
 
-async function checkQueuedDeletes(page: Page, failSecond: boolean) {
-  await page.goto('/')
-  await page.evaluate(({ key, drafts }) => {
-    localStorage.setItem(key, JSON.stringify(drafts))
-  }, { key: DRAFTS_KEY, drafts: makeDrafts(3, 150) })
-  await page.reload()
-  const first = page.getByRole('button', { name: /Probe 0/ })
-  const second = page.getByRole('button', { name: /Probe 1/ })
-  await expect(first).toBeVisible()
+async function blockDraftMigration(page: Page, failSecond: boolean) {
   await page.evaluate(({ key, failSecond }) => {
     const set = Storage.prototype.setItem
     let writes = 0
@@ -192,7 +184,7 @@ async function checkQueuedDeletes(page: Page, failSecond: boolean) {
       if (name === key && (++writes === 1 || failSecond)) throw new DOMException('full', 'QuotaExceededError')
       set.call(this, name, value)
     }
-    // Hold the first migration until both optimistic edits are visible.
+    // Hold migration while the optimistic list is visible.
     let blocked = true
     indexedDB.open = () => {
       const request = { error: new DOMException('unavailable') } as IDBOpenDBRequest
@@ -206,6 +198,18 @@ async function checkQueuedDeletes(page: Page, failSecond: boolean) {
       return request
     }
   }, { key: DRAFTS_KEY, failSecond })
+}
+
+async function checkQueuedDeletes(page: Page, failSecond: boolean) {
+  await page.goto('/')
+  await page.evaluate(({ key, drafts }) => {
+    localStorage.setItem(key, JSON.stringify(drafts))
+  }, { key: DRAFTS_KEY, drafts: makeDrafts(3, 150) })
+  await page.reload()
+  const first = page.getByRole('button', { name: /Probe 0/ })
+  const second = page.getByRole('button', { name: /Probe 1/ })
+  await expect(first).toBeVisible()
+  await blockDraftMigration(page, failSecond)
 
   for (const row of [first, second]) {
     await expect(page.getByTestId('open-file-button')).toBeVisible()
@@ -228,6 +232,51 @@ test('two failed deletes restore the committed list, including the first deleted
 
 test('a failed delete stays rolled back when the next delete commits', async ({ page }) => {
   await checkQueuedDeletes(page, false)
+})
+
+test('a pending recovery deletion cannot release the original file grant', async ({ page }) => {
+  const original = 'content://test/protected'
+  const drafts = makeDrafts(2, 150)
+  drafts[0].id = `android-recovery:${original}`
+  await installAndroidAppMock(page)
+  await page.goto('/')
+  await page.evaluate(({ key, drafts }) => localStorage.setItem(key, JSON.stringify(drafts)), {
+    key: DRAFTS_KEY, drafts,
+  })
+  await page.reload()
+  const recovery = page.getByRole('button', { name: /Probe 0/ })
+  await expect(recovery).toBeVisible()
+  await blockDraftMigration(page, false)
+  await page.evaluate(() => {
+    const bridge = (window as MockCapacitorWindow).Capacitor!
+    const native = bridge.nativePromise!
+    bridge.nativePromise = (plugin, name, options) => {
+      if (name === 'cleanupDocumentGrants') sessionStorage.setItem('references', JSON.stringify(options))
+      return native(plugin, name, options)
+    }
+  })
+  await longPress(page, recovery)
+  await page.getByTestId('home-selection-delete').click()
+  await page.getByTestId('home-delete-confirm').click()
+  await expect(recovery).toBeHidden()
+
+  const openFile = async (title: string) => {
+    await page.evaluate(title => {
+      (window as MockCapacitorWindow).__emitAndroidOpenWithDocument!({
+        document: {
+          sourceUri: `content://test/${title}`, displayName: `${title}.md`,
+          markdown: title, canWrite: true, persisted: true,
+        },
+      })
+    }, title)
+    await expect(page.getByTestId('editor-host')).toContainText(title)
+  }
+  const references = () => page.evaluate(() => sessionStorage.getItem('references'))
+  await openFile('During')
+  expect(await references()).toBeNull()
+  await page.evaluate(() => window.dispatchEvent(new Event('fail-migration')))
+  await openFile('After')
+  await expect.poll(references).toContain(original)
 })
 
 test('autosave failure at quota keeps stored data and the live edit', async ({ page }) => {

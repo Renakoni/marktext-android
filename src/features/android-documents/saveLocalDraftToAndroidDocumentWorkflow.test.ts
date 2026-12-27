@@ -29,25 +29,6 @@ const persistedDocument: OpenedAndroidDocument = {
 }
 
 describe('saveLocalDraftToAndroidDocumentWorkflow', () => {
-  it('returns empty without opening Android create when the draft has no content', async () => {
-    const createAndroidMarkdownDocument = vi.fn()
-
-    const result = await saveLocalDraftToAndroidDocumentWorkflow({
-      draftDocument: createDraftDocument(''),
-      returnHomeAfterSave: false,
-      reopenPromptOnCancel: false,
-      transientAccessMessage: 'transient',
-      createAndroidMarkdownDocument,
-      getAndroidDocumentUserMessage: () => 'failed',
-    })
-
-    expect(result).toEqual({
-      kind: 'empty',
-      status: 'Ready',
-    })
-    expect(createAndroidMarkdownDocument).not.toHaveBeenCalled()
-  })
-
   it('creates Android Markdown with the suggested file name and handles cancelation', async () => {
     const createAndroidMarkdownDocument = vi.fn().mockResolvedValue({ canceled: true })
 

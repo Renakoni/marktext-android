@@ -451,6 +451,7 @@ export const zhTW = {
   'settings.maintenance.cleanImagesAction': '清理',
   'settings.maintenance.cleanImagesConfirm': '清理',
   'settings.maintenance.cleanImagesUnavailable': '請在 Android 應用程式版本中清理匯入的圖片。',
+  'settings.maintenance.cleanImagesBlocked': '無法確認所有文件和圖片參照，未刪除任何圖片。請稍後再試。',
   'settings.maintenance.cleanImagesUnreadable.one': '無法檢查 1 個最近檔案。',
   'settings.maintenance.cleanImagesUnreadable.other': '無法檢查 {count} 個最近檔案。',
   'settings.maintenance.cleanImagesNone': '沒有可清理的項目。',

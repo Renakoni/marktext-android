@@ -28,10 +28,6 @@ interface WorkflowLogger {
 
 export type SaveLocalDraftToAndroidDocumentResult =
   | {
-      kind: 'empty'
-      status: 'Ready'
-    }
-  | {
       kind: 'canceled'
       status: 'Autosaved locally'
       reopenPrompt: boolean
@@ -85,13 +81,6 @@ export async function saveLocalDraftToAndroidDocumentWorkflow({
   now = () => new Date().toISOString(),
   logger,
 }: SaveLocalDraftToAndroidDocumentWorkflowOptions): Promise<SaveLocalDraftToAndroidDocumentResult> {
-  if (!draftDocument.markdown && !draftDocument.isDirty) {
-    return {
-      kind: 'empty',
-      status: 'Ready',
-    }
-  }
-
   try {
     const markdownForSave = prepareMarkdownForSave(draftDocument.markdown, draftDocument, markdownSaveSettings)
     const suggestedName = getSuggestedMarkdownFileName(
