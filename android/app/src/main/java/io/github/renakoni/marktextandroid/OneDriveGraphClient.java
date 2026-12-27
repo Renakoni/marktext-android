@@ -365,6 +365,41 @@ final class OneDriveGraphClient {
         );
     }
 
+    CloudRenameTarget getRenameTarget(String accessToken, String itemId)
+        throws IOException, CloudProviderException {
+        JSONObject item = graphJson(accessToken, GRAPH + "/me/drive/items/" + urlEncode(itemId)
+            + "?$select=id,name,eTag,file,deleted,remoteItem");
+        // Files.ReadWrite covers the user's own drive. A shared shortcut
+        // does not establish permission to rename the underlying item.
+        if (item.optJSONObject("file") == null || !item.isNull("remoteItem") || !item.isNull("deleted")) {
+            throw new CloudProviderException("CLOUD_PERMISSION_DENIED", "Cannot rename this OneDrive item");
+        }
+        CloudRenameTarget target = new CloudRenameTarget(item, itemId, "eTag");
+        CloudDocumentVersion.require(target.version);
+        return target;
+    }
+
+    CloudRenameTarget renameFile(String accessToken, String itemId, String name, String expectedETag)
+        throws IOException, CloudProviderException {
+        CloudDocumentVersion.require(expectedETag);
+        Map<String, String> headers = bearerHeaders(accessToken);
+        headers.put("Content-Type", "application/json; charset=UTF-8");
+        headers.put("If-Match", expectedETag);
+        HttpTransport.Response response = transport.execute(new HttpTransport.Request(
+            "PATCH", GRAPH + "/me/drive/items/" + urlEncode(itemId), headers, CloudRenameTarget.body(name)
+        ));
+        if (response.status == 409) {
+            throw new CloudProviderException("CLOUD_NAME_EXISTS", "A OneDrive item already uses this name");
+        }
+        if (response.status == 412) {
+            throw new CloudProviderException("CLOUD_DOCUMENT_CONFLICT", "The OneDrive item changed");
+        }
+        if (response.status != 200) {
+            throw statusException(response, "DOCUMENT_RENAME_FAILED", "OneDrive rename failed");
+        }
+        return new CloudRenameTarget(parseJson(response.body), itemId, "eTag");
+    }
+
     /** Percent-encodes a Graph path segment (URLEncoder's '+' is form encoding, not path). */
     static String encodePathSegment(String name) {
         return urlEncode(name).replace("+", "%20");

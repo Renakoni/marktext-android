@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { watch } from 'vue'
 import { useI18n } from '../../../lib/i18n'
 
 const props = defineProps<{
   count: number
   allPinned: boolean
+  canRename: boolean
+  renameNotice: string | null
 }>()
 
 const emit = defineEmits<{
@@ -16,7 +18,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const menuOpen = ref(false)
+const menuOpen = defineModel<boolean>('menuOpen', { required: true })
 
 watch(
   () => props.count,
@@ -117,39 +119,68 @@ function renameSelected() {
           @click="menuOpen = false"
         />
         <Transition name="selection-menu">
-          <div v-if="menuOpen" class="selection-menu" role="menu">
-            <button
-              class="selection-menu-item"
-              type="button"
-              role="menuitem"
-              data-testid="home-selection-share"
-              @click="shareSelected"
+          <div v-if="menuOpen" class="selection-menu">
+            <div
+              class="selection-menu-items"
+              role="menu"
+              :aria-describedby="renameNotice ? 'home-rename-notice' : undefined"
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <circle cx="6" cy="12" r="2.4" fill="currentColor" stroke="none" />
-                <circle cx="18" cy="6" r="2.4" fill="currentColor" stroke="none" />
-                <circle cx="18" cy="18" r="2.4" fill="currentColor" stroke="none" />
-                <path d="M8.1 10.9l7.8-3.6M8.1 13.1l7.8 3.6" />
-              </svg>
-              {{ t('home.selection.share') }}
-            </button>
-            <button
-              v-if="count === 1"
-              class="selection-menu-item"
-              type="button"
-              role="menuitem"
-              data-testid="home-selection-rename"
-              @click="renameSelected"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M4.5 19.5l1-3.8L16.6 4.6a2 2 0 012.8 2.8L8.3 18.5z" />
-                <path d="M14.6 6.6l2.8 2.8" />
-              </svg>
-              {{ t('home.selection.rename') }}
-            </button>
+              <button
+                class="selection-menu-item"
+                type="button"
+                role="menuitem"
+                data-testid="home-selection-share"
+                @click="shareSelected"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <circle cx="6" cy="12" r="2.4" fill="currentColor" stroke="none" />
+                  <circle cx="18" cy="6" r="2.4" fill="currentColor" stroke="none" />
+                  <circle cx="18" cy="18" r="2.4" fill="currentColor" stroke="none" />
+                  <path d="M8.1 10.9l7.8-3.6M8.1 13.1l7.8 3.6" />
+                </svg>
+                {{ t('home.selection.share') }}
+              </button>
+              <button
+                v-if="canRename"
+                class="selection-menu-item"
+                type="button"
+                role="menuitem"
+                data-testid="home-selection-rename"
+                @click="renameSelected"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M4.5 19.5l1-3.8L16.6 4.6a2 2 0 012.8 2.8L8.3 18.5z" />
+                  <path d="M14.6 6.6l2.8 2.8" />
+                </svg>
+                {{ t('home.selection.rename') }}
+              </button>
+            </div>
+            <p v-if="renameNotice" id="home-rename-notice" class="selection-menu-notice" role="status">
+              {{ renameNotice }}
+            </p>
           </div>
         </Transition>
       </div>
     </div>
   </div>
 </template>
+
+<style scoped>
+.selection-menu-items {
+  display: grid;
+  gap: inherit;
+}
+
+.selection-menu-notice {
+  max-width: min(260px, 75vw);
+  max-height: 50dvh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 10px 12px;
+  border-top: var(--hairline) solid var(--separator);
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+</style>

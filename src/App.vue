@@ -1759,6 +1759,7 @@ const {
   renameSelectedDocument,
 } = createHomeDocumentActions({
   documentItems,
+  getSessionId: () => documentSession.id,
   selection: homeSelection,
   homeNotice,
   canChangeDocumentIndexes: includesAndroid =>
@@ -1771,8 +1772,8 @@ const {
   persistPinnedDocuments,
   documentState,
   currentAndroidDocumentCanWrite,
-  readAndroidMarkdownDocument: sourceUri =>
-    readRoutedMarkdownDocument(sourceUri, androidMarkdownSettings.value),
+  readAndroidMarkdownDocument: (sourceUri, accountSession) =>
+    readRoutedMarkdownDocument(sourceUri, androidMarkdownSettings.value, accountSession),
   shareAndroidMarkdownDocument,
   shareAndroidMarkdownDocuments,
   renameAndroidMarkdownDocument,

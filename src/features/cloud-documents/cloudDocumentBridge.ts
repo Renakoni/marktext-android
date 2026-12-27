@@ -5,20 +5,23 @@ import {
   type AndroidReadOptions,
   type AndroidWriteOptions,
   type OpenedAndroidDocument,
+  type RenamedAndroidDocument,
   type SavedAndroidDocument,
 } from '../../lib/androidDocuments'
 import {
   createCloudDocument,
   readCloudDocument,
+  renameCloudDocument,
   writeCloudDocument,
   type CloudDocumentContent,
   type CloudProviderId,
+  type CloudRenameTarget,
 } from '../../lib/cloudDocuments'
 import { buildCloudSourceUri, parseCloudSourceUri } from '../../lib/cloudDocumentUris'
 
 // Reading (including share/cleanup reads) never establishes a write baseline.
 // Each accepted open or save-as owns a fresh object, even for the same URI.
-type RoutedDocument = OpenedAndroidDocument & { cloudETag?: string; cloudAccountSession?: string }
+export type RoutedDocument = OpenedAndroidDocument & { cloudETag?: string; cloudAccountSession?: string }
 let activeVersion: Pick<RoutedDocument, 'sourceUri' | 'cloudETag' | 'cloudAccountSession' | 'canWrite'> | null = null
 
 export function adoptCloudDocument(document: RoutedDocument | null) {
@@ -106,14 +109,51 @@ export async function createRoutedCloudDocument(
 export async function readRoutedMarkdownDocument(
   sourceUri: string,
   options: AndroidReadOptions = {},
+  accountSession?: string,
 ): Promise<RoutedDocument> {
   const cloud = parseCloudSourceUri(sourceUri)
   if (!cloud) {
     return readAndroidMarkdownDocument(sourceUri, options)
   }
 
-  const content = await readCloudDocument(cloud.provider, cloud.fileId, options)
+  const content = await readCloudDocument(cloud.provider, cloud.fileId, options, accountSession)
   return toOpenedDocumentFromCloud(cloud.provider, content)
+}
+
+export async function renameRoutedCloudDocument(
+  target: CloudRenameTarget,
+  newName: string,
+  document: RoutedDocument,
+): Promise<RenamedAndroidDocument> {
+  const sourceUri = buildCloudSourceUri(target.provider, target.fileId)
+  if (document.sourceUri !== sourceUri) {
+    throw new AndroidDocumentError('DOCUMENT_RENAME_FAILED', 'The cloud item could not be verified')
+  }
+  const active = activeVersion?.sourceUri === sourceUri ? activeVersion : null
+  for (const version of [document, active]) {
+    if (!version) continue
+    if (!version.canWrite) throw new AndroidDocumentError('CLOUD_PERMISSION_DENIED', 'Read-only item')
+    if (version.cloudAccountSession !== target.accountSession) {
+      throw new AndroidDocumentError('CLOUD_ACCOUNT_CHANGED', 'The cloud account changed')
+    }
+    if (!target.eTag || version.cloudETag !== target.eTag) {
+      throw new AndroidDocumentError('CLOUD_DOCUMENT_CONFLICT', 'The cloud item changed')
+    }
+  }
+
+  const renamed = await renameCloudDocument(target, newName)
+  if (renamed.fileId !== target.fileId || renamed.accountSession !== target.accountSession || !renamed.displayName) {
+    throw new AndroidDocumentError('DOCUMENT_RENAME_FAILED', 'The cloud item could not be verified')
+  }
+  // OneDrive changes the item ETag on a conditional metadata-only update.
+  // A different Drive content revision would represent an unseen edit.
+  if (target.provider === 'onedrive' && active && active === activeVersion && active.cloudETag === target.eTag) {
+    active.cloudETag = renamed.eTag
+  }
+  return {
+    sourceUri, displayName: renamed.displayName, pathHint: renamed.displayName,
+    providerName: CLOUD_PROVIDER_LABELS[target.provider], persisted: true, canWrite: true,
+  }
 }
 
 export async function writeRoutedMarkdownDocument(

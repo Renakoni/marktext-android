@@ -35,6 +35,8 @@ describe('homeDocuments', () => {
       kind: 'local-draft',
       title: 'Draft',
       displayName: 'draft.md',
+      sourceUri: null,
+      canWrite: true,
       details: 'Local draft - 1 word',
     })
   })
@@ -142,6 +144,8 @@ describe('homeDocuments', () => {
       kind: 'local-draft',
       title: 'Draft',
       displayName: 'draft.md',
+      sourceUri: null,
+      canWrite: true,
       details: '本地草稿 · 2 字',
     })
   })

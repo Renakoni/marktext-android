@@ -259,6 +259,19 @@ export const tr = {
   'android.message.renameUnsupported':
     'Bu dosyanın depolama konumu yeniden adlandırmayı desteklemiyor.',
   'android.message.renameFailed': 'Bu Markdown dosyası yeniden adlandırılamadı.',
+  'cloud.message.signIn':
+    'Bulut hesabınızda yeniden oturum açın. Kaydedilmemiş değişiklikler varsa önce bir kopya kaydedin.',
+  'cloud.message.accountChanged':
+    'Bulut hesabı değişti. Bir kopya kaydedin veya dosyayı önceki hesapla yeniden açın.',
+  'cloud.message.permission':
+    'Bu dosyaya artık erişemiyorsunuz. İzinleri kontrol edin veya başka bir konuma bir kopya kaydedin.',
+  'cloud.message.conflict': 'Belge bulutta değişti. En son sürümü yeniden açmadan önce bir kopya kaydedin.',
+  'cloud.message.versionMissing':
+    'Buluttaki sürüm doğrulanamadı. Belgeyi yeniden açmadan önce bir kopya kaydedin.',
+  'cloud.message.notFound':
+    'Belge taşınmış veya silinmiş. Bulut depolama alanında belgeyi bulun veya geri yükleyin.',
+  'cloud.message.network': 'Buluta erişilemedi. Bağlantıyı kontrol edip tekrar deneyin.',
+  'cloud.message.nameExists': 'Burada aynı adda bir belge var. Başka bir ad seçin.',
   'android.message.readFailed': 'Bu Markdown dosyası okunamadı.',
   'android.message.readOnly': 'Bu dosya salt okunur.',
   'android.message.saveFailed': 'Bu Markdown dosyası kaydedilemedi.',

@@ -313,8 +313,7 @@ final class GoogleDriveClient {
         String mimeType = metadata.optString("mimeType", "");
         Map<String, String> headers = bearerHeaders(accessToken);
         headers.put("Content-Type", mimeType.length() > 0 ? mimeType : "text/markdown");
-        // files.update is PATCH, which HttpURLConnection cannot send;
-        // Google APIs accept the documented POST + method-override form.
+        // The existing media upload uses Google's POST + method override.
         headers.put("X-HTTP-Method-Override", "PATCH");
 
         HttpTransport.Response response = transport.execute(new HttpTransport.Request(
@@ -337,6 +336,41 @@ final class GoogleDriveClient {
             CloudDocumentVersion.read(json, "headRevisionId"),
             json.optString("modifiedTime", "")
         );
+    }
+
+    CloudRenameTarget getRenameTarget(String accessToken, String fileId)
+        throws IOException, CloudProviderException {
+        JSONObject item = driveJson(accessToken, DRIVE + "/files/" + urlEncode(fileId)
+            + "?fields=id,name,headRevisionId,trashed,capabilities(canModifyContent,canRename)");
+        if (item.optBoolean("trashed", false)) {
+            throw new CloudProviderException("CLOUD_DOCUMENT_NOT_FOUND", "The Google Drive file is in the trash");
+        }
+        if (!canModifyContent(item) || !item.optJSONObject("capabilities").optBoolean("canRename", false)) {
+            throw new CloudProviderException("CLOUD_PERMISSION_DENIED", "Cannot rename this Google Drive file");
+        }
+        CloudRenameTarget target = new CloudRenameTarget(item, fileId, "headRevisionId");
+        CloudDocumentVersion.require(target.version);
+        return target;
+    }
+
+    CloudRenameTarget renameFile(String accessToken, String fileId, String name, String expectedRevision)
+        throws IOException, CloudProviderException {
+        CloudDocumentVersion.require(expectedRevision);
+        CloudRenameTarget current = getRenameTarget(accessToken, fileId);
+        if (!expectedRevision.equals(current.version)) {
+            throw new CloudProviderException("CLOUD_DOCUMENT_CONFLICT", "The Google Drive file changed");
+        }
+        Map<String, String> headers = bearerHeaders(accessToken);
+        headers.put("Content-Type", "application/json; charset=UTF-8");
+        HttpTransport.Response response = transport.execute(new HttpTransport.Request(
+            "PATCH", DRIVE + "/files/" + urlEncode(fileId) + "?fields=id,name,headRevisionId",
+            headers, CloudRenameTarget.body(name)
+        ));
+        if (response.status != 200) {
+            throw statusException(response, "DOCUMENT_RENAME_FAILED", "Google Drive rename failed");
+        }
+        JSONObject item = parseJson(response.body);
+        return new CloudRenameTarget(item, fileId, "headRevisionId", expectedRevision);
     }
 
     static final class CreateResult {

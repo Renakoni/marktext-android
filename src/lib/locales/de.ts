@@ -260,6 +260,22 @@ export const de = {
   'android.message.renameUnsupported':
     'Der Speicherort dieser Datei unterstützt kein Umbenennen.',
   'android.message.renameFailed': 'Diese Markdown-Datei konnte nicht umbenannt werden.',
+  'cloud.message.signIn':
+    'Melde dich erneut bei deinem Cloud-Konto an. Speichere bei ungesicherten Änderungen zuerst eine Kopie.',
+  'cloud.message.accountChanged':
+    'Das Cloud-Konto hat sich geändert. Speichere eine Kopie oder öffne die Datei erneut mit dem ursprünglichen Konto.',
+  'cloud.message.permission':
+    'Du hast keinen Zugriff mehr auf diese Datei. Prüfe die Berechtigungen oder speichere eine Kopie an einem anderen Ort.',
+  'cloud.message.conflict':
+    'Das Dokument wurde in der Cloud geändert. Speichere eine Kopie, bevor du die aktuelle Version erneut öffnest.',
+  'cloud.message.versionMissing':
+    'Die Cloud-Version ließ sich nicht prüfen. Speichere eine Kopie, bevor du das Dokument erneut öffnest.',
+  'cloud.message.notFound':
+    'Das Dokument wurde verschoben oder gelöscht. Suche es in der Cloud oder stelle es dort wieder her.',
+  'cloud.message.network':
+    'Der Cloud-Speicher ist nicht erreichbar. Prüfe die Verbindung und versuche es erneut.',
+  'cloud.message.nameExists':
+    'Ein Dokument mit diesem Namen ist bereits vorhanden. Wähle einen anderen Namen.',
   'android.message.readFailed': 'Diese Markdown-Datei konnte nicht gelesen werden.',
   'android.message.readOnly': 'Diese Datei ist schreibgeschützt.',
   'android.message.saveFailed': 'Diese Markdown-Datei konnte nicht gespeichert werden.',

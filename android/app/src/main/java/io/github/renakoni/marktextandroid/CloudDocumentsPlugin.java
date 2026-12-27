@@ -635,6 +635,58 @@ public class CloudDocumentsPlugin extends Plugin {
         });
     }
 
+    @PluginMethod
+    public void getCloudRenameTarget(PluginCall call) {
+        cloudRename(call, null);
+    }
+
+    @PluginMethod
+    public void renameCloudDocument(PluginCall call) {
+        String name = call.getString("newName", "").trim();
+        if (name.isEmpty()) {
+            call.reject("A file name is required", "INVALID_DOCUMENT_NAME");
+            return;
+        }
+        cloudRename(call, SharePreparation.normalizeSuggestedMarkdownName(name));
+    }
+
+    /** A null name asks for capability and metadata only. Never route a rename through create or upload. */
+    private void cloudRename(PluginCall call, String name) {
+        ProviderAuth auth = requireDocumentProvider(call, call.getString("provider", ""));
+        if (auth == null) return;
+        String fileId = call.getString("fileId", "");
+        if (fileId.isEmpty()) {
+            call.reject("A cloud file id is required", "INVALID_CLOUD_FILE_ID");
+            return;
+        }
+        String session = call.getString("accountSession", "");
+        String version = call.getString("eTag", "");
+        cloudExecutor.execute(() -> {
+            try {
+                String token = auth.account.fresh(session, auth::refresh).accessToken;
+                CloudRenameTarget item;
+                if (auth == googleDriveAuth) {
+                    item = name == null ? driveClient.getRenameTarget(token, fileId)
+                        : driveClient.renameFile(token, fileId, name, version);
+                } else {
+                    item = name == null ? graphClient.getRenameTarget(token, fileId)
+                        : graphClient.renameFile(token, fileId, name, version);
+                }
+                auth.account.require(session);
+                JSObject result = new JSObject();
+                result.put("fileId", fileId);
+                result.put("accountSession", session);
+                result.put("displayName", item.name);
+                result.put("eTag", item.version);
+                call.resolve(result);
+            } catch (CloudProviderException ex) {
+                call.reject(ex.getMessage(), ex.code);
+            } catch (IOException ex) {
+                call.reject("Could not reach " + auth.label, "CLOUD_NETWORK_FAILED");
+            }
+        });
+    }
+
     private ProviderAuth providerAuthFor(String provider) {
         if (PROVIDER_ONEDRIVE.equals(provider)) {
             return oneDriveAuth;

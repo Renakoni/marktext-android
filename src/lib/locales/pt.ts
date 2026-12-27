@@ -259,6 +259,19 @@ export const pt = {
   'android.message.renameUnsupported':
     'O local de armazenamento deste arquivo não permite renomear.',
   'android.message.renameFailed': 'Não foi possível renomear este arquivo Markdown.',
+  'cloud.message.signIn':
+    'Entre novamente na conta da nuvem. Se houver alterações não salvas, salve uma cópia primeiro.',
+  'cloud.message.accountChanged':
+    'A conta da nuvem mudou. Salve uma cópia ou reabra o arquivo com a conta original.',
+  'cloud.message.permission':
+    'Você não tem mais acesso a este arquivo. Verifique as permissões ou salve uma cópia em outro local.',
+  'cloud.message.conflict':
+    'O documento foi alterado na nuvem. Salve uma cópia antes de reabrir a versão mais recente.',
+  'cloud.message.versionMissing':
+    'Não foi possível verificar a versão na nuvem. Salve uma cópia antes de reabrir o documento.',
+  'cloud.message.notFound': 'O documento foi movido ou excluído. Localize-o ou restaure-o na nuvem.',
+  'cloud.message.network': 'Não foi possível acessar a nuvem. Verifique a conexão e tente novamente.',
+  'cloud.message.nameExists': 'Já existe um documento com esse nome neste local. Escolha outro nome.',
   'android.message.readFailed': 'Não foi possível ler este arquivo Markdown.',
   'android.message.readOnly': 'Este arquivo é somente leitura.',
   'android.message.saveFailed': 'Não foi possível salvar este arquivo Markdown.',

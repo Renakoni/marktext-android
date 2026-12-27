@@ -4,6 +4,7 @@ import AppBottomNavigation from './components/AppBottomNavigation.vue'
 import DocumentHome from './DocumentHome.vue'
 import SettingsScreen from '../settings/SettingsScreen.vue'
 import type { HomeDocumentItem } from './homeDocuments'
+import type { CloudRenameTarget } from '../../lib/cloudDocuments'
 import { HOME_TABS, type HomeTab } from './homeNavigation'
 import { SETTINGS_PAGES, type SettingsPage } from '../settings/settingsNavigation'
 import type { AdvancedMaintenanceActionHandler } from '../settings/advancedSettings'
@@ -40,7 +41,7 @@ const emit = defineEmits<{
   pinSelected: []
   deleteSelected: []
   shareSelected: []
-  renameSelected: [id: string, name: string]
+  renameSelected: [id: string, name: string, cloudTarget: CloudRenameTarget | null]
   'update:deleteSheetOpen': [open: boolean]
   'update:renameSheetOpen': [open: boolean]
 }>()
@@ -88,7 +89,7 @@ watch(
         @pin-selected="emit('pinSelected')"
         @delete-selected="emit('deleteSelected')"
         @share-selected="emit('shareSelected')"
-        @rename-selected="(id, name) => emit('renameSelected', id, name)"
+        @rename-selected="(id, name, cloud) => emit('renameSelected', id, name, cloud)"
         @update:delete-sheet-open="open => emit('update:deleteSheetOpen', open)"
         @update:rename-sheet-open="open => emit('update:renameSheetOpen', open)"
       />
