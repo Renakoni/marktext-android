@@ -312,7 +312,7 @@ final class SharePreparation {
             String filePath = file.getCanonicalPath();
             return filePath.startsWith(directoryPath + File.separator);
         } catch (IOException ex) {
-            Log.w(TAG, "Could not validate file path", ex);
+            Log.w(TAG, "Could not validate file path");
             return false;
         }
     }

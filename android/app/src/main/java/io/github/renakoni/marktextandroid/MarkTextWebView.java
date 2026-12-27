@@ -28,7 +28,9 @@ public class MarkTextWebView extends CapacitorWebView {
     }
 
     @Override
-    public WindowInsets onApplyWindowInsets(WindowInsets insets) {
+    public WindowInsets dispatchApplyWindowInsets(WindowInsets insets) {
+        // WebView can install an insets listener that bypasses onApplyWindowInsets.
+        // Observe the IME before dispatch, leaving inset handling to the WebView.
         WindowInsetsCompat compatInsets = WindowInsetsCompat.toWindowInsetsCompat(insets, this);
         MainActivity activity = findMainActivity(getContext());
         if (activity != null) {
@@ -36,7 +38,7 @@ public class MarkTextWebView extends CapacitorWebView {
                 compatInsets.isVisible(WindowInsetsCompat.Type.ime())
             );
         }
-        return super.onApplyWindowInsets(insets);
+        return super.dispatchApplyWindowInsets(insets);
     }
 
     @Override

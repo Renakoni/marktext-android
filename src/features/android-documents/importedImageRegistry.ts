@@ -81,14 +81,6 @@ export function readImportedImageRegistryState(
   }
 }
 
-export function readImportedImageRegistry(
-  storage: ImportedImageRegistryStorage | null = getDefaultStorage(),
-): ImportedImageRegistrySnapshot {
-  const { status, registry } = readImportedImageRegistryState(storage)
-  // Never expose a cleanup set without the full protection list.
-  return status === 'complete' ? registry : { managedFileNames: [], protectedFileNames: [] }
-}
-
 function writeImportedImageRegistry(
   registry: ImportedImageRegistrySnapshot,
   storage: ImportedImageRegistryStorage | null,
@@ -139,10 +131,7 @@ export function protectImportedImagesInAndroidDocument(
 
   const { status, registry } = readImportedImageRegistryState(storage)
   if (status !== 'missing' && status !== 'complete') return false
-  return writeImportedImageRegistry({
-    ...registry,
-    protectedFileNames: [
-      ...new Set([...registry.protectedFileNames, ...referencedFileNames]),
-    ],
-  }, storage)
+  const protectedFileNames = new Set([...registry.protectedFileNames, ...referencedFileNames])
+  if (protectedFileNames.size === registry.protectedFileNames.length) return true
+  return writeImportedImageRegistry({ ...registry, protectedFileNames: [...protectedFileNames] }, storage)
 }

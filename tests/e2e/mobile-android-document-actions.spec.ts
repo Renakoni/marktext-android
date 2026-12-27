@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { getDocumentStorage } from './helpers/drafts'
 import {
   installAndroidAppMock,
   type MockCapacitorWindow,
@@ -97,10 +98,7 @@ test('saves a writable Android document as a copy and switches to the new docume
   })
   expect(createOptions?.suggestedName).toBe('Original Save Copy copy 2.md')
 
-  const storage = await page.evaluate(() => ({
-    drafts: localStorage.getItem('marktext-for-android:drafts') ?? '',
-    recentDocuments: localStorage.getItem('marktext-for-android:recent-documents') ?? '',
-  }))
+  const storage = await getDocumentStorage(page)
   expect(storage.recentDocuments).toContain('content://test/copied-save-copy')
   expect(storage.recentDocuments).toContain('Copied Save Copy.md')
   expect(storage.drafts).not.toContain('android-recovery:content://test/original-save-copy')
@@ -438,12 +436,9 @@ test('keeps the local draft when Android document access is not persisted', asyn
   ).toBeVisible()
   await expect(page.getByText('Transient grant note')).toBeVisible()
 
-  const storage = await page.evaluate(() => ({
-    drafts: localStorage.getItem('marktext-for-android:drafts') ?? '',
-    androidRecentDocuments: localStorage.getItem('marktext-for-android:recent-documents') ?? '',
-  }))
+  const storage = await getDocumentStorage(page)
   expect(storage.drafts).toContain('Transient grant note')
-  expect(storage.androidRecentDocuments).not.toContain('content://test/transient-document')
+  expect(storage.recentDocuments).not.toContain('content://test/transient-document')
 })
 
 test('keeps the Android open-file action nonfatal in the browser shell', async ({ page }) => {

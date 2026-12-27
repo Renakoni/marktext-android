@@ -725,11 +725,12 @@ class Content extends TreeNode {
         this.text = getTextContent(this.domNode, [CLASS_NAMES.MU_MATH_RENDER, CLASS_NAMES.MU_RUBY_RENDER]);
     }
 
-    // Chromium overwrites a trailing soft break when composition starts on it.
-    // An empty node is ignored, so give the IME a temporary text position.
+    // Chromium overwrites a trailing soft break and Safari can corrupt an
+    // empty table cell. Give the IME a temporary text position in both cases.
     private _seedCompositionAnchor() {
         const { domNode } = this;
-        if (domNode == null || !this.text.endsWith('\n'))
+        const emptyCell = this.blockName === 'table.cell.content' && !this.text;
+        if (domNode == null || (!emptyCell && !this.text.endsWith('\n')))
             return;
 
         const cursor = this.getCursor();
@@ -737,8 +738,11 @@ class Content extends TreeNode {
             return;
 
         const anchor = document.createTextNode(COMPOSITION_ANCHOR);
-        // Keep the IME on the last code line, before its layout-only break.
-        domNode.insertBefore(anchor, domNode.querySelector(`:scope > .${CLASS_NAMES.MU_TRAILING_BREAK}`));
+        if (emptyCell)
+            domNode.replaceChildren(anchor);
+        else
+            // Keep the IME on the last code line, before its layout-only break.
+            domNode.insertBefore(anchor, domNode.querySelector(`:scope > .${CLASS_NAMES.MU_TRAILING_BREAK}`));
         this._compositionAnchor = anchor;
 
         // The new text node makes the last line visible on its own.
