@@ -46,8 +46,12 @@ jobs:
       - name: Verify experimental SDK levels and run R8 without signing
         run: |
           apk=android/app/build/outputs/apk/debug/app-debug.apk
-          test "$(apkanalyzer manifest min-sdk "$apk")" = 26
-          test "$(apkanalyzer manifest target-sdk "$apk")" = 37
+          analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          min=$("$analyzer" manifest min-sdk "$apk")
+          target=$("$analyzer" manifest target-sdk "$apk")
+          echo "APK minSdk=$min targetSdk=$target"
+          test "$min" = 26
+          test "$target" = 37
           ./android/gradlew -p android :app:minifyReleaseWithR8 --no-daemon
 
       - name: Upload debug APK
