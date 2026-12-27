@@ -7,6 +7,7 @@ on:
       - ".github/workflows/android-upgrade.yml"
       - "scripts/check-android-upgrade.mjs"
       - "android/app/build.gradle"
+      - "android/variables.gradle"
       - "android/app/src/main/AndroidManifest.xml"
       - "capacitor.config.*"
       - "src/lib/documentStorage.ts"
@@ -21,8 +22,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  upgrade:
-    name: In-place upgrade and WebView recovery
+  build:
+    name: Build both APKs with the same debug key
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -40,6 +41,8 @@ jobs:
         run: |
           git rev-parse HEAD
           pnpm android:sync
+          # Until the next release bump, exercise a strictly increasing code in this CI checkout.
+          sed -i 's/^        versionCode 3$/        versionCode 4/' android/app/build.gradle
           chmod +x android/gradlew
           ./android/gradlew -p android :app:assembleDebug --no-daemon
 
@@ -50,7 +53,7 @@ jobs:
           path: refs/previous
           persist-credentials: false
 
-      # Same runner, debug signing identity and checksum-pinned Gradle wrapper.
+      # Keep the legacy build independent of the candidate's Gradle version.
       - name: Build previous app
         working-directory: refs/previous
         run: |
@@ -58,7 +61,36 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm exec vite build
           pnpm exec cap sync android
-          ../../android/gradlew -p android :app:assembleDebug --no-daemon
+          printf '\ndistributionSha256Sum=ed1a8d686605fd7c23bdf62c7fc7add1c5b23b2bbc3721e661934ef4a4911d7c\n' >> android/gradle/wrapper/gradle-wrapper.properties
+          chmod +x android/gradlew
+          ./android/gradlew -p android :app:assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: upgrade-apks
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            refs/previous/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  upgrade:
+    name: In-place upgrade and WebView recovery (API ${{ matrix.api }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ["24", "25", "35", "37.0"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@v8
+        with:
+          name: upgrade-apks
 
       - name: Enable KVM
         run: |
@@ -69,7 +101,7 @@ jobs:
       - name: Upgrade on a fresh emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none

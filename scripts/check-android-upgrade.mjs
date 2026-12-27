@@ -1,4 +1,5 @@
 // Destructive process tests are confined to an empty, disposable CI emulator.
+/* global localStorage */
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import console from 'node:console'
@@ -46,15 +47,19 @@ function run(command, ...args) {
   return execFileSync(command, args, { encoding: 'utf8', stdio: 'pipe', timeout: 90000 }).trim()
 }
 
-async function verifyHome(page) {
+async function verifyHome(page, oldEngine = false) {
   const phase = stage
   stage = phase + ' / visible and hidden documents'
-  await page.getByRole('button', { name: /Route notes/ }).first().waitFor()
-  await page.getByRole('button', { name: /山路/ }).first().waitFor()
-  assert.equal(await page.getByRole('button', { name: /Recovery/ }).count(), 0)
+  if (oldEngine) {
+    await page.getByText('Requires a WebView based on Chrome 111 or newer.').waitFor()
+  } else {
+    await page.getByRole('button', { name: /Route notes/ }).first().waitFor()
+    await page.getByRole('button', { name: /山路/ }).first().waitFor()
+    assert.equal(await page.getByRole('button', { name: /Recovery/ }).count(), 0)
+  }
   for (const [key, value] of Object.entries(metadata)) {
     stage = phase + ' / ' + key
-    const actual = await page.evaluate(key => globalThis.localStorage.getItem(key), prefix + key)
+    const actual = await page.evaluate(key => localStorage.getItem(key), prefix + key)
     if (key === 'resume-positions') {
       // The edited document can acquire its own position.
       assert.deepEqual(JSON.parse(actual)['local-draft:numbered'], JSON.parse(value)['local-draft:numbered'])
@@ -66,7 +71,7 @@ async function verifyHome(page) {
 }
 
 async function readDraftsKey(page) {
-  return page.evaluate(key => globalThis.localStorage.getItem(key), draftsKey)
+  return page.evaluate(key => localStorage.getItem(key), draftsKey)
 }
 
 async function readActiveDrafts(page) {
@@ -102,20 +107,39 @@ async function testUpgrade() {
   for (const file of [previous, apk]) {
     assert.equal(run('apkanalyzer', 'manifest', 'application-id', file), pkg)
   }
+  const code = file => Number(run('apkanalyzer', 'manifest', 'version-code', file))
+  const beforeCode = code(previous)
+  const afterCode = code(apk)
+  assert.ok(afterCode > beforeCode)
+  console.log('Debug upgrade version codes', beforeCode, afterCode)
   console.log('Android', shell('getprop', 'ro.build.version.release'), shell('getprop', 'ro.product.model'),
     'font scale', shell('settings', 'get', 'system', 'font_scale'),
     'IME', shell('settings', 'get', 'secure', 'default_input_method').split('/')[0])
-  console.log(shell('dumpsys', 'webviewupdate').split('\n').find(line => line.includes('Current WebView package')))
+  const api = Number(shell('getprop', 'ro.build.version.sdk'))
 
   const devices = await android.devices({ omitDriverInstall: true })
   try {
     const device = devices.find(d => d.serial() === serial)
+    let oldEngine
     async function launch() {
       shell('am', 'start', '-W', '-n', pkg + '/io.github.renakoni.marktextandroid.MainActivity')
       const view = await device.webView({ pkg, timeout: 30000 })
       const page = await view.page()
       page.setDefaultTimeout(30000)
-      await page.getByTestId('new-document-button').waitFor()
+      const ua = await page.evaluate('navigator.userAgent')
+      const version = ua.match(/Chrome\/([\d.]+)/)[1]
+      const unsupported = parseInt(version, 10) < 111
+      if (oldEngine === undefined) {
+        console.log('API', api, 'WebView Chromium', version)
+        oldEngine = unsupported
+      }
+      assert.equal(unsupported, oldEngine)
+      if (oldEngine) {
+        assert.ok(api < 35)
+        await page.waitForURL('https://localhost/webview-error.html')
+      } else {
+        await page.getByTestId('new-document-button').waitFor()
+      }
       return page
     }
     async function stop() {
@@ -129,19 +153,23 @@ async function testUpgrade() {
     adb('install', previous)
     const old = await launch()
     await old.evaluate(({ prefix, fixtures }) => {
-      for (const [key, value] of Object.entries(fixtures)) globalThis.localStorage.setItem(prefix + key, value)
+      for (const [key, value] of Object.entries(fixtures)) localStorage.setItem(prefix + key, value)
     }, { prefix, fixtures: { ...metadata, drafts: JSON.stringify(originals) } })
     await old.reload()
-    await verifyHome(old)
+    await verifyHome(old, oldEngine)
     assert.deepEqual(JSON.parse(await readDraftsKey(old)), originals)
     await stop()
 
     stage = 'replace APK and verify all old records'
     adb('install', '-r', apk)
     const upgraded = await launch()
-    await verifyHome(upgraded)
+    await verifyHome(upgraded, oldEngine)
     assert.deepEqual(await readActiveDrafts(upgraded), originals)
     console.log('In-place upgrade preserved', originals.length, 'drafts and metadata')
+    if (oldEngine) {
+      console.log('Both static update pages retained the original storage. Editor requires a newer WebView.')
+      return
+    }
 
     stage = 'ordinary save without quota pressure'
     await upgraded.getByRole('button', { name: /Route notes/ }).first().click()
