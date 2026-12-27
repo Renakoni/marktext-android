@@ -6,7 +6,7 @@ import {
 import { saveAndroidDocumentCopyWorkflow } from '../android-documents/saveAndroidDocumentCopyWorkflow'
 import { saveLocalDraftToAndroidDocumentWorkflow } from '../android-documents/saveLocalDraftToAndroidDocumentWorkflow'
 import { shareAndroidMarkdownDocumentWorkflow } from '../android-documents/shareAndroidMarkdownDocumentWorkflow'
-import { exportAndroidPdfWorkflow } from '../android-documents/exportAndroidPdfWorkflow'
+import { exportAndroidPdfWorkflow, type ExportAndroidPdfWorkflowOptions } from '../android-documents/exportAndroidPdfWorkflow'
 import {
   createAndroidRecoveryDraft,
   getAndroidRecoveryDraftId,
@@ -65,6 +65,7 @@ export interface CurrentDocumentPersistenceOptions {
   sharingCurrentDocument: Ref<boolean>
   exportingPdfDocument: Ref<boolean>
   // Editor access and chrome, owned by App.
+  getSessionId: () => symbol | null
   hasEditor: () => boolean
   getEditorMarkdownSnapshot: (flushPending?: boolean) => string
   syncDocumentFromEditor: (markDirty: boolean, flushPending: boolean) => MarkdownDocumentState
@@ -95,11 +96,7 @@ export interface CurrentDocumentPersistenceOptions {
     suggestedName: string,
     options: AndroidShareOptions,
   ) => Promise<AndroidShareResult>
-  renderPdfExportHtml: (options: {
-    markdown: string
-    title: string
-    textDirection: 'ltr' | 'rtl'
-  }) => Promise<string>
+  capturePdfRenderer: () => ExportAndroidPdfWorkflowOptions['renderPdfExportHtml']
   exportAndroidMarkdownPdf: (
     html: string,
     suggestedName: string,
@@ -152,13 +149,13 @@ export function createCurrentDocumentPersistence(
   options: CurrentDocumentPersistenceOptions,
 ): CurrentDocumentPersistence {
   let activeAndroidSave: Promise<boolean> | null = null
-  let androidSaveRequestedAfterCurrent = false
+  let androidSaveRequestedAfterCurrent: symbol | null = null
 
   // A picker, the device write or IndexedDB cleanup can finish after another
   // edit or document switch. Only the saved snapshot can be closed or replaced.
-  function isCurrent(snapshot: MarkdownDocumentState) {
+  function isCurrent(session: symbol | null, snapshot: MarkdownDocumentState) {
     const current = options.documentState.value
-    return options.hasEditor() && current.id === snapshot.id
+    return session !== null && options.getSessionId() === session && current.id === snapshot.id
       && current.sourceUri === snapshot.sourceUri && current.markdown === snapshot.markdown
   }
 
@@ -191,6 +188,7 @@ export function createCurrentDocumentPersistence(
   }
 
   async function removeStoredDraft(id: string) {
+    const session = options.getSessionId()
     if (!options.localDrafts.value.some(draft => draft.id === id)) return true
     try {
       await options.persistLocalDrafts(removeLocalDraft(options.localDrafts.value, id))
@@ -198,6 +196,7 @@ export function createCurrentDocumentPersistence(
     } catch (error) {
       // The device write may already have succeeded. Keep the local copy.
       options.draftLogger.error('failed to remove local draft', error)
+      if (options.getSessionId() !== session) return false
       options.homeNotice.value = 'Could not remove the local draft.'
       options.status.value = options.homeNotice.value
       return false
@@ -232,12 +231,11 @@ export function createCurrentDocumentPersistence(
     await removeAndroidRecoveryDraft(sourceUri)
   }
 
-  async function saveDraft() {
+  async function saveDraft(markdown?: string) {
     options.clearDraftSaveTimer()
 
-    if (!options.hasEditor()) {
-      return true
-    }
+    const session = options.getSessionId()
+    if (!session) return true
 
     if (options.documentState.value.autosaveTarget !== 'local-draft') {
       options.documentLogger.debug('skip local draft autosave for Android document', {
@@ -248,7 +246,9 @@ export function createCurrentDocumentPersistence(
       return true
     }
 
-    const value = options.getEditorMarkdownSnapshot(true)
+    const value = markdown ?? (options.hasEditor()
+      ? options.getEditorMarkdownSnapshot(true)
+      : options.documentState.value.markdown)
 
     if (!options.canPersistLocalDrafts()) {
       options.draftLogger.debug('skip local draft save because local drafts are disabled', {
@@ -269,13 +269,13 @@ export function createCurrentDocumentPersistence(
     const saving = options.documentState.value
     try {
       await options.persistLocalDrafts(localDraftAutosave.nextDrafts)
-      if (options.documentState.value !== saving) return false
+      if (options.getSessionId() !== session || options.documentState.value !== saving) return false
       options.documentState.value = localDraftAutosave.savedDocument
       options.status.value = localDraftAutosave.hasContent ? 'Autosaved locally' : 'Ready'
       options.draftLogger.debug('local draft saved', options.getDraftLogStats())
       return true
     } catch (error) {
-      if (options.documentState.value !== saving) return false
+      if (options.getSessionId() !== session || options.documentState.value !== saving) return false
       options.documentState.value = markDocumentSaveFailed(saving, error)
       options.status.value = 'Autosave failed'
       options.draftLogger.error('local draft save failed', error)
@@ -286,11 +286,12 @@ export function createCurrentDocumentPersistence(
   async function saveAndroidDocument(saveOptions: SaveAndroidDocumentOptions = {}) {
     options.clearAndroidDocumentSaveTimer()
 
-    if (!options.hasEditor()) {
-      return true
-    }
+    const session = options.getSessionId()
+    if (!session) return true
 
-    const value = options.getEditorMarkdownSnapshot(true)
+    const value = options.hasEditor()
+      ? options.getEditorMarkdownSnapshot(true)
+      : options.documentState.value.markdown
     const startResult = createSaveAndroidDocumentWorkflowStart({
       documentState: options.documentState.value,
       markdown: value,
@@ -322,10 +323,11 @@ export function createCurrentDocumentPersistence(
     if (activeAndroidSave) {
       if (saveOptions.waitForPendingSave) {
         await activeAndroidSave
+        if (options.getSessionId() !== session) return false
         return saveAndroidDocument(saveOptions)
       }
 
-      androidSaveRequestedAfterCurrent = true
+      androidSaveRequestedAfterCurrent = session
       return false
     }
 
@@ -342,11 +344,13 @@ export function createCurrentDocumentPersistence(
         logger: options.documentLogger,
       })
 
+      if (options.getSessionId() !== session) return false
       if (result.kind === 'saved') {
         options.documentState.value = result.savedDocument
         await markAndroidRecentDocumentSaved(result.savedAt)
-        if (!isCurrent(result.savedDocument)) {
-          androidSaveRequestedAfterCurrent = true
+        if (options.getSessionId() !== session) return false
+        if (!isCurrent(session, result.savedDocument)) {
+          androidSaveRequestedAfterCurrent = session
           return false
         }
         options.status.value = result.status
@@ -354,12 +358,12 @@ export function createCurrentDocumentPersistence(
       }
 
       if (result.kind === 'changed-during-save') {
-        androidSaveRequestedAfterCurrent = true
+        androidSaveRequestedAfterCurrent = session
         return false
       }
 
-      if (!isCurrent(startResult.request.savingDocument)) {
-        androidSaveRequestedAfterCurrent = true
+      if (!isCurrent(session, startResult.request.savingDocument)) {
+        androidSaveRequestedAfterCurrent = session
         return false
       }
       options.documentState.value = result.failedDocument
@@ -367,7 +371,7 @@ export function createCurrentDocumentPersistence(
         saveOptions.persistRecoveryDraftOnFailure !== false
         && options.canPersistAndroidRecoveryDrafts()
         && await persistAndroidRecoveryDraft(result.recoveryDraft.sourceUri, result.recoveryDraft.markdown)
-      if (!isCurrent(result.failedDocument)) return false
+      if (!isCurrent(session, result.failedDocument)) return false
       options.status.value = recoveryKept
         ? result.status
         : options.getAndroidDocumentUserMessage(result.error)
@@ -382,9 +386,11 @@ export function createCurrentDocumentPersistence(
         activeAndroidSave = null
       }
       if (androidSaveRequestedAfterCurrent) {
-        androidSaveRequestedAfterCurrent = false
+        const requestedSession = androidSaveRequestedAfterCurrent
+        androidSaveRequestedAfterCurrent = null
         if (
-          options.hasEditor()
+          options.getSessionId() === requestedSession
+          && options.hasEditor()
           && options.documentState.value.autosaveTarget === 'android-document'
           && options.currentAndroidDocumentCanWrite.value
         ) {
@@ -397,10 +403,11 @@ export function createCurrentDocumentPersistence(
   async function saveLocalDraftToAndroidDocument(
     saveOptions: { returnHomeAfterSave?: boolean } = {},
   ) {
+    const session = options.getSessionId()
     options.closeEditorMenu()
 
     if (
-      !options.hasEditor()
+      !session
       || !options.isLocalDraftDocument()
       || options.savingLocalDraftToAndroid.value
     ) {
@@ -411,7 +418,7 @@ export function createCurrentDocumentPersistence(
     try {
       const id = options.documentState.value.id
       const savedLocally = await saveDraft()
-      if (!options.hasEditor() || options.documentState.value.id !== id || !options.isLocalDraftDocument()) return false
+      if (session !== options.getSessionId() || options.documentState.value.id !== id || !options.isLocalDraftDocument()) return false
       const draftDocument = options.syncDocumentFromEditor(false, true)
 
       const reopenPromptOnCancel
@@ -430,7 +437,7 @@ export function createCurrentDocumentPersistence(
         logger: options.documentLogger,
       })
 
-      if (!isCurrent(draftDocument)) return false
+      if (!isCurrent(session, draftDocument)) return false
       if (result.kind === 'empty') {
         options.status.value = result.status
         return false
@@ -457,7 +464,7 @@ export function createCurrentDocumentPersistence(
 
       if (result.kind === 'saved') {
         await removeStoredDraft(result.removeLocalDraftId)
-        if (!isCurrent(draftDocument)) return false
+        if (!isCurrent(session, draftDocument)) return false
         options.rememberAndroidDocument(result.createdDocument)
         options.currentAndroidDocumentCanWrite.value = result.canWrite
         options.promptLocalDraftSaveOnExit.value = false
@@ -481,10 +488,11 @@ export function createCurrentDocumentPersistence(
   }
 
   async function saveAndroidDocumentCopy(saveOptions: { returnHomeAfterSave?: boolean } = {}) {
+    const session = options.getSessionId()
     options.closeEditorMenu()
 
     if (
-      !options.hasEditor()
+      !session
       || !options.canSaveAndroidDocumentCopy()
       || options.savingAndroidDocumentCopy.value
     ) {
@@ -515,7 +523,7 @@ export function createCurrentDocumentPersistence(
         logger: options.documentLogger,
       })
 
-      if (!isCurrent(copySourceDocument)) return false
+      if (!isCurrent(session, copySourceDocument)) return false
       if (result.kind === 'canceled') {
         options.status.value = options.getAndroidEditorStatus()
         return false
@@ -524,7 +532,7 @@ export function createCurrentDocumentPersistence(
       if (result.kind === 'transient') {
         if (result.recoveryDraft && options.canPersistAndroidRecoveryDrafts()) {
           await persistAndroidRecoveryDraft(result.recoveryDraft.sourceUri, result.recoveryDraft.markdown)
-          if (!isCurrent(copySourceDocument)) return false
+          if (!isCurrent(session, copySourceDocument)) return false
         }
         options.status.value = result.status
         return false
@@ -533,7 +541,7 @@ export function createCurrentDocumentPersistence(
       if (result.kind === 'saved') {
         if (result.removeRecoveryDraftSourceUri) {
           await removeAndroidRecoveryDraft(result.removeRecoveryDraftSourceUri)
-          if (!isCurrent(copySourceDocument)) return false
+          if (!isCurrent(session, copySourceDocument)) return false
         }
         options.rememberAndroidDocument(result.createdDocument)
         options.currentAndroidDocumentCanWrite.value = result.canWrite
@@ -549,7 +557,7 @@ export function createCurrentDocumentPersistence(
 
       if (result.recoveryDraft && options.canPersistAndroidRecoveryDrafts()) {
         await persistAndroidRecoveryDraft(result.recoveryDraft.sourceUri, result.recoveryDraft.markdown)
-        if (!isCurrent(copySourceDocument)) return false
+        if (!isCurrent(session, copySourceDocument)) return false
       }
       options.documentState.value = result.failedDocument
       options.status.value = result.status
@@ -560,6 +568,7 @@ export function createCurrentDocumentPersistence(
   }
 
   async function shareCurrentMarkdownDocument() {
+    const session = options.getSessionId()
     options.closeEditorMenu()
 
     if (
@@ -574,30 +583,33 @@ export function createCurrentDocumentPersistence(
       options.documentState.value.isDirty,
       true,
     )
+    const imageSharingSettings = { ...options.imageSharingSettings.value }
+    const markdownSaveSettings = { ...options.markdownSaveSettings.value }
     options.sharingCurrentDocument.value = true
     try {
       if (currentDocument.autosaveTarget === 'local-draft') {
-        await saveDraft()
-        if (!isCurrent(currentDocument)) return false
+        await saveDraft(currentDocument.markdown)
+        if (!isCurrent(session, currentDocument)) return false
       }
       options.status.value = 'Sharing'
       const result = await shareAndroidMarkdownDocumentWorkflow({
         currentDocument,
         shareAndroidMarkdownDocument: options.shareAndroidMarkdownDocument,
         getAndroidDocumentUserMessage: options.getAndroidDocumentUserMessage,
-        imageSharingSettings: options.imageSharingSettings.value,
-        markdownSaveSettings: options.markdownSaveSettings.value,
+        imageSharingSettings,
+        markdownSaveSettings,
         logger: options.documentLogger,
       })
 
-      if (isCurrent(currentDocument)) options.status.value = result.status
+      if (isCurrent(session, currentDocument)) options.status.value = result.status
       return result.kind === 'shared'
     } finally {
-      options.sharingCurrentDocument.value = false
+      if (session === options.getSessionId()) options.sharingCurrentDocument.value = false
     }
   }
 
   async function exportCurrentDocumentPdf() {
+    const session = options.getSessionId()
     options.closeEditorMenu()
 
     if (
@@ -612,26 +624,28 @@ export function createCurrentDocumentPersistence(
       options.documentState.value.isDirty,
       true,
     )
+    const textDirection = options.getPdfTextDirection()
+    const renderPdfExportHtml = options.capturePdfRenderer()
     options.exportingPdfDocument.value = true
     try {
       if (currentDocument.autosaveTarget === 'local-draft') {
-        await saveDraft()
-        if (!isCurrent(currentDocument)) return false
+        await saveDraft(currentDocument.markdown)
+        if (!isCurrent(session, currentDocument)) return false
       }
       options.status.value = 'Exporting PDF'
       const result = await exportAndroidPdfWorkflow({
         currentDocument,
-        textDirection: options.getPdfTextDirection(),
-        renderPdfExportHtml: options.renderPdfExportHtml,
+        textDirection,
+        renderPdfExportHtml,
         exportAndroidMarkdownPdf: options.exportAndroidMarkdownPdf,
         getAndroidDocumentUserMessage: options.getAndroidDocumentUserMessage,
         logger: options.documentLogger,
       })
 
-      if (isCurrent(currentDocument)) options.status.value = result.status
+      if (isCurrent(session, currentDocument)) options.status.value = result.status
       return result.kind === 'exported'
     } finally {
-      options.exportingPdfDocument.value = false
+      if (session === options.getSessionId()) options.exportingPdfDocument.value = false
     }
   }
 

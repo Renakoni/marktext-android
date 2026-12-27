@@ -39,10 +39,18 @@ interface CapacitorWindow {
 
 const NativeLogger = registerPlugin<NativeLoggerPlugin>('NativeLogger')
 
-const STORAGE_KEY = 'marktext-for-android:debug-logs:v2'
+// Earlier entries can contain raw provider errors. Never re-export them.
+const STORAGE_KEY = 'marktext-for-android:debug-logs:v3'
 const MAX_LOCAL_ENTRIES = 400
-const MAX_CONTEXT_LENGTH = 2400
-const REDACTED_CONTEXT_KEYS = new Set(['blocks', 'content', 'doc', 'markdown', 'prevdoc', 'text'])
+const METRICS = [
+  'characters', 'words', 'lines', 'bytes', 'dataLength', 'initialCharacters', 'count',
+  'imageCount', 'documentCount', 'sharedFileCount', 'restoredDrafts', 'restoredAndroidDocuments',
+  'elapsedMs', 'durationMs', 'attempt', 'generation', 'sequence', 'revision',
+]
+const ERROR_NAMES = new Set([
+  'AbortError', 'AndroidDocumentError', 'DataError', 'InvalidStateError', 'NotAllowedError',
+  'NotFoundError', 'QuotaExceededError', 'RangeError', 'SecurityError', 'SyntaxError', 'TypeError',
+])
 const sessionId = createSessionId()
 const platform = Capacitor.getPlatform()
 const nativeLoggingSupported = platform === 'android' && Capacitor.isNativePlatform()
@@ -67,74 +75,25 @@ function createSessionId() {
   return `${Date.now().toString(36)}-${random}`
 }
 
-function clamp(value: string, maxLength: number) {
-  if (value.length <= maxLength) {
-    return value
-  }
-
-  return `${value.slice(0, maxLength)}...`
-}
-
-function normalizeError(error: Error) {
-  return {
-    name: error.name,
-    message: error.message,
-    stack: error.stack,
-  }
-}
-
-function shouldRedactContextKey(key: string) {
-  return REDACTED_CONTEXT_KEYS.has(key.toLowerCase())
-}
-
 function safeStringify(value: LogContext) {
-  if (value === undefined || value === null) {
-    return undefined
-  }
-
-  if (value instanceof Error) {
-    return clamp(JSON.stringify(normalizeError(value)), MAX_CONTEXT_LENGTH)
-  }
-
-  if (typeof value === 'string') {
-    return clamp(value, MAX_CONTEXT_LENGTH)
-  }
-
-  if (typeof value === 'number' || typeof value === 'boolean') {
-    return String(value)
-  }
-
-  const seen = new WeakSet<object>()
+  if (!value || typeof value !== 'object') return undefined
+  // Only project known measurements. Never traverse nested objects, call
+  // their toJSON, or include exception messages, stacks or arbitrary keys.
   try {
-    return clamp(
-      JSON.stringify(value, (key, innerValue) => {
-        if (key && shouldRedactContextKey(key)) {
-          return '[redacted]'
-        }
-
-        if (typeof innerValue === 'bigint') {
-          return innerValue.toString()
-        }
-
-        if (innerValue instanceof Error) {
-          return normalizeError(innerValue)
-        }
-
-        if (typeof innerValue === 'object' && innerValue !== null) {
-          if (seen.has(innerValue)) {
-            return '[Circular]'
-          }
-          seen.add(innerValue)
-        }
-
-        return innerValue
-      }),
-      MAX_CONTEXT_LENGTH,
-    )
-  } catch (error) {
-    return JSON.stringify({
-      serializationError: error instanceof Error ? error.message : String(error),
-    })
+    const context: Record<string, number | string> = {}
+    const fields = value as Record<string, unknown>
+    for (const key of METRICS) {
+      const metric = fields[key]
+      if (typeof metric === 'number' && Number.isFinite(metric)) context[key] = metric
+    }
+    const error = value instanceof Error || value instanceof DOMException ? value : fields.error
+    if (error instanceof Error || error instanceof DOMException) {
+      const name = error.name
+      context.error = ERROR_NAMES.has(name) ? name : 'Error'
+    }
+    return Object.keys(context).length ? JSON.stringify(context) : undefined
+  } catch {
+    return undefined
   }
 }
 
@@ -231,26 +190,14 @@ export function installGlobalLogging() {
   globalLoggingInstalled = true
 
   window.addEventListener('error', event => {
-    appLogger.error('window error', {
-      message: event.message,
-      filename: event.filename,
-      lineno: event.lineno,
-      colno: event.colno,
-      error: event.error instanceof Error ? normalizeError(event.error) : undefined,
-    })
+    appLogger.error('window error', event.error)
   })
 
   window.addEventListener('unhandledrejection', event => {
-    appLogger.error('unhandled promise rejection', {
-      reason: event.reason instanceof Error ? normalizeError(event.reason) : event.reason,
-    })
+    appLogger.error('unhandled promise rejection', event.reason)
   })
 
-  appLogger.info('global logging installed', {
-    platform,
-    sessionId,
-    userAgent: navigator.userAgent,
-  })
+  appLogger.info('global logging installed')
 }
 
 export async function getNativeLogInfo() {

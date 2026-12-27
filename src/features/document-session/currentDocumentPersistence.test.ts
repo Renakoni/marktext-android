@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
+import { editorMarkdown } from '../../../tests/fixtures/editorMarkdown'
 import { createCurrentDocumentPersistence } from './currentDocumentPersistence'
 import type { AppScreen } from '../../lib/appExitDecisions'
 import type { OpenedAndroidDocument } from '../../lib/androidDocuments'
@@ -78,6 +79,7 @@ function createPersistence(overrides: {
     overrides.documentState ?? createUntitledDocument({ autosaveTarget: 'local-draft' }),
   )
 
+  const renderPdfExportHtml = vi.fn().mockResolvedValue('<!DOCTYPE html><html></html>')
   const options = {
     currentScreen: ref<AppScreen>(overrides.currentScreen ?? 'editor'),
     documentState,
@@ -94,6 +96,7 @@ function createPersistence(overrides: {
     sharingCurrentDocument: ref(false),
     exportingPdfDocument: ref(false),
     hasEditor: () => overrides.hasEditor ?? true,
+    getSessionId: vi.fn<() => symbol | null>().mockReturnValue(Symbol()),
     getEditorMarkdownSnapshot: vi.fn(
       () => overrides.markdownSnapshot ?? documentState.value.markdown,
     ),
@@ -127,7 +130,7 @@ function createPersistence(overrides: {
       imageCount: 0,
       sharedFileCount: 1,
     }),
-    renderPdfExportHtml: vi.fn().mockResolvedValue('<!DOCTYPE html><html></html>'),
+    capturePdfRenderer: vi.fn(() => renderPdfExportHtml),
     exportAndroidMarkdownPdf: vi.fn().mockResolvedValue({
       displayName: 'x.pdf',
       mimeType: 'application/pdf',
@@ -148,7 +151,7 @@ function createPersistence(overrides: {
     draftLogger: noopLogger,
   }
 
-  return { persistence: createCurrentDocumentPersistence(options), options }
+  return { persistence: createCurrentDocumentPersistence(options), options, renderPdfExportHtml }
 }
 
 describe('currentDocumentPersistence', () => {
@@ -288,6 +291,47 @@ describe('currentDocumentPersistence', () => {
     expect(await persistence.saveAndroidDocument()).toBe(false)
     expect(options.documentState.value).toEqual(next)
     expect(options.persistLocalDrafts).not.toHaveBeenCalled()
+  })
+
+  it.each(['saved', 'rejected'])('ignores a late %s write on an identical reopened URI', async outcome => {
+    const { options, persistence } = createPersistence({
+      documentState: dirtyAndroidDocumentState(), androidDocuments: [androidRecentRecord()],
+    })
+    options.writeAndroidMarkdownDocument.mockImplementation(async () => {
+      options.getSessionId.mockReturnValue(Symbol())
+      options.documentState.value = dirtyAndroidDocumentState()
+      options.status.value = 'Editing'
+      if (outcome === 'rejected') throw new Error('old write failed')
+    })
+
+    expect(await persistence.saveAndroidDocument()).toBe(false)
+    expect(options.documentState.value.isDirty).toBe(true)
+    expect(options.status.value).toBe('Editing')
+    expect(options.persistAndroidRecentDocuments).not.toHaveBeenCalled()
+    expect(options.persistLocalDrafts).not.toHaveBeenCalled()
+    expect(options.scheduleAndroidDocumentSave).not.toHaveBeenCalled()
+  })
+
+  it('does not close a new session when the old copy picker completes', async () => {
+    const { options, persistence } = createPersistence({ documentState: dirtyAndroidDocumentState() })
+    options.createAndroidMarkdownDocument.mockImplementation(async () => {
+      options.getSessionId.mockReturnValue(Symbol())
+      options.documentState.value = dirtyAndroidDocumentState()
+      return createdDocument
+    })
+    expect(await persistence.saveAndroidDocumentCopy({ returnHomeAfterSave: true })).toBe(false)
+    expect(options.closeEditorToHome).not.toHaveBeenCalled()
+    expect(options.rememberAndroidDocument).not.toHaveBeenCalled()
+  })
+
+  it('protects an in-memory temporary file after editor initialization failed', async () => {
+    const documentState = createUntitledDocument({ markdown: 'temporary', autosaveTarget: 'local-draft' })
+    const disabled = createPersistence({ documentState, hasEditor: false, canPersistLocalDrafts: false })
+    expect(await disabled.persistence.saveDraft()).toBe(false)
+    const enabled = createPersistence({ documentState, hasEditor: false })
+    expect(await enabled.persistence.saveDraft()).toBe(true)
+    expect(enabled.options.localDrafts.value[0].markdown).toBe('temporary')
+    expect(enabled.options.getEditorMarkdownSnapshot).not.toHaveBeenCalled()
   })
 
   it('keeps a recovery draft and the recovery status when the Android save fails', async () => {
@@ -583,6 +627,20 @@ describe('currentDocumentPersistence', () => {
     },
   )
 
+  it('uses the same text and share settings even if they change while saving', async () => {
+    const { persistence, options } = createPersistence({
+      documentState: createUntitledDocument({ markdown: editorMarkdown }),
+    })
+    const sharing = persistence.shareCurrentMarkdownDocument()
+    options.imageSharingSettings.value.shareImages = 'link-only'
+    expect(await sharing).toBe(true)
+    expect(options.getEditorMarkdownSnapshot).not.toHaveBeenCalled()
+    expect(options.localDrafts.value[0]?.markdown).toBe(editorMarkdown)
+    expect(options.shareAndroidMarkdownDocument).toHaveBeenCalledWith(
+      editorMarkdown, expect.any(String), expect.objectContaining({ attachImages: true }),
+    )
+  })
+
   it('shares the current document and restores the busy flag', async () => {
     const { persistence, options } = createPersistence({
       documentState: dirtyAndroidDocumentState(),
@@ -608,7 +666,7 @@ describe('currentDocumentPersistence', () => {
   })
 
   it('exports the current document as a PDF and restores the busy flag', async () => {
-    const { persistence, options } = createPersistence({
+    const { persistence, options, renderPdfExportHtml } = createPersistence({
       documentState: dirtyAndroidDocumentState(),
     })
 
@@ -617,7 +675,7 @@ describe('currentDocumentPersistence', () => {
     expect(exported).toBe(true)
     expect(options.closeEditorMenu).toHaveBeenCalled()
     expect(options.syncDocumentFromEditor).toHaveBeenCalledWith(true, true)
-    expect(options.renderPdfExportHtml).toHaveBeenCalledWith(
+    expect(renderPdfExportHtml).toHaveBeenCalledWith(
       expect.objectContaining({ textDirection: 'ltr' }),
     )
     expect(options.exportAndroidMarkdownPdf).toHaveBeenCalled()
@@ -633,8 +691,10 @@ describe('currentDocumentPersistence', () => {
     )
     const { persistence, options } = createPersistence({ documentState: dirtyDraft })
 
-    await persistence.exportCurrentDocumentPdf()
-
+    const pending = persistence.exportCurrentDocumentPdf()
+    expect(options.capturePdfRenderer).toHaveBeenCalledOnce()
+    expect(options.getEditorMarkdownSnapshot).not.toHaveBeenCalled()
+    expect(await pending).toBe(true)
     expect(options.localDrafts.value[0]?.markdown).toBe('# Draft body')
     expect(options.exportAndroidMarkdownPdf).toHaveBeenCalled()
   })
@@ -661,6 +721,6 @@ describe('currentDocumentPersistence', () => {
     const exported = await persistence.exportCurrentDocumentPdf()
 
     expect(exported).toBe(false)
-    expect(options.renderPdfExportHtml).not.toHaveBeenCalled()
+    expect(options.capturePdfRenderer).not.toHaveBeenCalled()
   })
 })

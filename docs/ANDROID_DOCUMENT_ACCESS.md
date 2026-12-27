@@ -35,6 +35,8 @@ releases stay in the ledger for a later retry.
 
 Use the existing Markdown image source and document URI as inputs. A local
 import must resolve inside the private image directory. For a linked image,
+the picker must provide durable read access before the link can be inserted.
+For an existing link,
 sharing requires both an image ledger entry and persisted read access.
 A successful read permits display. Only successful staging adds a deliverable
 copy. If the grant expires or the copy fails, keep the original reference and

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { installAndroidAppMock, type MockCapacitorWindow } from './helpers/androidAppMock'
 
 test.describe.configure({ timeout: 60000 })
 
@@ -136,6 +137,29 @@ test('keeps the recovery panel when the reload handoff cannot be persisted', asy
   }), RECOVERY_HANDOFF_KEY)
   expect(pageState.sentinel).toBe(true)
   expect(pageState.handoff).toBeNull()
+})
+
+test('an Intent during Retry supersedes the old reload handoff', async ({ page }) => {
+  await installAndroidAppMock(page)
+  await openWithBrokenEditor(page)
+  await page.getByTestId('editor-failure-retry').evaluate(button => {
+    // Deliver the Intent in the same turn as the retry, during the host remount.
+    button.click()
+    const win = window as unknown as MockCapacitorWindow
+    win.__emitAndroidOpenWithDocument!({
+      document: {
+        sourceUri: 'content://test/retry', displayName: 'New Intent.md',
+        markdown: '# New Intent', persisted: true,
+      },
+    })
+  })
+
+  await expect(page.locator('.document-heading')).toContainText('New Intent')
+  await expect(page.getByTestId('editor-failure-panel')).toBeVisible()
+  expect(await page.evaluate(key => localStorage.getItem(key), RECOVERY_HANDOFF_KEY)).toBeNull()
+  await page.unroute(EDITOR_ENTRY)
+  await page.getByTestId('editor-failure-retry').click()
+  await expect(page.getByTestId('editor-host')).toContainText('New Intent', { timeout: 30000 })
 })
 
 test('reopens a temporary document carried across a recovery reload', async ({ page }) => {

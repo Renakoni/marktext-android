@@ -17,57 +17,67 @@ interface StoredImportedImageRegistry extends ImportedImageRegistrySnapshot {
   version: 1
 }
 
-const EMPTY_REGISTRY: ImportedImageRegistrySnapshot = {
-  managedFileNames: [],
-  protectedFileNames: [],
+interface ImportedImageRegistryState {
+  status: 'missing' | 'complete' | 'partial' | 'unavailable'
+  registry: ImportedImageRegistrySnapshot
 }
 
 // SAF cannot prove that an external document stopped referencing an image.
 // Protection is therefore monotonic, and pre-registry files never enter the managed cleanup set.
 
 function getDefaultStorage(): ImportedImageRegistryStorage | null {
-  return typeof localStorage === 'undefined' ? null : localStorage
+  try {
+    return localStorage
+  } catch {
+    return null
+  }
 }
 
 function normalizeStoredFileNames(value: unknown) {
-  if (!Array.isArray(value)) {
-    return []
-  }
-
+  if (!Array.isArray(value)) return { fileNames: [], complete: false }
   const fileNames = new Set<string>()
-  for (const valueItem of value) {
-    if (typeof valueItem !== 'string') {
-      continue
+  let complete = true
+  for (const name of value) {
+    if (typeof name === 'string') {
+      const source = `marktext-image://local/${encodeURIComponent(name)}`
+      if (collectMarkTextLocalImageFileNames(source)[0] === name) {
+        fileNames.add(name)
+        continue
+      }
     }
-    const markdownSource = `marktext-image://local/${encodeURIComponent(valueItem)}`
-    for (const fileName of collectMarkTextLocalImageFileNames(markdownSource)) {
-      fileNames.add(fileName)
-    }
+    complete = false
   }
-  return [...fileNames]
+  return { fileNames: [...fileNames], complete }
 }
 
-export function readImportedImageRegistry(
+export function readImportedImageRegistryState(
   storage: ImportedImageRegistryStorage | null = getDefaultStorage(),
-): ImportedImageRegistrySnapshot {
-  if (!storage) {
-    return { ...EMPTY_REGISTRY }
+): ImportedImageRegistryState {
+  const unavailable: ImportedImageRegistryState = {
+    status: 'unavailable',
+    registry: { managedFileNames: [], protectedFileNames: [] },
   }
+  if (!storage) return unavailable
 
   try {
-    const value: unknown = JSON.parse(
-      storage.getItem(IMPORTED_IMAGE_REGISTRY_STORAGE_KEY) ?? 'null',
-    )
+    const raw = storage.getItem(IMPORTED_IMAGE_REGISTRY_STORAGE_KEY)
+    if (raw === null) return { status: 'missing', registry: unavailable.registry }
+    const value: unknown = JSON.parse(raw)
     if (!value || typeof value !== 'object' || (value as { version?: unknown }).version !== 1) {
-      return { ...EMPTY_REGISTRY }
+      return unavailable
     }
     const registry = value as Partial<StoredImportedImageRegistry>
+    const managed = normalizeStoredFileNames(registry.managedFileNames)
+    const protectedFiles = normalizeStoredFileNames(registry.protectedFileNames)
     return {
-      managedFileNames: normalizeStoredFileNames(registry.managedFileNames),
-      protectedFileNames: normalizeStoredFileNames(registry.protectedFileNames),
+      status: managed.complete && protectedFiles.complete ? 'complete' : 'partial',
+      registry: {
+        managedFileNames: managed.fileNames,
+        protectedFileNames: protectedFiles.fileNames,
+      },
     }
   } catch {
-    return { ...EMPTY_REGISTRY }
+    return unavailable
   }
 }
 
@@ -100,7 +110,8 @@ export function registerImportedImageCopy(
     return true
   }
 
-  const registry = readImportedImageRegistry(storage)
+  const { status, registry } = readImportedImageRegistryState(storage)
+  if (status !== 'missing' && status !== 'complete') return false
   return writeImportedImageRegistry({
     managedFileNames: [...new Set([...registry.managedFileNames, ...importedFileNames])],
     protectedFileNames: protectFromCleanup
@@ -118,11 +129,9 @@ export function protectImportedImagesInAndroidDocument(
     return true
   }
 
-  const registry = readImportedImageRegistry(storage)
-  return writeImportedImageRegistry({
-    ...registry,
-    protectedFileNames: [
-      ...new Set([...registry.protectedFileNames, ...referencedFileNames]),
-    ],
-  }, storage)
+  const { status, registry } = readImportedImageRegistryState(storage)
+  if (status !== 'missing' && status !== 'complete') return false
+  const protectedFileNames = new Set([...registry.protectedFileNames, ...referencedFileNames])
+  if (protectedFileNames.size === registry.protectedFileNames.length) return true
+  return writeImportedImageRegistry({ ...registry, protectedFileNames: [...protectedFileNames] }, storage)
 }

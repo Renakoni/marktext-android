@@ -126,13 +126,14 @@ class DiagramPreview extends Parent {
                     plantumlServer,
                     sequenceTheme,
                 });
-                if (renderId !== this._renderId)
+                // Source hand-off and undo replace the whole block tree.
+                if (renderId !== this._renderId || !renderTarget.isConnected)
                     return;
                 this._rendered = true;
                 this._cancelFinalize = finalizeRenderedDiagram(this.domNode!, i18n.t('Diagram'));
             }
             catch (error) {
-                if (renderId !== this._renderId)
+                if (renderId !== this._renderId || !renderTarget.isConnected)
                     return;
                 const detail
                     = error instanceof Error ? error.message : String(error);

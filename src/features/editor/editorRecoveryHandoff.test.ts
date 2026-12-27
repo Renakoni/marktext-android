@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   consumeEditorRecoveryHandoff,
+  hasPendingEditorRecoveryHandoff,
   persistEditorRecoveryHandoff,
   type EditorRecoveryHandoff,
 } from './editorRecoveryHandoff'
@@ -56,7 +57,9 @@ describe('editorRecoveryHandoff', () => {
 
   it('consumes the handoff exactly once so a failing document cannot reopen every boot', () => {
     persistEditorRecoveryHandoff(sampleHandoff())
+    expect(hasPendingEditorRecoveryHandoff()).toBe(true)
     expect(consumeEditorRecoveryHandoff()).not.toBeNull()
+    expect(hasPendingEditorRecoveryHandoff()).toBe(false)
     // The key was cleared on the first read.
     expect(consumeEditorRecoveryHandoff()).toBeNull()
     expect(localStorage.getItem(HANDOFF_KEY)).toBeNull()

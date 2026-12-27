@@ -32,6 +32,7 @@ public class NativeLoggerPlugin extends Plugin {
 
     private static final String TAG = "MarkTextAndroid";
     private static final String LOG_DIR = "logs";
+    private static final String LOG_PREFIX = "marktext-android-v3-";
     private static final String LOG_EXPORT_DIR = "log-exports";
 
     @PluginMethod
@@ -56,8 +57,8 @@ public class NativeLoggerPlugin extends Plugin {
             appendToFile(timestamp, line);
             call.resolve();
         } catch (IOException ex) {
-            Log.e(TAG, "Failed to write native log file", ex);
-            call.reject("Failed to write native log file", ex);
+            Log.e(TAG, "Failed to write native log file");
+            call.reject("Failed to write native log file");
         }
     }
 
@@ -68,7 +69,7 @@ public class NativeLoggerPlugin extends Plugin {
         if (files != null) {
             for (File file : files) {
                 if (file.isFile() && file.getName().endsWith(".log") && !file.delete()) {
-                    Log.w(TAG, "Failed to delete log file: " + file.getAbsolutePath());
+                    Log.w(TAG, "Failed to delete log file");
                 }
             }
         }
@@ -107,7 +108,7 @@ public class NativeLoggerPlugin extends Plugin {
                 throw new SecurityException("Log export path escaped the expected directory");
             }
 
-            int fileCount = writeLogZip(exportFile, webLogs);
+            int fileCount = writeLogZip(exportFile, getLogDirectory(), exportInfo(), webLogs);
             Uri exportUri = FileProvider.getUriForFile(
                 getContext(),
                 getContext().getPackageName() + ".fileprovider",
@@ -135,11 +136,11 @@ public class NativeLoggerPlugin extends Plugin {
             result.put("fileCount", fileCount);
             call.resolve(result);
         } catch (ActivityNotFoundException ex) {
-            Log.w(TAG, "No Android share target is available for logs", ex);
-            call.reject("No Android share target is available for logs", "LOG_SHARE_TARGET_UNAVAILABLE", ex);
+            Log.w(TAG, "No Android share target is available for logs");
+            call.reject("No Android share target is available for logs", "LOG_SHARE_TARGET_UNAVAILABLE");
         } catch (IOException | SecurityException ex) {
-            Log.e(TAG, "Failed to export native logs", ex);
-            call.reject("Failed to export native logs", "LOG_EXPORT_FAILED", ex);
+            Log.e(TAG, "Failed to export native logs");
+            call.reject("Failed to export native logs", "LOG_EXPORT_FAILED");
         }
     }
 
@@ -239,7 +240,7 @@ public class NativeLoggerPlugin extends Plugin {
 
     private File getLogFile(String timestamp) {
         String day = dayFromTimestamp(timestamp);
-        return new File(getLogDirectory(), "marktext-android-" + day + ".log");
+        return new File(getLogDirectory(), LOG_PREFIX + day + ".log");
     }
 
     private static String dayFromTimestamp(String timestamp) {
@@ -262,16 +263,17 @@ public class NativeLoggerPlugin extends Plugin {
         return format;
     }
 
-    private int writeLogZip(File outputFile, String webLogs) throws IOException {
-        int fileCount = 0;
+    static int writeLogZip(File outputFile, File logDirectory, String info, String webLogs) throws IOException {
+        int fileCount = 1;
         try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(outputFile))) {
-            fileCount += writeInfoEntry(zip);
-            File[] logFiles = getLogDirectory().listFiles();
+            writeTextEntry(zip, "manifest.txt", info);
+            File[] logFiles = logDirectory.listFiles();
             if (logFiles != null) {
                 Arrays.sort(logFiles, (left, right) -> left.getName().compareTo(right.getName()));
                 for (File logFile : logFiles) {
-                    if (logFile.isFile() && logFile.getName().endsWith(".log")) {
-                        writeFileEntry(zip, logFile, "native/" + sanitizeZipEntryName(logFile.getName()));
+                    // Pre-v3 files may contain document names or raw provider errors.
+                    if (logFile.isFile() && logFile.getName().matches(LOG_PREFIX + "\\d{4}-\\d{2}-\\d{2}\\.log")) {
+                        writeFileEntry(zip, logFile, "native/" + logFile.getName());
                         fileCount += 1;
                     }
                 }
@@ -285,19 +287,17 @@ public class NativeLoggerPlugin extends Plugin {
         return fileCount;
     }
 
-    private int writeInfoEntry(ZipOutputStream zip) throws IOException {
+    private String exportInfo() {
         StringBuilder builder = new StringBuilder();
         builder.append("createdAt=").append(nowIso()).append('\n');
         builder.append("package=").append(getContext().getPackageName()).append('\n');
         builder.append("androidApi=").append(android.os.Build.VERSION.SDK_INT).append('\n');
         builder.append("device=").append(sanitize(android.os.Build.MANUFACTURER)).append(' ');
         builder.append(sanitize(android.os.Build.MODEL)).append('\n');
-        builder.append("logDirectory=").append(getLogDirectory().getAbsolutePath()).append('\n');
-        writeTextEntry(zip, "manifest.txt", builder.toString());
-        return 1;
+        return builder.toString();
     }
 
-    private void writeTextEntry(ZipOutputStream zip, String name, String content) throws IOException {
+    private static void writeTextEntry(ZipOutputStream zip, String name, String content) throws IOException {
         byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
         ZipEntry entry = new ZipEntry(name);
         zip.putNextEntry(entry);
@@ -305,7 +305,7 @@ public class NativeLoggerPlugin extends Plugin {
         zip.closeEntry();
     }
 
-    private void writeFileEntry(ZipOutputStream zip, File file, String name) throws IOException {
+    private static void writeFileEntry(ZipOutputStream zip, File file, String name) throws IOException {
         ZipEntry entry = new ZipEntry(name);
         zip.putNextEntry(entry);
         try (FileInputStream input = new FileInputStream(file)) {
@@ -318,18 +318,13 @@ public class NativeLoggerPlugin extends Plugin {
         zip.closeEntry();
     }
 
-    private String sanitizeZipEntryName(String value) {
-        String sanitized = value == null ? "" : value.replaceAll("[^A-Za-z0-9._-]+", "_");
-        return sanitized.length() == 0 ? "log.txt" : sanitized;
-    }
-
     private boolean isFileInDirectory(File file, File directory) {
         try {
             String directoryPath = directory.getCanonicalPath();
             String filePath = file.getCanonicalPath();
             return filePath.startsWith(directoryPath + File.separator);
         } catch (IOException ex) {
-            Log.w(TAG, "Could not validate log export path", ex);
+            Log.w(TAG, "Could not validate log export path");
             return false;
         }
     }

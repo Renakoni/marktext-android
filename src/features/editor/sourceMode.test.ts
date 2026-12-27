@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { SelectionCaretType, SelectionDirection } from '@muyajs/core/selection/types.ts'
 import {
   createSourceModeController,
   indexPositionToOffset,
@@ -35,9 +36,18 @@ describe('source position math', () => {
   })
 })
 
+const selection = {
+  anchor: { path: [0, 0], offset: 1 },
+  focus: { path: [1, 0], offset: 2 },
+  isCollapsed: false,
+  isSelectionInSameBlock: false,
+  direction: SelectionDirection.FORWARD,
+  type: SelectionCaretType.RANGE,
+}
+
 interface FakeEditorOptions {
   cursorOffset?: { line: number, ch: number } | null
-  selection?: unknown
+  selection?: typeof selection | null
   setCursorResult?: boolean
 }
 
@@ -49,6 +59,8 @@ function createFakeEditor(options: FakeEditorOptions = {}) {
   let markdown = 'one\ntwo\n'
 
   const editor: SourceModeEditor = {
+    finishEditing: vi.fn(),
+    setCursor: vi.fn(),
     getSelection: () => options.selection ?? null,
     getCursorOffset: () => {
       const position = options.cursorOffset ?? null
@@ -121,7 +133,7 @@ describe('source mode controller', () => {
   it('enters with the snapshot, the entry caret, and the captured selection', () => {
     const fake = createFakeEditor({
       cursorOffset: { line: 1, ch: 2 },
-      selection: { marker: 'entry' },
+      selection,
     })
     const { controller } = createController(fake)
 
@@ -162,7 +174,7 @@ describe('source mode controller', () => {
   it('hands back one replacement with the ENTRY selection and the exit caret', () => {
     const fake = createFakeEditor({
       cursorOffset: { line: 0, ch: 1 },
-      selection: { marker: 'entry' },
+      selection,
     })
     const { controller, onDocumentEdited } = createController(fake)
     controller.enter()
@@ -173,7 +185,7 @@ describe('source mode controller', () => {
 
     expect(controller.active.value).toBe(false)
     expect(fake.calls.replaceContent).toEqual([
-      { content: 'edited body\n', recordSelection: { marker: 'entry' } },
+      { content: 'edited body\n', recordSelection: selection },
     ])
     // The RAW textarea text rides along so the engine maps the caret
     // through what the user saw, not the canonical re-serialization.
@@ -226,7 +238,7 @@ describe('source mode controller', () => {
     })
   })
 
-  it('skips the caret restore and the edit pipeline when nothing changed', () => {
+  it('skips parsing and the edit pipeline when nothing changed', () => {
     const fake = createFakeEditor({ cursorOffset: { line: 0, ch: 0 } })
     const { controller, onDocumentEdited } = createController(fake)
     controller.enter()
@@ -234,9 +246,29 @@ describe('source mode controller', () => {
 
     controller.exit({ start: 2, end: 2 })
 
-    expect(fake.calls.replaceContent).toHaveLength(1)
+    expect(fake.calls.replaceContent).toHaveLength(0)
     expect(fake.calls.setCursorByOffset).toHaveLength(0)
     expect(onDocumentEdited).not.toHaveBeenCalled()
+  })
+
+  it('never applies old source text or a late input to a new editor', () => {
+    let current = createFakeEditor()
+    const onDocumentEdited = vi.fn()
+    const controller = createSourceModeController({
+      getEditor: () => current.editor,
+      getMarkdownSnapshot: () => current.getMarkdown(),
+      onDocumentEdited,
+      logger: noopLogger,
+    })
+    controller.enter()
+    controller.updateText('first draft', null)
+    current = createFakeEditor()
+    controller.updateText('late input', null)
+    expect(controller.activeText()).toBeNull()
+    controller.exit(null)
+    expect(current.calls.replaceContent).toHaveLength(0)
+    expect(onDocumentEdited).toHaveBeenCalledTimes(1)
+    expect(controller.active.value).toBe(false)
   })
 
   it('exits cleanly when the editor died mid-mode (teardown race)', () => {
