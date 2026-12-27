@@ -10,10 +10,10 @@ export function getCursorCoords(preferEnd = false): DOMRect | null {
         if (range.getClientRects) {
             let rects: DOMRectList | null = range.getClientRects();
             if (rects.length === 0) {
-                // A collapsed text node on an empty line can have no rect.
-                const node = range.startContainer;
-                const element = isElement(node) ? node : range.collapsed ? node.parentElement : null;
-                rects = element?.getClientRects() ?? null;
+                rects
+                    = range.startContainer && isElement(range.startContainer)
+                        ? range.startContainer.getClientRects()
+                        : null;
             }
 
             // Chromium exposes both sides of a soft wrap for a collapsed
@@ -24,6 +24,20 @@ export function getCursorCoords(preferEnd = false): DOMRect | null {
     }
 
     return rect;
+}
+
+// A text node on a blank line can have no caret rectangle. Its parent is
+// useful for revealing the block, but has no reliable line index for arrows.
+export function getCaretRect(root: HTMLElement): DOMRect | null {
+    const selection = root.ownerDocument.getSelection();
+    const node = selection?.anchorNode;
+    if (!selection?.isCollapsed || !node || !root.contains(node))
+        return null;
+    const rect = getCursorCoords();
+    if (rect || isElement(node))
+        return rect;
+    const rects = node.parentElement?.getClientRects();
+    return rects?.length ? rects[rects.length - 1] : null;
 }
 
 export function getSelectionStart(): Node | null {
