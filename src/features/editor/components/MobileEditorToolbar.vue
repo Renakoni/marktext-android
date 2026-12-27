@@ -889,6 +889,24 @@ function onToolbarPointerDownCapture() {
   display: none;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .toolbar-group-menu {
+    animation: none;
+  }
+}
+
+@media (min-width: 720px) {
+  .toolbar-collapsed,
+  .toolbar-expanded {
+    padding-right: max(24px, calc((100vw - 980px) / 2));
+    padding-left: max(24px, calc((100vw - 980px) / 2));
+  }
+
+  .toolbar-group-menu {
+    left: max(24px, calc((100vw - 980px) / 2));
+  }
+}
+
 /* With the IME open the viewport can be shorter than the title, the
    expanded footer and a line of text. Keep the commands in a single row. */
 @media (max-height: 256px) {
@@ -908,24 +926,6 @@ function onToolbarPointerDownCapture() {
 @media (max-height: 152px), (min-width: 721px) and (max-height: 188px) {
   .mobile-editor-toolbar.is-ime-visible {
     display: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .toolbar-group-menu {
-    animation: none;
-  }
-}
-
-@media (min-width: 720px) {
-  .toolbar-collapsed,
-  .toolbar-expanded {
-    padding-right: max(24px, calc((100vw - 980px) / 2));
-    padding-left: max(24px, calc((100vw - 980px) / 2));
-  }
-
-  .toolbar-group-menu {
-    left: max(24px, calc((100vw - 980px) / 2));
   }
 }
 </style>
