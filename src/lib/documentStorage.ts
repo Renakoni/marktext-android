@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core'
 import { indexedDraftMigrationSource, indexedDraftSnapshot } from './indexedDrafts'
 import {
   assignUntitledDraftNames,
@@ -125,6 +126,11 @@ function writeDraftSnapshot(value: string | null, storage: DocumentStorage) {
     // Clearing is one transaction too. A crash after deleting the snapshot
     // would otherwise leave a marker pointing at a nonexistent record.
     return indexedDraftSnapshot(value ?? '[]').then(() => undefined)
+  }
+  // WebView can lose a successful localStorage write on process death, even
+  // for a small edit. Commit the first Android change before acknowledging it.
+  if (Capacitor.getPlatform() === 'android') {
+    return migrateDraftSnapshot(value ?? '[]', source, storage)
   }
   if (value === null) {
     storage.removeItem(LOCAL_DRAFTS_STORAGE_KEY)

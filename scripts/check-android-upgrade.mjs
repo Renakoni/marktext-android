@@ -156,6 +156,7 @@ async function testUpgrade() {
     stage = 'reopen immediately after an ordinary save'
     const page = await launch()
     await verifyHome(page)
+    stage = 'compare small draft in active storage'
     const before = await readActiveDrafts(page)
     const restored = before.find(d => d.id === draft.id)
     assert.equal(restored.markdown, acknowledged.markdown)
@@ -170,12 +171,7 @@ async function testUpgrade() {
     console.log('Cold start restored a regular small edit without quota pressure')
 
     stage = 'abort draft transaction'
-    await page.evaluate(key => {
-      const set = globalThis.Storage.prototype.setItem
-      globalThis.Storage.prototype.setItem = function (name, value) {
-        if (name === key && value.startsWith('[')) throw new globalThis.DOMException('full', 'QuotaExceededError')
-        set.call(this, name, value)
-      }
+    await page.evaluate(() => {
       const put = globalThis.IDBObjectStore.prototype.put
       globalThis.IDBObjectStore.prototype.put = function (...args) {
         const request = put.apply(this, args)
@@ -185,7 +181,7 @@ async function testUpgrade() {
         }
         return request
       }
-    }, draftsKey)
+    })
     const pending = ordinary + '\n\nLast stop'
     await editor.fill(pending)
     await page.getByText('Autosave failed', { exact: true }).waitFor()
