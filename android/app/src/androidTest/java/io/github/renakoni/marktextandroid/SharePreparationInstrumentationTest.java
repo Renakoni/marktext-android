@@ -438,11 +438,24 @@ public final class SharePreparationInstrumentationTest {
             try (OutputStream output = resolver.openOutputStream(source, "wt")) {
                 output.write(GIF);
             }
+            JSONArray documents = new JSONArray().put(document("linked.md", markdown, src));
+            MarkdownWriteOptions options = new MarkdownWriteOptions("utf8", false);
+            MarkdownDelivery excluded = MarkdownDelivery.prepare(context, documents, options, true, null, true);
+            assertTrue(excluded.hasMissingImages);
+            Map<String, byte[]> linksOnly = unzip(receive(excluded.intent));
+            assertEquals(1, linksOnly.size());
+            assertEquals(markdown, new String(linksOnly.get("linked.md"), StandardCharsets.UTF_8));
+            MarkdownDelivery included = MarkdownDelivery.prepare(context, documents, options, true, images, true);
+            assertFalse(included.hasMissingImages);
+
             ImageShare copyOfLink = ImageShare.prepare(context, SharePreparation.originalImageUri(context, src, images));
             resolver.releasePersistableUriPermission(source, Intent.FLAG_GRANT_READ_URI_PERMISSION);
             taken = false;
             try {
                 assertNull(SharePreparation.originalImageUri(context, src, images));
+                Map<String, byte[]> offline = unzip(receive(included.intent));
+                assertEquals("![](assets/Image.png)", new String(offline.get("linked.md"), StandardCharsets.UTF_8));
+                assertArrayEquals(GIF, offline.get("assets/Image.png"));
                 Intent intent = SharePreparation.buildExportIntent(context, copyOfLink.file, copyOfLink.mimeType);
                 assertNotEquals(source, intent.getParcelableExtra(Intent.EXTRA_STREAM));
                 assertArrayEquals(GIF, receive(intent).getByteArray("bytes"));
