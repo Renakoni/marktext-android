@@ -1,9 +1,31 @@
 import type { IPreviewDiagramPayload } from '@muyajs/core'
+import { getImportedAndroidImageDirectory, resolveMarkTextImageSource } from '../../lib/androidImages'
+import { getShareImageOptions, type ImageSharingSettings } from '../android-documents/imageSharingSettings'
 
 export interface EditorMedia {
   source: string | SVGSVGElement
   label: string
   diagram?: IPreviewDiagramPayload
+  original?: { source: string; linked: boolean }
+}
+
+// A WebView URL alone never identifies a file to send. The original
+// destination of the clicked image must resolve back to the same preview.
+export function findPreviewOriginal(
+  preview: string,
+  source: string | undefined,
+  settings: ImageSharingSettings,
+): EditorMedia['original'] {
+  if (!source) return
+  const linked = /^marktext-image:\/\/android\//i.test(source)
+  if (linked && !getShareImageOptions(settings).attachLinkedImages) return
+  try {
+    if (resolveMarkTextImageSource(source, getImportedAndroidImageDirectory()) === preview) {
+      return { source, linked }
+    }
+  } catch {
+    // Malformed destinations cannot qualify for original sharing.
+  }
 }
 
 // Use an isolated image document. Cloning the SVG into the editor's own
