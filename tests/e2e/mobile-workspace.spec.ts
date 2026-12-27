@@ -19,6 +19,35 @@ async function openFile(page: Page, overrides: Partial<MockAndroidDocument> = {}
   await expect(page.getByTestId('editor-host')).toBeVisible()
 }
 
+test('matches Android bar icons to the system when the editor theme is fixed', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await installAndroidAppMock(page)
+  await page.addInitScript(() => {
+    const bridge = (window as MockCapacitorWindow).Capacitor!
+    const send = bridge.nativePromise!
+    bridge.PluginHeaders!.push({ name: 'SystemBars', methods: [{ name: 'setStyle', rtype: 'promise' }] })
+    bridge.nativePromise = async (plugin, method, options) => {
+      if (plugin === 'SystemBars' && method === 'setStyle') {
+        document.documentElement.dataset.nativeBars = String(options?.style)
+        return
+      }
+      return send(plugin, method, options)
+    }
+    const themeMode = matchMedia('(prefers-color-scheme: dark)').matches ? 'light' : 'dark'
+    localStorage.setItem('marktext-for-android:settings-ui', JSON.stringify({ themeMode }))
+  })
+  await page.goto('/')
+  const root = page.locator('html')
+  await expect(root).toHaveAttribute('data-theme', 'cadmium-dark')
+  await expect(root).toHaveAttribute('data-native-bars', 'LIGHT')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(root).toHaveAttribute('data-native-bars', 'DARK')
+  await expect(root).toHaveAttribute('data-theme', 'cadmium-dark')
+  await page.reload()
+  await expect(root).toHaveAttribute('data-theme', 'graphite-light')
+  await expect(root).toHaveAttribute('data-native-bars', 'DARK')
+})
+
 test('shows the full file name and keeps one editor through reading and source mode', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 590 })
   await openFile(page)
