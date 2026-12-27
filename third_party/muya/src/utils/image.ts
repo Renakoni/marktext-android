@@ -102,6 +102,7 @@ export function getImageSrc(src: string) {
             return {
                 isUnknownType: false,
                 src: resolvedSrc,
+                originalSrc: src,
             };
         }
     }
