@@ -99,4 +99,17 @@ describe('exportAndroidPdfWorkflow', () => {
     expect(result.status).toBe('Could not export this document as a PDF.')
     expect(getAndroidDocumentUserMessage).toHaveBeenCalledWith(nativeError)
   })
+
+  it('distinguishes adapter cancellation from a failed print', async () => {
+    const getAndroidDocumentUserMessage = vi.fn()
+    const result = await exportAndroidPdfWorkflow({
+      currentDocument: createDocument('body'),
+      textDirection: 'ltr',
+      renderPdfExportHtml: vi.fn().mockResolvedValue('<html></html>'),
+      exportAndroidMarkdownPdf: vi.fn().mockRejectedValue({ code: 'PDF_EXPORT_CANCELLED' }),
+      getAndroidDocumentUserMessage,
+    })
+    expect(result).toEqual({ kind: 'cancelled', status: 'PDF export cancelled' })
+    expect(getAndroidDocumentUserMessage).not.toHaveBeenCalled()
+  })
 })

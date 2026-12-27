@@ -16,7 +16,7 @@ import type {
 } from '../../lib/androidDocuments'
 import type { CloudRenameTarget } from '../../lib/cloudDocuments'
 import { createUntitledDocument, getDocumentTitle, type MarkdownDocumentState } from '../../lib/documentState'
-import { removeLocalDraft, renameLocalDraft, type LocalDraftRecord } from '../../lib/localDrafts'
+import { renameLocalDraft, type LocalDraftRecord } from '../../lib/localDrafts'
 import type { DraftChange } from '../local-drafts/draftCommitQueue'
 import {
   togglePinnedDocuments,
@@ -83,7 +83,7 @@ export interface HomeDocumentActions {
  * shapes and the share/rename workflows are reused unchanged.
  */
 export function createHomeDocumentActions(options: HomeDocumentActionsOptions): HomeDocumentActions {
-  const pendingCloudRenames = new Set<string>()
+  const pendingRenames = new Set<string>()
 
   function getSelectedDocumentRecords() {
     const selectedIds = options.selection.selectedIds.value
@@ -122,37 +122,39 @@ export function createHomeDocumentActions(options: HomeDocumentActionsOptions): 
       return
     }
 
-    const draftIds = new Set(
-      selectedRecords.filter(record => record.kind === 'local-draft').map(record => record.id),
-    )
-    const androidRecords = selectedRecords.filter(record => record.kind === 'android-document')
-    if (!options.canChangeDocumentIndexes(androidRecords.length > 0)) return
-
-    if (draftIds.size > 0) {
-      if (!await saveDrafts(records => records.filter(draft => !draftIds.has(draft.id)))) return
+    const session = options.getSessionId()
+    const selection = options.selection.selectedIds.value
+    const draftIds = new Set<string>()
+    const fileIds = new Set<string>()
+    for (const record of selectedRecords) {
+      if (record.kind === 'local-draft') draftIds.add(record.id)
+      else if (record.kind === 'android-document') fileIds.add(record.id)
     }
+    if (!options.canChangeDocumentIndexes(fileIds.size > 0)) return
 
-    if (androidRecords.length > 0) {
-      const androidIds = new Set(androidRecords.map(record => record.id))
+    if (draftIds.size && !await saveDrafts(records => records.filter(draft => !draftIds.has(draft.id)))) return
+
+    // An incoming Intent may have reopened the same file during the write.
+    const sameSession = session === options.getSessionId()
+    if (!sameSession) fileIds.delete(options.documentState.value.id)
+    if (fileIds.size) {
       options.persistAndroidRecentDocuments(
-        options.androidRecentDocuments.value.filter(record => !androidIds.has(record.id)),
+        options.androidRecentDocuments.value.filter(record => !fileIds.has(record.id)),
       )
     }
 
-    const removedIds = new Set(selectedRecords.map(record => record.id))
-    options.persistPinnedDocuments(options.pinnedDocuments.value.filter(pin => !removedIds.has(pin.id)))
+    const removed = (id: string) => draftIds.has(id) || fileIds.has(id)
+    const pins = options.pinnedDocuments.value
+    const keptPins = pins.filter(pin => !removed(pin.id))
+    if (keptPins.length !== pins.length) options.persistPinnedDocuments(keptPins)
 
-    // A deleted document must not resurrect from the open editor session.
-    if (selectedRecords.some(record => record.id === options.documentState.value.id)) {
+    if (sameSession && removed(options.documentState.value.id)) {
       options.documentState.value = createUntitledDocument({ autosaveTarget: 'local-draft' })
       options.currentAndroidDocumentCanWrite.value = false
     }
 
-    options.appLogger.info('deleted home documents', {
-      drafts: draftIds.size,
-      androidDocuments: androidRecords.length,
-    })
-    options.selection.clear()
+    options.appLogger.info('deleted home documents', { drafts: draftIds.size, androidDocuments: fileIds.size })
+    if (selection === options.selection.selectedIds.value) options.selection.clear()
   }
 
   async function shareSelectedDocuments() {
@@ -161,6 +163,7 @@ export function createHomeDocumentActions(options: HomeDocumentActionsOptions): 
       return
     }
 
+    const selection = options.selection.selectedIds.value
     const result = await shareRecentDocumentsWorkflow({
       documents: selectedRecords,
       readAndroidMarkdownDocument: options.readAndroidMarkdownDocument,
@@ -172,13 +175,14 @@ export function createHomeDocumentActions(options: HomeDocumentActionsOptions): 
       logger: options.documentLogger,
     })
 
+    if (selection !== options.selection.selectedIds.value) return
     if (result.kind === 'failed') {
       // Keep the selection so a transient failure can be retried as-is.
       options.homeNotice.value = result.status
       return
     }
 
-    options.homeNotice.value = null
+    options.homeNotice.value = result.status === 'Share sheet opened' ? null : result.status
     options.selection.clear()
   }
 
@@ -189,8 +193,11 @@ export function createHomeDocumentActions(options: HomeDocumentActionsOptions): 
       return
     }
 
+    const session = options.getSessionId()
+    const selection = options.selection.selectedIds.value
+    const stillSelected = () => session === options.getSessionId() && selection === options.selection.selectedIds.value
     if (record.kind === 'local-draft') {
-      if (!await saveDrafts(records => renameLocalDraft(records, id, name))) return
+      if (!await saveDrafts(records => renameLocalDraft(records, id, name)) || !stillSelected()) return
       if (options.documentState.value.id === id) {
         // Keeps the new name flowing through the next autosave of an open session.
         options.documentState.value = { ...options.documentState.value, displayName: name.trim() }
@@ -201,18 +208,13 @@ export function createHomeDocumentActions(options: HomeDocumentActionsOptions): 
       return
     }
 
-    if (!options.canChangeDocumentIndexes(true)) return
-    const session = options.getSessionId()
-    const selection = options.selection.selectedIds.value
+    if (pendingRenames.has(id) || selection.size !== 1 || !selection.has(id)
+      || !options.canChangeDocumentIndexes(true)) return
     const recent = options.androidRecentDocuments.value.find(item => item.id === id)
-    // A new selection or a reopen of the same URI has different ownership.
-    const isCurrent = () => !cloudTarget || (
-      session === options.getSessionId() && selection === options.selection.selectedIds.value
-      && selection.size === 1 && selection.has(id) && !!recent
-      && options.androidRecentDocuments.value.includes(recent) && options.canChangeDocumentIndexes(true)
-    )
-    if (!isCurrent() || pendingCloudRenames.has(id)) return
-    if (cloudTarget) pendingCloudRenames.add(id)
+    if (!recent) return
+    const isCurrent = () => stillSelected() && options.androidRecentDocuments.value.includes(recent)
+      && options.canChangeDocumentIndexes(true)
+    pendingRenames.add(id)
     const result = await renameAndroidRecentDocumentWorkflow({
       record,
       newName: name,
@@ -222,27 +224,17 @@ export function createHomeDocumentActions(options: HomeDocumentActionsOptions): 
       renameAndroidMarkdownDocument: options.renameAndroidMarkdownDocument,
       getAndroidDocumentUserMessage: options.getAndroidDocumentUserMessage,
       logger: options.documentLogger,
-    }).finally(() => pendingCloudRenames.delete(id))
+    }).finally(() => pendingRenames.delete(id))
 
-    if (result.kind === 'superseded' || !isCurrent()) return
+    if (result.kind === 'superseded') return
     if (result.kind === 'failed') {
-      options.homeNotice.value = result.status
+      if (isCurrent()) options.homeNotice.value = result.status
       return
     }
 
-    // Renaming can change the SAF URI embedded in the pinned record ID.
-    if (
-      result.updatedRecord.id !== result.previousId
-      && result.accessRetained
-      && options.pinnedDocuments.value.some(pin => pin.id === result.previousId)
-    ) {
-      options.persistPinnedDocuments(
-        options.pinnedDocuments.value.map(pin =>
-          pin.id === result.previousId ? { ...pin, id: result.updatedRecord.id } : pin,
-        ),
-      )
-    }
-
+    // A successful SAF rename can move the file. Keep its references valid
+    // even if the user dismissed the selection after dispatch.
+    if (cloudTarget ? !isCurrent() : !options.androidRecentDocuments.value.includes(recent)) return
     const remainingRecentDocuments = options.androidRecentDocuments.value.filter(
       item => item.id !== result.previousId,
     )
@@ -252,45 +244,47 @@ export function createHomeDocumentActions(options: HomeDocumentActionsOptions): 
         : remainingRecentDocuments,
     )
 
+    const next = result.updatedRecord
+    const pinChanges = new Map<string, string | null>()
+    if (!result.accessRetained) {
+      pinChanges.set(id, null)
+      pinChanges.set(next.id, null)
+    } else if (id !== next.id) {
+      pinChanges.set(id, next.id)
+    }
+
     let recoverySaved = true
-    // Everything else keyed by the SAF URI migrates after the stores are
-    // consistent.
-    if (result.updatedRecord.id !== result.previousId) {
-      const previousUri = record.sourceUri
-      const nextUri = result.updatedRecord.sourceUri
-      if (previousUri && nextUri && previousUri !== nextUri) {
-        const previousRecoveryId = getAndroidRecoveryDraftId(previousUri)
-        if (options.localDrafts.value.some(draft => draft.id === previousRecoveryId)) {
-          recoverySaved = await saveDrafts(records => {
-            const recovery = records.find(draft => draft.id === previousRecoveryId)
-            if (!recovery) return records
-            return [
-              { ...recovery, id: getAndroidRecoveryDraftId(nextUri) },
-              ...removeLocalDraft(records, previousRecoveryId),
-            ]
-          })
+    if (record.sourceUri && next.sourceUri && record.sourceUri !== next.sourceUri) {
+      const previousId = getAndroidRecoveryDraftId(record.sourceUri)
+      const nextId = getAndroidRecoveryDraftId(next.sourceUri)
+      // Two distinct recovery copies must never be normalized to one key.
+      const drafts = options.localDrafts.value
+      if (drafts.some(draft => draft.id === previousId) && !drafts.some(draft => draft.id === nextId)) {
+        recoverySaved = await saveDrafts(records => {
+          if (records !== drafts && records.some(draft => draft.id === nextId)) return records
+          return records.map(draft => draft.id === previousId ? { ...draft, id: nextId } : draft)
+        })
+        if (recoverySaved && !options.localDrafts.value.some(draft => draft.id === previousId)) {
+          pinChanges.set(previousId, nextId)
         }
       }
     }
 
-    if (!result.accessRetained) {
-      // A session grant cannot back a durable home entry or pin. Recovery
-      // content remains local under the migrated URI until the user reopens the
-      // renamed file through Android and obtains a new persisted grant.
-      options.persistPinnedDocuments(
-        options.pinnedDocuments.value.filter(
-          pin => pin.id !== result.previousId && pin.id !== result.updatedRecord.id,
-        ),
-      )
+    const pins = options.pinnedDocuments.value
+    if (pinChanges.size && pins.some(pin => pinChanges.has(pin.id))) {
+      options.persistPinnedDocuments(pins.flatMap(pin => {
+        const newId = pinChanges.get(pin.id)
+        return newId === null ? [] : newId ? { ...pin, id: newId } : pin
+      }))
     }
-
+    if (session !== options.getSessionId()) return
     if (options.documentState.value.id === result.previousId) {
       options.documentState.value = {
         ...options.documentState.value,
-        id: result.updatedRecord.id,
-        sourceUri: result.updatedRecord.sourceUri,
-        displayName: result.updatedRecord.displayName,
-        title: getDocumentTitle(options.documentState.value.markdown, result.updatedRecord.displayName),
+        id: next.id,
+        sourceUri: next.sourceUri,
+        displayName: next.displayName,
+        title: getDocumentTitle(options.documentState.value.markdown, next.displayName),
       }
     }
 
@@ -299,7 +293,7 @@ export function createHomeDocumentActions(options: HomeDocumentActionsOptions): 
     if (recoverySaved) {
       options.homeNotice.value = result.accessRetained ? null : options.renameTemporaryAccessMessage
     }
-    options.selection.clear()
+    if (selection === options.selection.selectedIds.value) options.selection.clear()
   }
 
   return {

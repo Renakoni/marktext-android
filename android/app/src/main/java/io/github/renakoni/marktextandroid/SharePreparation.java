@@ -23,6 +23,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
@@ -40,16 +41,17 @@ final class SharePreparation {
     private static final String SHARE_CACHE_DIRECTORY = "shared-markdown";
     private static final String PDF_EXPORT_CACHE_DIRECTORY = "shared-pdf";
     private static final Pattern MARKTEXT_IMAGE_SOURCE_PATTERN = Pattern.compile(
-        "marktext-image://(local|android)/([^\\s/?#\"<>]+)",
+        "marktext-image://(local|android)/([^\\r\\n/?#\"<>]+)",
         Pattern.CASE_INSENSITIVE
     );
 
     private final File directory;
     private final File importedImageDirectory;
-    private Map<String, Uri> readableLinks = Collections.emptyMap();
+    private Supplier<Map<String, Uri>> readableLinks = Collections::emptyMap;
     private ContentResolver linkedResolver;
     private final Set<String> usedImageNames = new HashSet<>();
     final Map<String, File> images = new LinkedHashMap<>();
+    boolean hasMissingImages;
 
     SharePreparation(File directory, File importedImageDirectory) {
         this.directory = directory;
@@ -108,14 +110,15 @@ final class SharePreparation {
     }
 
     // A URI in Markdown is not permission to read the referenced document.
-    void includeLinkedImages(ContentResolver resolver, Map<String, DocumentGrantPolicy.Entry> ledger) {
+    void includeLinkedImages(ContentResolver resolver, Supplier<Map<String, Uri>> links) {
         linkedResolver = resolver;
-        readableLinks = readableImageLinks(resolver, ledger);
+        readableLinks = links;
     }
 
-    private static Map<String, Uri> readableImageLinks(
+    static Map<String, Uri> readableImageLinks(
         ContentResolver resolver, Map<String, DocumentGrantPolicy.Entry> ledger
     ) {
+        if (ledger.isEmpty()) return Collections.emptyMap();
         Map<String, Uri> readableLinks = new LinkedHashMap<>();
         for (UriPermission permission : resolver.getPersistedUriPermissions()) {
             Uri uri = permission.getUri();
@@ -128,7 +131,7 @@ final class SharePreparation {
         return readableLinks;
     }
 
-    static Uri originalImageUri(Context context, String source, Map<String, DocumentGrantPolicy.Entry> ledger) {
+    static Uri originalImageUri(Context context, String source, Supplier<Map<String, Uri>> links) {
         Matcher matcher = MARKTEXT_IMAGE_SOURCE_PATTERN.matcher(source);
         if (!matcher.matches()) {
             return null;
@@ -138,10 +141,14 @@ final class SharePreparation {
             File file = importedImageFile(imports, matcher.group(2));
             return file == null ? null : Uri.fromFile(file);
         }
-        return readableImageLinks(context.getContentResolver(), ledger).get(Uri.decode(matcher.group(2)));
+        return links.get().get(Uri.decode(matcher.group(2)));
     }
 
     String prepareMarkdown(String markdown, JSONArray ranges) {
+        return prepareMarkdown(markdown, ranges, "");
+    }
+
+    String prepareMarkdown(String markdown, JSONArray ranges, String imagePrefix) {
         if (ranges == null || ranges.length() == 0) {
             return markdown;
         }
@@ -160,6 +167,7 @@ final class SharePreparation {
             }
             Matcher matcher = MARKTEXT_IMAGE_SOURCE_PATTERN.matcher(markdown).region(start, end);
             if (!matcher.matches()) {
+                hasMissingImages = true;
                 continue;
             }
             File image;
@@ -169,12 +177,13 @@ final class SharePreparation {
                     : stageLinkedImage(matcher.group(2));
             } catch (IOException | RuntimeException ex) {
                 // A missing attachment must not block sharing the remaining files.
-                continue;
+                image = null;
             }
             if (image == null) {
+                hasMissingImages = true;
                 continue;
             }
-            rewritten.append(markdown, cursor, start).append(relativeImageUrl(image.getName()));
+            rewritten.append(markdown, cursor, start).append(imagePrefix).append(relativeImageUrl(image.getName()));
             cursor = end;
         }
         return cursor == 0 ? markdown : rewritten.append(markdown, cursor, markdown.length()).toString();
@@ -196,7 +205,7 @@ final class SharePreparation {
 
     private File stageLinkedImage(String encodedUri) throws IOException {
         String key = Uri.decode(encodedUri);
-        Uri uri = readableLinks.get(key);
+        Uri uri = readableLinks.get().get(key);
         if (uri == null) {
             return null;
         }
@@ -347,7 +356,7 @@ final class SharePreparation {
             String filePath = file.getCanonicalPath();
             return filePath.startsWith(directoryPath + File.separator);
         } catch (IOException ex) {
-            Log.w(TAG, "Could not validate file path", ex);
+            Log.w(TAG, "Could not validate file path");
             return false;
         }
     }

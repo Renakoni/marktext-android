@@ -2,7 +2,7 @@ import {
   getSuggestedPdfFileName,
   type MarkdownDocumentState,
 } from '../../lib/documentState'
-import type { AndroidPdfExportResult } from '../../lib/androidDocuments'
+import { getAndroidDocumentErrorCode, type AndroidPdfExportResult } from '../../lib/androidDocuments'
 
 interface WorkflowLogger {
   info(message: string, data?: unknown): void
@@ -12,9 +12,10 @@ interface WorkflowLogger {
 export type ExportAndroidPdfResult =
   | {
       kind: 'exported'
-      status: 'Share sheet opened'
+      status: 'Share sheet opened' | 'PDF created with missing images'
       exportResult: AndroidPdfExportResult
     }
+  | { kind: 'cancelled'; status: 'PDF export cancelled' }
   | {
       kind: 'failed'
       status: string
@@ -23,6 +24,7 @@ export type ExportAndroidPdfResult =
 
 export interface ExportAndroidPdfWorkflowOptions {
   currentDocument: MarkdownDocumentState
+  signal?: AbortSignal
   textDirection: 'ltr' | 'rtl'
   renderPdfExportHtml: (options: {
     markdown: string
@@ -32,6 +34,7 @@ export interface ExportAndroidPdfWorkflowOptions {
   exportAndroidMarkdownPdf: (
     html: string,
     suggestedName: string,
+    signal?: AbortSignal,
   ) => Promise<AndroidPdfExportResult>
   getAndroidDocumentUserMessage: (error: unknown) => string
   logger?: WorkflowLogger
@@ -43,6 +46,7 @@ export interface ExportAndroidPdfWorkflowOptions {
 // shape so the caller only needs the status text.
 export async function exportAndroidPdfWorkflow({
   currentDocument,
+  signal,
   textDirection,
   renderPdfExportHtml,
   exportAndroidMarkdownPdf,
@@ -54,13 +58,19 @@ export async function exportAndroidPdfWorkflow({
     currentDocument.displayName,
   )
 
+  const cancelled = { kind: 'cancelled', status: 'PDF export cancelled' } as const
   try {
+    if (signal?.aborted) return cancelled
     const html = await renderPdfExportHtml({
       markdown: currentDocument.markdown,
       title: suggestedName.replace(/\.pdf$/i, ''),
       textDirection,
     })
-    const result = await exportAndroidMarkdownPdf(html, suggestedName)
+    if (signal?.aborted) return cancelled
+    const result = signal
+      ? await exportAndroidMarkdownPdf(html, suggestedName, signal)
+      : await exportAndroidMarkdownPdf(html, suggestedName)
+    if (signal?.aborted) return cancelled
     logger?.info('Android PDF share sheet opened', {
       displayName: result.displayName,
       bytes: result.bytes,
@@ -69,10 +79,11 @@ export async function exportAndroidPdfWorkflow({
 
     return {
       kind: 'exported',
-      status: 'Share sheet opened',
+      status: result.hasMissingImages ? 'PDF created with missing images' : 'Share sheet opened',
       exportResult: result,
     }
   } catch (error) {
+    if (signal?.aborted || getAndroidDocumentErrorCode(error) === 'PDF_EXPORT_CANCELLED') return cancelled
     logger?.error('Android PDF export failed', error)
 
     return {

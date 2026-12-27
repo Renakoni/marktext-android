@@ -84,7 +84,7 @@ function accountLabel(account: CloudAccountState | null) {
         <button
           type="button"
           class="open-location-row"
-          :disabled="oneDriveState !== null && !oneDriveState.available"
+          :disabled="!oneDriveState?.available"
           @click="emit('openOneDrive')"
         >
           <span class="open-location-icon" aria-hidden="true">
@@ -128,7 +128,7 @@ function accountLabel(account: CloudAccountState | null) {
         <button
           type="button"
           class="open-location-row"
-          :disabled="(googleDriveState !== null && !googleDriveState.available) || googleDriveBusy !== null"
+          :disabled="!googleDriveState?.available || googleDriveBusy !== null"
           @click="emit('openGoogleDrive')"
         >
           <span class="open-location-icon" aria-hidden="true">

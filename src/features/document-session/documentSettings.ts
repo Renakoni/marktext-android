@@ -1,8 +1,4 @@
-import {
-  getRecentDocumentListItems,
-  normalizeRecentDocuments,
-  type RecentDocumentRecord,
-} from '../../lib/recentDocuments'
+import type { RecentDocumentRecord } from '../../lib/recentDocuments'
 import type { SettingsValue } from '../settings/settingsState'
 
 export type DocumentSettingKey =
@@ -84,9 +80,7 @@ function safeTime(value: string | null | undefined) {
   return Number.isFinite(time) ? time : 0
 }
 
-function naturalCompare(left: string, right: string) {
-  return left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' })
-}
+const naturalCompare = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare
 
 export function normalizeAutoSaveDelaySeconds(value: unknown) {
   return normalizeInteger(value, DEFAULT_DOCUMENT_SETTINGS.autoSaveDelaySeconds, 1, 10)
@@ -166,6 +160,7 @@ export function compareRecentDocumentsForSettings(
     result = safeTime(left.updatedAt) - safeTime(right.updatedAt)
   } else {
     result = naturalCompare(left.title || left.displayName, right.title || right.displayName)
+    if (!result) return left.id.localeCompare(right.id)
   }
 
   const ordered = settings.fileSortOrder === 'desc' ? -result : result
@@ -177,27 +172,11 @@ export function compareRecentDocumentsForSettings(
   return byTitle !== 0 ? byTitle : left.id.localeCompare(right.id)
 }
 
-export function getSortedRecentDocumentListItems(
-  records: RecentDocumentRecord[],
-  settings: Pick<DocumentSettings, 'fileSortBy' | 'fileSortOrder'>,
-) {
-  return getRecentDocumentListItems(records).sort((left, right) =>
-    compareRecentDocumentsForSettings(left, right, settings),
-  )
-}
-
-/**
- * The complete collection as sorted RECORDS — no list-item statistics.
- * Sort keys are timestamps and titles, so ordering, cap membership, and
- * hidden counts never need the per-draft full-Markdown scans that item
- * materialization performs; callers materialize items only for the
- * records they render (#151).
- */
 export function getSortedRecentDocumentRecords(
   records: RecentDocumentRecord[],
   settings: Pick<DocumentSettings, 'fileSortBy' | 'fileSortOrder'>,
 ) {
-  return normalizeRecentDocuments(records).sort((left, right) =>
+  return [...records].sort((left, right) =>
     compareRecentDocumentsForSettings(left, right, settings),
   )
 }

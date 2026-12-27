@@ -652,11 +652,17 @@ async function openDraftWithSelectionToolbar(
 test('custom selection commands format the selection and keep it for chaining', async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 240, height: 640 })
   await openDraftWithSelectionToolbar(page, { commands: 'format.strong,format.emphasis' })
+  await page.evaluate(() => navigator.clipboard.writeText('clipboard-payload'))
 
   await selectParagraph(page, 'Alpha bravo')
   const toolbar = page.getByTestId('mobile-selection-toolbar')
-  await expect(toolbar).toBeVisible()
+  await expect(toolbar.getByTestId('selection-command-paste')).toBeVisible()
+  await expect(toolbar).toBeInViewport({ ratio: 1 })
+  await expect.poll(() => toolbar.locator('button').evaluateAll(
+    buttons => Math.min(...buttons.map(button => button.getBoundingClientRect().width)),
+  )).toBeGreaterThanOrEqual(48)
 
   // Single-row default: the clipboard segment ends in the pager arrow, and
   // the custom page replaces the whole row.

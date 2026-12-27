@@ -67,7 +67,7 @@ const props = defineProps<{
   toolbarSyntax: ToolbarSyntaxOptions
   searchOpen: boolean
   searchQuery: string
-  searchMatchCount: number
+  searchMatchCount: number | null
   searchActiveIndex: number
   searchReplaceOpen: boolean
   searchReplaceValue: string
@@ -87,6 +87,7 @@ const emit = defineEmits<{
   'cancel-exit': []
   'retry-save': []
   'dismiss-delivery': []
+  'cancel-pdf': []
   'retry-editor': []
   search: []
   'close-search': []
@@ -136,6 +137,7 @@ const emit = defineEmits<{
   'toggle-reading-mode': []
   'toggle-source-mode': [caret: { start: number, end: number } | null]
   'source-blur': []
+  'composition-change': [active: boolean]
   'update:source-text': [value: string, caret: { start: number, end: number } | null]
 }>()
 
@@ -372,6 +374,7 @@ const searchCountText = computed(() => {
     return ''
   }
 
+  if (props.searchMatchCount === null) return '…'
   if (props.searchMatchCount === 0) {
     return t('editor.searchNoMatches')
   }
@@ -456,6 +459,7 @@ onBeforeUnmount(() => {
           class="search-count"
           :class="{ 'search-count-empty': searchMatchCount === 0 }"
           data-testid="search-count"
+          :aria-busy="searchMatchCount === null"
           aria-live="polite"
         >
           {{ searchCountText }}
@@ -466,7 +470,7 @@ onBeforeUnmount(() => {
           class="icon-button"
           type="button"
           :aria-label="t('editor.searchPrevious')"
-          :disabled="searchMatchCount === 0"
+          :disabled="!searchMatchCount"
           data-testid="search-previous-button"
           @click="emit('search-previous')"
         >
@@ -478,7 +482,7 @@ onBeforeUnmount(() => {
           class="icon-button"
           type="button"
           :aria-label="t('editor.searchNext')"
-          :disabled="searchMatchCount === 0"
+          :disabled="!searchMatchCount"
           data-testid="search-next-button"
           @click="emit('search-next')"
         >
@@ -551,7 +555,7 @@ onBeforeUnmount(() => {
         <button
           class="search-replace-action"
           type="button"
-          :disabled="searchMatchCount === 0 || searchActiveIndex < 0"
+          :disabled="!searchMatchCount || searchActiveIndex < 0"
           data-testid="search-replace-one-button"
           @click="emit('search-replace-current')"
         >
@@ -560,7 +564,7 @@ onBeforeUnmount(() => {
         <button
           class="search-replace-action"
           type="button"
-          :disabled="searchMatchCount === 0"
+          :disabled="!searchMatchCount"
           data-testid="search-replace-all-button"
           @click="emit('search-replace-all')"
         >
@@ -713,7 +717,10 @@ onBeforeUnmount(() => {
             {{ t('editor.actions.saveToDevice') }}
           </button>
         </template>
-        <button v-if="deliveryNotice" type="button" :aria-label="t('editor.workspace.dismiss')" @click="emit('dismiss-delivery')">
+        <button v-if="exportingPdf" type="button" @click="emit('cancel-pdf')">
+          {{ t('editor.actions.cancelPdf') }}
+        </button>
+        <button v-else-if="deliveryNotice" type="button" :aria-label="t('editor.workspace.dismiss')" @click="emit('dismiss-delivery')">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
         </button>
       </div>
@@ -723,6 +730,9 @@ onBeforeUnmount(() => {
       class="editor-pane"
       :aria-label="t('editor.markdownEditor')"
       :aria-hidden="linkSheetBackgroundAriaHidden"
+      @compositionstart.capture="emit('composition-change', true)"
+      @compositionend.capture="emit('composition-change', false)"
+      @focusout="emit('composition-change', false)"
     >
       <div
         v-show="!sourceModeActive"

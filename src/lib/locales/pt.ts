@@ -64,6 +64,8 @@ export const pt = {
   'app.status.exportingPdf': 'Exportando PDF',
   'app.status.openedTemporarily': 'Aberto temporariamente',
   'app.status.shareSheetOpened': 'Menu de compartilhamento aberto',
+  'app.status.shareZip': 'Menu de compartilhamento do ZIP aberto',
+  'app.status.shareMissingImages': 'Algumas imagens foram mantidas como links',
   'app.notice.transientAndroidSave':
     'Salvo no dispositivo. Rascunho local mantido porque o Android não concedeu acesso permanente.',
   'app.notice.transientAndroidSaveWithoutDraft':
@@ -125,6 +127,8 @@ export const pt = {
   'editor.workspace.conflict': 'Conflito de versões',
   'editor.workspace.conflictHint': 'O documento foi alterado na nuvem. Salve uma cópia antes de abrir a versão mais recente.',
   'editor.workspace.pdfShared': 'Menu de compartilhamento do PDF aberto',
+  'editor.workspace.pdfMissingImages': 'PDF criado com imagens ausentes',
+  'editor.workspace.pdfCancelled': 'Exportação de PDF cancelada',
   'editor.workspace.editingCopy': 'Editando a cópia salva',
   'editor.workspace.copyFailed': 'Não foi possível copiar para a área de transferência',
   'editor.actions.documentActions': 'Ações do documento',
@@ -149,6 +153,7 @@ export const pt = {
   'editor.actions.exitSourceMode': 'Sair do modo de código-fonte',
   'editor.sourceMode.aria': 'Código-fonte Markdown',
   'editor.actions.exportPdf': 'Exportar como PDF',
+  'editor.actions.cancelPdf': 'Cancelar exportação de PDF',
   'editor.actions.saveToDevice': 'Salvar como…',
   'editor.actions.saveCopy': 'Salvar uma cópia',
   'editor.selection.toolbarLabel': 'Ações de seleção de texto',
@@ -641,6 +646,7 @@ export const pt = {
   'settings.option.sort.asc': 'Cresc.',
   'settings.option.sort.desc': 'Decresc.',
   'settings.option.share.attach': 'Anexar imagens',
+  'settings.option.share.archive': 'Markdown e imagens (ZIP)',
   'settings.option.share.linkOnly': 'Apenas Markdown',
   'settings.option.language.enUS': 'Inglês (EUA)',
   'settings.option.language.zhCN': 'Chinês',

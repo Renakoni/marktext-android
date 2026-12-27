@@ -22,6 +22,16 @@ export default [
   ...tseslint.configs.recommended,
   ...vue.configs['flat/recommended'],
   {
+    files: ['src/**/*.{ts,vue}'],
+    ignores: ['src/**/*.test.ts', 'src/lib/logger.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: 'CallExpression:matches([callee.property.name=/^(debug|info|warn|error)$/], [callee.object.name="log"][callee.computed=true], [callee.name="createLogger"])[arguments.0.type!="Literal"]',
+        message: 'Use a fixed diagnostic label. Pass runtime values only in the filtered context.',
+      }],
+    },
+  },
+  {
     files: ['src/**/*.{ts,vue}', '*.ts'],
     languageOptions: {
       ecmaVersion: 'latest',

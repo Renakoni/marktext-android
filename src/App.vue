@@ -207,8 +207,8 @@ import {
 import { AUTO_APP_LOCALE, translateKnownText, useI18n } from './lib/i18n'
 import {
   createRecentDocumentFromLocalDraft,
-  getRecentDocumentListItems,
-  getRecentDocumentPage,
+  normalizeRecentDocuments,
+  RECENT_DOCUMENT_PAGE_SIZE,
   toRecentDocumentListItems,
   type RecentDocumentRecord,
 } from './lib/recentDocuments'
@@ -416,14 +416,13 @@ const documentTitle = computed(() => documentState.value.title)
 // rename, share, and export — it is never localized to a per-locale form.
 const displayDocumentTitle = computed(() => documentTitle.value)
 const recentDocumentRecords = computed(() =>
-  [
+  normalizeRecentDocuments([
     ...localDrafts.value
       .filter(draft => shouldShowLocalDraftRecord(draft.id))
       .map(createRecentDocumentFromLocalDraft),
     ...androidRecentDocuments.value,
-  ],
+  ]),
 )
-const recentActivityDocumentItems = computed(() => getRecentDocumentListItems(recentDocumentRecords.value))
 // The home's "show all" expansion (#151): the resting view keeps the quiet
 // recency cap, the expanded view reads the COMPLETE collection. Ephemeral —
 // never persisted, so paging can never modify the durable stores.
@@ -438,27 +437,16 @@ const recentActivityDocumentItems = computed(() => getRecentDocumentListItems(re
 // only on the home screen.
 const pinnedDocumentIds = computed(() => getPinnedDocumentIds(pinnedDocuments.value))
 const homeListExpanded = ref(false)
-const sortedRecentRecords = computed(() =>
-  getSortedRecentDocumentRecords(recentDocumentRecords.value, documentSettings.value),
-)
 const visibleRecentRecords = computed(() => {
-  if (homeListExpanded.value) {
-    return sortedRecentRecords.value
-  }
-
-  // The resting view = the recency-capped set, plus any PINNED document
-  // beyond the cap — pinning is explicit intent and must keep an item
-  // visible without expanding.
-  const cappedIds = new Set(
-    getRecentDocumentPage(recentDocumentRecords.value).map(record => record.id),
+  const records = recentDocumentRecords.value
+  const visible = homeListExpanded.value ? records : records.filter(
+    (record, index) => index < RECENT_DOCUMENT_PAGE_SIZE || pinnedDocumentIds.value.has(record.id),
   )
-  return sortedRecentRecords.value.filter(
-    record => cappedIds.has(record.id) || pinnedDocumentIds.value.has(record.id),
-  )
+  return getSortedRecentDocumentRecords(visible, documentSettings.value)
 })
 const documentItems = computed(() => toRecentDocumentListItems(visibleRecentRecords.value))
 const hiddenHomeDocumentCount = computed(
-  () => sortedRecentRecords.value.length - visibleRecentRecords.value.length,
+  () => recentDocumentRecords.value.length - visibleRecentRecords.value.length,
 )
 const homeOriginals = computed(() => {
   const byUri = new Map<string, RecentDocumentRecord>()
@@ -666,10 +654,11 @@ const sourceModeEntryCaret = sourceMode.entryCaretOffset
 // setting-driven auto-entry keeps the keyboard closed like the WYSIWYG surface.
 const sourceModeFocusOnEnter = ref(true)
 const readingMode = ref(false)
+const pendingComposition = ref(false)
 const workspace = computed(() => getEditorWorkspace({
   mode: sourceModeActive.value ? 'source' : readingMode.value ? 'reading' : 'editing',
   document: documentState.value,
-  pendingComposition: getEditor()?.isComposing ?? false,
+  pendingComposition: pendingComposition.value,
   status: status.value,
   fileIssue: fileSaveIssue.value,
   canWriteOriginal: currentAndroidDocumentCanWrite.value,
@@ -680,7 +669,8 @@ const workspace = computed(() => getEditorWorkspace({
 // A confirmed recovery only protects the exact contents sent to storage.
 watch([() => documentState.value.markdown, () => documentState.value.sourceUri], () => {
   fileSaveIssue.value = null
-  setSaveAsStatus('')
+  saveAsStatus.value = ''
+  if (!exportingPdfDocument.value) deliveryStatus.value = ''
 }, { flush: 'sync' })
 const viewerMedia = shallowRef<EditorMedia | null>(null)
 
@@ -1038,6 +1028,8 @@ watch([currentScreen, homeTab, settingsPage, homeSelection.isActive], () => {
 }, { flush: 'sync' })
 
 function resetWorkspace() {
+  cancelCurrentPdfExport()
+  pendingComposition.value = false
   recoveryReloadBlocked.value = false
   fileSaveIssue.value = null
   setSaveAsStatus('')
@@ -1055,7 +1047,6 @@ function resetWorkspace() {
   androidExitPromptOpen.value = false
   importingAndroidImage.value = false
   sharingCurrentDocument.value = false
-  exportingPdfDocument.value = false
   readingMode.value = false
   viewerMedia.value = null
   sourceMode.reset()
@@ -1147,7 +1138,7 @@ function shouldPromptAndroidExitAfterSaveFailure() {
 // clipboard result can still be shown in the workspace after dismissal.
 function setSaveAsStatus(message: string) {
   saveAsStatus.value = message
-  deliveryStatus.value = message
+  if (message || !exportingPdfDocument.value) deliveryStatus.value = message
 }
 
 function getExitPromptMessage() {
@@ -1588,7 +1579,7 @@ function persistAndroidRecentDocuments(nextDocuments: RecentDocumentRecord[]) {
     const stored = writeStoredAndroidRecentDocuments(nextDocuments)
     if (stored) {
       androidRecentDocuments.value = stored
-      if (!draftReadFailed) requestAndroidDocumentGrantCleanup()
+      requestAndroidDocumentGrantCleanup()
       return
     }
   } catch (error) {
@@ -1742,13 +1733,13 @@ const {
     const message = getAndroidDocumentUserMessage(error)
     return recovered ? `${translateKnownText(message)} ${t('app.notice.androidSaveRecovery')}` : message
   },
-  onFileSaveIssue: issue => { fileSaveIssue.value = issue },
+  fileSaveIssue,
   appLogger: appLog,
   documentLogger: androidDocumentLog,
   draftLogger: draftLog,
 })
 
-const { shareCurrentMarkdownDocument, exportCurrentDocumentPdf } = createDocumentDelivery({
+const { shareCurrentMarkdownDocument, exportCurrentDocumentPdf, cancelCurrentPdfExport } = createDocumentDelivery({
   captureCurrentDocument,
   saveSnapshot,
   isCurrent: isCurrentRevision,
@@ -1840,7 +1831,7 @@ const {
   documentLogger: androidDocumentLog,
 })
 async function openDocument(id: string) {
-  const recentDocument = documentItems.value.find(record => record.id === id)
+  const recentDocument = visibleRecentRecords.value.find(record => record.id === id)
   if (!recentDocument) {
     appLog.warn('recent document not found', { id })
     return
@@ -1890,7 +1881,7 @@ async function openDocument(id: string) {
 }
 
 async function openLastEditedDocumentOnStartup() {
-  const recentDocument = recentActivityDocumentItems.value[0]
+  const recentDocument = recentDocumentRecords.value[0]
   if (!recentDocument) {
     return
   }
@@ -1983,7 +1974,8 @@ async function saveForExit(snapshot: DocumentSnapshot) {
 
 async function showHome() {
   appLog.info('show recent home')
-  setSaveAsStatus('')
+  // An exit prompt may leave the same workspace and its delivery active.
+  saveAsStatus.value = ''
   closeEditorMenu()
   closeEditorToolbar()
   closeEditorOutline()
@@ -2495,7 +2487,7 @@ onMounted(async () => {
 
   // Releases grants left pending by a previous session (for example the app
   // was killed between a recents mutation and its cleanup call).
-  if (!draftReadFailed && recentIndexComplete) requestAndroidDocumentGrantCleanup()
+  requestAndroidDocumentGrantCleanup()
 
   // Restore the only copy of a temporary document before a launch Intent can
   // arrive. Incoming opens must preserve it even while the editor is mounting.
@@ -2676,6 +2668,8 @@ onBeforeUnmount(() => {
     @cancel-exit="handleAppBackButton"
     @retry-save="flushCurrentDocument('retry save')"
     @dismiss-delivery="setSaveAsStatus('')"
+    @cancel-pdf="cancelCurrentPdfExport"
+    @composition-change="pendingComposition = $event"
     @retry-editor="retryEditorFromRecovery"
     @search="openEditorSearch"
     @close-search="closeEditorSearch()"

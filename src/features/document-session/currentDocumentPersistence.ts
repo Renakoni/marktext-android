@@ -83,7 +83,7 @@ export interface CurrentDocumentPersistenceOptions extends DocumentSnapshotSourc
   // Settings and messages.
   markdownSaveSettings: Ref<MarkdownSaveSettings>
   getAndroidSaveFailureMessage: (error: unknown, recovered: boolean) => string
-  onFileSaveIssue: (issue: FileSaveIssue) => void
+  fileSaveIssue: Ref<FileSaveIssue | null>
   appLogger: PersistenceLogger
   documentLogger: PersistenceLogger
   draftLogger: PersistenceLogger
@@ -152,8 +152,9 @@ export function createCurrentDocumentPersistence(
   }
 
   async function removeStoredDraft(id: string) {
+    const records = options.getCommittedDrafts()
+    if (records && !records.some(draft => draft.id === id)) return true
     const snapshot = captureCurrentDocument()
-    if (options.getCommittedDrafts() && !committedDraft(id)) return true
     try {
       await options.persistLocalDrafts(records => removeLocalDraft(records, id))
       return true
@@ -178,7 +179,13 @@ export function createCurrentDocumentPersistence(
       return { snapshot, kind: 'empty' }
     }
     if (!options.canPersistLocalDrafts()) return { snapshot, kind: 'disabled' }
-    if (!options.documentState.value.isDirty && stored?.markdown === document.markdown
+    // The first Muya serialization can pad a table before the user types.
+    // Opening a chooser also triggers a lifecycle save. In both cases keep
+    // the committed draft until the model advances or an edit marks it dirty.
+    const justOpened = snapshot.editorGeneration !== null && snapshot.revision === 0
+      && stored?.lastSavedAt === document.lastSavedAt
+    if (!options.documentState.value.isDirty && stored
+      && (stored.markdown === document.markdown || justOpened)
       && (!stored.displayName || stored.displayName === document.displayName)) {
       return { snapshot, kind: 'saved' }
     }
@@ -238,7 +245,7 @@ export function createCurrentDocumentPersistence(
       if (start.saved) return { snapshot, kind: 'saved' }
       const recovered = await persistAndroidRecoveryDraft(start.sourceUri, document.markdown)
       if (!isCurrent(snapshot)) return { snapshot, kind: 'superseded' }
-      options.onFileSaveIssue({ kind: 'read-only', recovered, reason: 'This file is read-only.' })
+      options.fileSaveIssue.value = { kind: 'read-only', recovered, reason: 'This file is read-only.' }
       return { snapshot, kind: 'read-only', recovered }
     }
 
@@ -261,7 +268,7 @@ export function createCurrentDocumentPersistence(
         && await persistAndroidRecoveryDraft(sourceUri, document.markdown)
       if (!isCurrent(snapshot)) return { snapshot, kind: 'superseded' }
       options.status.value = options.getAndroidSaveFailureMessage(result.error, recovered)
-      options.onFileSaveIssue({ kind: result.kind, recovered, reason: options.getAndroidDocumentUserMessage(result.error) })
+      options.fileSaveIssue.value = { kind: result.kind, recovered, reason: options.getAndroidDocumentUserMessage(result.error) }
       return { snapshot, kind: result.kind, recovered }
     }
 
@@ -466,14 +473,23 @@ export function createCurrentDocumentPersistence(
       }
 
       let recovered = false
-      if (result.recoveryDraft && options.documentState.value.isDirty
-        && currentDraft(getAndroidRecoveryDraftId(result.recoveryDraft.sourceUri)) === previousRecovery) {
-        recovered = await persistAndroidRecoveryDraft(result.recoveryDraft.sourceUri, result.recoveryDraft.markdown)
+      const draft = result.recoveryDraft
+      if (draft && options.documentState.value.isDirty) {
+        const id = getAndroidRecoveryDraftId(draft.sourceUri)
+        recovered = currentDraft(id) === previousRecovery
+          ? await persistAndroidRecoveryDraft(draft.sourceUri, draft.markdown)
+          : committedDraft(id)?.markdown === draft.markdown
         if (!isCurrent(snapshot)) return false
+        // The copy may have retried recovery after the original write failed.
+        const issue = options.fileSaveIssue.value
+        if (issue) options.fileSaveIssue.value = { ...issue, recovered }
+        else if (!options.currentAndroidDocumentCanWrite.value) {
+          options.fileSaveIssue.value = { kind: 'read-only', recovered, reason: 'This file is read-only.' }
+        }
       }
-      options.status.value = result.kind === 'transient'
-        ? options.getTransientAndroidSaveMessage(recovered) : result.status
-      options.onSaveAsStatus(options.status.value)
+      options.status.value = options.getAndroidEditorStatus()
+      options.onSaveAsStatus(result.kind === 'transient'
+        ? options.getTransientAndroidSaveMessage(recovered) : result.status)
       return false
     } finally {
       options.savingAndroidDocumentCopy.value = false

@@ -184,6 +184,13 @@ test('never announces a saved prefix while the IME still holds the rest', async 
   await paragraph.dispatchEvent('compositionend', { bubbles: true, data: ' path' })
   await expect.poll(() => getStoredDraftMarkdown(page)).toContain('Along a path')
   await expect(spoken).toHaveText('Autosaved locally', { timeout: 8000 })
+
+  // An IME can start and discard a new word without a document change.
+  await paragraph.dispatchEvent('compositionstart', { bubbles: true })
+  await expect(status).toHaveText('Editing')
+  await expect(spoken).toBeEmpty()
+  await paragraph.dispatchEvent('compositionend', { bubbles: true, data: '' })
+  await expect(status).toHaveText('Autosaved locally')
 })
 
 test('keeps a reading link under the finger when a draft finishes saving', async ({ page }) => {

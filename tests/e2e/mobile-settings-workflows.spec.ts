@@ -39,7 +39,8 @@ test('previews appearance using sample text only, preserving older settings and 
     themeMode: 'retired-theme',
     toolbarCustomQuickCommands: '["italic","bold","link"]',
     selectionToolbarCustomCommands: '["copy","cut"]',
-    fontSize: '24',
+    fontSize: '23.8',
+    trimTrailingNewline: 1,
     unknownFutureOption: 'preserve',
     unknownNestedOption: { choices: ['old', 'new'] },
   }
@@ -53,6 +54,7 @@ test('previews appearance using sample text only, preserving older settings and 
   await expect(sample.getByRole('textbox')).toHaveCount(0)
   await expect(page.getByTestId('editor-host')).toHaveCount(0)
   await expect(sample).toHaveCSS('font-size', '24px')
+  await expect(page.getByTestId('settings-appearance-font-size')).toContainText('24px')
   const fallback = page.getByTestId('settings-appearance-theme-mode-fallback')
   await expect(fallback).toContainText('default')
   await expect(page.getByTestId('settings-appearance-theme-mode-option-system')).toHaveAttribute('aria-pressed', 'true')
@@ -67,6 +69,10 @@ test('previews appearance using sample text only, preserving older settings and 
   await expect(fallback).toBeHidden()
   await expect(sample).not.toHaveCSS('color', light)
   expect((await settings()).themeMode).toBe('dark')
+  await page.getByTestId('settings-detail-back').click()
+  await page.getByTestId('settings-entry-advanced').click()
+  await expect(page.getByTestId('settings-advanced-trailing-newline')).toContainText('Ensure one')
+  await expect(page.getByTestId('settings-advanced-trailing-newline-fallback')).toHaveCount(0)
   await page.reload()
   expect(await draft()).toEqual(before)
 })

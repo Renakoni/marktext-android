@@ -64,6 +64,8 @@ export const es = {
   'app.status.exportingPdf': 'Exportando PDF',
   'app.status.openedTemporarily': 'Abierto temporalmente',
   'app.status.shareSheetOpened': 'Panel de compartir abierto',
+  'app.status.shareZip': 'Panel para compartir el ZIP abierto',
+  'app.status.shareMissingImages': 'Algunas imágenes solo se incluyen como enlaces',
   'app.notice.transientAndroidSave':
     'Guardado en el dispositivo. Se conservó el borrador local porque Android no concedió acceso permanente.',
   'app.notice.transientAndroidSaveWithoutDraft':
@@ -125,6 +127,8 @@ export const es = {
   'editor.workspace.conflict': 'Conflicto de versiones',
   'editor.workspace.conflictHint': 'El documento cambió en la nube. Guarda una copia antes de abrir la última versión.',
   'editor.workspace.pdfShared': 'Panel para compartir PDF abierto',
+  'editor.workspace.pdfMissingImages': 'Se creó el PDF, pero faltan imágenes',
+  'editor.workspace.pdfCancelled': 'Exportación a PDF cancelada',
   'editor.workspace.editingCopy': 'Editando la copia guardada',
   'editor.workspace.copyFailed': 'No se pudo copiar al portapapeles',
   'editor.actions.documentActions': 'Acciones del documento',
@@ -149,6 +153,7 @@ export const es = {
   'editor.actions.exitSourceMode': 'Salir del modo de código fuente',
   'editor.sourceMode.aria': 'Código fuente Markdown',
   'editor.actions.exportPdf': 'Exportar a PDF',
+  'editor.actions.cancelPdf': 'Cancelar la exportación a PDF',
   'editor.actions.saveToDevice': 'Guardar como…',
   'editor.actions.saveCopy': 'Guardar una copia',
   'editor.selection.toolbarLabel': 'Acciones de selección de texto',
@@ -641,6 +646,7 @@ export const es = {
   'settings.option.sort.asc': 'Asc',
   'settings.option.sort.desc': 'Desc',
   'settings.option.share.attach': 'Adjuntar imágenes',
+  'settings.option.share.archive': 'Markdown e imágenes (ZIP)',
   'settings.option.share.linkOnly': 'Solo Markdown',
   'settings.option.language.enUS': 'Inglés (EE. UU.)',
   'settings.option.language.zhCN': 'Chino',

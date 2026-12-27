@@ -46,10 +46,12 @@ function isAvailable(element: HTMLElement) {
     (element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible')
 }
 
-export function getModalFocusableElements(root: HTMLElement) {
-  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(element =>
-    (!element.hasAttribute('tabindex') || element.tabIndex >= 0) && isAvailable(element),
-  )
+function focusCandidates(root: HTMLElement) {
+  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
+}
+
+function isTabStop(element: HTMLElement) {
+  return (!element.hasAttribute('tabindex') || element.tabIndex >= 0) && isAvailable(element)
 }
 
 export function trapModalTabKey(root: HTMLElement, event: KeyboardEvent) {
@@ -57,8 +59,10 @@ export function trapModalTabKey(root: HTMLElement, event: KeyboardEvent) {
     return
   }
 
-  const focusables = getModalFocusableElements(root)
-  if (focusables.length === 0) {
+  // A long outline only needs visibility checks at the two ends.
+  const candidates = focusCandidates(root)
+  const first = candidates.find(isTabStop)
+  if (!first) {
     event.preventDefault()
     // Every shared modal root has tabindex="-1", so it remains a focus sink
     // while all controls are temporarily disabled.
@@ -66,8 +70,7 @@ export function trapModalTabKey(root: HTMLElement, event: KeyboardEvent) {
     return
   }
 
-  const first = focusables[0]
-  const last = focusables[focusables.length - 1]
+  const last = candidates.reverse().find(isTabStop)!
   const active = document.activeElement
   const focusIsOutside = !active || !root.contains(active)
 
@@ -159,12 +162,11 @@ export function useModalFocus({
     if (!modal) {
       return
     }
-    const target = initialFocus?.() ?? getModalFocusableElements(modal)[0]
-    if (target && modal.contains(target) && isAvailable(target)) {
-      target.focus({ preventScroll: target === modal })
-    } else {
-      modal.focus({ preventScroll: true })
-    }
+    const preferred = initialFocus?.()
+    const target = preferred
+      ? modal.contains(preferred) && isAvailable(preferred) ? preferred : modal
+      : focusCandidates(modal).find(isTabStop) ?? modal
+    target.focus({ preventScroll: target === modal })
   }
 
   function onModalKeydown(event: KeyboardEvent) {

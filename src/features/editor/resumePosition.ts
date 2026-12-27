@@ -20,6 +20,8 @@ interface ResumeAnchor {
 
 /** Card target resolved and validated at evaluation time. */
 interface PendingResumeTarget {
+  editor: MuyaEditor
+  revision: number
   topBlockIndex: number
   topBlockRatio: number
 }
@@ -387,13 +389,18 @@ export function createResumePosition({
       return
     }
 
+    const editor = getEditor()
     const markdown = getMarkdown()
-    if (markdown === null) {
+    if (!editor || markdown === null || restoreSuppressed) {
       return
     }
 
+    const revision = editor.editor.jsonState.revision
     const matches = await matchesResumeDocument(record, markdown)
-    if (generation !== sessionGeneration || restoreSuppressed || getMarkdown() === null) {
+    if (
+      generation !== sessionGeneration || restoreSuppressed || positionTouched ||
+      getEditor() !== editor || getMarkdown() !== markdown || editor.editor.jsonState.revision !== revision
+    ) {
       return
     }
 
@@ -445,7 +452,7 @@ export function createResumePosition({
       // In the pending tail: the target sits past the synchronous mount
       // prefix — hundreds of blocks, far beyond the min-distance threshold —
       // so eligibility holds by construction and the rect check is skipped.
-    } else {
+    } else if (!block.classList.contains('mu-folded-content')) {
       const containerRect = scrollContainer.getBoundingClientRect()
       const blockRect = block.getBoundingClientRect()
       const target = computeResumeScrollTop({
@@ -461,14 +468,9 @@ export function createResumePosition({
       }
     }
 
-    // The user started scrolling or editing while validation ran: they are
-    // already navigating on their own, so the offer would be noise.
-    if (positionTouched) {
-      logger?.debug('resume position skipped: user already navigating', { docKey })
-      return
-    }
-
     pendingTarget = {
+      editor,
+      revision,
       topBlockIndex: record.topBlockIndex,
       topBlockRatio: record.topBlockRatio,
     }
@@ -513,8 +515,8 @@ export function createResumePosition({
     }
 
     const correct = () => {
-      if (generation !== sessionGeneration) {
-        stop('generation changed')
+      if (generation !== sessionGeneration || !isCurrentTarget(target)) {
+        stop('document changed')
         return
       }
 
@@ -623,11 +625,15 @@ export function createResumePosition({
     // otherwise the distance check can permanently suppress a valid offer or
     // show one whose target ends up near the top.
     await waitForLayoutSettle(blockContainer)
-    if (generation !== sessionGeneration || restoreSuppressed) {
+    if (generation !== sessionGeneration || restoreSuppressed || positionTouched) {
       return
     }
 
     await evaluateRestoreOpportunity(docKey, sessionGeneration)
+  }
+
+  function isCurrentTarget(target: PendingResumeTarget) {
+    return getEditor() === target.editor && target.editor.editor.jsonState.revision === target.revision
   }
 
   function activateResume() {
@@ -638,18 +644,23 @@ export function createResumePosition({
 
     hideCard()
 
+    if (getEditor() !== target.editor) return
+    target.editor.flush()
+    if (restoreSuppressed || !isCurrentTarget(target)) return
+
     const scrollContainer = getScrollContainer()
     const blockContainer = getBlockContainer()
     // Materialization happens HERE, on the user's explicit tap — the offer
     // deliberately never mounts (a stored near-end index would deep-mount
     // the whole document during the automatic probe). No-op once mounted.
-    getEditor()?.ensureMountedThrough(target.topBlockIndex)
+    target.editor.ensureMountedThrough(target.topBlockIndex)
     const block = blockContainer?.children[target.topBlockIndex] ?? null
-    if (!scrollContainer || !block) {
+    if (!scrollContainer || !block || !isCurrentTarget(target)) {
       logger?.debug('resume activation aborted: target unresolvable')
       return
     }
 
+    target.editor.revealElement(block)
     const containerRect = scrollContainer.getBoundingClientRect()
     const blockRect = block.getBoundingClientRect()
     // Instant, unanimated jump: an animated scroll would fight the

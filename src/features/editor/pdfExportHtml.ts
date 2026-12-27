@@ -1,8 +1,3 @@
-import {
-  ensureAndroidImageResolver,
-  getMarkTextImageExportFileSource,
-  getImportedAndroidImageDirectory,
-} from '../../lib/androidImages'
 import type { MuyaEditor } from './editorRuntime'
 
 // Print CSS appended to Muya's export document. Page geometry lives in
@@ -38,6 +33,12 @@ pre.front-matter {
     break-inside: avoid;
   }
 
+  /* A long outline should not push every heading off the first page. */
+  h1:has(+ h1), h2:has(+ h2), h3:has(+ h3),
+  h4:has(+ h4), h5:has(+ h5), h6:has(+ h6) {
+    break-after: auto;
+  }
+
   /* Both GitHub and Prism set white-space on the code element itself. */
   .markdown-body pre,
   .markdown-body pre code {
@@ -50,7 +51,20 @@ pre.front-matter {
     overflow: visible;
   }
 
-  pre, blockquote, table, img {
+  .markdown-body table {
+    display: table;
+    width: 100%;
+    table-layout: fixed;
+    overflow-wrap: anywhere;
+  }
+
+  .markdown-body img, .markdown-body svg {
+    max-width: 100%;
+    max-height: 255mm;
+    object-fit: contain;
+  }
+
+  pre, blockquote, tr, img {
     break-inside: avoid;
   }
 }
@@ -74,20 +88,19 @@ export function capturePdfRenderer(editor: MuyaEditor | null) {
 // Builds the self-contained export document the native PDF printer renders:
 // Muya's desktop export pipeline (inlined GitHub styles, KaTeX with embedded
 // fonts, Prism highlighting, diagrams pre-rendered to SVG in this WebView)
-// plus the print CSS above. Images resolve to file or content URIs the
-// offscreen native WebView can load directly.
+// plus the print CSS above. Only the native print client can open managed images.
 export async function renderMarkdownToPdfExportHtml({
   markdown,
   title,
   textDirection,
   muya,
 }: RenderPdfExportHtmlOptions) {
-  await ensureAndroidImageResolver()
-  const imageDirectory = getImportedAndroidImageDirectory()
   const { MarkdownToHtml } = await import('@muyajs/core')
   return new MarkdownToHtml(markdown, muya ?? undefined).generate({
     title,
-    resolveImageSource: source => getMarkTextImageExportFileSource(source, imageDirectory),
+    // Pass the managed identity directly. Only the print client resolves it
+    // against the import directory or the current Android image grants.
+    resolveImageSource: source => 'https://print.marktext.invalid/image/' + encodeURIComponent(source),
     extraCSS: PDF_EXPORT_PRINT_CSS,
     dir: textDirection === 'rtl' ? 'rtl' : undefined,
   })

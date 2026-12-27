@@ -1,5 +1,7 @@
 import type { I18nKey } from '../../lib/i18n'
-import { DEFAULT_APPEARANCE_THEME_SETTINGS } from './appearanceSettings'
+import { DEFAULT_APPEARANCE_THEME_SETTINGS, normalizeFontSize, normalizeLineHeight } from './appearanceSettings'
+import { normalizeCodeFontSize } from './editingSettings'
+import { normalizeAutoSaveDelaySeconds } from '../document-session/documentSettings'
 import { SETTINGS_PAGES, type SettingsPage } from './settingsNavigation'
 import { THEME_CATALOG } from './themeCatalog'
 
@@ -38,6 +40,7 @@ export interface SettingsChoiceRow extends SettingsBaseRow {
 
 export interface SettingsSliderRow extends SettingsBaseRow {
   kind: 'slider'
+  normalize: (value: unknown) => number
   defaultValue: number
   min: number
   max: number
@@ -223,6 +226,7 @@ const sortOrderOptions = [
 
 const imageShareOptions = [
   { id: 'attach', labelKey: 'settings.option.share.attach' },
+  { id: 'archive', labelKey: 'settings.option.share.archive' },
   { id: 'link-only', labelKey: 'settings.option.share.linkOnly' },
 ] as const satisfies readonly SettingsOption[]
 
@@ -316,6 +320,7 @@ const SETTINGS_DETAIL_SECTIONS_BASE: Partial<Record<SettingsPage, readonly Setti
         {
           kind: 'slider',
           id: 'fontSize',
+          normalize: normalizeFontSize,
           implementation: 'runtime',
           labelKey: 'settings.appearance.fontSize',
           defaultValue: 16,
@@ -328,6 +333,7 @@ const SETTINGS_DETAIL_SECTIONS_BASE: Partial<Record<SettingsPage, readonly Setti
         {
           kind: 'slider',
           id: 'lineHeight',
+          normalize: normalizeLineHeight,
           implementation: 'runtime',
           labelKey: 'settings.appearance.lineHeight',
           defaultValue: 1.6,
@@ -559,6 +565,7 @@ const SETTINGS_DETAIL_SECTIONS_BASE: Partial<Record<SettingsPage, readonly Setti
         {
           kind: 'slider',
           id: 'codeFontSize',
+          normalize: normalizeCodeFontSize,
           implementation: 'runtime',
           labelKey: 'settings.code.fontSize',
           defaultValue: 14,
@@ -824,6 +831,7 @@ const SETTINGS_DETAIL_SECTIONS_BASE: Partial<Record<SettingsPage, readonly Setti
         {
           kind: 'slider',
           id: 'autoSaveDelay',
+          normalize: normalizeAutoSaveDelaySeconds,
           implementation: 'runtime',
           labelKey: 'settings.documents.saveDelay',
           defaultValue: 1,

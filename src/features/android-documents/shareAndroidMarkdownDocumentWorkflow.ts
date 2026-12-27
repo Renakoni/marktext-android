@@ -6,6 +6,7 @@ import {
 import type { AndroidShareOptions, AndroidShareResult } from '../../lib/androidDocuments'
 import {
   getShareImageOptions,
+  markdownShareStatus,
   type ImageSharingSettings,
 } from './imageSharingSettings'
 import {
@@ -21,7 +22,7 @@ interface WorkflowLogger {
 export type ShareAndroidMarkdownDocumentResult =
   | {
       kind: 'shared'
-      status: 'Share sheet opened'
+      status: ReturnType<typeof markdownShareStatus>
       shareResult: AndroidShareResult
     }
   | {
@@ -72,7 +73,7 @@ export async function shareAndroidMarkdownDocumentWorkflow({
 
     return {
       kind: 'shared',
-      status: 'Share sheet opened',
+      status: markdownShareStatus(result),
       shareResult: result,
     }
   } catch (error) {

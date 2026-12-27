@@ -1,4 +1,4 @@
-import { ref, type Ref } from 'vue'
+import { ref, shallowRef, type Ref } from 'vue'
 import type { MuyaEditor } from './editorRuntime'
 
 interface DocumentOutlineLogger {
@@ -54,16 +54,8 @@ export function visibleOutlineItems(items: readonly OutlineItem[]): OutlineItem[
   return visible
 }
 
-/**
- * Muya's TOC slug is NOT stamped onto the heading DOM. getTOC() walks only
- * the top-level JSON-state nodes, and those blocks render as the DIRECT
- * children of the scrollPage root (`.mu-container`), so the flat TOC index
- * maps 1:1 onto this ordered element set (once the target is mounted —
- * selectHeading materializes it first). Headings inside blockquotes,
- * lists, or raw HTML are NOT direct `.mu-container` children and must stay
- * out of the query, or every later index would shift.
- */
-export const TOP_LEVEL_HEADING_SELECTOR = ':scope > .mu-container > :is(h1, h2, h3, h4, h5, h6)'
+// Only direct children have TOC entries. Nested headings would shift the indices.
+const TOP_LEVEL_HEADING_SELECTOR = ':scope > .mu-container > :is(h1, h2, h3, h4, h5, h6)'
 export const OUTLINE_TARGET_INSET = 24
 
 // The outline is a modal snapshot. Read only mounted headings, once on open,
@@ -95,25 +87,6 @@ export function currentOutlineIndex(root: HTMLElement, caret: HTMLElement | null
     else high = mid
   }
   return visible[low - 1] ?? -1
-}
-
-/**
- * Resolve an outline slug to its live heading element by TOC-index mapping.
- * Returns null when the slug or the index mapping is stale (e.g. the
- * document changed since the TOC snapshot) — callers must fail safe.
- */
-export function resolveOutlineHeadingElement(
-  root: ParentNode,
-  toc: readonly { slug: string }[],
-  slug: string,
-): Element | null {
-  const index = toc.findIndex(item => item.slug === slug)
-  if (index < 0) {
-    return null
-  }
-
-  const headings = root.querySelectorAll(TOP_LEVEL_HEADING_SELECTOR)
-  return headings[index] ?? null
 }
 
 interface SettleViewport {
@@ -203,7 +176,8 @@ export function createDocumentOutline({
   logger,
 }: CreateDocumentOutlineOptions): DocumentOutline {
   const outlineOpen = ref(false)
-  const outlineItems = ref<OutlineItem[]>([])
+  // The modal owns a snapshot. Only disclosure changes replace its rows.
+  const outlineItems = shallowRef<OutlineItem[]>([])
 
   let tocSnapshot: MuyaTocItem[] = []
   let owner: MuyaEditor | null = null
@@ -246,6 +220,9 @@ export function createDocumentOutline({
         return
       }
 
+      // Commit any queued change before pairing indices with this revision.
+      liveEditor.flush()
+      if (generation !== openGeneration || liveEditor !== getEditor()) return
       owner = liveEditor
       revision = liveEditor.editor.jsonState.revision
       tocSnapshot = liveEditor.getTOC()
@@ -265,11 +242,11 @@ export function createDocumentOutline({
   }
 
   function setCollapsed(slug: string | null, collapsed: boolean) {
-    for (const item of outlineItems.value) {
-      if (item.collapsed !== undefined && (slug === null || item.slug === slug)) {
-        item.collapsed = collapsed
-      }
-    }
+    outlineItems.value = outlineItems.value.map(item =>
+      item.collapsed !== undefined && (slug === null || item.slug === slug)
+        ? { ...item, collapsed }
+        : item,
+    )
   }
 
   function closeOutline() {
@@ -295,21 +272,18 @@ export function createDocumentOutline({
       return
     }
 
-    const editor = getEditor()
-    if (!editor || editor !== owner || editor.editor.jsonState.revision !== revision) {
-      closeOutline()
-      return
-    }
-    // With a progressive mount in flight the heading's DOM may not exist yet
-    // even though the TOC (collected from the JSON state) lists it —
-    // materialize blocks through the heading before resolving its element.
-    const target = tocSnapshot.find(item => item.slug === slug)
-    if (target) {
-      editor.ensureMountedThrough(target.index)
-    }
-    const heading = resolveOutlineHeadingElement(editor.domNode, tocSnapshot, slug)
+    const editor = owner
+    if (!editor || editor !== getEditor()) return closeOutline()
+    const isCurrent = () => editor === owner && editor === getEditor() && editor.editor.jsonState.revision === revision
+    editor.flush()
+    if (!isCurrent()) return closeOutline()
 
-    if (heading) {
+    // The TOC already identifies the top-level block. Mounting it can emit
+    // synchronous callbacks, so check ownership again before scrolling.
+    const target = tocSnapshot.find(item => item.slug === slug)
+    if (target) editor.ensureMountedThrough(target.index)
+    const heading = target && editor.domNode.querySelector(':scope > .mu-container')?.children[target.index]
+    if (heading && heading.localName === 'h' + target.lvl && isCurrent()) {
       scrollToHeading(heading)
       logger?.debug('document outline navigated', { slug })
     } else {
