@@ -1152,7 +1152,7 @@ textarea::placeholder {
   text-wrap: balance;
 }
 
-.workspace-notice [role='status'] + [role='status'] {
+.workspace-notice [role='alert'] + [role='status'] {
   color: var(--text-muted);
   font-size: 13px;
 }

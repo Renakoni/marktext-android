@@ -13,6 +13,13 @@
   text-spacing-trim: space-all;
 }
 
+/* Keep URL punctuation and numbers inside the address. A link's written
+   label still follows the surrounding paragraph. */
+.editor-host-shell[dir='rtl'] :is(a.mu-auto-link, a.mu-auto-link-extension) {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
 .mu-editor .mu-container h1 {
   font-size: calc(1em + var(--heading-step));
 }

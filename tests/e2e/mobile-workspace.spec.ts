@@ -136,6 +136,28 @@ test('keeps enlarged Chinese mode and status labels intact at 320px', async ({ p
   expect(await clipped()).toBe(0)
 })
 
+test('exposes only the settled autosave to a live region', async ({ page }) => {
+  await openLocalDraft(page, {
+    id: 'spoken-save', title: /Walk/, markdown: '# Walk\n\nAlong the path',
+  })
+  const status = page.locator('.document-meta p')
+  const spoken = page.locator('.document-meta [role=status]')
+  await page.getByTestId('editor-host').getByText('Along the path', { exact: true }).click()
+  await page.keyboard.press('End')
+  await spoken.evaluate(el => {
+    new MutationObserver(() => {
+      if (el.textContent) el.dataset.spoken = (el.dataset.spoken || '') + el.textContent
+    }).observe(el, { subtree: true, characterData: true, childList: true })
+  })
+  await page.keyboard.insertText(' by')
+  await expect(status).toHaveText('Autosaved locally')
+  await expect(spoken).toBeEmpty()
+  await page.keyboard.insertText(' the lake')
+  await expect(status).toHaveText('Autosaved locally')
+  await expect(spoken).toHaveText('Autosaved locally', { timeout: 8000 })
+  await expect(spoken).toHaveAttribute('data-spoken', 'Autosaved locally')
+})
+
 test('keeps a reading link under the finger when a draft finishes saving', async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 740 })
   await openLocalDraft(page, {
@@ -220,7 +242,9 @@ test('keeps the document usable under translated warnings and enlarged controls'
   await page.getByTestId('cancel-exit-button').click()
   await page.getByTestId('editor-menu-button').click()
   await page.getByTestId('share-document-button').click()
-  await expect(page.locator('.workspace-notice [role="status"]')).toHaveCount(2)
+  await expect(page.getByTestId('save-issue')).toHaveRole('alert')
+  await expect(page.locator('.workspace-notice [role="status"]')).toHaveCount(1)
+  await expect(page.locator('.document-meta [role=status]')).toBeEmpty()
   await page.evaluate(() => (window as MockCapacitorWindow).__emitAndroidImeVisibility!(true))
   const body = page.locator('.editor-pane')
   await page.setViewportSize({ width: 712, height: 97 })

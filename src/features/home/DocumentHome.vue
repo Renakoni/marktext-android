@@ -84,7 +84,7 @@ const renameTarget = computed(() =>
   selectedDocuments.value.length === 1 ? selectedDocuments.value[0] : null,
 )
 
-const menuOpen = ref(false)
+const menuOpen = defineModel<boolean>('selectionMenuOpen', { required: true })
 const cloudTarget = ref<CloudRenameTarget | null>(null)
 const renameNotice = ref<string | null>(null)
 const canRename = computed(() => {
@@ -193,7 +193,6 @@ watch(
   () => props.selectionActive,
   active => {
     if (!active) {
-      menuOpen.value = false
       longPress.cancel()
     }
   },

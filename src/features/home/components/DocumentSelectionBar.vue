@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from '../../../lib/i18n'
+import { useModalFocus } from '../../../lib/modalFocus'
 
 const props = defineProps<{
   count: number
@@ -22,6 +23,23 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const menuOpen = defineModel<boolean>('menuOpen', { required: true })
+const menuAnchor = ref<HTMLElement | null>(null)
+const menuItems = '[role="menuitem"]:enabled'
+const { onModalKeydown } = useModalFocus({
+  root: computed(() => menuOpen.value ? menuAnchor.value : null),
+  initialFocus: () => menuAnchor.value?.querySelector<HTMLElement>(menuItems) ?? null,
+  onEscape: () => { menuOpen.value = false },
+})
+
+function moveMenuFocus(event: KeyboardEvent) {
+  if (event.isComposing || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+  const items = [...menuAnchor.value!.querySelectorAll<HTMLElement>(menuItems)]
+  const index = items.indexOf(event.target as HTMLElement)
+  event.preventDefault()
+  if (event.key === 'Home') items[0].focus()
+  else if (event.key === 'End') items[items.length - 1].focus()
+  else items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus()
+}
 
 watch(
   () => props.count,
@@ -47,7 +65,7 @@ function renameSelected() {
     role="toolbar"
     :aria-label="t('home.selection.selected', { count })"
     data-testid="home-selection-bar"
-    @keydown.esc="menuOpen ? (menuOpen = false) : emit('exit')"
+    @keydown.esc="!$event.isComposing && !$event.repeat && emit('exit')"
   >
     <button
       class="selection-icon-button"
@@ -61,7 +79,12 @@ function renameSelected() {
         <path d="M6 6l12 12M18 6L6 18" />
       </svg>
     </button>
-    <span class="selection-count" data-testid="home-selection-count" aria-live="polite">
+    <span
+      class="selection-count"
+      data-testid="home-selection-count"
+      role="status"
+      :aria-label="t('home.selection.selected', { count })"
+    >
       {{ count }}
     </span>
     <div class="selection-bar-actions">
@@ -103,7 +126,7 @@ function renameSelected() {
           <path d="M10.4 10.5v6M13.6 10.5v6" />
         </svg>
       </button>
-      <div class="selection-menu-anchor">
+      <div ref="menuAnchor" class="selection-menu-anchor" @keydown="menuOpen && onModalKeydown($event)">
         <button
           class="selection-icon-button"
           type="button"
@@ -131,7 +154,9 @@ function renameSelected() {
             <div
               class="selection-menu-items"
               role="menu"
+              :aria-label="t('home.selection.menu')"
               :aria-describedby="renameNotice ? 'home-rename-notice' : undefined"
+              @keydown="moveMenuFocus"
             >
               <button
                 class="selection-menu-item"

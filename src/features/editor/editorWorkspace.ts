@@ -46,9 +46,12 @@ export function getEditorWorkspace(input: WorkspaceInput) {
   if (fileIssue?.kind === 'conflict') status = t('editor.workspace.conflict')
   else if (failed) status = t(local ? 'app.status.autosaveFailed' : 'app.status.saveFailed')
   else if (readOnly && document.isDirty) status = t('app.status.readOnly')
+  const saved = input.status === 'Saved' || input.status === 'Autosaved locally'
+  const routine = routineStatuses.has(input.status)
   return {
     mode, location, status, protection, canKeep, canDeliver,
-    wrapStatus: failed || !!fileIssue || !routineStatuses.has(input.status),
+    wrapStatus: failed || !!fileIssue || !routine,
+    announcement: protection ? 'off' : saved ? 'idle' : routine ? 'off' : 'now',
     fileName: getCustomDisplayName(document.displayName),
     reason: fileIssue ? translateKnownText(fileIssue.reason) : '',
     saveAction: canDeliver ? saveAction : null,

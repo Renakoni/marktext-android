@@ -13,6 +13,16 @@ const base = {
 } as const
 
 describe('editor workspace', () => {
+  it('keeps intermediate edits quiet and defers successful saves', () => {
+    for (const status of ['Editing', 'Edited', 'Waiting to save', 'Saving', 'Autosaving locally']) {
+      expect(getEditorWorkspace({ ...base, status }).announcement, status).toBe('off')
+    }
+    for (const status of ['Saved', 'Autosaved locally']) {
+      expect(getEditorWorkspace({ ...base, status }).announcement, status).toBe('idle')
+    }
+    expect(getEditorWorkspace({ ...base, status: 'Opened temporarily' }).announcement).toBe('now')
+  })
+
   it('derives the destination and menu from the session without exposing a URI or placeholder filename', () => {
     expect(getEditorWorkspace(base)).toMatchObject({
       location: 'Local draft', fileName: undefined, saveAction: 'save-to-device',
@@ -51,7 +61,7 @@ describe('editor workspace', () => {
     const input = { ...base, document, fileIssue, status: 'Editing' }
     const failed = getEditorWorkspace(input)
     expect(failed).toMatchObject({
-      status: 'Version conflict', reason: 'Cloud version changed', location: 'Cloud file',
+      status: 'Version conflict', reason: 'Cloud version changed', location: 'Cloud file', announcement: 'off',
       protection: 'Changes only in this window',
     })
     expect(JSON.stringify(failed)).not.toContain(document.lastSaveError)

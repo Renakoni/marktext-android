@@ -239,6 +239,7 @@ const pinnedDocuments = ref<PinnedDocumentRecord[]>([])
 const homeSelection = useDocumentSelection()
 const homeDeleteSheetOpen = ref(false)
 const homeRenameSheetOpen = ref(false)
+const homeSelectionMenuOpen = ref(false)
 const currentAndroidDocumentCanWrite = ref(false)
 const status = ref('Ready')
 const deliveryStatus = ref('')
@@ -499,6 +500,7 @@ watch(
 
 watch(homeSelection.isActive, active => {
   if (!active) {
+    homeSelectionMenuOpen.value = false
     homeDeleteSheetOpen.value = false
     homeRenameSheetOpen.value = false
   }
@@ -911,6 +913,14 @@ const {
 // state and open a caret session when the long-press placed a caret.
 function handleSelectionContextRequest() {
   void enterSelectionToolbarContext('native action mode')
+}
+
+function dismissSelectionToolbar(caret: Range | null) {
+  if (!caret) {
+    endSelectionCaretSession('keyboard dismissal')
+    if (selectedImage.value) getEditor()?.editor.selection.clearImage()
+  }
+  finishSelectionToolbarOutsideTap(caret)
 }
 
 async function runEditorSelectionCommand(
@@ -2126,7 +2136,7 @@ const backButtonAction = computed(() =>
     editorSourceModeActive: workspace.value.mode === 'source',
     editorReadingModeActive: workspace.value.mode === 'reading',
     homeSelectionActive: homeSelection.isActive.value,
-    homeSheetOpen: homeDeleteSheetOpen.value || homeRenameSheetOpen.value,
+    homeSheetOpen: homeDeleteSheetOpen.value || homeRenameSheetOpen.value || homeSelectionMenuOpen.value,
     cloudBrowserAtRoot: cloudBrowserPath.value.length === 0,
     cloudBrowserSaveModeActive: cloudBrowserSaveModeActive.value,
     cloudNameSheetOpen: cloudNameProvider.value !== null,
@@ -2163,6 +2173,7 @@ async function handleAppBackButton() {
       status.value = getAndroidEditorStatus()
       return
     case 'close-home-sheet':
+      homeSelectionMenuOpen.value = false
       homeDeleteSheetOpen.value = false
       homeRenameSheetOpen.value = false
       return
@@ -2534,6 +2545,7 @@ onBeforeUnmount(() => {
 <template>
   <HomeScreen
     v-if="currentScreen === 'home' && draftsReady"
+    v-model:selection-menu-open="homeSelectionMenuOpen"
     :active-tab="homeTab"
     :settings-page="settingsPage"
     :continue-document="homeDocumentSections.continueItem"
@@ -2689,7 +2701,7 @@ onBeforeUnmount(() => {
     @run-toolbar-command="runEditorToolbarCommand"
     @run-table-command="runEditorTableCommand"
     @run-selection-command="runEditorSelectionCommand"
-    @dismiss-selection="finishSelectionToolbarOutsideTap"
+    @dismiss-selection="dismissSelectionToolbar"
     @toggle-toolbar="toggleEditorToolbarExclusive"
     @set-toolbar-panel="setEditorToolbarPanel"
     @close-link-sheet="closeLinkSheet"

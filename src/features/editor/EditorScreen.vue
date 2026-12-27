@@ -156,6 +156,20 @@ const draftExitPromptOpen = computed(() => props.backAction === 'close-local-dra
 const androidExitPromptOpen = computed(() => props.backAction === 'close-android-exit-prompt')
 const incomingOpenPromptOpen = computed(() => props.backAction === 'close-incoming-open-prompt')
 const deliveryNotice = computed(() => props.deliveryStatus === props.workspace.status ? '' : props.deliveryStatus)
+// Only the final save after a pause belongs in the live region. Keep the
+// visible text current and cancel any pending speech when editing resumes.
+const announceStatus = ref(false)
+watch(
+  () => props.editorReady ? props.workspace.announcement : 'off',
+  (announcement, _, onCleanup) => {
+    announceStatus.value = announcement === 'now'
+    if (announcement !== 'idle') return
+    const timer = window.setTimeout(() => { announceStatus.value = true }, 2000)
+    onCleanup(() => window.clearTimeout(timer))
+  },
+  { immediate: true },
+)
+
 const compactBar = window.matchMedia('(max-width: 359px)')
 const compact = ref(compactBar.matches)
 function syncCompactBar() {
@@ -590,7 +604,10 @@ onBeforeUnmount(() => {
           <span :class="{ 'mode-label': readingMode || sourceModeActive }">
             {{ readingMode ? t('editor.workspace.reading') : sourceModeActive ? t('editor.workspace.source') : workspace.location }}
           </span>
-          <p role="status">{{ workspace.status }}</p>
+          <p>
+            <span role="status">{{ announceStatus ? workspace.status : '' }}</span>
+            <template v-if="!announceStatus">{{ workspace.status }}</template>
+          </p>
         </div>
       </div>
       <div v-if="editorReady" class="editor-actions">
@@ -663,7 +680,7 @@ onBeforeUnmount(() => {
         :class="{ 'save-issue': workspace.protection }"
       >
         <div>
-          <div v-if="workspace.protection" id="save-protection" role="status" data-testid="save-issue">
+          <div v-if="workspace.protection" id="save-protection" role="alert" data-testid="save-issue">
             {{ workspace.protection }}
           </div>
           <div v-if="deliveryNotice" role="status">{{ deliveryNotice }}</div>
@@ -706,6 +723,7 @@ onBeforeUnmount(() => {
         v-show="!sourceModeActive"
         ref="editorShell"
         class="editor-host-shell"
+        tabindex="-1"
         :dir="textDirection"
         :style="editorStyleVars"
         :aria-busy="!editorReady"
