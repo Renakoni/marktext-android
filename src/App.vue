@@ -625,16 +625,7 @@ const {
         : 'Editing'
     editorLog.debug('editor focused')
   },
-  onEditorBlur: () => {
-    status.value =
-      documentState.value.autosaveTarget === 'android-document'
-        ? getAndroidEditorStatus()
-        : getLocalDraftStatus()
-    editorLog.debug('editor blurred')
-    if (documentSettings.value.autoSave && documentState.value.isDirty) {
-      void flushCurrentDocument('editor blur')
-    }
-  },
+  onEditorBlur,
   ensureAndroidImageResolver,
   getClipboardText: () =>
     isAndroidSelectionControlAvailable() ? readAndroidClipboardText : undefined,
@@ -684,6 +675,17 @@ function openMediaViewer(media: EditorMedia) {
   viewerMedia.value = media
 }
 
+function onEditorBlur() {
+  // Focusing a link in reading mode must not move it between press and release.
+  if (readingMode.value) return
+  status.value = documentState.value.autosaveTarget === 'android-document'
+    ? getAndroidEditorStatus() : getLocalDraftStatus()
+  editorLog.debug('editor blurred')
+  if (documentSettings.value.autoSave && documentState.value.isDirty) {
+    void flushCurrentDocument('editor blur')
+  }
+}
+
 function toggleReadingMode() {
   const editor = getEditor()
   if (!editorReady.value || !editor || sourceModeActive.value) return
@@ -696,6 +698,7 @@ function toggleReadingMode() {
   dismissEditorKeyboard()
   editor.setReadOnly(!editor.isReadOnly)
   readingMode.value = editor.isReadOnly
+  if (readingMode.value && isSaveScheduled()) void flushCurrentDocument('enter reading mode')
 }
 
 function enterSourceMode(options: { focus: boolean } = { focus: true }) {
@@ -2612,6 +2615,7 @@ onBeforeUnmount(() => {
     :source-focus-on-enter="sourceModeFocusOnEnter"
     @toggle-reading-mode="toggleReadingMode"
     @toggle-source-mode="toggleSourceModeFromScreen"
+    @source-blur="onEditorBlur"
     @update:source-text="
       (value: string, caret: { start: number, end: number } | null) =>
         sourceMode.updateText(value, caret)
