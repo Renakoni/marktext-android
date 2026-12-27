@@ -62,6 +62,7 @@ function selectTab(tab: HomeTab) {
 }
 
 .bottom-nav-track {
+  container-type: inline-size;
   position: relative;
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -134,6 +135,24 @@ function selectTab(tab: HomeTab) {
 .bottom-nav-label {
   line-height: 1.25;
   overflow-wrap: anywhere;
+}
+
+@media (max-width: 359px) {
+  .app-bottom-navigation {
+    padding-inline: 0;
+  }
+}
+
+@container (max-width: 17rem) {
+  .bottom-nav-button {
+    flex-direction: column;
+    padding-inline: 0;
+  }
+
+  .bottom-nav-indicator::before {
+    inset: 0;
+    border-radius: var(--radius);
+  }
 }
 
 @media (min-width: 720px) {
