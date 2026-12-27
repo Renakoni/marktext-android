@@ -101,7 +101,10 @@ import {
   getSortedRecentDocumentRecords,
 } from './features/document-session/documentSettings'
 import { createAutosaveScheduler } from './features/document-session/autosaveScheduler'
-import { createCurrentDocumentPersistence } from './features/document-session/currentDocumentPersistence'
+import { createCurrentDocumentPersistence, isSaved } from './features/document-session/currentDocumentPersistence'
+import { createDocumentDelivery } from './features/document-session/documentDelivery'
+import { createDraftCommitQueue } from './features/local-drafts/draftCommitQueue'
+import { sameRevision, type DocumentSnapshot } from './features/document-session/documentSnapshot'
 import {
   createAndroidDocumentOpenResult,
 } from './features/android-documents/androidDocumentOpenWorkflow'
@@ -221,12 +224,10 @@ const RENAME_TEMPORARY_ACCESS_MESSAGE =
   'Renamed, but Android only kept temporary access. Reopen it from Android to add it back to Recents.'
 const SHARED_TEXT_IMPORTED_MESSAGE = 'Imported shared text as a local draft.'
 const INCOMING_FILE_IMPORTED_MESSAGE = 'Imported this file as a local draft.'
-const ANDROID_SAVE_RECOVERY_MESSAGE = 'Save failed. A local recovery draft was kept.'
 const ANDROID_EXIT_RECOVERY_MESSAGE = 'Unsaved changes were kept as a recovery draft.'
 const ANDROID_EXIT_DISCARD_MESSAGE = 'Unsaved changes were discarded.'
 const documentState = ref(createUntitledDocument())
 const localDrafts = ref<LocalDraftRecord[]>([])
-let committedDrafts = localDrafts.value
 const draftsReady = ref(false)
 let draftReadFailed = false
 let recentIndexComplete = false
@@ -512,11 +513,22 @@ function getAndroidEditorStatus() {
     return 'Read only'
   }
 
-  if (documentState.value.autosaveState === 'saving' || documentState.value.isDirty) {
+  if (documentState.value.autosaveState === 'saving') {
     return 'Saving'
   }
 
-  return 'Saved'
+  if (isSaveScheduled()) return 'Waiting to save'
+  return documentState.value.isDirty ? 'Edited' : 'Saved'
+}
+
+function getLocalDraftStatus() {
+  const draft = documentState.value
+  if (draft.autosaveState === 'save-failed') return 'Autosave failed'
+  if (draft.autosaveState === 'saving') return 'Autosaving locally'
+  if (isSaveScheduled()) return 'Waiting to save'
+  if (draft.isDirty) return 'Edited'
+  return getCommittedDrafts()?.some(record => record.id === draft.id && record.markdown === draft.markdown)
+    ? 'Autosaved locally' : 'Ready'
 }
 
 function isLocalDraftDocument() {
@@ -538,6 +550,7 @@ function canPersistAndroidRecoveryDrafts() {
 }
 
 const {
+  isSaveScheduled,
   canRunIdleLocalDraftAutosave,
   canRunIdleAndroidDocumentAutosave,
   scheduleDraftSave,
@@ -578,6 +591,7 @@ const {
   getEditorElement,
   getEditor,
   hasEditor,
+  captureEditorSnapshot,
   getEditorMarkdownSnapshot,
   syncDocumentFromEditor,
   openEditor: openEditorSessionDocument,
@@ -614,8 +628,11 @@ const {
     status.value =
       documentState.value.autosaveTarget === 'android-document'
         ? getAndroidEditorStatus()
-        : 'Ready'
+        : getLocalDraftStatus()
     editorLog.debug('editor blurred')
+    if (documentSettings.value.autoSave && documentState.value.isDirty) {
+      void flushCurrentDocument('editor blur')
+    }
   },
   ensureAndroidImageResolver,
   getClipboardText: () =>
@@ -1068,14 +1085,14 @@ async function retryEditorFromRecovery() {
   window.location.reload()
 }
 
-function getTransientAndroidSaveMessage() {
-  return canPersistLocalDrafts()
+function getTransientAndroidSaveMessage(keptDraft: boolean) {
+  return keptDraft
     ? TRANSIENT_ANDROID_DOCUMENT_MESSAGE
     : TRANSIENT_ANDROID_DOCUMENT_WITHOUT_DRAFT_MESSAGE
 }
 
 function hasDraftContent() {
-  return documentState.value.markdown.trim().length > 0
+  return documentState.value.markdown.length > 0
 }
 
 function shouldPromptLocalDraftSaveToDevice() {
@@ -1106,7 +1123,6 @@ function shouldPromptAndroidExitAfterSaveFailure() {
   return (
     documentState.value.autosaveTarget === 'android-document' &&
     documentState.value.isDirty &&
-    hasDraftContent() &&
     (documentState.value.autosaveState === 'save-failed' || !currentAndroidDocumentCanWrite.value)
   )
 }
@@ -1137,23 +1153,20 @@ function syncMarkdown(nextStatus: unknown = 'Edited') {
     notifySelectionToolbarDocumentEdited()
   }
   if (markDirty && documentState.value.autosaveTarget === 'android-document') {
-    status.value = getAndroidEditorStatus()
-    if (currentAndroidDocumentCanWrite.value && canRunIdleAndroidDocumentAutosave()) {
+    if (
+      canRunIdleAndroidDocumentAutosave()
+      && (currentAndroidDocumentCanWrite.value || canPersistAndroidRecoveryDrafts())
+    ) {
       scheduleAndroidDocumentSave()
     }
+    status.value = getAndroidEditorStatus()
+  } else if (markDirty) {
+    if (canRunIdleLocalDraftAutosave()) scheduleDraftSave()
+    status.value = getLocalDraftStatus()
   } else {
-    status.value =
-      markDirty && canRunIdleLocalDraftAutosave() ? 'Autosaving locally' : resolvedStatus
+    status.value = resolvedStatus
   }
   logContentSnapshot(resolvedStatus)
-
-  if (
-    markDirty &&
-    documentState.value.autosaveTarget === 'local-draft' &&
-    canRunIdleLocalDraftAutosave()
-  ) {
-    scheduleDraftSave()
-  }
 }
 
 function getEditorCommandTarget(): MobileEditorCommandTarget | null {
@@ -1513,19 +1526,10 @@ function logContentSnapshot(reason: string) {
   })
 }
 
-async function persistLocalDrafts(nextDrafts: LocalDraftRecord[]) {
+const { persistLocalDrafts, getCommittedDrafts } = createDraftCommitQueue(localDrafts, records => {
   if (draftReadFailed) throw new Error(t('app.notice.draftLoadFailed'))
-  localDrafts.value = nextDrafts
-  const pending = localDrafts.value
-  try {
-    await writeStoredLocalDrafts(nextDrafts)
-    committedDrafts = pending
-  } catch (error) {
-    // An earlier optimistic edit may have failed while this write was queued.
-    if (localDrafts.value === pending) localDrafts.value = committedDrafts
-    throw error
-  }
-}
+  return writeStoredLocalDrafts(records)
+})
 
 function persistAndroidRecentDocuments(nextDocuments: RecentDocumentRecord[]) {
   if (!recentIndexComplete) return
@@ -1632,6 +1636,9 @@ const {
 })
 
 const {
+  captureCurrentDocument,
+  isCurrent: isCurrentRevision,
+  saveSnapshot,
   persistAndroidRecoveryDraft,
   removeStoredDraft,
   removeAndroidRecoveryDraft,
@@ -1639,8 +1646,6 @@ const {
   saveAndroidDocument,
   saveLocalDraftToAndroidDocument,
   saveAndroidDocumentCopy,
-  shareCurrentMarkdownDocument,
-  exportCurrentDocumentPdf,
   flushCurrentDocument,
 } = createCurrentDocumentPersistence({
   currentScreen,
@@ -1655,26 +1660,18 @@ const {
   androidExitPromptOpen,
   savingLocalDraftToAndroid,
   savingAndroidDocumentCopy,
-  sharingCurrentDocument,
-  exportingPdfDocument,
-  hasEditor,
   getSessionId: () => documentSession.id,
-  getEditorMarkdownSnapshot,
-  syncDocumentFromEditor,
+  captureEditorSnapshot,
   closeEditorMenu,
   closeEditorToHome,
   isLocalDraftDocument,
   canSaveAndroidDocumentCopy,
-  canShareCurrentDocument,
   canPersistLocalDrafts,
   canPersistAndroidRecoveryDrafts,
   getTransientAndroidSaveMessage,
   getAndroidEditorStatus,
-  getDraftLogStats: () => ({
-    characters: characterCount.value,
-    words: wordCount.value,
-    lines: lineCount.value,
-  }),
+  getCommittedDrafts,
+  reportIndexFailure: () => { documentIndexFailed.value = true },
   persistLocalDrafts,
   persistAndroidRecentDocuments,
   rememberAndroidDocument,
@@ -1687,18 +1684,37 @@ const {
   // Creates prompt for a destination first (device / OneDrive / Drive);
   // the workflows only ever see the shared create contract.
   createAndroidMarkdownDocument: createMarkdownDocumentAtChosenDestination,
+  getAndroidDocumentUserMessage,
+  markdownSaveSettings,
+  getAndroidSaveFailureMessage: (error, recovered) => {
+    const message = getAndroidDocumentUserMessage(error)
+    return recovered ? `${translateKnownText(message)} ${t('app.notice.androidSaveRecovery')}` : message
+  },
+  appLogger: appLog,
+  documentLogger: androidDocumentLog,
+  draftLogger: draftLog,
+})
+
+const { shareCurrentMarkdownDocument, exportCurrentDocumentPdf } = createDocumentDelivery({
+  captureCurrentDocument,
+  saveSnapshot,
+  isCurrent: isCurrentRevision,
+  getSessionId: () => documentSession.id,
+  status,
+  sharingCurrentDocument,
+  exportingPdfDocument,
+  closeEditorMenu,
+  canShareCurrentDocument,
+  markdownSaveSettings,
+  imageSharingSettings,
   shareAndroidMarkdownDocument,
   capturePdfRenderer: () => capturePdfRenderer(getEditor()),
   exportAndroidMarkdownPdf,
   getPdfTextDirection: () => appearanceTextSettings.value.textDirection,
   getAndroidDocumentUserMessage,
-  markdownSaveSettings,
-  imageSharingSettings,
-  androidSaveRecoveryMessage: ANDROID_SAVE_RECOVERY_MESSAGE,
-  appLogger: appLog,
   documentLogger: androidDocumentLog,
-  draftLogger: draftLog,
 })
+
 function protectAndroidDocumentImportedImages(document: OpenedAndroidDocument) {
   if (!protectImportedImagesInAndroidDocument(document.markdown)) {
     androidDocumentLog.warn('imported image protection could not be updated', {
@@ -1889,8 +1905,14 @@ function setSettingsPage(page: SettingsPage) {
   settingsPage.value = page
 }
 
-function readExitMarkdown() {
-  return syncDocumentFromEditor(false, true).markdown
+function readExitSnapshot() {
+  const editor = getEditor()
+  if (editor?.isComposing) editor.finishEditing()
+  return captureCurrentDocument()
+}
+
+async function saveForExit(snapshot: DocumentSnapshot) {
+  return isSaved(await saveSnapshot(snapshot))
 }
 
 async function showHome() {
@@ -1904,13 +1926,7 @@ async function showHome() {
   closeEditorSearch({ restoreCursor: false })
 
   const saveAction = getShowHomeDocumentSaveAction(documentState.value.autosaveTarget)
-  const result = await saveBeforeLeaving(
-    documentSession.beginExit(),
-    readExitMarkdown,
-    saveAction === 'save-android-document'
-      ? () => saveAndroidDocument({ waitForPendingSave: true })
-      : saveDraft,
-  )
+  const result = await saveBeforeLeaving(documentSession.beginExit(), readExitSnapshot, saveForExit)
   if (!result) return
   const { saved } = result
   if (saveAction === 'save-android-document') {
@@ -1946,8 +1962,8 @@ async function keepAndroidRecoveryAndShowHome() {
   const sourceUri = documentState.value.sourceUri
   if (!sourceUri || !canPersistAndroidRecoveryDrafts()) return
   const result = await saveBeforeLeaving(
-    documentSession.beginExit(), readExitMarkdown,
-    () => persistAndroidRecoveryDraft(sourceUri, documentState.value.markdown),
+    documentSession.beginExit(), readExitSnapshot,
+    snapshot => persistAndroidRecoveryDraft(sourceUri, snapshot.document.markdown),
   )
   if (!result) return
   if (!result.saved) {
@@ -1961,8 +1977,10 @@ async function keepAndroidRecoveryAndShowHome() {
 async function discardAndroidChangesAndShowHome() {
   const sourceUri = documentState.value.sourceUri
   const isCurrent = documentSession.beginExit()
+  const before = readExitSnapshot()
   if (sourceUri && !await removeAndroidRecoveryDraft(sourceUri)) return
-  if (!isCurrent()) return
+  const after = isCurrent() && readExitSnapshot()
+  if (!before || !after || !sameRevision(before, after)) return
 
   homeNotice.value = ANDROID_EXIT_DISCARD_MESSAGE
   closeEditorToHome()
@@ -2093,7 +2111,7 @@ async function handleAppBackButton() {
       return
     case 'close-local-draft-exit-prompt':
       draftExitPromptOpen.value = false
-      if (isLocalDraftDocument()) status.value = canPersistLocalDrafts() ? 'Autosaved locally' : 'Edited'
+      if (isLocalDraftDocument()) status.value = getLocalDraftStatus()
       return
     case 'close-link-sheet':
       closeLinkSheet()
@@ -2183,7 +2201,6 @@ const incomingDocuments = createIncomingDocumentOrchestration({
   beginOpen: documentSession.beginOpen,
   hasDocument: () => documentSession.id !== null,
   isChoosingDestination: () => choosingDestination.value,
-  documentState,
   localDrafts,
   homeNotice,
   status,
@@ -2192,10 +2209,8 @@ const incomingDocuments = createIncomingDocumentOrchestration({
   openWithTemporaryAccessMessage: OPEN_WITH_TEMPORARY_ACCESS_MESSAGE,
   shareTemporaryAccessMessage: SHARE_TEMPORARY_ACCESS_MESSAGE,
   protectIncomingDocumentImages: protectAndroidDocumentImportedImages,
-  saveAndroidDocument,
-  saveDraft,
-  syncDocumentFromEditor,
-  persistAndroidRecoveryDraft,
+  saveSnapshot,
+  readExitSnapshot,
   canPersistLocalDrafts,
   persistLocalDrafts,
   confirmIncomingOpenAfterBlockedPreserve,
@@ -2217,7 +2232,7 @@ function removeAppLifecycleListeners() {
 
 async function keepLocalDraftAndShowHome() {
   appLog.info('keep local draft and show recent home')
-  const result = await saveBeforeLeaving(documentSession.beginExit(), readExitMarkdown, saveDraft)
+  const result = await saveBeforeLeaving(documentSession.beginExit(), readExitSnapshot, saveForExit)
   if (!result?.saved) return
   promptLocalDraftSaveOnExit.value = false
   closeEditorToHome()
@@ -2231,7 +2246,10 @@ async function discardLocalDraftAndShowHome() {
   }
   appLog.info('discard local draft and show recent home', { id: documentState.value.id })
   const isCurrent = documentSession.beginExit()
+  const before = readExitSnapshot()
   if (!await removeStoredDraft(documentState.value.id) || !isCurrent()) return
+  const after = readExitSnapshot()
+  if (!before || !after || !sameRevision(before, after)) return
   promptLocalDraftSaveOnExit.value = false
   closeEditorToHome()
 }
@@ -2239,9 +2257,7 @@ async function discardLocalDraftAndShowHome() {
 async function clearLocalDraftMaintenanceState() {
   if (draftReadFailed) throw new Error(t('app.notice.draftLoadFailed'))
   clearDraftSaveTimer()
-  await writeStoredLocalDrafts([])
-  localDrafts.value = []
-  committedDrafts = localDrafts.value
+  await persistLocalDrafts(() => [])
   if (documentState.value.autosaveTarget === 'local-draft') {
     documentState.value = createUntitledDocument({ autosaveTarget: 'local-draft' })
     promptLocalDraftSaveOnExit.value = false
@@ -2366,7 +2382,6 @@ onMounted(async () => {
   pinnedDocuments.value = pins.records
 
   localDrafts.value = restoredDrafts
-  committedDrafts = localDrafts.value
   const visibleDraft = restoredDrafts.find(draft => shouldShowLocalDraftRecord(draft.id))
   documentState.value = visibleDraft
     ? createDocumentStateFromLocalDraft(visibleDraft)

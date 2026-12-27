@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { longPress } from './helpers/androidAppMock'
 import { expectEditorReady } from './helpers/editor'
 import { legacyMarkdown } from '../../src/lib/documentStorage.fixtures'
@@ -176,7 +176,7 @@ for (const [failure, snapshot] of [
   })
 }
 
-test('two failed deletes restore the committed list, including the first deleted draft', async ({ page }) => {
+async function checkQueuedDeletes(page: Page, failSecond: boolean) {
   await page.goto('/')
   await page.evaluate(({ key, drafts }) => {
     localStorage.setItem(key, JSON.stringify(drafts))
@@ -185,10 +185,11 @@ test('two failed deletes restore the committed list, including the first deleted
   const first = page.getByRole('button', { name: /Probe 0/ })
   const second = page.getByRole('button', { name: /Probe 1/ })
   await expect(first).toBeVisible()
-  await page.evaluate(key => {
+  await page.evaluate(({ key, failSecond }) => {
     const set = Storage.prototype.setItem
+    let writes = 0
     Storage.prototype.setItem = function (name, value) {
-      if (name === key) throw new DOMException('full', 'QuotaExceededError')
+      if (name === key && (++writes === 1 || failSecond)) throw new DOMException('full', 'QuotaExceededError')
       set.call(this, name, value)
     }
     // Hold the first migration until both optimistic edits are visible.
@@ -204,7 +205,7 @@ test('two failed deletes restore the committed list, including the first deleted
       }
       return request
     }
-  }, DRAFTS_KEY)
+  }, { key: DRAFTS_KEY, failSecond })
 
   for (const row of [first, second]) {
     await expect(page.getByTestId('open-file-button')).toBeVisible()
@@ -214,8 +215,19 @@ test('two failed deletes restore the committed list, including the first deleted
     await expect(row).toBeHidden()
   }
   await page.evaluate(() => window.dispatchEvent(new Event('fail-migration')))
-  await expect(second).toBeVisible()
   await expect(first).toBeVisible()
+  await expect(second).toBeVisible({ visible: failSecond })
+  await page.reload()
+  await expect(first).toBeVisible()
+  await expect(second).toBeVisible({ visible: failSecond })
+}
+
+test('two failed deletes restore the committed list, including the first deleted draft', async ({ page }) => {
+  await checkQueuedDeletes(page, true)
+})
+
+test('a failed delete stays rolled back when the next delete commits', async ({ page }) => {
+  await checkQueuedDeletes(page, false)
 })
 
 test('autosave failure at quota keeps stored data and the live edit', async ({ page }) => {
