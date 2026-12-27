@@ -124,9 +124,18 @@ async function measure(page, url, markdown, drafts, start) {
     if (records.length !== drafts || saved !== globalThis.snapshot || saved !== muya.getMarkdown()) {
       throw new Error('Saved content differs from immediate or fully mounted export')
     }
+    const { jsonState, scrollPage } = muya.editor
     const parse = performance.now()
-    metrics.blocks = muya.editor.jsonState.markdownToState(markdown).length
+    const source = jsonState.markdownToState(markdown)
     metrics.parse = performance.now() - parse
+    metrics.blocks = source.length
+    // Rebuild both sides independently. Re-reading the revision cache alone
+    // would not detect a missing, duplicated or stale block in the live tree.
+    const expected = jsonState.getMarkdownFromState(source).replace('\nintro\n', '\nXintro\n')
+    const mounted = scrollPage.children.map(block => block.getState())
+    if (saved !== expected || jsonState.getMarkdownFromState(mounted) !== expected) {
+      throw new Error('Saved or rendered document differs from the edited fixture')
+    }
     delete metrics.open
     delete metrics.searchStart
     delete metrics.outlineStart
