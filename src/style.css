@@ -1074,7 +1074,6 @@ textarea {
 
 .document-meta {
   display: flex;
-  flex-wrap: wrap;
   align-items: baseline;
   column-gap: 6px;
   margin: 2px 0 0;
@@ -1083,6 +1082,23 @@ textarea {
   line-height: 1.4;
   overflow-wrap: anywhere;
   font-weight: 400;
+}
+
+/* A routine autosave must not move a link between pointerdown and click.
+   The document sheet repeats both labels in full. Warnings can wrap here. */
+.document-meta:not(.wrap-status) > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.document-meta:not(.wrap-status) > span {
+  flex: none;
+  max-width: 50%;
+}
+
+.document-meta.wrap-status {
+  flex-wrap: wrap;
 }
 
 .document-meta p {

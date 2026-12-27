@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { installAndroidAppMock, type MockAndroidDocument, type MockCapacitorWindow } from './helpers/androidAppMock'
 import { chooseThisPhoneSaveDestination } from './helpers/saveAs'
+import { openLocalDraft } from './helpers/drafts'
 
 const file = {
   sourceUri: 'content://test/workspace',
@@ -61,6 +62,45 @@ test('keeps search results and all document actions reachable above a landscape 
   await expect(copy).toBeInViewport({ ratio: 1 })
   await page.keyboard.press('Escape')
   await expect(panel).toBeHidden()
+})
+
+test('leaves room for both inputs with a long translated no-match count', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('marktext-for-android:locale', 'pt'))
+  await openFile(page)
+  await page.getByTestId('search-open-button').click()
+  await page.getByTestId('search-input').fill('no-such-text')
+  await page.getByTestId('search-replace-toggle').click()
+  for (const [width, height] of [[320, 540], [600, 204], [740, 234]]) {
+    await page.setViewportSize({ width, height })
+    await expect(page.getByTestId('search-count')).toBeInViewport()
+    for (const id of ['search-input', 'search-replace-input']) {
+      const field = page.getByTestId(id)
+      await expect(field).toBeInViewport({ ratio: 1 })
+      expect((await field.boundingBox())!.width).toBeGreaterThanOrEqual(60)
+    }
+  }
+})
+
+test('keeps a reading link under the finger when a draft finishes saving', async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 740 })
+  await openLocalDraft(page, {
+    id: 'workspace-reading', title: /Walk/,
+    markdown: '# Walk\n\nA path\n\n[Guide](https://example.org/guide)',
+  })
+  const host = page.getByTestId('editor-host')
+  const paragraph = host.locator('p').filter({ hasText: 'Guide' }).first()
+  const position = () => paragraph.evaluate(el => el.getBoundingClientRect().top)
+  const start = await position()
+  await host.getByText('A path', { exact: true }).click()
+  await page.keyboard.press('End')
+  await page.keyboard.insertText(' outside')
+  await expect(host).toContainText('outside')
+  await page.getByTestId('editor-menu-button').click()
+  await page.getByTestId('reading-mode-toggle-button').click()
+  await expect(page.getByTestId('editor-action-sheet')).toBeHidden()
+  await expect(page.getByText('Autosaved locally', { exact: true })).toBeVisible()
+  await expect(host.getByRole('link', { name: 'Guide' })).toBeInViewport()
+  expect(Math.abs(await position() - start)).toBeLessThan(2)
 })
 
 test('announces a failed copy inside the keyboard dialog without losing the original edit', async ({ page }) => {

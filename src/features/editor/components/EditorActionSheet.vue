@@ -53,7 +53,7 @@ const { onModalKeydown } = useModalFocus({
       <div id="editor-action-info" class="editor-action-info">
         <h2 dir="auto">{{ documentTitle }}</h2>
         <p>
-          {{ workspace.location }}
+          {{ workspace.location }} · {{ workspace.status }}
           <template v-if="workspace.fileName && workspace.fileName !== documentTitle"> · <bdi>{{ workspace.fileName }}</bdi></template>
         </p>
         <p v-if="workspace.reason" class="editor-action-reason">{{ workspace.reason }}</p>

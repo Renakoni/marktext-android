@@ -581,7 +581,7 @@ onBeforeUnmount(() => {
           </button>
           <template v-else>{{ documentTitle }}</template>
         </h1>
-        <div id="document-meta" class="document-meta">
+        <div id="document-meta" class="document-meta" :class="{ 'wrap-status': workspace.wrapStatus }">
           <span :class="{ 'mode-label': readingMode || sourceModeActive }">
             {{ readingMode ? t('editor.workspace.reading') : sourceModeActive ? t('editor.workspace.source') : workspace.location }}
           </span>

@@ -5,6 +5,11 @@ import { isAndroidRecoveryDraftId } from '../android-documents/androidRecoveryDr
 import type { FileSaveIssue } from '../document-session/currentDocumentPersistence'
 import type { EditorContentSnapshot } from './editorMarkdownSnapshot'
 
+const routineStatuses = new Set([
+  'Ready', 'Editing', 'Edited', 'Waiting to save', 'Saving', 'Saved',
+  'Autosaving locally', 'Autosaved locally', 'Read only',
+])
+
 interface WorkspaceInput {
   mode: EditorContentSnapshot['surface']
   document: MarkdownDocumentState
@@ -37,12 +42,13 @@ export function getEditorWorkspace(input: WorkspaceInput) {
   const unprotected = document.isDirty && (readOnly || (local && !canKeep))
   const protection = fileIssue?.recovered ? t('editor.workspace.protected')
     : fileIssue || failed || unprotected ? t('editor.workspace.unsaved') : ''
-  let status = input.status
+  let status = translateKnownText(input.status)
   if (fileIssue?.kind === 'conflict') status = t('editor.workspace.conflict')
   else if (failed) status = t(local ? 'app.status.autosaveFailed' : 'app.status.saveFailed')
   else if (readOnly && document.isDirty) status = t('app.status.readOnly')
   return {
     mode, location, status, protection, canKeep, canDeliver,
+    wrapStatus: failed || !!fileIssue || !routineStatuses.has(input.status),
     fileName: getCustomDisplayName(document.displayName),
     reason: fileIssue ? translateKnownText(fileIssue.reason) : '',
     saveAction: canDeliver ? saveAction : null,
