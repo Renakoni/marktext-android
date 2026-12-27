@@ -2,12 +2,12 @@ import { nextTick, onBeforeUnmount, watch, type Ref } from 'vue'
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
-  'button:not(:disabled)',
-  'input:not(:disabled)',
-  'select:not(:disabled)',
-  'textarea:not(:disabled)',
+  'button',
+  'input',
+  'select',
+  'textarea',
   '[contenteditable]:not([contenteditable="false"])',
-  '[tabindex]:not([tabindex="-1"])',
+  '[tabindex]',
 ].join(', ')
 
 interface BackgroundIsolationState {
@@ -36,10 +36,22 @@ function restoreAttribute(element: HTMLElement, name: string, value: string | nu
   }
 }
 
-export function getModalFocusableElements(root: HTMLElement) {
-  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    element => !element.closest('[hidden], [aria-hidden="true"], [inert]'),
-  )
+function isAvailable(element: HTMLElement) {
+  if (
+    element.matches(':disabled, input[type="hidden"]') ||
+    element.closest('[hidden], [aria-hidden="true"], [inert]')
+  ) return false
+  // Older WebViews lack checkVisibility. A hidden ancestor removes all boxes.
+  return element.checkVisibility?.({ checkVisibilityCSS: true }) ??
+    (element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible')
+}
+
+function focusCandidates(root: HTMLElement) {
+  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
+}
+
+function isTabStop(element: HTMLElement) {
+  return (!element.hasAttribute('tabindex') || element.tabIndex >= 0) && isAvailable(element)
 }
 
 export function trapModalTabKey(root: HTMLElement, event: KeyboardEvent) {
@@ -47,8 +59,10 @@ export function trapModalTabKey(root: HTMLElement, event: KeyboardEvent) {
     return
   }
 
-  const focusables = getModalFocusableElements(root)
-  if (focusables.length === 0) {
+  // A long outline only needs visibility checks at the two ends.
+  const candidates = focusCandidates(root)
+  const first = candidates.find(isTabStop)
+  if (!first) {
     event.preventDefault()
     // Every shared modal root has tabindex="-1", so it remains a focus sink
     // while all controls are temporarily disabled.
@@ -56,21 +70,20 @@ export function trapModalTabKey(root: HTMLElement, event: KeyboardEvent) {
     return
   }
 
-  const first = focusables[0]
-  const last = focusables[focusables.length - 1]
+  const last = candidates.reverse().find(isTabStop)!
   const active = document.activeElement
   const focusIsOutside = !active || !root.contains(active)
 
   if (focusIsOutside || active === root) {
     event.preventDefault()
     const target = event.shiftKey ? last : first
-    target.focus({ preventScroll: true })
+    target.focus()
   } else if (event.shiftKey && active === first) {
     event.preventDefault()
-    last.focus({ preventScroll: true })
+    last.focus()
   } else if (!event.shiftKey && active === last) {
     event.preventDefault()
-    first.focus({ preventScroll: true })
+    first.focus()
   }
 }
 
@@ -149,15 +162,19 @@ export function useModalFocus({
     if (!modal) {
       return
     }
-    const target = initialFocus?.() ?? getModalFocusableElements(modal)[0] ?? modal
-    target.focus({ preventScroll: true })
+    const preferred = initialFocus?.()
+    const target = preferred
+      ? modal.contains(preferred) && isAvailable(preferred) ? preferred : modal
+      : focusCandidates(modal).find(isTabStop) ?? modal
+    target.focus({ preventScroll: target === modal })
   }
 
   function onModalKeydown(event: KeyboardEvent) {
+    if (event.defaultPrevented || event.isComposing) return
     if (event.key === 'Escape' && onEscape) {
       event.preventDefault()
       event.stopPropagation()
-      onEscape()
+      if (!event.repeat) onEscape()
       return
     }
     const modal = root.value
@@ -166,21 +183,27 @@ export function useModalFocus({
     }
   }
 
-  watch(root, modal => {
+  watch(root, (modal, previous) => {
     if (!modal) {
       deactivate()
       return
     }
-    previouslyFocused =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null
+    if (previous) {
+      // A keyed replacement can skip the null ref. Keep the original opener.
+      restoreBackground?.()
+      restoreBackground = null
+    } else {
+      previouslyFocused =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null
+    }
     void nextTick(() => {
       if (root.value !== modal) {
         return
       }
+      focusInitial()
       if (isolateBackground) {
         restoreBackground = isolateModalBackground(modal)
       }
-      focusInitial()
     })
   }, { flush: 'post' })
 

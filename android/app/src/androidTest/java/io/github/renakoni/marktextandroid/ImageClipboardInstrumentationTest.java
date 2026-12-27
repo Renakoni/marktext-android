@@ -45,7 +45,7 @@ public final class ImageClipboardInstrumentationTest {
             Uri uri = clip.getItemAt(0).getUri();
             assertEquals("content", uri.getScheme());
             ImageShare shared = ImageShare.prepare(context,
-                SharePreparation.originalImageUri(context, source, java.util.Collections.emptyMap()));
+                SharePreparation.originalImageUri(context, source, java.util.Collections::emptyMap));
             try {
                 Intent send = SharePreparation.buildExportIntent(context, shared.file, shared.mimeType);
                 Uri copy = send.getParcelableExtra(Intent.EXTRA_STREAM);

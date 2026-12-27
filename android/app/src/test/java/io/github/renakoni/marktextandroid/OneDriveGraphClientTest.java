@@ -288,6 +288,61 @@ public class OneDriveGraphClientTest {
     }
 
     @Test
+    public void renamePatchesOnlyTheNameOfTheCheckedItem() throws Exception {
+        FakeTransport transport = new FakeTransport();
+        transport.enqueue(200, "{\"id\":\"d1\",\"file\":{},\"name\":\"old.md\",\"eTag\":\"v1\"}");
+        transport.enqueue(200, "{\"id\":\"d1\",\"name\":\"new.md\",\"eTag\":\"v2\"}");
+        OneDriveGraphClient client = new OneDriveGraphClient(transport);
+        CloudRenameTarget target = client.getRenameTarget("AT", "d1");
+        CloudRenameTarget renamed = client.renameFile("AT", "d1", "new.md", target.version);
+
+        assertEquals("new.md", renamed.name);
+        assertEquals("v2", renamed.version);
+        assertEquals(2, transport.requests.size());
+        HttpTransport.Request patch = transport.requests.get(1);
+        assertEquals("PATCH", patch.method);
+        assertEquals(OneDriveGraphClient.GRAPH + "/me/drive/items/d1", patch.url);
+        assertEquals("v1", patch.headers.get("If-Match"));
+        assertEquals("{\"name\":\"new.md\"}", new String(patch.body, StandardCharsets.UTF_8));
+    }
+
+    @Test
+    public void renameNeverFallsBackToReplacingOrCreatingContent() {
+        FakeTransport transport = new FakeTransport();
+        OneDriveGraphClient client = new OneDriveGraphClient(transport);
+        assertEquals("CLOUD_VERSION_MISSING", assertThrows(CloudProviderException.class, () ->
+            client.renameFile("AT", "d1", "new.md", "")).code);
+        assertTrue(transport.requests.isEmpty());
+        for (int status : new int[] {409, 412, 403, 404, 401}) {
+            transport.enqueue(status, "{}");
+            String code = assertThrows(CloudProviderException.class, () ->
+                client.renameFile("AT", "d1", "new.md", "v1")).code;
+            assertEquals(Map.of(409, "CLOUD_NAME_EXISTS", 412, "CLOUD_DOCUMENT_CONFLICT",
+                403, "CLOUD_PERMISSION_DENIED", 404, "CLOUD_DOCUMENT_NOT_FOUND",
+                401, "CLOUD_AUTH_EXPIRED").get(status), code);
+        }
+        assertEquals(5, transport.requests.size());
+        for (HttpTransport.Request request : transport.requests) assertEquals("PATCH", request.method);
+    }
+
+    @Test
+    public void anUnverifiedOneDriveItemCannotBeRenamed() {
+        FakeTransport transport = new FakeTransport();
+        assertEquals("CLOUD_VERSION_MISSING", assertThrows(CloudProviderException.class, () ->
+            new OneDriveGraphClient(transport).renameFile("AT", "d1", "new.md", "*")).code);
+        assertTrue(transport.requests.isEmpty());
+        transport.enqueue(200, "{\"id\":\"d1\",\"name\":\"old.md\",\"file\":{}}");
+        assertEquals("CLOUD_VERSION_MISSING", assertThrows(CloudProviderException.class, () ->
+            new OneDriveGraphClient(transport).getRenameTarget("AT", "d1")).code);
+        transport.enqueue(200, "{\"id\":\"d1\",\"name\":\"remote.md\",\"file\":{},\"remoteItem\":{},\"eTag\":\"v1\"}");
+        assertEquals("CLOUD_PERMISSION_DENIED", assertThrows(CloudProviderException.class, () ->
+            new OneDriveGraphClient(transport).getRenameTarget("AT", "d1")).code);
+        transport.enqueue(200, "{\"id\":\"other\",\"name\":\"new.md\",\"eTag\":\"v2\"}");
+        assertEquals("DOCUMENT_RENAME_FAILED", assertThrows(CloudProviderException.class, () ->
+            new OneDriveGraphClient(transport).renameFile("AT", "d1", "new.md", "v1")).code);
+    }
+
+    @Test
     public void writeRequiresASpecificVersionBeforeSendingContent() {
         for (String version : new String[] {null, "", "  ", "*", " * "}) {
             FakeTransport transport = new FakeTransport();

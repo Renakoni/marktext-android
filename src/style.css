@@ -82,7 +82,6 @@
 }
 
 body {
-  min-width: 320px;
   min-height: 100vh;
   margin: 0;
   overflow: hidden;
@@ -104,6 +103,12 @@ input,
 textarea {
   user-select: text;
   -webkit-user-select: text;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
 }
 
 #app {
@@ -163,7 +168,7 @@ textarea {
   gap: 7px;
   min-height: 42px;
   padding: 0 16px;
-  border: var(--hairline) solid var(--border-strong);
+  border: var(--hairline) solid var(--control-border);
   border-radius: 999px;
   background: transparent;
   color: var(--text);
@@ -172,9 +177,7 @@ textarea {
   font-weight: 500;
   letter-spacing: -0.006em;
   touch-action: manipulation;
-  transition:
-    background-color var(--dur-standard) var(--ease-out),
-    transform var(--dur-standard) var(--ease-out);
+  transition: background-color var(--dur-standard) var(--ease-out);
 }
 
 .home-open-button svg {
@@ -189,7 +192,6 @@ textarea {
 
 .home-open-button:active {
   background: var(--press);
-  transform: scale(0.97);
   transition-duration: 0ms;
 }
 
@@ -214,8 +216,7 @@ textarea {
   touch-action: manipulation;
   transition:
     background-color var(--dur-standard) var(--ease-out),
-    box-shadow var(--dur-standard) var(--ease-out),
-    transform var(--dur-standard) var(--ease-out);
+    box-shadow var(--dur-standard) var(--ease-out);
 }
 
 .home-new-button svg {
@@ -234,7 +235,6 @@ textarea {
      dark-theme values sink the --on-accent glyph below 3:1). */
   background: var(--accent-hover);
   box-shadow: none;
-  transform: scale(0.94);
   transition-duration: 0ms;
 }
 
@@ -255,7 +255,7 @@ textarea {
   max-width: 720px;
   margin: 32px auto 0;
   padding: 0 2px;
-  color: var(--text-faint);
+  color: var(--text-muted);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -266,7 +266,7 @@ textarea {
    list; present only while older documents are hidden by the recency cap. */
 .home-show-all {
   display: block;
-  min-height: 44px;
+  min-height: var(--touch-target);
   margin: 4px auto 0;
   padding: 0 16px;
   border: 0;
@@ -328,14 +328,11 @@ textarea {
   text-align: left;
   font: inherit;
   touch-action: manipulation;
-  transition:
-    background-color var(--dur-standard) var(--ease-out),
-    transform var(--dur-standard) var(--ease-out);
+  transition: background-color var(--dur-standard) var(--ease-out);
 }
 
 .continue-card:active {
   background: var(--press);
-  transform: scale(0.99);
   transition-duration: 0ms;
 }
 
@@ -533,6 +530,7 @@ textarea {
    masthead text and action pills. */
 .home-selection-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   width: calc(100% + 16px);
@@ -558,10 +556,11 @@ textarea {
 }
 
 .selection-icon-button {
+  flex: none;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: var(--touch-target);
+  height: var(--touch-target);
   padding: 0;
   border: 0;
   border-radius: 999px;
@@ -569,9 +568,7 @@ textarea {
   color: var(--text);
   font: inherit;
   touch-action: manipulation;
-  transition:
-    background-color var(--dur-standard) var(--ease-out),
-    transform var(--dur-standard) var(--ease-out);
+  transition: background-color var(--dur-standard) var(--ease-out);
 }
 
 .selection-icon-button svg {
@@ -586,7 +583,6 @@ textarea {
 
 .selection-icon-button:active {
   background: var(--press);
-  transform: scale(0.92);
   transition-duration: 0ms;
 }
 
@@ -683,7 +679,7 @@ textarea {
   width: 24px;
   height: 24px;
   place-self: center;
-  border: 1.6px solid var(--border-strong);
+  border: 1.6px solid var(--control-border);
   border-radius: 999px;
   background: transparent;
   color: transparent;
@@ -732,7 +728,7 @@ textarea {
   place-items: center;
   width: 22px;
   height: 22px;
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 .document-pin-mark svg {
@@ -782,7 +778,7 @@ textarea {
   align-items: center;
   gap: 10px;
   min-height: 60px;
-  padding: calc(env(safe-area-inset-top, 0px) + 8px) 12px 8px;
+  padding: calc(env(safe-area-inset-top, 0px) + 6px) 12px 6px;
   border-bottom: var(--hairline) solid var(--separator);
   background: var(--surface);
 }
@@ -790,11 +786,6 @@ textarea {
 /* A save error can wrap between pointerdown and click when the editor blurs. */
 .top-bar:not(.search-bar) > :is(.nav-button, .editor-actions) {
   align-self: start;
-}
-
-.top-bar :is(.nav-button, .icon-button) {
-  width: 44px;
-  height: 44px;
 }
 
 .top-bar .exit-mode-button {
@@ -806,8 +797,8 @@ textarea {
 .icon-button {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: var(--touch-target);
+  height: var(--touch-target);
   border: 0;
   border-radius: 999px;
   background: transparent;
@@ -815,8 +806,7 @@ textarea {
   touch-action: manipulation;
   transition:
     background-color var(--dur-standard) var(--ease-out),
-    color var(--dur-standard) var(--ease-out),
-    transform var(--dur-standard) var(--ease-out);
+    color var(--dur-standard) var(--ease-out);
 }
 
 .nav-button svg,
@@ -838,7 +828,6 @@ textarea {
 .icon-button:active {
   background: var(--press);
   color: var(--text);
-  transform: scale(0.92);
   transition-duration: 0ms;
 }
 
@@ -865,20 +854,22 @@ textarea {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  min-height: 40px;
   padding: 0 12px;
-  border: 1px solid transparent;
+  border: 1px solid var(--control-border);
   border-radius: 999px;
   background: var(--surface-muted);
   transition: border-color var(--dur-standard) var(--ease-out);
 }
 
 .search-field:focus-within {
-  border-color: var(--accent);
+  border-color: var(--focus-ring);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
 }
 
 .search-input {
   flex: 1;
+  min-height: var(--touch-target);
   min-width: 0;
   /* The input itself is the interactive box — stretch it to the field's
      full height so taps anywhere in the pill focus it (centered, it would
@@ -909,7 +900,6 @@ textarea {
 
 .search-input[type='search'] {
   flex-basis: min(78px, 100%);
-  min-height: 40px;
 }
 
 .search-count {
@@ -925,7 +915,7 @@ textarea {
 }
 
 .search-count-empty {
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 /* The expand toggle tints while the replace row is out. */
@@ -943,22 +933,17 @@ textarea {
   padding-bottom: 2px;
 }
 
-/* Every interactive box on the replace row meets a 44x44 touch floor —
-   width included, since short labels (Aa, All) fall under it on padding
-   alone. These are adjacent, frequently tapped controls (the app's
-   smallest targets elsewhere are the 40px top-bar icons). */
 .search-replace-row .search-field {
   flex: 1;
   min-width: 90px;
-  min-height: 44px;
 }
 
 .search-case-toggle {
   flex: none;
-  min-width: 44px;
-  min-height: 44px;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
   padding: 0 12px;
-  border: var(--hairline) solid var(--border-strong);
+  border: var(--hairline) solid var(--control-border);
   border-radius: 999px;
   background: transparent;
   color: var(--text-muted);
@@ -973,7 +958,8 @@ textarea {
 }
 
 .search-case-toggle[aria-pressed='true'] {
-  border-color: transparent;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   background: var(--accent-soft);
   color: var(--accent-strong);
 }
@@ -985,8 +971,8 @@ textarea {
 
 .search-replace-action {
   flex: 0 1 auto;
-  min-width: 44px;
-  min-height: 44px;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
   padding: 0 11px;
   border: 0;
   border-radius: 999px;
@@ -1025,50 +1011,43 @@ textarea {
 
 .document-heading {
   position: relative;
+  min-height: var(--touch-target);
   min-width: 0;
   align-self: start;
 }
 
 .document-heading h1 {
-  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 4px;
   margin: 0;
   color: var(--text);
   font-size: var(--ui-title-size);
   line-height: 1.35;
   font-weight: 600;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.document-heading h1 span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Android exposes the button's own bounds to TalkBack, ignoring pseudo-elements. */
 .document-heading button {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 100%;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   padding: 0;
   border: 0;
   background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: start;
-}
-
-.document-heading button::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  min-height: 44px;
   border-radius: var(--radius-sm);
 }
 
-.document-heading button:focus-visible::after {
+.document-heading button:focus-visible {
   outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
-.document-heading button span {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  outline-offset: -2px;
 }
 
 .document-heading svg {
@@ -1160,9 +1139,9 @@ textarea {
 
 .workspace-notice button {
   flex: none;
-  min-width: 44px;
-  min-height: 44px;
-  max-width: calc(100% - 44px);
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
+  max-width: calc(100% - var(--touch-target));
   padding: 4px 12px;
   border: 0;
   border-radius: inherit;
@@ -1403,7 +1382,7 @@ textarea {
 
 .editor-action-title {
   margin: 4px 6px 8px;
-  color: var(--text-faint);
+  color: var(--text-muted);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -1545,12 +1524,12 @@ textarea {
 }
 
 .outline-toggle {
-  flex: 0 0 44px;
-  min-height: 44px;
+  flex: 0 0 var(--touch-target);
+  min-height: var(--touch-target);
 }
 
 .outline-row:only-child {
-  margin-inline-start: 44px;
+  margin-inline-start: var(--touch-target);
 }
 
 .outline-row {
@@ -1730,7 +1709,7 @@ textarea {
   display: grid;
   flex: none;
   place-items: center;
-  width: 40px;
+  width: var(--touch-target);
   min-height: 48px;
   padding: 0;
   border: 0;
@@ -1906,9 +1885,9 @@ textarea {
 
 .link-field input {
   width: 100%;
-  min-height: 46px;
+  min-height: var(--touch-target);
   padding: 0 12px;
-  border: 1px solid transparent;
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-sm);
   background: var(--surface-muted);
   color: var(--text);
@@ -1921,7 +1900,7 @@ textarea {
 }
 
 .link-field input:focus {
-  border-color: var(--accent);
+  border-color: var(--focus-ring);
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
@@ -2053,6 +2032,49 @@ textarea {
 }
 
 /* --------------------------------------------------------- breakpoints */
+
+/* The outline action reappears at 360px. Preserve space for enlarged status text. */
+@media (max-width: 380px) {
+  .top-bar:not(.search-bar) {
+    padding-inline: 4px;
+    column-gap: 0;
+  }
+
+  .top-bar .editor-actions {
+    gap: 0;
+  }
+}
+
+@media (max-width: 340px) {
+  .top-bar.search-bar {
+    padding-inline: 4px;
+  }
+}
+
+@media (max-width: 300px) {
+  .top-bar > :is(.document-heading, .search-field) {
+    grid-column: 2 / -1;
+  }
+
+  .top-bar .editor-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+
+  .search-replace-row {
+    display: grid;
+    grid-template-columns: var(--touch-target) minmax(0, 1fr) minmax(0, 1fr) var(--touch-target);
+  }
+
+  .search-replace-row .search-field {
+    grid-column: 2 / -1;
+  }
+
+  .search-replace-action {
+    grid-column: span 2;
+    max-width: none;
+  }
+}
 
 @media (max-height: 360px) {
   .search-bar ~ .mobile-editor-toolbar {

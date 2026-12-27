@@ -122,7 +122,7 @@ final class IncomingIntentParser {
         }
 
         if (!"content".equals(uri.getScheme())) {
-            Log.w(TAG, "Rejected Android open-with URI with unsupported scheme: " + safeForLog(uri.getScheme()));
+            Log.w(TAG, "Rejected Android open-with URI with unsupported scheme");
             return Result.rejectedOpenWith("INVALID_SOURCE_URI", "A valid content URI is required");
         }
 
@@ -139,13 +139,13 @@ final class IncomingIntentParser {
         try {
             streamUri = getSharedStreamUri(intent);
         } catch (DocumentReadException ex) {
-            Log.w(TAG, "Android share stream extra rejected: " + ex.getMessage());
+            Log.w(TAG, "Android share stream extra rejected");
             return Result.rejectedShare(ex.code, ex.getMessage());
         }
 
         if (streamUri != null) {
             if (!"content".equals(streamUri.getScheme())) {
-                Log.w(TAG, "Rejected Android shared URI with unsupported scheme: " + safeForLog(streamUri.getScheme()));
+                Log.w(TAG, "Rejected Android shared URI with unsupported scheme");
                 return Result.rejectedShare(
                     "INVALID_SHARE_SOURCE_URI",
                     "This Android share did not provide a supported file URI"
@@ -158,7 +158,7 @@ final class IncomingIntentParser {
         try {
             sharedText = getSharedText(intent);
         } catch (DocumentReadException ex) {
-            Log.w(TAG, "Android share text extra rejected: " + ex.getMessage());
+            Log.w(TAG, "Android share text extra rejected");
             return Result.rejectedShare(ex.code, ex.getMessage());
         }
 
@@ -172,7 +172,7 @@ final class IncomingIntentParser {
     private static Result parseSharedText(String markdown, Intent intent) {
         String mimeType = normalizeMimeType(intent.getType());
         if (!isSharedTextMimeType(mimeType)) {
-            Log.w(TAG, "Rejected Android shared text with unsupported MIME type: " + safeForLog(mimeType));
+            Log.w(TAG, "Rejected Android shared text with unsupported MIME type");
             return Result.rejectedShare("UNSUPPORTED_SHARE_DOCUMENT", "Share Markdown text or a Markdown file");
         }
 
@@ -271,7 +271,7 @@ final class IncomingIntentParser {
         try {
             return intent.getCharSequenceExtra(key);
         } catch (RuntimeException ex) {
-            Log.w(TAG, "Ignored malformed Android share text metadata: " + safeForLog(key));
+            Log.w(TAG, "Ignored malformed Android share text metadata");
             return null;
         }
     }
@@ -324,12 +324,5 @@ final class IncomingIntentParser {
             }
         }
         return true;
-    }
-
-    private static String safeForLog(String value) {
-        if (value == null) {
-            return "";
-        }
-        return value.replace('\r', ' ').replace('\n', ' ').trim();
     }
 }

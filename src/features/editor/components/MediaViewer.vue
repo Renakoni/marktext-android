@@ -261,7 +261,7 @@ footer p { width: 100%; margin: 0; text-align: center; color: var(--danger); }
 .original-image span { flex: 1; overflow-wrap: anywhere; }
 .original-image button {
   max-width: 52%;
-  min-height: 44px;
+  min-height: var(--touch-target);
   padding: 8px 12px;
   border: 0;
   border-radius: 10px;
@@ -273,7 +273,7 @@ footer p { width: 100%; margin: 0; text-align: center; color: var(--danger); }
 }
 .viewer-fit {
   min-width: 72px;
-  height: 40px;
+  min-height: var(--touch-target);
   border: 0;
   color: inherit;
   background: transparent;

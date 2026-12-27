@@ -158,7 +158,7 @@ function selectOption(value: string) {
 
 .settings-select-label {
   min-width: 0;
-  font-size: 15px;
+  font-size: var(--ui-title-size);
   font-weight: 500;
   line-height: 1.35;
   letter-spacing: -0.006em;
@@ -171,14 +171,14 @@ function selectOption(value: string) {
   align-items: center;
   justify-content: space-between;
   min-width: 0;
-  min-height: 38px;
+  min-height: var(--touch-target);
   padding: 0 32px 0 14px;
   border: 0;
   border-radius: var(--radius-sm);
   background: var(--surface-muted);
   color: var(--text);
   font: inherit;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
   text-align: left;
   touch-action: manipulation;
@@ -190,8 +190,8 @@ function selectOption(value: string) {
   right: 14px;
   width: 7px;
   height: 7px;
-  border-right: 1.5px solid var(--text-faint);
-  border-bottom: 1.5px solid var(--text-faint);
+  border-right: 1.5px solid var(--text-muted);
+  border-bottom: 1.5px solid var(--text-muted);
   content: '';
   transform: rotate(45deg) translateY(-2px);
 }
@@ -235,7 +235,7 @@ function selectOption(value: string) {
 .settings-select-group-heading {
   padding: 14px 14px 6px;
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--ui-status-size);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -292,7 +292,7 @@ function selectOption(value: string) {
   height: 4px;
   margin: 4px auto 8px;
   border-radius: 999px;
-  background: var(--border-strong);
+  background: var(--control-border);
 }
 
 .settings-select-option {
@@ -312,7 +312,7 @@ function selectOption(value: string) {
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 15px;
+  font-size: var(--ui-title-size);
   font-weight: 500;
   text-align: left;
   touch-action: manipulation;
@@ -347,7 +347,7 @@ function selectOption(value: string) {
 .settings-select-option-mark {
   width: 20px;
   height: 20px;
-  border: 2px solid var(--border-strong);
+  border: 2px solid var(--control-border);
   border-radius: 999px;
   transition: border var(--dur-standard) var(--ease-out);
 }
@@ -358,7 +358,7 @@ function selectOption(value: string) {
 }
 
 .settings-select-option.is-selected .settings-select-option-mark {
-  border: 6px solid var(--accent);
+  border: 6px solid var(--accent-strong);
 }
 
 .select-sheet-enter-active,
@@ -390,7 +390,7 @@ function selectOption(value: string) {
   }
 }
 
-@media (max-width: 380px) {
+@container (max-width: 24rem) {
   .settings-select-row {
     grid-template-columns: minmax(0, 1fr);
     align-items: stretch;

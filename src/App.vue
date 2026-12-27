@@ -46,7 +46,6 @@ import {
   isAndroidSelectionControlAvailable,
   readAndroidClipboardText,
 } from './lib/androidSelection'
-import { openExternalUrl } from './lib/externalLinks'
 import { createDocumentOutline, OUTLINE_TARGET_INSET, waitForViewportSettle } from './features/editor/documentOutline'
 import { createDocumentSearch } from './features/editor/documentSearch'
 import {
@@ -208,8 +207,8 @@ import {
 import { AUTO_APP_LOCALE, translateKnownText, useI18n } from './lib/i18n'
 import {
   createRecentDocumentFromLocalDraft,
-  getRecentDocumentListItems,
-  getRecentDocumentPage,
+  normalizeRecentDocuments,
+  RECENT_DOCUMENT_PAGE_SIZE,
   toRecentDocumentListItems,
   type RecentDocumentRecord,
 } from './lib/recentDocuments'
@@ -248,6 +247,7 @@ const fileSaveIssue = shallowRef<FileSaveIssue | null>(null)
 const recoveryReloadBlocked = ref(false)
 const homeNotice = ref<string | null>(null)
 const currentScreen = ref<AppScreen>('home')
+const editorScreen = ref<InstanceType<typeof EditorScreen> | null>(null)
 const homeTab = ref<HomeTab>(DEFAULT_HOME_TAB)
 const settingsPage = ref<SettingsPage>(DEFAULT_SETTINGS_PAGE)
 const draftExitPromptOpen = ref(false)
@@ -321,6 +321,8 @@ const displayHomeNotice = computed(() => {
 })
 const homeDocumentText = computed<HomeDocumentText>(() => ({
   localDraftSource: t('home.source.localDraft'),
+  recoveryCopy: t('home.source.recoveryCopy'),
+  readOnly: t('app.status.readOnly'),
   markdownDocumentSource: t('home.source.markdownDocument'),
   detailsSeparator: t('home.detailsSeparator'),
   formatWordCount: count =>
@@ -329,13 +331,8 @@ const homeDocumentText = computed<HomeDocumentText>(() => ({
 
 let lastContentLogAt = 0
 let appLifecycleListeners: AppLifecycleListeners | null = null
-let pendingInlineInsertRange: Range | null = null
-let pendingTableInsertRange: Range | null = null
-// The editor instance each sheet was opened for: a warm open-with or share
-// intent can replace the editor under an open sheet, and a confirm must
-// never act on the successor document.
-let pendingLinkInsertEditor: unknown = null
-let pendingTableInsertEditor: unknown = null
+let pendingLinkInsertEditor: ReturnType<typeof captureInsertTarget> = null
+let pendingTableInsertEditor: ReturnType<typeof captureInsertTarget> = null
 let startupActionTimer: number | null = null
 let systemColorSchemeCleanup: (() => void) | null = null
 
@@ -418,14 +415,13 @@ const documentTitle = computed(() => documentState.value.title)
 // rename, share, and export — it is never localized to a per-locale form.
 const displayDocumentTitle = computed(() => documentTitle.value)
 const recentDocumentRecords = computed(() =>
-  [
+  normalizeRecentDocuments([
     ...localDrafts.value
       .filter(draft => shouldShowLocalDraftRecord(draft.id))
       .map(createRecentDocumentFromLocalDraft),
     ...androidRecentDocuments.value,
-  ],
+  ]),
 )
-const recentActivityDocumentItems = computed(() => getRecentDocumentListItems(recentDocumentRecords.value))
 // The home's "show all" expansion (#151): the resting view keeps the quiet
 // recency cap, the expanded view reads the COMPLETE collection. Ephemeral —
 // never persisted, so paging can never modify the durable stores.
@@ -440,45 +436,30 @@ const recentActivityDocumentItems = computed(() => getRecentDocumentListItems(re
 // only on the home screen.
 const pinnedDocumentIds = computed(() => getPinnedDocumentIds(pinnedDocuments.value))
 const homeListExpanded = ref(false)
-const sortedRecentRecords = computed(() =>
-  getSortedRecentDocumentRecords(recentDocumentRecords.value, documentSettings.value),
-)
 const visibleRecentRecords = computed(() => {
-  if (homeListExpanded.value) {
-    return sortedRecentRecords.value
-  }
-
-  // The resting view = the recency-capped set, plus any PINNED document
-  // beyond the cap — pinning is explicit intent and must keep an item
-  // visible without expanding.
-  const cappedIds = new Set(
-    getRecentDocumentPage(recentDocumentRecords.value).map(record => record.id),
+  const records = recentDocumentRecords.value
+  const visible = homeListExpanded.value ? records : records.filter(
+    (record, index) => index < RECENT_DOCUMENT_PAGE_SIZE || pinnedDocumentIds.value.has(record.id),
   )
-  return sortedRecentRecords.value.filter(
-    record => cappedIds.has(record.id) || pinnedDocumentIds.value.has(record.id),
-  )
+  return getSortedRecentDocumentRecords(visible, documentSettings.value)
 })
 const documentItems = computed(() => toRecentDocumentListItems(visibleRecentRecords.value))
 const hiddenHomeDocumentCount = computed(
-  () => sortedRecentRecords.value.length - visibleRecentRecords.value.length,
+  () => recentDocumentRecords.value.length - visibleRecentRecords.value.length,
 )
+const homeOriginals = computed(() => {
+  const byUri = new Map<string, RecentDocumentRecord>()
+  for (const file of androidRecentDocuments.value) {
+    if (file.sourceUri) byUri.set(file.sourceUri, file)
+  }
+  return byUri
+})
 const homeDocumentSections = computed(() =>
-  partitionHomeDocumentItems(documentItems.value, pinnedDocumentIds.value),
-)
-const continueDocumentItem = computed(() => homeDocumentSections.value.continueItem)
-const continueDocument = computed(() =>
-  continueDocumentItem.value
-    ? toHomeDocumentItem(continueDocumentItem.value, homeDocumentText.value, locale.value)
-    : null,
-)
-const pinnedHomeDocuments = computed(() =>
-  homeDocumentSections.value.pinnedItems.map(item =>
-    toHomeDocumentItem(item, homeDocumentText.value, locale.value),
-  ),
-)
-const earlierDocuments = computed(() =>
-  homeDocumentSections.value.earlierItems.map(item =>
-    toHomeDocumentItem(item, homeDocumentText.value, locale.value),
+  partitionHomeDocumentItems(
+    documentItems.value.map(item =>
+      toHomeDocumentItem(item, homeDocumentText.value, locale.value, homeOriginals.value),
+    ),
+    pinnedDocumentIds.value,
   ),
 )
 const allSelectedDocumentsPinned = computed(() =>
@@ -614,7 +595,11 @@ const {
   appearanceTextSettings,
   editingSettings,
   androidInputDiagnosticsEnabled,
-  createMuyaEditor: options => createMuyaEditor({ ...options, appTheme: resolvedAppTheme.value }),
+  createMuyaEditor: options => createMuyaEditor({
+    ...options,
+    appTheme: resolvedAppTheme.value,
+    onReadingLink: element => editorScreen.value?.followReadingLink(element),
+  }),
   destroyMuyaEditor,
   syncMarkdown: nextStatus => syncMarkdown(nextStatus),
   getMarkdownOverride: () => sourceModeController?.activeText() ?? null,
@@ -926,17 +911,6 @@ async function runEditorSelectionCommand(
   if (editor === getEditor()) notifySelectionToolbarCommandRun()
 }
 
-// Follow a link from the floating link overlay. The scheme is re-validated
-// inside openExternalUrl, so an unsafe target never reaches AppLauncher. A
-// failure to open (no handler for a mailto/tel) is logged rather than surfaced:
-// the http case effectively always has a browser, and the overlay stays put.
-async function openEditorLink(href: string) {
-  const opened = await openExternalUrl(href)
-  if (!opened) {
-    editorLog.warn('could not open external link', { href })
-  }
-}
-
 function openEditorOutline() {
   if (!hasEditor()) {
     return
@@ -1151,7 +1125,7 @@ function shouldPromptAndroidExitAfterSaveFailure() {
 // clipboard result can still be shown in the workspace after dismissal.
 function setSaveAsStatus(message: string) {
   saveAsStatus.value = message
-  deliveryStatus.value = message
+  if (message || !exportingPdfDocument.value) deliveryStatus.value = message
 }
 
 function getExitPromptMessage() {
@@ -1233,9 +1207,28 @@ const {
   },
   logger: editorLog,
 })
-function insertMarkdownAtPendingSelection(markdown: string) {
-  getEditor()?.focus()
-  return insertTextAtRestoredSelection(markdown, pendingInlineInsertRange)
+// A warm intent can replace the editor, and an IME may finish a pending
+// edit while the sheet is open. In either case the old range is obsolete.
+function captureInsertTarget(range: Range | null) {
+  const editor = getEditor()
+  if (!editor) return null
+  editor.flush()
+  return { editor, range, revision: editor.editor.jsonState.revision }
+}
+
+function currentInsertTarget(target: ReturnType<typeof captureInsertTarget>) {
+  if (!target || !editorReady.value || target.editor !== getEditor() ||
+    target.editor.isReadOnly || sourceModeActive.value || currentScreen.value !== 'editor') {
+    return null
+  }
+
+  const { editor, range, revision } = target
+  editor.flush()
+  if (editor.editor.jsonState.revision !== revision ||
+    (range && !editor.domNode.contains(range.commonAncestorContainer))) {
+    return null
+  }
+  return target
 }
 
 function openLinkSheet(restoreRange: Range | null = null) {
@@ -1256,8 +1249,7 @@ function openLinkSheet(restoreRange: Range | null = null) {
   // Same policy as the outline and table sheets: never stack on the search
   // overlay; no cursor restore — that would reopen the keyboard.
   closeEditorSearch({ restoreCursor: false })
-  pendingInlineInsertRange = capturedRange
-  pendingLinkInsertEditor = getEditor()
+  pendingLinkInsertEditor = captureInsertTarget(capturedRange)
   closeEditorOutline()
   standDownResume('link sheet opened')
   endSelectionCaretSession('link sheet opened')
@@ -1269,25 +1261,29 @@ function openLinkSheet(restoreRange: Range | null = null) {
 
 function closeLinkSheet() {
   resetEditorLinkSheet()
-  pendingInlineInsertRange = null
   pendingLinkInsertEditor = null
 }
 
 function insertLinkFromSheet() {
-  const activeEditor = getEditor()
-  if (!activeEditor || activeEditor !== pendingLinkInsertEditor) {
-    editorLog.warn('mobile link insert dropped: the editor was replaced under the sheet')
+  const target = currentInsertTarget(pendingLinkInsertEditor)
+  if (!target || !linkSheetOpen.value) {
+    editorLog.warn('mobile link insert dropped: the document changed under the sheet')
     closeLinkSheet()
     return
   }
 
-  const beforeMarkdown = activeEditor.getMarkdown() ?? ''
+  const beforeMarkdown = target.editor.getMarkdown() ?? ''
   const result = insertLinkFromSheetWorkflow({
     hasEditor: hasEditor(),
     linkText: linkText.value,
     linkUrl: linkUrl.value,
     beforeMarkdown,
-    insertMarkdown: insertMarkdownAtPendingSelection,
+    insertMarkdown: markdown => {
+      // Muya.focus() re-renders the block and can move a live Range to offset zero.
+      // Restoring a native range already focuses its editable in the WebView.
+      if (!target.range) target.editor.focus()
+      return insertTextAtRestoredSelection(markdown, target.range)
+    },
     logger: editorLog,
   })
 
@@ -1311,8 +1307,7 @@ function openTableSheet(restoreRange: Range | null = null) {
   // Same policy as the outline: never let the sheet stack on the search
   // overlay; no cursor restore — that would reopen the keyboard.
   closeEditorSearch({ restoreCursor: false })
-  pendingTableInsertRange = restoreRange?.cloneRange() ?? captureEditorSelection()
-  pendingTableInsertEditor = getEditor()
+  pendingTableInsertEditor = captureInsertTarget(restoreRange?.cloneRange() ?? captureEditorSelection())
   closeEditorOutline()
   standDownResume('table sheet opened')
   endSelectionCaretSession('table sheet opened')
@@ -1324,14 +1319,13 @@ function openTableSheet(restoreRange: Range | null = null) {
 
 function closeTableSheet() {
   resetEditorTableSheet()
-  pendingTableInsertRange = null
   pendingTableInsertEditor = null
 }
 
 function insertTableFromSheet() {
-  const activeEditor = getEditor()
-  if (!activeEditor || activeEditor !== pendingTableInsertEditor) {
-    editorLog.warn('mobile table insert dropped: the editor was replaced under the sheet')
+  const target = currentInsertTarget(pendingTableInsertEditor)
+  if (!target || !tableSheetOpen.value) {
+    editorLog.warn('mobile table insert dropped: the document changed under the sheet')
     closeTableSheet()
     return
   }
@@ -1340,12 +1334,9 @@ function insertTableFromSheet() {
     hasEditor: hasEditor(),
     rows: tableRows.value,
     columns: tableColumns.value,
-    beforeMarkdown: activeEditor?.getMarkdown() ?? '',
-    restoreInsertionPoint: () =>
-      activeEditor
-        ? restoreEditorInsertionCaret(activeEditor, pendingTableInsertRange)
-        : false,
-    createTable: dimensions => activeEditor?.createTable(dimensions),
+    beforeMarkdown: target.editor.getMarkdown() ?? '',
+    restoreInsertionPoint: () => restoreEditorInsertionCaret(target.editor, target.range),
+    createTable: dimensions => target.editor.createTable(dimensions),
     logger: editorLog,
   })
 
@@ -1509,8 +1500,9 @@ function runEditorTableCommand(commandId: TableCommandId) {
 }
 
 function runEditorToolbarCommand(commandId: MobileCommandId, restoreRange: Range | null = null) {
-  if (readingMode.value) return
+  if (readingMode.value || sourceModeActive.value || linkSheetOpen.value || tableSheetOpen.value) return
   const activeEditor = editorReady.value ? getEditor() : null
+  if (restoreRange && (!activeEditor || !activeEditor.domNode.contains(restoreRange.commonAncestorContainer))) return
   const commandRange =
     activeEditor && isSelectionDependentMobileCommand(commandId)
       ? restoreRange?.cloneRange() ?? captureEditorSelection()
@@ -1574,7 +1566,7 @@ function persistAndroidRecentDocuments(nextDocuments: RecentDocumentRecord[]) {
     const stored = writeStoredAndroidRecentDocuments(nextDocuments)
     if (stored) {
       androidRecentDocuments.value = stored
-      if (!draftReadFailed) requestAndroidDocumentGrantCleanup()
+      requestAndroidDocumentGrantCleanup()
       return
     }
   } catch (error) {
@@ -1728,7 +1720,7 @@ const {
     const message = getAndroidDocumentUserMessage(error)
     return recovered ? `${translateKnownText(message)} ${t('app.notice.androidSaveRecovery')}` : message
   },
-  onFileSaveIssue: issue => { fileSaveIssue.value = issue },
+  fileSaveIssue,
   appLogger: appLog,
   documentLogger: androidDocumentLog,
   draftLogger: draftLog,
@@ -1782,6 +1774,18 @@ function acceptAndroidDocument(
   return request.accept(createAndroidDocumentOpenResult(document, { source, logger: androidDocumentLog }))
 }
 
+function canChangeDocumentIndexes(includesAndroid: boolean) {
+  return pinIndexComplete && (!includesAndroid || (recentIndexComplete && !draftReadFailed))
+}
+
+function canManageHomeSelection() {
+  if (!homeSelection.isActive.value) return false
+  const includesAndroid = documentItems.value.some(
+    item => item.kind === 'android-document' && homeSelection.selectedIds.value.has(item.id),
+  )
+  return !draftReadFailed && canChangeDocumentIndexes(includesAndroid)
+}
+
 const {
   pinSelectedDocuments,
   deleteSelectedDocuments,
@@ -1789,10 +1793,10 @@ const {
   renameSelectedDocument,
 } = createHomeDocumentActions({
   documentItems,
+  getSessionId: () => documentSession.id,
   selection: homeSelection,
   homeNotice,
-  canChangeDocumentIndexes: includesAndroid =>
-    pinIndexComplete && (!includesAndroid || (recentIndexComplete && !draftReadFailed)),
+  canChangeDocumentIndexes,
   localDrafts,
   persistLocalDrafts,
   androidRecentDocuments,
@@ -1801,8 +1805,8 @@ const {
   persistPinnedDocuments,
   documentState,
   currentAndroidDocumentCanWrite,
-  readAndroidMarkdownDocument: sourceUri =>
-    readRoutedMarkdownDocument(sourceUri, androidMarkdownSettings.value),
+  readAndroidMarkdownDocument: (sourceUri, accountSession) =>
+    readRoutedMarkdownDocument(sourceUri, androidMarkdownSettings.value, accountSession),
   shareAndroidMarkdownDocument,
   shareAndroidMarkdownDocuments,
   renameAndroidMarkdownDocument,
@@ -1814,7 +1818,7 @@ const {
   documentLogger: androidDocumentLog,
 })
 async function openDocument(id: string) {
-  const recentDocument = documentItems.value.find(record => record.id === id)
+  const recentDocument = visibleRecentRecords.value.find(record => record.id === id)
   if (!recentDocument) {
     appLog.warn('recent document not found', { id })
     return
@@ -1864,7 +1868,7 @@ async function openDocument(id: string) {
 }
 
 async function openLastEditedDocumentOnStartup() {
-  const recentDocument = recentActivityDocumentItems.value[0]
+  const recentDocument = recentDocumentRecords.value[0]
   if (!recentDocument) {
     return
   }
@@ -2469,7 +2473,7 @@ onMounted(async () => {
 
   // Releases grants left pending by a previous session (for example the app
   // was killed between a recents mutation and its cleanup call).
-  if (!draftReadFailed && recentIndexComplete) requestAndroidDocumentGrantCleanup()
+  requestAndroidDocumentGrantCleanup()
 
   // Restore the only copy of a temporary document before a launch Intent can
   // arrive. Incoming opens must preserve it even while the editor is mounting.
@@ -2522,9 +2526,11 @@ onBeforeUnmount(() => {
     v-if="currentScreen === 'home' && draftsReady"
     :active-tab="homeTab"
     :settings-page="settingsPage"
-    :continue-document="continueDocument"
-    :pinned-documents="pinnedHomeDocuments"
-    :earlier-documents="earlierDocuments"
+    :continue-document="homeDocumentSections.continueItem"
+    :pinned-documents="homeDocumentSections.pinnedItems"
+    :earlier-documents="homeDocumentSections.earlierItems"
+    :empty-state="draftReadFailed || documentIndexFailed ? 'unavailable' : localDrafts.length ? 'hidden' : 'empty'"
+    :can-manage-selection="canManageHomeSelection()"
     :hidden-document-count="hiddenHomeDocumentCount"
     :notice="displayHomeNotice"
     :selection-active="homeSelection.isActive.value"
@@ -2573,7 +2579,7 @@ onBeforeUnmount(() => {
     :loading="cloudBrowserLoading"
     :error-message="cloudBrowserError"
     :entries="cloudBrowserEntries"
-    :folder-name="cloudBrowserPath.at(-1)?.name ?? null"
+    :folders="cloudBrowserPath"
     :opening-file-id="cloudOpeningFileId"
     @back="
       cloudBrowserPath.length > 0 ? cloudBrowserNavigateUp() : (currentScreen = 'open-locations')
@@ -2586,6 +2592,7 @@ onBeforeUnmount(() => {
 
   <EditorScreen
     v-else-if="draftsReady"
+    ref="editorScreen"
     v-model:link-text="linkText"
     v-model:link-url="linkUrl"
     v-model:table-rows="tableRows"
@@ -2674,7 +2681,6 @@ onBeforeUnmount(() => {
     @run-table-command="runEditorTableCommand"
     @run-selection-command="runEditorSelectionCommand"
     @dismiss-selection="finishSelectionToolbarOutsideTap"
-    @open-link="openEditorLink"
     @toggle-toolbar="toggleEditorToolbarExclusive"
     @set-toolbar-panel="setEditorToolbarPanel"
     @close-link-sheet="closeLinkSheet"
@@ -2730,7 +2736,7 @@ onBeforeUnmount(() => {
     class="save-flow-screen"
     role="dialog"
     aria-modal="true"
-    aria-labelledby="cloud-browser-title"
+    aria-labelledby="cloud-browser-title cloud-browser-folder"
     tabindex="-1"
     @keydown="onOneDriveSaveScreenKeydown"
   >
@@ -2740,12 +2746,13 @@ onBeforeUnmount(() => {
       :loading="cloudBrowserLoading"
       :error-message="cloudBrowserError"
       :entries="cloudBrowserEntries"
-      :folder-name="cloudBrowserPath.at(-1)?.name ?? null"
+      :folders="cloudBrowserPath"
       :opening-file-id="cloudOpeningFileId"
       :save-mode="true"
       @back="
         cloudBrowserPath.length > 0 ? cloudBrowserNavigateUp() : cancelOneDriveSaveFolderPick()
       "
+      @cancel="cancelOneDriveSaveFolderPick"
       @connect="connectOneDrive"
       @open-entry="handleCloudEntryOpen"
       @retry="loadCloudFolder"

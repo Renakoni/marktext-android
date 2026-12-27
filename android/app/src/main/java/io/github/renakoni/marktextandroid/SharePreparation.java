@@ -23,6 +23,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
@@ -46,7 +47,7 @@ final class SharePreparation {
 
     private final File directory;
     private final File importedImageDirectory;
-    private Map<String, Uri> readableLinks = Collections.emptyMap();
+    private Supplier<Map<String, Uri>> readableLinks = Collections::emptyMap;
     private ContentResolver linkedResolver;
     private final Set<String> usedImageNames = new HashSet<>();
     final Map<String, File> images = new LinkedHashMap<>();
@@ -109,14 +110,15 @@ final class SharePreparation {
     }
 
     // A URI in Markdown is not permission to read the referenced document.
-    void includeLinkedImages(ContentResolver resolver, Map<String, DocumentGrantPolicy.Entry> ledger) {
+    void includeLinkedImages(ContentResolver resolver, Supplier<Map<String, Uri>> links) {
         linkedResolver = resolver;
-        readableLinks = readableImageLinks(resolver, ledger);
+        readableLinks = links;
     }
 
-    private static Map<String, Uri> readableImageLinks(
+    static Map<String, Uri> readableImageLinks(
         ContentResolver resolver, Map<String, DocumentGrantPolicy.Entry> ledger
     ) {
+        if (ledger.isEmpty()) return Collections.emptyMap();
         Map<String, Uri> readableLinks = new LinkedHashMap<>();
         for (UriPermission permission : resolver.getPersistedUriPermissions()) {
             Uri uri = permission.getUri();
@@ -129,7 +131,7 @@ final class SharePreparation {
         return readableLinks;
     }
 
-    static Uri originalImageUri(Context context, String source, Map<String, DocumentGrantPolicy.Entry> ledger) {
+    static Uri originalImageUri(Context context, String source, Supplier<Map<String, Uri>> links) {
         Matcher matcher = MARKTEXT_IMAGE_SOURCE_PATTERN.matcher(source);
         if (!matcher.matches()) {
             return null;
@@ -139,7 +141,7 @@ final class SharePreparation {
             File file = importedImageFile(imports, matcher.group(2));
             return file == null ? null : Uri.fromFile(file);
         }
-        return readableImageLinks(context.getContentResolver(), ledger).get(Uri.decode(matcher.group(2)));
+        return links.get().get(Uri.decode(matcher.group(2)));
     }
 
     String prepareMarkdown(String markdown, JSONArray ranges) {
@@ -203,7 +205,7 @@ final class SharePreparation {
 
     private File stageLinkedImage(String encodedUri) throws IOException {
         String key = Uri.decode(encodedUri);
-        Uri uri = readableLinks.get(key);
+        Uri uri = readableLinks.get().get(key);
         if (uri == null) {
             return null;
         }
@@ -354,7 +356,7 @@ final class SharePreparation {
             String filePath = file.getCanonicalPath();
             return filePath.startsWith(directoryPath + File.separator);
         } catch (IOException ex) {
-            Log.w(TAG, "Could not validate file path", ex);
+            Log.w(TAG, "Could not validate file path");
             return false;
         }
     }

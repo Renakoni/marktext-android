@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /** One main-thread export owns the detached WebView, adapter and destination until a single terminal callback. */
 final class PdfExporter {
@@ -49,7 +50,7 @@ final class PdfExporter {
 
     private final Context context;
     private final File outputFile;
-    private final Map<String, DocumentGrantPolicy.Entry> grants;
+    private final Supplier<Map<String, Uri>> loadLinks;
     private final Callback callback;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable timeout = () -> fail("PDF_EXPORT_FAILED", "PDF export timed out");
@@ -61,10 +62,10 @@ final class PdfExporter {
     private long readinessDeadline;
     private boolean finished;
 
-    PdfExporter(Context context, File outputFile, Map<String, DocumentGrantPolicy.Entry> grants, Callback callback) {
+    PdfExporter(Context context, File outputFile, Supplier<Map<String, Uri>> loadLinks, Callback callback) {
         this.context = context;
         this.outputFile = outputFile;
-        this.grants = grants;
+        this.loadLinks = loadLinks;
         this.callback = callback;
     }
 
@@ -122,7 +123,7 @@ final class PdfExporter {
     // never itself a grant, even when some unrelated document is readable.
     private WebResourceResponse openImage(String source) {
         try {
-            Uri uri = SharePreparation.originalImageUri(context, source, grants);
+            Uri uri = SharePreparation.originalImageUri(context, source, loadLinks);
             if (uri == null) return null;
             ContentResolver resolver = context.getContentResolver();
             String type;
@@ -219,7 +220,7 @@ final class PdfExporter {
             try {
                 destination.close();
             } catch (IOException ex) {
-                Log.w(TAG, "Could not close PDF export descriptor", ex);
+                Log.w(TAG, "Could not close PDF export descriptor");
             }
         }
         if (webView != null) {

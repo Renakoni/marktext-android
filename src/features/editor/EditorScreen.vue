@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, watch, ref, computed, nextTick, type CSSProperties } from 'vue'
 import AndroidExitPrompt from './components/AndroidExitPrompt.vue'
-import { LINK_WRAPPER_SELECTOR, getOpenableLinkTarget, readLinkWrapperHref } from './linkTargets'
+import { LINK_WRAPPER_SELECTOR } from './linkTargets'
 import { handleSearchEnterKeydown } from './documentSearch'
 import type { OutlineItem } from './documentOutline'
 import EditorActionSheet from './components/EditorActionSheet.vue'
@@ -67,7 +67,7 @@ const props = defineProps<{
   toolbarSyntax: ToolbarSyntaxOptions
   searchOpen: boolean
   searchQuery: string
-  searchMatchCount: number
+  searchMatchCount: number | null
   searchActiveIndex: number
   searchReplaceOpen: boolean
   searchReplaceValue: string
@@ -115,7 +115,6 @@ const emit = defineEmits<{
   'run-table-command': [commandId: TableCommandId]
   'run-selection-command': [commandId: SelectionToolbarCommandId, restoreRange: Range | null]
   'dismiss-selection': [caretRange: Range | null]
-  'open-link': [href: string]
   'toggle-toolbar': []
   'set-toolbar-panel': [panel: MobileEditorToolbarPanel]
   'update:linkText': [value: string]
@@ -146,6 +145,7 @@ const editorHost = ref<HTMLElement | null>(null)
 // so `editorHost` goes stale immediately. The shell stays in the document and
 // is the stable containment root for selection checks.
 const editorShell = ref<HTMLElement | null>(null)
+const linkActions = ref<InstanceType<typeof LinkActionOverlay> | null>(null)
 const { t } = useI18n()
 const readingMode = computed(() => props.workspace.mode === 'reading')
 const sourceModeActive = computed(() => props.workspace.mode === 'source')
@@ -222,6 +222,7 @@ const visibleSelectionCommands = computed(() =>
 const visibleQuickCommands = computed(() =>
   availableToolbarCommands(props.quickToolbarCommands, props.toolbarSyntax),
 )
+const groupMenuOpen = ref(false)
 const selectionToolbarSuspended = computed(
   () =>
     editorMenuOpen.value ||
@@ -233,6 +234,12 @@ const selectionToolbarSuspended = computed(
     androidExitPromptOpen.value ||
     incomingOpenPromptOpen.value,
 )
+
+function followReadingLink(element: Element) {
+  linkActions.value?.followLink(element)
+}
+
+defineExpose({ followReadingLink })
 
 // Capture before image selection replaces the link's DOM and consumes the click.
 function followModifiedLink(event: MouseEvent) {
@@ -248,13 +255,9 @@ function followModifiedLink(event: MouseEvent) {
   if (!wrapper || !editorShell.value?.contains(wrapper)) {
     return
   }
-  const href = getOpenableLinkTarget(readLinkWrapperHref(wrapper))
-  if (!href) {
-    return
-  }
   event.preventDefault()
   event.stopPropagation()
-  emit('open-link', href)
+  linkActions.value?.followLink(wrapper)
 }
 
 const linkInsertDispatching = ref(false)
@@ -264,7 +267,8 @@ const linkSheetBackgroundAriaHidden = computed(() =>
 )
 
 async function dispatchLinkInsert() {
-  if (linkInsertDispatching.value) {
+  const sheet = linkInsertSheet.value
+  if (!sheet || linkInsertDispatching.value) {
     return
   }
 
@@ -273,6 +277,7 @@ async function dispatchLinkInsert() {
     // Keep the sheet and captured selection intact, but flush aria-hidden off
     // the editor before App temporarily focuses it for the insertion.
     await nextTick()
+    if (sheet !== linkInsertSheet.value) return
     emit('insert-link')
     await nextTick()
   } finally {
@@ -354,6 +359,7 @@ const searchCountText = computed(() => {
     return ''
   }
 
+  if (props.searchMatchCount === null) return '…'
   if (props.searchMatchCount === 0) {
     return t('editor.searchNoMatches')
   }
@@ -438,6 +444,7 @@ onBeforeUnmount(() => {
           class="search-count"
           :class="{ 'search-count-empty': searchMatchCount === 0 }"
           data-testid="search-count"
+          :aria-busy="searchMatchCount === null"
           aria-live="polite"
         >
           {{ searchCountText }}
@@ -448,7 +455,7 @@ onBeforeUnmount(() => {
           class="icon-button"
           type="button"
           :aria-label="t('editor.searchPrevious')"
-          :disabled="searchMatchCount === 0"
+          :disabled="!searchMatchCount"
           data-testid="search-previous-button"
           @click="emit('search-previous')"
         >
@@ -460,7 +467,7 @@ onBeforeUnmount(() => {
           class="icon-button"
           type="button"
           :aria-label="t('editor.searchNext')"
-          :disabled="searchMatchCount === 0"
+          :disabled="!searchMatchCount"
           data-testid="search-next-button"
           @click="emit('search-next')"
         >
@@ -533,7 +540,7 @@ onBeforeUnmount(() => {
         <button
           class="search-replace-action"
           type="button"
-          :disabled="searchMatchCount === 0 || searchActiveIndex < 0"
+          :disabled="!searchMatchCount || searchActiveIndex < 0"
           data-testid="search-replace-one-button"
           @click="emit('search-replace-current')"
         >
@@ -542,7 +549,7 @@ onBeforeUnmount(() => {
         <button
           class="search-replace-action"
           type="button"
-          :disabled="searchMatchCount === 0"
+          :disabled="!searchMatchCount"
           data-testid="search-replace-all-button"
           @click="emit('search-replace-all')"
         >
@@ -567,21 +574,20 @@ onBeforeUnmount(() => {
         </svg>
       </button>
       <div class="document-heading">
-        <h1>
-          <button
-            v-if="editorReady"
-            type="button"
-            data-testid="document-info-button"
-            aria-haspopup="dialog"
-            aria-describedby="document-meta"
-            :aria-expanded="editorMenuOpen"
-            @click="emit('toggle-menu')"
-          >
-            <span dir="auto">{{ documentTitle }}</span>
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
-          </button>
-          <template v-else>{{ documentTitle }}</template>
+        <h1 id="document-title">
+          <span dir="auto">{{ documentTitle }}</span>
+          <svg v-if="editorReady" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
         </h1>
+        <button
+          v-if="editorReady"
+          type="button"
+          data-testid="document-info-button"
+          aria-haspopup="dialog"
+          aria-labelledby="document-title"
+          aria-describedby="document-meta"
+          :aria-expanded="editorMenuOpen"
+          @click="emit('toggle-menu')"
+        />
         <div id="document-meta" class="document-meta" :class="{ 'wrap-status': workspace.wrapStatus }">
           <span :class="{ 'mode-label': readingMode || sourceModeActive }">
             {{ readingMode ? t('editor.workspace.reading') : sourceModeActive ? t('editor.workspace.source') : workspace.location }}
@@ -759,7 +765,7 @@ onBeforeUnmount(() => {
       v-if="!sourceModeActive"
       :aria-hidden="linkSheetBackgroundAriaHidden"
       :editor-ready="editorReady"
-      :suspended="selectionToolbarSuspended"
+      :suspended="selectionToolbarSuspended || groupMenuOpen"
       :host="editorShell"
       :can-paste="canPasteSelection"
       :caret-session="selectionCaretSession"
@@ -777,13 +783,14 @@ onBeforeUnmount(() => {
 
     <LinkActionOverlay
       v-if="!sourceModeActive"
+      ref="linkActions"
+      :key="readingMode ? 'reading' : 'editing'"
       :aria-hidden="linkSheetBackgroundAriaHidden"
       :editor-ready="editorReady"
-      :suspended="selectionToolbarSuspended"
+      :suspended="selectionToolbarSuspended || groupMenuOpen"
       :caret-session="selectionCaretSession"
       :host="editorShell"
       :enabled="linkOverlayEnabled && !selectedImage && !readingMode"
-      @open="href => emit('open-link', href)"
     />
 
     <MobileEditorToolbar
@@ -804,6 +811,7 @@ onBeforeUnmount(() => {
       @run-table-command="commandId => emit('run-table-command', commandId)"
       @toggle-expanded="emit('toggle-toolbar')"
       @set-panel="panel => emit('set-toolbar-panel', panel)"
+      @group-menu-change="groupMenuOpen = $event"
     />
 
     <Transition name="editor-sheet">

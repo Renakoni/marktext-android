@@ -613,11 +613,17 @@ async function openDraftWithSelectionToolbar(
 test('custom selection commands format the selection and keep it for chaining', async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 240, height: 640 })
   await openDraftWithSelectionToolbar(page, { commands: 'format.strong,format.emphasis' })
+  await page.evaluate(() => navigator.clipboard.writeText('clipboard-payload'))
 
   await selectParagraph(page, 'Alpha bravo')
   const toolbar = page.getByTestId('mobile-selection-toolbar')
-  await expect(toolbar).toBeVisible()
+  await expect(toolbar.getByTestId('selection-command-paste')).toBeVisible()
+  await expect(toolbar).toBeInViewport({ ratio: 1 })
+  await expect.poll(() => toolbar.locator('button').evaluateAll(
+    buttons => Math.min(...buttons.map(button => button.getBoundingClientRect().width)),
+  )).toBeGreaterThanOrEqual(48)
 
   // Single-row default: the clipboard segment ends in the pager arrow, and
   // the custom page replaces the whole row.
@@ -982,4 +988,36 @@ test('tapping an image offers only copy and cut against its exact source', async
   await toolbar.getByTestId('selection-command-cut').tap()
   await expect(image).toHaveCount(0)
   await expect(page.getByTestId('editor-host')).toContainText('Other text')
+})
+
+test('the toolbar group menu takes precedence without losing a text selection', async ({ page }) => {
+  await openDraft(page)
+  await page.getByTestId('toolbar-expand-button').click()
+  await selectParagraph(page, 'Alpha bravo')
+  const selection = page.getByTestId('mobile-selection-toolbar')
+  const trigger = page.getByTestId('toolbar-group-switcher')
+  await expect(selection).toBeVisible()
+  await trigger.tap()
+  await expect(page.getByTestId('mobile-editor-toolbar-panel')).toBeVisible()
+  await expect(selection).toBeHidden()
+  await page.getByTestId('toolbar-section-option-insert').tap()
+  await expect(selection).toBeVisible()
+  await selection.getByTestId('selection-command-copy').tap()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('Alpha bravo')
+})
+
+test('a selection outside the editor viewport does not cover visible text', async ({ page }) => {
+  await openLocalDraft(page, {
+    id: 'offscreen-selection', title: /Chain Probe/,
+    markdown: '# Chain Probe\n\nAlpha bravo\n\n' + 'More lines\n\n'.repeat(40),
+  })
+  const host = page.getByTestId('editor-host')
+  const toolbar = page.getByTestId('mobile-selection-toolbar')
+  await selectParagraph(page, 'Alpha bravo')
+  await expect(toolbar).toBeVisible()
+  await host.evaluate(node => node.scrollTo(0, node.scrollHeight))
+  await expect(toolbar).toBeHidden()
+  await host.evaluate(node => node.scrollTo(0, 0))
+  await expect(toolbar).toBeVisible()
+  expect(await page.evaluate(() => document.getSelection()?.toString())).toContain('Alpha bravo')
 })

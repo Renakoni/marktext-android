@@ -20,6 +20,7 @@
 
 :root {
   /* App chrome stays independent of the document's font and measure. */
+  --touch-target: 48px;
   --ui-title-size: 1rem;
   --ui-status-size: 0.75rem;
   --ui-status-color: var(--text-muted);
@@ -36,6 +37,8 @@
      --selection-color remains available for shadows and cell overlays. */
   --editor-selection-fill: var(--link-color);
   --editor-selection-ink: var(--editor-bg-color);
+
+  --control-border: var(--text-muted);
 
   /* Shape */
   --radius: 14px;
@@ -60,6 +63,14 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-quick: 0ms;
+    --dur-standard: 0ms;
+    --dur-gentle: 0ms;
+  }
 }
 
 /* Resolve cqi inside Muya's existing inline-size container. Older WebViews

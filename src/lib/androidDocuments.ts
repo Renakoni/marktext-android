@@ -176,8 +176,8 @@ interface AndroidDocumentsPlugin {
   getImportedImageDirectory(): Promise<{ fileUri: string; webBaseUri?: string }>
   getImportedImageStorageStats(): Promise<{ fileCount: number; bytes: number }>
   cleanupImportedImages(options: {
-    referencedFileNames: string[]
-    managedFileNames: string[]
+    referencedFileNames: readonly string[]
+    managedFileNames: readonly string[]
   }): Promise<{
     fileCount: number
     bytes: number
@@ -186,7 +186,7 @@ interface AndroidDocumentsPlugin {
     failedFileCount: number
   }>
   cleanupDocumentGrants(options: {
-    referencedUris: string[]
+    referencedUris: readonly string[]
   }): Promise<{
     grantCount: number
     releasedGrantCount: number
@@ -355,14 +355,7 @@ export async function cleanupAndroidDocumentGrants(
   referencedUris: readonly string[],
 ): Promise<AndroidDocumentGrantCleanupResult> {
   ensureAndroidDocumentsAvailable()
-  const result = await AndroidDocuments.cleanupDocumentGrants({
-    referencedUris: [...new Set(referencedUris)],
-  })
-  return {
-    grantCount: result.grantCount,
-    releasedGrantCount: result.releasedGrantCount,
-    failedReleaseCount: result.failedReleaseCount,
-  }
+  return AndroidDocuments.cleanupDocumentGrants({ referencedUris })
 }
 
 export async function addAndroidOpenWithDocumentListener(

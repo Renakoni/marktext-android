@@ -1,8 +1,21 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import { getStoredDraftMarkdown, openLocalDraft } from './helpers/drafts'
 import { TYPOGRAPHY_MARKDOWN } from './helpers/typography'
 
 test.describe.configure({ timeout: 60000 })
+
+async function checkQuickStrip(strip: Locator) {
+  // Six commands plus the fixed expand button need at least 336px.
+  // On narrow phones only the strip scrolls, and both ends must be reachable.
+  const buttons = strip.locator('button')
+  await expect(buttons.first()).toBeInViewport({ ratio: 1 })
+  if (await strip.evaluate(() => innerWidth >= 360)) {
+    expect(await strip.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  } else {
+    await strip.evaluate(el => { el.scrollLeft = el.scrollWidth })
+  }
+  await expect(buttons.last()).toBeInViewport({ ratio: 1 })
+}
 
 const draft = {
   id: 'typography',
@@ -41,7 +54,7 @@ for (const [width, fontSize, lineHeight, textDirection = 'ltr'] of [
         const buttons = [...el.querySelectorAll(':scope > [role=button]')]
         const clear = buttons.length === 2 && buttons.every(button => {
           const rect = button.getBoundingClientRect()
-          return rect.width >= 44 && rect.height >= 44 &&
+          return rect.width >= 48 && rect.height >= 48 &&
             Math.abs(rect.top + rect.height / 2 - center) < 1 &&
             rect.left >= 0 && rect.right <= innerWidth &&
             (rect.right <= content.left || rect.left >= content.right)
@@ -66,9 +79,9 @@ for (const [width, fontSize, lineHeight, textDirection = 'ltr'] of [
     await expect(host.locator('.mu-link')).toHaveCSS('text-decoration-line', 'underline')
     await expect(host.locator('a.mu-auto-link-extension').last()).toHaveCSS('text-decoration-line', 'underline')
     const strip = page.locator('.toolbar-quick-strip')
-    expect(await strip.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    await checkQuickStrip(strip)
     const task = host.locator('.mu-task-list-item').first()
-    expect(await task.evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(22)
+    expect(await task.evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(48)
     expect(await host.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
     expect(await getStoredDraftMarkdown(page)).toBe(TYPOGRAPHY_MARKDOWN)
   })
@@ -148,7 +161,7 @@ test('Sea Glass keeps a solid page, visible tools and an opaque reduced-transpar
     expect(selection).toEqual(['rgb(0, 110, 121)', 'rgb(248, 252, 252)'])
   }
   const strip = page.locator('.toolbar-quick-strip')
-  expect(await strip.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  await checkQuickStrip(strip)
   await page.getByTestId('editor-menu-button').tap()
   const menu = page.locator('.editor-action-panel')
   await expect(menu).toHaveCSS('backdrop-filter', /blur/)

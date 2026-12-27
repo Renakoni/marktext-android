@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { getEditorViewport } from '../editorViewport'
+import { getEditorViewport, intersectsEditorViewport, observeEditorViewport } from '../editorViewport'
 import {
   caretRangeAtPoint,
   captureNonCollapsedSelectionRange,
@@ -9,6 +9,7 @@ import {
   computeSelectionToolbarPlacement,
   getDomSelectionSnapshot,
   getSelectionToolbarCommands,
+  SELECTION_TOOLBAR_VIEWPORT_MARGIN,
   shouldShowSelectionToolbar,
   type SelectionToolbarCommandId,
 } from '../selectionToolbar'
@@ -47,6 +48,7 @@ const hasSelection = ref(false)
 const canWrite = ref(true)
 const left = ref(0)
 const top = ref(0)
+const maxWidth = ref(0)
 const placement = ref<'above' | 'below'>('above')
 const toolbarElement = ref<HTMLElement | null>(null)
 // touchstart's default is prevented on the container, so :active never
@@ -60,7 +62,7 @@ const pageCapacity = ref(6)
 
 // Used for the first placement pass before the toolbar has rendered; the
 // update loop re-measures the real element right after it becomes visible.
-const FALLBACK_TOOLBAR_SIZE = { width: 194, height: 54 }
+const FALLBACK_TOOLBAR_SIZE = { width: 211, height: 54 }
 let frameId: number | null = null
 // Last non-collapsed editor selection, kept so commands can restore it if the
 // tap that pressed a toolbar button still managed to collapse the selection.
@@ -199,7 +201,7 @@ watch(totalPages, total => {
 // before Vue patches the DOM. Re-run placement once the new content is
 // actually rendered so the bar can never overflow a resized viewport.
 watch(
-  () => [activeCustomCommands.value, showClipboardRow.value] as const,
+  () => [activeCustomCommands.value, showClipboardRow.value, maxWidth.value] as const,
   () => {
     void nextTick(scheduleUpdate)
   },
@@ -218,12 +220,10 @@ function updateFromSelection() {
   const image = props.selectedImage
   const snapshot = image ? null : getDomSelectionSnapshot(props.host)
   const rect = image ? (image.querySelector('img') ?? image).getBoundingClientRect() : snapshot?.rect
-  const imageViewport = image ? props.host?.getBoundingClientRect() : undefined
+  const viewport = props.host && getEditorViewport(props.host)
   const nextVisible = image
     ? props.editorReady && !props.suspended && props.host?.contains(image) && rect &&
-      rect.width > 0 && rect.height > 0 && imageViewport &&
-      rect.bottom > imageViewport.top && rect.top < imageViewport.bottom &&
-      rect.right > imageViewport.left && rect.left < imageViewport.right
+      rect.width > 0 && rect.height > 0
     : shouldShowSelectionToolbar({
         editorReady: props.editorReady,
         suspended: props.suspended,
@@ -231,15 +231,15 @@ function updateFromSelection() {
         caretSession: props.caretSession,
       })
 
-  if (!nextVisible || !rect || !props.host) {
+  if (!nextVisible || !rect || !viewport || !intersectsEditorViewport(rect, viewport)) {
     visible.value = false
     return
   }
 
   hasSelection.value = Boolean(image) || !snapshot?.collapsed
   canWrite.value = readEditorEditability()
-  const viewport = getEditorViewport(props.host)
   pageCapacity.value = computeSelectionToolbarPageCapacity(viewport.width)
+  maxWidth.value = Math.max(0, viewport.width - 2 * SELECTION_TOOLBAR_VIEWPORT_MARGIN)
 
   const box = toolbarElement.value
     ? {
@@ -247,14 +247,14 @@ function updateFromSelection() {
         height: toolbarElement.value.offsetHeight,
       }
     : FALLBACK_TOOLBAR_SIZE
+  const imageViewport = image ? { top: viewport.top, bottom: viewport.top + viewport.height } : undefined
   const placed = computeSelectionToolbarPlacement(rect, box, viewport, imageViewport)
 
   left.value = placed.left
   top.value = placed.top
   placement.value = placed.placement
 
-  if (image) lastEditorSelectionRange = null
-  else lastEditorSelectionRange = captureNonCollapsedSelectionRange(props.host) ?? lastEditorSelectionRange
+  lastEditorSelectionRange = image ? null : captureNonCollapsedSelectionRange(props.host)
 
   if (!visible.value) {
     visible.value = true
@@ -262,14 +262,19 @@ function updateFromSelection() {
   }
 }
 
+function canRunCommand() {
+  if (!visible.value || !props.editorReady || props.suspended || !props.host) return false
+  if (props.selectedImage) return props.host.contains(props.selectedImage)
+  if (!hasSelection.value) return props.caretSession
+  return lastEditorSelectionRange && !lastEditorSelectionRange.collapsed &&
+    props.host.contains(lastEditorSelectionRange.commonAncestorContainer)
+}
+
 function runCommand(commandId: SelectionToolbarCommandId) {
-  if (!props.editorReady) {
-    return
-  }
+  if (!canRunCommand()) return
 
   // Caret rows must not resurrect a stale earlier selection: paste lands at
   // the long-pressed caret, not at whatever was selected minutes ago.
-  if (props.selectedImage && !props.host?.contains(props.selectedImage)) return
   emit('runCommand', commandId, hasSelection.value && !props.selectedImage ? lastEditorSelectionRange : null)
 }
 
@@ -278,9 +283,7 @@ function runCommand(commandId: SelectionToolbarCommandId) {
 // differs. They exist solely on selection rows, so the captured range
 // always accompanies them.
 function runCustomCommand(commandId: MobileCommandId) {
-  if (!props.editorReady) {
-    return
-  }
+  if (!canRunCommand() || !lastEditorSelectionRange) return
 
   emit('runCustomCommand', commandId, lastEditorSelectionRange)
 }
@@ -438,6 +441,10 @@ function onImageShortcut(event: KeyboardEvent) {
   runCommand(key === 'c' ? 'copy' : 'cut')
 }
 
+watch(() => props.host, (host, _, onCleanup) => {
+  if (host) onCleanup(observeEditorViewport(host, scheduleUpdate))
+}, { immediate: true })
+
 onMounted(() => {
   document.addEventListener('keydown', onImageShortcut)
   document.addEventListener('contextmenu', onEditorContextMenu)
@@ -446,9 +453,6 @@ onMounted(() => {
   document.addEventListener('mousedown', onDocumentMouseDown, true)
   document.addEventListener('selectionchange', scheduleUpdate)
   document.addEventListener('scroll', scheduleUpdate, { capture: true, passive: true })
-  window.addEventListener('resize', scheduleUpdate)
-  window.visualViewport?.addEventListener('resize', scheduleUpdate)
-  window.visualViewport?.addEventListener('scroll', scheduleUpdate)
   scheduleUpdate()
 })
 
@@ -460,9 +464,6 @@ onBeforeUnmount(() => {
   document.removeEventListener('mousedown', onDocumentMouseDown, true)
   document.removeEventListener('selectionchange', scheduleUpdate)
   document.removeEventListener('scroll', scheduleUpdate, { capture: true })
-  window.removeEventListener('resize', scheduleUpdate)
-  window.visualViewport?.removeEventListener('resize', scheduleUpdate)
-  window.visualViewport?.removeEventListener('scroll', scheduleUpdate)
   if (frameId !== null) {
     window.cancelAnimationFrame(frameId)
     frameId = null
@@ -492,7 +493,7 @@ watch(
     ref="toolbarElement"
     class="mobile-selection-toolbar"
     :class="[`is-${placement}`, { 'is-two-row': customRows === 2 && showCustomCommands }]"
-    :style="{ left: `${left}px`, top: `${top}px` }"
+    :style="{ left: `${left}px`, top: `${top}px`, maxWidth: `${maxWidth}px` }"
     role="toolbar"
     :aria-label="t('editor.selection.toolbarLabel')"
     data-testid="mobile-selection-toolbar"
@@ -647,11 +648,12 @@ watch(
 <style scoped>
 .mobile-selection-toolbar {
   position: fixed;
+  width: max-content;
   z-index: 24;
   display: flex;
   align-items: center;
   gap: 3px;
-  padding: 4px;
+  padding: 2px 4px;
   border: var(--hairline) solid var(--float-border-color);
   border-radius: var(--radius);
   background: var(--surface-raised);
@@ -676,6 +678,8 @@ watch(
 
 .selection-toolbar-row {
   display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
   align-items: center;
   gap: 3px;
 }
@@ -683,10 +687,10 @@ watch(
 .selection-pager-button {
   display: grid;
   place-items: center;
-  /* Same 44px minimum touch target as every command button: in single-row
+  /* Same 48px minimum touch target as every command button: in single-row
      mode this arrow is the only path into the custom commands. */
-  width: 44px;
-  min-height: 44px;
+  width: var(--touch-target);
+  min-height: var(--touch-target);
   margin-left: auto;
   padding: 0;
   border: 0;
@@ -729,8 +733,8 @@ watch(
 .selection-toolbar-button {
   display: grid;
   place-items: center;
-  width: 44px;
-  min-height: 44px;
+  width: var(--touch-target);
+  min-height: var(--touch-target);
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
@@ -746,6 +750,7 @@ watch(
   transition-duration: 0ms;
 }
 
+.selection-pager-button:focus-visible,
 .selection-toolbar-button:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;

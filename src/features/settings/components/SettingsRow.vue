@@ -98,14 +98,25 @@ const actionTestId = computed(() =>
   padding-right: 16px;
 }
 
+.settings-row.is-action.has-chevron {
+  grid-template-columns: minmax(0, 1fr);
+  padding-inline-end: 44px;
+  gap: 3px;
+}
+
+.settings-row[aria-current="page"] {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+
 .settings-row.has-chevron::after {
   position: absolute;
   top: 50%;
   right: 20px;
   width: 8px;
   height: 8px;
-  border-top: 1.5px solid var(--text-faint);
-  border-right: 1.5px solid var(--text-faint);
+  border-top: 1.5px solid var(--text-muted);
+  border-right: 1.5px solid var(--text-muted);
   content: '';
   transform: translateY(-50%) rotate(45deg);
   pointer-events: none;
@@ -129,24 +140,22 @@ const actionTestId = computed(() =>
 
 .settings-row-action-button {
   min-width: 68px;
-  min-height: 40px;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
   padding: 0 16px;
-  border: var(--hairline) solid var(--border-strong);
+  border: var(--hairline) solid var(--control-border);
   border-radius: 999px;
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
   touch-action: manipulation;
-  transition:
-    background-color var(--dur-standard) var(--ease-out),
-    transform var(--dur-standard) var(--ease-out);
+  transition: background-color var(--dur-standard) var(--ease-out);
 }
 
 .settings-row-action-button:active {
   background: var(--press);
-  transform: scale(0.97);
   transition-duration: 0ms;
 }
 
@@ -172,7 +181,7 @@ const actionTestId = computed(() =>
 }
 
 .settings-row-label {
-  font-size: 15px;
+  font-size: var(--ui-title-size);
   font-weight: 500;
   letter-spacing: -0.006em;
 }
@@ -180,11 +189,17 @@ const actionTestId = computed(() =>
 .settings-row-value {
   max-width: 46vw;
   color: var(--text-muted);
-  font-size: 13.5px;
+  font-size: 0.875rem;
   font-weight: 400;
   text-align: right;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.settings-row.is-action .settings-row-value {
+  max-width: none;
+  text-align: start;
+  white-space: normal;
 }
 </style>

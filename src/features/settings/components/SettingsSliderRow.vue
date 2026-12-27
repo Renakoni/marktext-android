@@ -40,11 +40,11 @@ function updateValue(value: string) {
 .settings-slider-row {
   position: relative;
   display: grid;
-  gap: 14px;
+  gap: 2px;
   width: 100%;
   min-width: 0;
   min-height: 76px;
-  padding: 12px 20px 16px;
+  padding: 12px 20px 4px;
   border: 0;
   color: var(--text);
 }
@@ -58,7 +58,7 @@ function updateValue(value: string) {
 
 .settings-slider-label {
   min-width: 0;
-  font-size: 15px;
+  font-size: var(--ui-title-size);
   font-weight: 500;
   line-height: 1.35;
   letter-spacing: -0.006em;
@@ -67,14 +67,16 @@ function updateValue(value: string) {
 
 .settings-slider-value {
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
 .settings-slider {
   width: 100%;
-  accent-color: var(--accent);
+  min-height: var(--touch-target);
+  margin: 0;
+  accent-color: var(--accent-strong);
 }
 
 .settings-slider:focus-visible {

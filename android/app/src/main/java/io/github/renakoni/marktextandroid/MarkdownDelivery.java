@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.json.JSONArray;
@@ -39,25 +40,29 @@ final class MarkdownDelivery {
 
     static MarkdownDelivery prepare(
         Context context, JSONArray documents, MarkdownWriteOptions options, boolean attachImages,
-        Map<String, DocumentGrantPolicy.Entry> linkedGrants, boolean archive
+        Supplier<Map<String, Uri>> linkedImages, boolean archive
     ) throws IOException, JSONException, DocumentReadException {
+        JSONObject first = documents.getJSONObject(0);
+        String firstName = SharePreparation.normalizeSuggestedMarkdownName(first.optString("suggestedName"));
         File directory = SharePreparation.createShareDirectory(context);
         File imports = new File(context.getFilesDir(), AndroidDocumentsPlugin.IMPORTED_IMAGE_DIRECTORY);
         SharePreparation share = new SharePreparation(directory, imports);
-        if (attachImages && linkedGrants != null) {
-            share.includeLinkedImages(context.getContentResolver(), linkedGrants);
+        if (attachImages && linkedImages != null) {
+            share.includeLinkedImages(context.getContentResolver(), linkedImages);
         }
 
-        String firstName = SharePreparation.normalizeSuggestedMarkdownName(documents.getJSONObject(0).optString("suggestedName"));
-        String base = firstName.substring(0, firstName.lastIndexOf('.'));
-        File bundle = new File(directory, (documents.length() == 1 && !base.isEmpty() ? base : "Documents") + ".zip");
+        File bundle = null;
+        if (archive) {
+            String base = firstName.substring(0, firstName.lastIndexOf('.'));
+            bundle = new File(directory, (documents.length() == 1 && !base.isEmpty() ? base : "Documents") + ".zip");
+        }
         ArrayList<Uri> streams = new ArrayList<>();
         Set<String> usedNames = new HashSet<>();
         long totalBytes = 0;
         try (ZipOutputStream zip = archive
             ? new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(bundle))) : null) {
             for (int index = 0; index < documents.length(); index++) {
-                JSONObject document = documents.getJSONObject(index);
+                JSONObject document = index == 0 ? first : documents.getJSONObject(index);
                 String markdown = document.optString("markdown", null);
                 if (markdown == null) throw new JSONException("Markdown content is required");
                 if (attachImages) {
@@ -66,7 +71,8 @@ final class MarkdownDelivery {
                 }
                 byte[] bytes = MarkdownCodec.encode(markdown, options);
                 String name = SharePreparation.uniqueShareFileName(
-                    SharePreparation.normalizeSuggestedMarkdownName(document.optString("suggestedName")), usedNames);
+                    index == 0 ? firstName : SharePreparation.normalizeSuggestedMarkdownName(document.optString("suggestedName")),
+                    usedNames);
                 if (archive) {
                     zip.putNextEntry(new ZipEntry(name));
                     zip.write(bytes);

@@ -50,7 +50,7 @@
 
   /* State */
   --danger: #e4a9aa;
-  --focus-ring: rgba(126, 156, 216, 0.45);
+  --focus-ring: var(--accent-strong);
   --press: rgba(255, 255, 255, 0.08);
   --scrim: rgba(0, 0, 0, 0.6);
 

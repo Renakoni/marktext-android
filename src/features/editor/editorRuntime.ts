@@ -1,6 +1,5 @@
 import type { AppLocale } from '../../lib/i18n'
 import { copyTextToClipboard } from '../../lib/clipboard'
-import { openExternalUrl } from '../../lib/externalLinks'
 import { createLogger } from '../../lib/logger'
 import { isDarkAppTheme, type AppThemeId } from '../settings/themeRuntime'
 import {
@@ -31,6 +30,7 @@ export interface CreateMuyaEditorOptions {
   onJsonChange: (...args: unknown[]) => void
   onSelectionChange?: (...args: unknown[]) => void
   onImageSelectionChange?: (element: HTMLElement | null) => void
+  onReadingLink?: (element: Element) => void
   onFocus: (...args: unknown[]) => void
   onBlur: (...args: unknown[]) => void
   appLocale?: string
@@ -193,6 +193,7 @@ export async function createMuyaEditor({
   onJsonChange,
   onSelectionChange,
   onImageSelectionChange,
+  onReadingLink,
   onFocus,
   onBlur,
   appLocale,
@@ -234,8 +235,9 @@ export async function createMuyaEditor({
     const current = editor
     editor.on('format-click', payload => {
       const { event, formatType, data } = payload as { event: Event; formatType: string; data?: { href?: string } }
-      if (current.isReadOnly && event.isTrusted && formatType === 'link' && data?.href) {
-        void openExternalUrl(data.href)
+      if (current.isReadOnly && !isStale?.() && event.isTrusted && formatType === 'link' &&
+        data?.href && event.target instanceof Element && current.domNode.contains(event.target)) {
+        onReadingLink?.(event.target)
       }
     })
     editor.on('heading-copy-link', event => {

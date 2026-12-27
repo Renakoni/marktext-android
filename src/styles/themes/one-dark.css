@@ -38,14 +38,14 @@
      means more contrast, so it lightens here instead of darkening. */
   --accent: #4773ca;
   --accent-strong: #9dbaf2;
-  --accent-hover: #5d88da;
+  --accent-hover: #3964b4;
   --accent-soft: rgba(77, 120, 204, 0.22);
   --accent-tint-10: rgba(77, 120, 204, 0.14);
   --accent-tint-11: rgba(77, 120, 204, 0.16);
 
   /* State */
   --danger: #eca6ac;
-  --focus-ring: rgba(86, 138, 242, 0.45);
+  --focus-ring: var(--accent-strong);
   --press: rgba(255, 255, 255, 0.08);
   --scrim: rgba(0, 0, 0, 0.6);
 

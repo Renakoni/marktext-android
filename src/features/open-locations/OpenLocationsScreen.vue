@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { useI18n } from '../../lib/i18n'
+import { translateKnownText, useI18n } from '../../lib/i18n'
 import type { CloudAccountState } from '../../lib/cloudDocuments'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     oneDriveState: CloudAccountState | null
     googleDriveState: CloudAccountState | null
@@ -26,12 +26,20 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+
+function accountLabel(account: CloudAccountState | null) {
+  if (!account) return t('cloudBrowser.loading')
+  if (!account.available) return t('openLocations.cloudUnavailable')
+  if (account.connected) return account.accountName || t('openLocations.cloudConnected')
+  return t(props.mode === 'save' ? 'saveAs.cloudSignIn' : 'openLocations.cloudSignIn')
+}
 </script>
 
 <template>
   <div class="open-locations-screen">
     <header class="open-locations-header">
       <button
+        v-if="mode === 'open'"
         type="button"
         class="open-locations-back"
         :aria-label="t('openLocations.back')"
@@ -51,6 +59,9 @@ const { t } = useI18n()
       <h1 id="open-locations-title" class="open-locations-title">
         {{ mode === 'save' ? t('saveAs.title') : t('openLocations.title') }}
       </h1>
+      <button v-if="mode === 'save'" class="open-locations-cancel" type="button" @click="emit('back')">
+        {{ t('saveAs.cancel') }}
+      </button>
     </header>
 
     <div class="open-locations-list">
@@ -63,7 +74,9 @@ const { t } = useI18n()
         </span>
         <span class="open-location-text">
           <span class="open-location-label">{{ t('openLocations.thisPhone') }}</span>
-          <span class="open-location-subtitle">{{ t('openLocations.thisPhoneSubtitle') }}</span>
+          <span class="open-location-subtitle">
+            {{ t(mode === 'save' ? 'saveAs.thisPhone' : 'openLocations.thisPhoneSubtitle') }}
+          </span>
         </span>
       </button>
 
@@ -71,7 +84,7 @@ const { t } = useI18n()
         <button
           type="button"
           class="open-location-row"
-          :disabled="oneDriveState !== null && !oneDriveState.available"
+          :disabled="!oneDriveState?.available"
           @click="emit('openOneDrive')"
         >
           <span class="open-location-icon" aria-hidden="true">
@@ -86,16 +99,8 @@ const { t } = useI18n()
             </svg>
           </span>
           <span class="open-location-text">
-            <span class="open-location-label">OneDrive</span>
-            <span class="open-location-subtitle">
-              <template v-if="oneDriveState === null">…</template>
-              <template v-else-if="!oneDriveState.available">{{ t('openLocations.cloudUnavailable') }}</template>
-              <template v-else-if="oneDriveState.connected && oneDriveState.accountName">
-                {{ oneDriveState.accountName }}
-              </template>
-              <template v-else-if="oneDriveState.connected">{{ t('openLocations.cloudConnected') }}</template>
-              <template v-else>{{ t('openLocations.cloudSignIn') }}</template>
-            </span>
+            <span id="open-onedrive" class="open-location-label">OneDrive</span>
+            <bdi class="open-location-subtitle">{{ accountLabel(oneDriveState) }}</bdi>
           </span>
         </button>
         <button
@@ -103,6 +108,7 @@ const { t } = useI18n()
           type="button"
           class="open-location-signout"
           :aria-label="t('cloudBrowser.disconnect')"
+          aria-describedby="open-onedrive"
           @click="emit('disconnectOneDrive')"
         >
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
@@ -122,7 +128,7 @@ const { t } = useI18n()
         <button
           type="button"
           class="open-location-row"
-          :disabled="(googleDriveState !== null && !googleDriveState.available) || googleDriveBusy !== null"
+          :disabled="!googleDriveState?.available || googleDriveBusy !== null"
           @click="emit('openGoogleDrive')"
         >
           <span class="open-location-icon" aria-hidden="true">
@@ -137,18 +143,12 @@ const { t } = useI18n()
             </svg>
           </span>
           <span class="open-location-text">
-            <span class="open-location-label">Google Drive</span>
-            <span class="open-location-subtitle">
+            <span id="open-google-drive" class="open-location-label">Google Drive</span>
+            <span class="open-location-subtitle" aria-live="polite">
               <template v-if="googleDriveBusy === 'connecting'">{{ t('openLocations.cloudConnecting') }}</template>
               <template v-else-if="googleDriveBusy === 'completing'">{{ t('cloudBrowser.completing') }}</template>
               <template v-else-if="googleDriveBusy === 'opening'">{{ t('openLocations.cloudOpening') }}</template>
-              <template v-else-if="googleDriveState === null">…</template>
-              <template v-else-if="!googleDriveState.available">{{ t('openLocations.cloudUnavailable') }}</template>
-              <template v-else-if="googleDriveState.connected && googleDriveState.accountName">
-                {{ googleDriveState.accountName }}
-              </template>
-              <template v-else-if="googleDriveState.connected">{{ t('openLocations.cloudConnected') }}</template>
-              <template v-else>{{ t('openLocations.cloudSignIn') }}</template>
+              <bdi v-else>{{ accountLabel(googleDriveState) }}</bdi>
             </span>
           </span>
         </button>
@@ -159,6 +159,7 @@ const { t } = useI18n()
           type="button"
           class="open-location-signout"
           :aria-label="t('cloudBrowser.disconnect')"
+          aria-describedby="open-google-drive"
           @click="emit('disconnectGoogleDrive')"
         >
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
@@ -174,7 +175,7 @@ const { t } = useI18n()
         </button>
       </div>
 
-      <p v-if="notice" class="open-locations-notice" role="alert">{{ notice }}</p>
+      <p v-if="notice" class="open-locations-notice" role="alert">{{ translateKnownText(notice) }}</p>
     </div>
   </div>
 </template>
@@ -184,6 +185,10 @@ const { t } = useI18n()
   display: flex;
   flex-direction: column;
   height: 100%;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  overflow-wrap: anywhere;
   color: var(--text);
 }
 
@@ -197,8 +202,8 @@ const { t } = useI18n()
 .open-locations-back {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: var(--touch-target);
+  height: var(--touch-target);
   border: none;
   background: none;
   color: var(--text);
@@ -210,15 +215,29 @@ const { t } = useI18n()
 }
 
 .open-locations-title {
-  margin: 0;
-  font-size: 22px;
+  margin: 0 auto 0 0;
+  font-size: 1.375rem;
   font-weight: 700;
+}
+
+.open-locations-title:first-child {
+  margin-inline-start: 20px;
+}
+
+.open-locations-cancel {
+  min-height: var(--touch-target);
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  color: var(--accent-strong);
+  font: inherit;
 }
 
 .open-locations-list {
   display: flex;
   flex-direction: column;
-  padding: 8px 12px;
+  overflow-y: auto;
+  padding: 8px 12px calc(12px + env(safe-area-inset-bottom, 0px));
   gap: 4px;
 }
 
@@ -233,6 +252,8 @@ const { t } = useI18n()
   color: var(--text);
   text-align: start;
   width: 100%;
+  min-width: 0;
+  flex-shrink: 0;
 }
 
 .open-location-row:active {
@@ -240,7 +261,11 @@ const { t } = useI18n()
 }
 
 .open-location-row:disabled {
-  opacity: 0.5;
+  color: var(--text-muted);
+}
+
+.open-location-row:disabled .open-location-icon {
+  color: inherit;
 }
 
 .open-location-icon {
@@ -258,33 +283,32 @@ const { t } = useI18n()
 }
 
 .open-location-label {
-  font-size: 16px;
+  font-size: var(--ui-title-size);
   font-weight: 600;
 }
 
 .open-location-subtitle {
-  font-size: 13px;
+  font-size: 0.875rem;
   color: var(--text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.45;
 }
 
 .open-location-row-group {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 4px;
 }
 
 .open-location-row-group .open-location-row {
-  min-width: 0;
+  flex: 1;
 }
 
 .open-location-signout {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: var(--touch-target);
+  height: var(--touch-target);
   border: none;
   background: none;
   color: var(--text-muted);
@@ -298,7 +322,7 @@ const { t } = useI18n()
 
 .open-locations-notice {
   margin: 8px 12px 0;
-  font-size: 13px;
+  font-size: 0.875rem;
   color: var(--text-muted);
 }
 </style>

@@ -59,7 +59,8 @@ async function startDownload(page: Page) {
   await delayRead(page, 'readCloudDocument')
   await page.getByRole('button', { name: /OneDrive/ }).click()
   await page.getByRole('button', { name: /Slow.md/ }).click()
-  await expect(page.getByText('Slow.md …')).toBeVisible()
+  await expect(page.getByRole('button', { name: /Slow.md/ }).getByRole('status'))
+    .toHaveText('Opening the picked document…')
 }
 
 test('a late OneDrive download cannot replace a newly edited draft or update Recents', async ({ page }) => {

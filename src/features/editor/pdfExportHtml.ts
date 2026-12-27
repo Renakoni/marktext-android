@@ -1,8 +1,3 @@
-import {
-  ensureAndroidImageResolver,
-  getMarkTextImageExportFileSource,
-  getImportedAndroidImageDirectory,
-} from '../../lib/androidImages'
 import type { MuyaEditor } from './editorRuntime'
 
 // Print CSS appended to Muya's export document. Page geometry lives in
@@ -100,32 +95,13 @@ export async function renderMarkdownToPdfExportHtml({
   textDirection,
   muya,
 }: RenderPdfExportHtmlOptions) {
-  await ensureAndroidImageResolver()
-  const imageDirectory = getImportedAndroidImageDirectory()
   const { MarkdownToHtml } = await import('@muyajs/core')
-  const sources = new Map<string, string>()
-  const html = await new MarkdownToHtml(markdown, muya ?? undefined).generate({
+  return new MarkdownToHtml(markdown, muya ?? undefined).generate({
     title,
-    resolveImageSource: source => {
-      const resolved = getMarkTextImageExportFileSource(source, imageDirectory)
-      if (resolved) sources.set(resolved, source)
-      return resolved
-    },
+    // Pass the managed identity directly. Only the print client resolves it
+    // against the import directory or the current Android image grants.
+    resolveImageSource: source => 'https://print.marktext.invalid/image/' + encodeURIComponent(source),
     extraCSS: PDF_EXPORT_PRINT_CSS,
     dir: textDirection === 'rtl' ? 'rtl' : undefined,
-  })
-  if (!sources.size) return html
-
-  // Keep the original source identity for the native grant check. Rewriting
-  // only resolved img attributes in an inert body leaves links, examples,
-  // diagrams and the inlined font styles alone.
-  return html.replace(/<body>([\s\S]*)<\/body>/, (_, body: string) => {
-    const template = document.createElement('template')
-    template.innerHTML = body
-    for (const image of template.content.querySelectorAll('img[src]')) {
-      const source = sources.get(image.getAttribute('src')!)
-      if (source) image.setAttribute('src', 'https://print.marktext.invalid/image/' + encodeURIComponent(source))
-    }
-    return `<body>${template.innerHTML}</body>`
   })
 }

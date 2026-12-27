@@ -27,7 +27,7 @@
   --accent-tint-11: rgba(0, 116, 112, 0.12);
 
   --danger: #9d3a43;
-  --focus-ring: rgba(0, 94, 93, 0.75);
+  --focus-ring: var(--accent-strong);
   --press: rgba(16, 94, 101, 0.09);
   --scrim: rgba(16, 48, 58, 0.38);
 

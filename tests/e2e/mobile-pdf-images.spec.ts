@@ -11,15 +11,23 @@ test('PDF export resolves only app image sources and keeps code examples literal
     '# Image export',
     '![copied](' + local + ')',
     '![linked](' + linked + ')',
+    '![external](https://offline.invalid/remote.png)',
     '`' + local + '`',
     '<img alt="html" src="' + linked + '" onload="void 0">',
     '<img alt="other" src="content://media/unlinked">',
     '<a href="' + local + '">sample</a>',
   ].join('\n\n')
+  const requests: string[] = []
+  await page.route(/^https:\/\/(offline|print\.marktext)\.invalid\//, route => {
+    requests.push(route.request().url())
+    return route.abort()
+  })
   await openLocalDraft(page, { id: 'print-images', markdown, title: /Image export/ })
   await page.getByTestId('editor-menu-button').click()
+  requests.length = 0
   await page.getByTestId('export-pdf-button').click()
   const html = await page.waitForFunction(() => (window as unknown as MockCapacitorWindow).__lastAndroidPdfHtml)
+  expect(requests).toEqual([])
   const output = await html.evaluate(value => {
     const doc = new DOMParser().parseFromString(value ?? '', 'text/html')
     return {
@@ -32,6 +40,7 @@ test('PDF export resolves only app image sources and keeps code examples literal
   expect(output.images).toEqual([
     ['copied', printImage(local)],
     ['linked', printImage(linked)],
+    ['external', 'https://offline.invalid/remote.png'],
     ['html', printImage(linked)],
     ['other', null],
   ])

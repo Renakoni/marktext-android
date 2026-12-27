@@ -81,29 +81,6 @@ export function resolveMarkTextImageSource(
   return Capacitor.convertFileSrc(`${directory.fileUri.replace(/\/+$/, '')}/${encodeURIComponent(fileName)}`)
 }
 
-// Muya's export resolver accepts file and content URIs. PDF delivery maps
-// these back to managed sources before handing the HTML to the native printer.
-export function getMarkTextImageExportFileSource(
-  source: string,
-  directory: ImportedAndroidImageDirectory | null,
-) {
-  const androidUri = getMarkTextAndroidImageUri(source)
-  if (androidUri) {
-    return androidUri
-  }
-
-  if (!directory) {
-    return null
-  }
-
-  const fileName = getMarkTextLocalImageFileName(source)
-  if (!fileName) {
-    return null
-  }
-
-  return `${directory.fileUri.replace(/\/+$/, '')}/${encodeURIComponent(fileName)}`
-}
-
 export function getImportedAndroidImageDirectory() {
   return imageDirectory
 }
@@ -148,10 +125,7 @@ export async function cleanupImportedAndroidImages(
   managedFileNames: readonly string[],
 ) {
   ensureAndroidImagesAvailable()
-  const result = await AndroidDocuments.cleanupImportedImages({
-    referencedFileNames: [...new Set(referencedFileNames)],
-    managedFileNames: [...new Set(managedFileNames)],
-  })
+  const result = await AndroidDocuments.cleanupImportedImages({ referencedFileNames, managedFileNames })
   return {
     ...normalizeStorageStats(result),
     removedFileCount: normalizeCount(result.removedFileCount),

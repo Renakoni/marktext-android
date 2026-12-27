@@ -89,6 +89,11 @@ describe('getLinkInfo — html_tag <a href=…>', () => {
 });
 
 describe('getLinkInfo — guards', () => {
+    it('keeps an empty href from resolving to the current page', () => {
+        const el = makeEl('a', { raw: '<a href="">link</a>' }, { href: '' });
+        expect(getLinkInfo(el)?.href).toBeNull();
+    });
+
     it('returns null when the element has no data-raw (not a recognized link rendering)', () => {
         const el = document.createElement('span');
         expect(getLinkInfo(el)).toBeNull();

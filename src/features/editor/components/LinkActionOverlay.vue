@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { getEditorViewport } from '../editorViewport'
-import { computeSelectionToolbarPlacement } from '../selectionToolbar'
+import { getEditorViewport, intersectsEditorViewport, observeEditorViewport } from '../editorViewport'
+import { computeSelectionToolbarPlacement, getDomSelectionSnapshot } from '../selectionToolbar'
+import { openExternalUrl } from '../../../lib/externalLinks'
 import { LINK_WRAPPER_SELECTOR, getOpenableLinkTarget, readLinkWrapperHref } from '../linkTargets'
 import { copyTextToClipboard } from '../../../lib/clipboard'
 import { useI18n } from '../../../lib/i18n'
@@ -16,136 +17,103 @@ const props = defineProps<{
   caretSession: boolean
   // The stable editor containment root (Muya replaces the inner host on init).
   host: HTMLElement | null
-  // The `linkPopup` editing setting: the whole affordance is opt-out.
+  // The linkPopup preference applies only to automatic caret actions.
   enabled: boolean
 }>()
 
-const emit = defineEmits<{
-  open: [href: string]
-}>()
+interface LinkHit {
+  element: HTMLElement
+  target: string
+}
 
 const { t } = useI18n()
-
 const visible = ref(false)
-const href = ref('')
 const left = ref(0)
 const top = ref(0)
 const placement = ref<'above' | 'below'>('above')
 const overlayElement = ref<HTMLElement | null>(null)
 const pressedId = ref<'open' | 'copy' | null>(null)
-// After Copy, the button confirms in place for a moment instead of relying on
-// a global toast — self-contained, honest, and does not clobber the save-state
-// line. Reset on any move that hides the overlay.
-const copied = ref(false)
-let copiedTimer: number | null = null
-
-// First placement pass runs before the bar has rendered; the update loop
-// re-measures the real element as soon as it is visible.
-const FALLBACK_OVERLAY_SIZE = { width: 99, height: 52 }
+const copyResult = ref<'copied' | 'failed' | null>(null)
+const openFailed = ref(false)
+let copyTimer: number | null = null
 let frameId: number | null = null
+let shown: LinkHit | null = null
+let opening: LinkHit | null = null
+// A failed reading tap or modifier click needs a copy action even when the
+// user has opted out of the automatic editing popup.
+let fallback: LinkHit | null = null
 
-function clearCopiedFeedback() {
-  copied.value = false
-  if (copiedTimer !== null) {
-    window.clearTimeout(copiedTimer)
-    copiedTimer = null
+function clearCopyResult() {
+  copyResult.value = null
+  if (copyTimer !== null) {
+    window.clearTimeout(copyTimer)
+    copyTimer = null
   }
 }
 
 function hide() {
-  if (visible.value) {
-    visible.value = false
-  }
-  clearCopiedFeedback()
+  visible.value = false
+  shown = fallback = null
+  pressedId.value = null
+  openFailed.value = false
+  clearCopyResult()
 }
 
-// The Muya link wrapper closest to the collapsed caret, only when the caret is
-// a plain caret (no selection) sitting inside the editor. A text selection or a
-// caret session belongs to the selection toolbar, not here.
-function resolveCaretLinkTarget(): { element: HTMLElement; target: string } | null {
-  const host = props.host
-  if (!host) {
+function resolveLink(node: Element | null): LinkHit | null {
+  const element = node?.closest<HTMLElement>(LINK_WRAPPER_SELECTOR + ', a[href]')
+  if (!props.editorReady || props.suspended || !element?.isConnected || !props.host?.contains(element)) {
     return null
   }
+  const target = getOpenableLinkTarget(readLinkWrapperHref(element))
+  return target ? { element, target } : null
+}
 
+function sameLink(a: LinkHit, b: LinkHit | null) {
+  return a.element === b?.element && a.target === b.target
+}
+
+function currentLink() {
   const selection = document.getSelection()
-  if (!selection || selection.rangeCount === 0 || !selection.isCollapsed) {
-    return null
-  }
-
-  const anchor = selection.anchorNode
-  if (!anchor || !host.contains(anchor)) {
-    return null
-  }
-
-  const element = anchor instanceof Element ? anchor : anchor.parentElement
-  const wrapper = element?.closest<HTMLElement>(LINK_WRAPPER_SELECTOR) ?? null
-  if (!wrapper || !host.contains(wrapper)) {
-    return null
-  }
-
-  const target = getOpenableLinkTarget(readLinkWrapperHref(wrapper))
-  return target ? { element: wrapper, target } : null
+  if (props.caretSession || selection?.isCollapsed === false) return null
+  if (fallback) return sameLink(fallback, resolveLink(fallback.element)) ? fallback : null
+  const node = selection?.anchorNode
+  if (!props.enabled || !node) return null
+  return resolveLink(node instanceof Element ? node : node.parentElement)
 }
 
 function updateFromSelection() {
-  if (!props.enabled || !props.editorReady || props.suspended || props.caretSession) {
+  const hit = currentLink()
+  if (!hit || !props.host) {
     hide()
     return
   }
 
-  const resolved = resolveCaretLinkTarget()
-  if (!resolved || !props.host) {
+  const viewport = getEditorViewport(props.host)
+  const rect = fallback
+    ? hit.element.getBoundingClientRect()
+    : getDomSelectionSnapshot(props.host)?.rect
+  if (!rect || !intersectsEditorViewport(rect, viewport)) {
     hide()
     return
   }
 
-  const rect = resolved.element.getBoundingClientRect()
-  if (rect.width === 0 && rect.height === 0) {
-    hide()
-    return
-  }
-
-  if (href.value !== resolved.target) {
-    // Moving to a different link cancels any lingering "Copied" state.
-    clearCopiedFeedback()
-    href.value = resolved.target
+  if (!shown || !sameLink(shown, hit)) {
+    clearCopyResult()
+    openFailed.value = Boolean(fallback)
+    shown = hit
   }
 
   const box = overlayElement.value
     ? { width: overlayElement.value.offsetWidth, height: overlayElement.value.offsetHeight }
-    : FALLBACK_OVERLAY_SIZE
-  const placed = computeSelectionToolbarPlacement(
-    {
-      left: rect.left,
-      top: rect.top,
-      right: rect.right,
-      bottom: rect.bottom,
-      width: rect.width,
-      height: rect.height,
-    },
-    box,
-    getEditorViewport(props.host),
-  )
+    : { width: 109, height: 54 }
+  const placed = computeSelectionToolbarPlacement(rect, box, viewport)
   left.value = placed.left
   top.value = placed.top
   placement.value = placed.placement
-
   if (!visible.value) {
     visible.value = true
-    void nextFramePlacement()
+    scheduleUpdate()
   }
-}
-
-// Re-measure once the real bar exists so a wide URL label cannot push it off
-// screen (mirrors the selection toolbar's post-show pass).
-function nextFramePlacement(): Promise<void> {
-  return new Promise(resolve => {
-    window.requestAnimationFrame(() => {
-      updateFromSelection()
-      resolve()
-    })
-  })
 }
 
 function scheduleUpdate() {
@@ -178,40 +146,62 @@ function releasedInside(event: TouchEvent) {
   )
 }
 
-function openLink() {
-  if (href.value) {
-    emit('open', href.value)
+async function launch(hit: LinkHit, direct: boolean) {
+  if (opening && sameLink(opening, hit)) return
+  opening = hit
+  const opened = await openExternalUrl(hit.target)
+  if (opening !== hit) return
+  opening = null
+  if (!sameLink(hit, resolveLink(hit.element))) return
+  if (opened) {
+    if (fallback) hide()
+    openFailed.value = false
+    return
+  }
+
+  if (direct) {
+    fallback = hit
+  } else if (hit !== shown || !sameLink(hit, currentLink())) {
+    return
+  }
+  openFailed.value = true
+  scheduleUpdate()
+}
+
+function followLink(element: Element) {
+  const hit = resolveLink(element)
+  if (hit) void launch(hit, true)
+}
+
+defineExpose({ followLink })
+
+function openLink(event: MouseEvent | TouchEvent) {
+  if (event.isTrusted && shown && sameLink(shown, currentLink())) {
+    void launch(shown, false)
   }
 }
 
 async function copyLink() {
-  const target = href.value
-  if (!target) {
-    return
-  }
+  const hit = shown
+  if (!hit || !sameLink(hit, currentLink())) return
+  const written = await copyTextToClipboard(hit.target)
+  // A second occurrence of the same URL has its own feedback.
+  if (hit !== shown || !sameLink(hit, currentLink())) return
+  clearCopyResult()
+  copyResult.value = written ? 'copied' : 'failed'
+  copyTimer = window.setTimeout(clearCopyResult, 1800)
+}
 
-  const written = await copyTextToClipboard(target)
-  // Confirm ONLY after a real write, and only if the overlay is still showing
-  // the same link: during the await the caret may have moved to another link
-  // or left entirely, and a stale success must never light up a new target.
-  if (!written || !visible.value || href.value !== target) {
-    return
-  }
-
-  copied.value = true
-  if (copiedTimer !== null) {
-    window.clearTimeout(copiedTimer)
-  }
-  copiedTimer = window.setTimeout(() => {
-    copied.value = false
-    copiedTimer = null
-  }, 1500)
+function dismissFallback(event: Event) {
+  if (event.target instanceof Node && overlayElement.value?.contains(event.target)) return
+  opening = null
+  if (fallback) hide()
 }
 
 function openFromTouch(event: TouchEvent) {
   pressedId.value = null
   if (releasedInside(event)) {
-    openLink()
+    openLink(event)
   }
 }
 
@@ -222,33 +212,42 @@ function copyFromTouch(event: TouchEvent) {
   }
 }
 
+watch(() => props.host, (host, _, onCleanup) => {
+  if (host) onCleanup(observeEditorViewport(host, scheduleUpdate))
+}, { immediate: true })
+
 onMounted(() => {
+  document.addEventListener('pointerdown', dismissFallback, true)
+  document.addEventListener('keydown', dismissFallback, true)
   document.addEventListener('selectionchange', scheduleUpdate)
   document.addEventListener('scroll', scheduleUpdate, { capture: true, passive: true })
-  window.addEventListener('resize', scheduleUpdate)
-  window.visualViewport?.addEventListener('resize', scheduleUpdate)
-  window.visualViewport?.addEventListener('scroll', scheduleUpdate)
   scheduleUpdate()
 })
 
 onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', dismissFallback, true)
+  document.removeEventListener('keydown', dismissFallback, true)
   document.removeEventListener('selectionchange', scheduleUpdate)
   document.removeEventListener('scroll', scheduleUpdate, { capture: true })
-  window.removeEventListener('resize', scheduleUpdate)
-  window.visualViewport?.removeEventListener('resize', scheduleUpdate)
-  window.visualViewport?.removeEventListener('scroll', scheduleUpdate)
   if (frameId !== null) {
     window.cancelAnimationFrame(frameId)
     frameId = null
   }
-  clearCopiedFeedback()
+  opening = null
+  hide()
 })
 
 watch(
   () =>
     [props.editorReady, props.suspended, props.caretSession, props.host, props.enabled] as const,
-  scheduleUpdate,
+  () => {
+    opening = null
+    hide()
+    scheduleUpdate()
+  },
 )
+
+watch([openFailed, copyResult], scheduleUpdate)
 </script>
 
 <template>
@@ -264,6 +263,14 @@ watch(
     @touchstart.prevent
     @mousedown.prevent
   >
+    <span
+      v-if="copyResult === 'failed' || openFailed"
+      class="link-action-status"
+      role="status"
+      data-testid="link-action-status"
+    >
+      {{ copyResult === 'failed' ? t('editor.link.copyFailed') : t('editor.link.openFailed') }}
+    </span>
     <button
       class="link-action-button"
       :class="{ 'is-pressed': pressedId === 'open' }"
@@ -284,10 +291,10 @@ watch(
     </button>
     <button
       class="link-action-button"
-      :class="{ 'is-pressed': pressedId === 'copy' }"
+      :class="{ 'is-pressed': pressedId === 'copy', 'has-label': openFailed }"
       type="button"
-      :aria-label="copied ? t('editor.link.copied') : t('editor.link.copy')"
-      :title="copied ? t('editor.link.copied') : t('editor.link.copy')"
+      :aria-label="copyResult === 'copied' ? t('editor.link.copied') : t('editor.link.copy')"
+      :title="copyResult === 'copied' ? t('editor.link.copied') : t('editor.link.copy')"
       data-testid="link-action-copy"
       @touchstart="pressedId = 'copy'"
       @touchcancel="pressedId = null"
@@ -295,7 +302,7 @@ watch(
       @click="copyLink"
     >
       <svg
-        v-if="copied"
+        v-if="copyResult === 'copied'"
         class="link-action-icon link-action-icon-check"
         viewBox="0 0 24 24"
         aria-hidden="true"
@@ -306,6 +313,7 @@ watch(
         <rect x="9" y="8" width="10" height="12" rx="2" />
         <path d="M5 16V6a2 2 0 0 1 2-2h8" />
       </svg>
+      <span v-if="openFailed">{{ copyResult === 'copied' ? t('editor.link.copied') : t('editor.link.copy') }}</span>
     </button>
   </div>
 </template>
@@ -317,7 +325,8 @@ watch(
   display: flex;
   align-items: center;
   gap: 3px;
-  padding: 4px;
+  max-width: calc(100vw - 16px);
+  padding: 2px 4px;
   border: var(--hairline) solid var(--float-border-color);
   border-radius: var(--radius);
   background: var(--surface-raised);
@@ -335,12 +344,21 @@ watch(
   }
 }
 
+.link-action-status {
+  max-width: 14em;
+  padding-inline: 8px;
+  color: var(--text);
+  font-size: 0.875rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
 .link-action-button {
   display: grid;
   place-items: center;
   flex: none;
-  width: 44px;
-  min-height: 44px;
+  width: var(--touch-target);
+  min-height: var(--touch-target);
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
@@ -348,6 +366,17 @@ watch(
   color: var(--text);
   touch-action: manipulation;
   transition: background-color var(--dur-standard) var(--ease-out);
+}
+
+.link-action-button.has-label {
+  display: flex;
+  gap: 6px;
+  width: auto;
+  max-width: 45%;
+  padding-inline: 8px;
+  font-size: 0.875rem;
+  color: var(--accent-strong);
+  overflow-wrap: anywhere;
 }
 
 .link-action-button:active,

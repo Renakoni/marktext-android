@@ -123,7 +123,7 @@ const { t } = useI18n()
 
 .editor-failure-retry {
   margin-top: 2px;
-  min-height: 44px;
+  min-height: var(--touch-target);
   padding: 0 26px;
   border: 0;
   border-radius: var(--radius);
@@ -134,13 +134,11 @@ const { t } = useI18n()
   font-weight: 600;
   box-shadow: var(--shadow-accent);
   touch-action: manipulation;
-  transition:
-    background-color var(--dur-standard) var(--ease-out),
-    transform var(--dur-standard) var(--ease-out);
+  transition: background-color var(--dur-standard) var(--ease-out);
 }
 
 .editor-failure-retry:active {
-  transform: scale(0.98);
+  box-shadow: none;
   transition-duration: 0ms;
 }
 
@@ -150,7 +148,7 @@ const { t } = useI18n()
 }
 
 .editor-failure-back {
-  min-height: 44px;
+  min-height: var(--touch-target);
   padding: 0 12px;
   border: 0;
   border-radius: var(--radius-sm);

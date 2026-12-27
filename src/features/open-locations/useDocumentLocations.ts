@@ -1,4 +1,4 @@
-import { nextTick, onBeforeUnmount, ref, useTemplateRef, watch, type Ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch, type Ref } from 'vue'
 import {
   createAndroidMarkdownDocument,
   getAndroidDocumentErrorCode,
@@ -21,7 +21,11 @@ import type { AppScreen } from '../../lib/appExitDecisions'
 import { createLogger } from '../../lib/logger'
 import { useModalFocus } from '../../lib/modalFocus'
 import { openAndroidMarkdownDocumentWorkflow } from '../android-documents/androidDocumentOpenWorkflow'
-import { createRoutedCloudDocument, toOpenedDocumentFromCloud } from '../cloud-documents/cloudDocumentBridge'
+import {
+  createRoutedCloudDocument,
+  toOpenedDocumentFromCloud,
+  type RoutedDocument,
+} from '../cloud-documents/cloudDocumentBridge'
 import type { createDocumentSession, DocumentOpenRequest } from '../document-session/documentSession'
 import type { AndroidMarkdownSettings, MarkdownEncoding } from '../settings/advancedSettings'
 
@@ -31,6 +35,11 @@ interface LocationOptions {
   androidMarkdownSettings: Ref<AndroidMarkdownSettings>
   documentSession: ReturnType<typeof createDocumentSession>
   acceptAndroidDocument(request: DocumentOpenRequest, document: OpenedAndroidDocument): Promise<void>
+}
+
+// The breadcrumb is a label for Recents. Only the provider's id selects the file.
+function withFolderHint(document: RoutedDocument, folderPath?: string) {
+  return folderPath ? { ...document, pathHint: `${folderPath}/${document.displayName}` } : document
 }
 
 export function useDocumentLocations({
@@ -71,6 +80,7 @@ export function useDocumentLocations({
 
     async function refresh() {
       const request = ++generation
+      state.value = null
       let next: CloudAccountState = { connected: false, available: false, accountName: null, accountSession: null }
       try {
         if (isCloudDocumentAccessAvailable()) next = await getCloudAccountState(provider)
@@ -102,14 +112,21 @@ export function useDocumentLocations({
   const cloudBrowserError = ref<string | null>(null)
   const cloudBrowserEntries = ref<CloudFolderEntry[]>([])
   const cloudBrowserPath = ref<{ id: string; name: string }[]>([])
+  const oneDriveFolderPath = computed(() => cloudBrowserPath.value.map(folder => folder.name).join('/'))
   const cloudOpeningFileId = ref<string | null>(null)
+
+  const openLocationsNotice = ref<string | null>(null)
+
+  function refreshAccounts() {
+    openLocationsNotice.value = null
+    void oneDrive.refresh()
+    void googleDrive.refresh()
+  }
 
   function showOpenLocations() {
     homeNotice.value = null
-    openLocationsNotice.value = null
     currentScreen.value = 'open-locations'
-    void oneDrive.refresh()
-    void googleDrive.refresh()
+    refreshAccounts()
   }
 
   // Guards stale async listings: only the newest request may touch the UI
@@ -167,18 +184,11 @@ export function useDocumentLocations({
     }
   }
 
-  async function showCloudBrowser() {
+  function showCloudBrowser() {
     currentScreen.value = 'cloud-browser'
     cloudBrowserPath.value = []
     cloudBrowserEntries.value = []
     cloudBrowserError.value = null
-    // Wait for the account state when it has not resolved yet, so a signed-in
-    // user entering quickly is not stranded on an empty, never-loaded list.
-    if (oneDriveAccountState.value === null) {
-      const generation = ++cloudBrowserRequestGeneration
-      await oneDrive.refresh()
-      if (generation !== cloudBrowserRequestGeneration) return
-    }
     if (oneDriveAccountState.value?.connected) {
       void loadCloudFolder()
     }
@@ -244,8 +254,10 @@ export function useDocumentLocations({
     try {
       const session = oneDriveAccountState.value?.accountSession
       if (!session) return
+      const folderPath = oneDriveFolderPath.value
       const content = await readCloudDocument('onedrive', entry.id, androidMarkdownSettings.value, session)
-      await acceptAndroidDocument(request, toOpenedDocumentFromCloud('onedrive', content))
+      const document = withFolderHint(toOpenedDocumentFromCloud('onedrive', content), folderPath)
+      await acceptAndroidDocument(request, document)
     } catch (error) {
       if (!request.isCurrent()) return
       reportOneDriveFailure(error)
@@ -270,23 +282,16 @@ export function useDocumentLocations({
     googleDriveBusy.value = null
   }
 
-  const openLocationsNotice = ref<string | null>(null)
-
   // Every pick is one browser round trip (sign-in and picking are the same
   // authorization flow), so connected or not, the row starts the same trip.
   async function handleOpenGoogleDrive() {
     if (googleDriveBusy.value !== null) {
       return
     }
-    // Lock BEFORE the first await: a second tap during the account-state
-    // refresh would otherwise start a competing browser flow whose fresh
-    // OAuth state clobbers the first one's pending record.
     googleDriveBusy.value = 'connecting'
     const request = documentSession.beginOpen()
     openLocationsNotice.value = null
     try {
-      if (googleDriveAccountState.value === null) await googleDrive.refresh()
-      if (!request.isCurrent() || !googleDriveAccountState.value?.available) return
       const result = await auth.connect('googledrive', 'document', () => {
         googleDriveBusy.value = 'completing'
       })
@@ -340,8 +345,7 @@ export function useDocumentLocations({
         resolve(choice)
       }
       currentScreen.value = 'save-locations'
-      void oneDrive.refresh()
-      void googleDrive.refresh()
+      refreshAccounts()
     })
   }
 
@@ -374,7 +378,7 @@ export function useDocumentLocations({
   }
 
   const cloudBrowserSaveModeActive = ref(false)
-  type CloudFolder = { folderId: string; accountSession: string }
+  type CloudFolder = { folderId: string; accountSession: string; folderPath?: string }
   let oneDriveSaveFolderResolver: ((folder: CloudFolder | null) => void) | null = null
 
   function pickOneDriveSaveFolder(): Promise<CloudFolder | null> {
@@ -385,7 +389,7 @@ export function useDocumentLocations({
         resolve(folder)
       }
       cloudBrowserSaveModeActive.value = true
-      void showCloudBrowser()
+      showCloudBrowser()
     })
   }
 
@@ -394,6 +398,7 @@ export function useDocumentLocations({
     if (!session || cloudBrowserLoading.value || cloudBrowserError.value) return
     oneDriveSaveFolderResolver?.({
       folderId: cloudBrowserPath.value.at(-1)?.id ?? '',
+      folderPath: oneDriveFolderPath.value,
       accountSession: session,
     })
   }
@@ -445,11 +450,13 @@ export function useDocumentLocations({
   const { onModalKeydown: onSaveDestinationScreenKeydown } = useModalFocus({
     root: saveDestinationScreen,
     initialFocus: () => saveDestinationScreen.value,
+    onEscape: () => chooseSaveDestination(null),
   })
   const oneDriveSaveScreen = useTemplateRef<HTMLElement>('oneDriveSaveScreen')
   const { onModalKeydown: onOneDriveSaveScreenKeydown } = useModalFocus({
     root: oneDriveSaveScreen,
     initialFocus: () => oneDriveSaveScreen.value,
+    onEscape: cancelOneDriveSaveFolderPick,
   })
 
   /**
@@ -502,9 +509,10 @@ export function useDocumentLocations({
         return { canceled: true as const }
       }
       cloudSaveInProgress.value = destination
-      return await createRoutedCloudDocument(destination, folder.folderId, name, markdown, {
+      const document = await createRoutedCloudDocument(destination, folder.folderId, name, markdown, {
         ...options, accountSession: folder.accountSession,
       })
+      return withFolderHint(document, folder.folderPath)
     } finally {
       cloudSaveInProgress.value = null
       cloudBrowserSaveModeActive.value = false

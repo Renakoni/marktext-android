@@ -3,9 +3,8 @@ package io.github.renakoni.marktextandroid;
 import java.io.IOException;
 
 /**
- * Writes bytes to an already-granted Storage Access Framework document with
- * all-or-nothing intent: a mid-write failure must never leave the user's real
- * file truncated or half-written.
+ * Writes to an already-granted Storage Access Framework document with
+ * best-effort rollback on provider failure.
  *
  * <p>SAF offers no atomic replace for a bare document URI — the app holds only
  * a single-document grant (no parent tree), and {@code renameDocument} cannot
@@ -16,7 +15,7 @@ import java.io.IOException;
  *   <li>back up the existing bytes BEFORE anything is truncated,</li>
  *   <li>truncate + write the new bytes, fsync, and verify the written length,</li>
  *   <li>on ANY failure, tell the provider to discard the partial write and
- *       restore the backup so the file is never left empty.</li>
+ *       attempt to restore the backup.</li>
  * </ol>
  *
  * <p>All provider I/O is behind {@link DocumentIo}, so this algorithm is unit
@@ -80,15 +79,13 @@ final class SafeDocumentWriter {
             // trigger a restore.
             handle = io.openWrite();
             writeVerified(handle, bytes);
-        } catch (IOException writeError) {
+        } catch (IOException | RuntimeException writeError) {
             if (handle != null) {
                 // Signal the provider (cloud especially) to discard the partial
                 // write instead of committing a truncation.
-                handle.abort(writeError.getMessage());
+                abort(handle, writeError);
             }
-            // Put the original bytes back so the file is never left empty — even
-            // when openWrite() truncated the target and then failed with no
-            // usable handle.
+            // Even a failed open may already have truncated the target.
             if (backup != null) {
                 restore(io, backup, writeError);
             }
@@ -115,19 +112,27 @@ final class SafeDocumentWriter {
         handle.commit();
     }
 
-    private static void restore(DocumentIo io, byte[] backup, IOException cause) {
+    private static void abort(WriteHandle handle, Exception cause) {
+        try {
+            handle.abort(cause.getMessage());
+        } catch (RuntimeException error) {
+            if (error != cause) cause.addSuppressed(error);
+        }
+    }
+
+    private static void restore(DocumentIo io, byte[] backup, Exception cause) {
         WriteHandle handle = null;
         try {
             handle = io.openWrite();
             writeVerified(handle, backup);
-        } catch (IOException restoreError) {
+        } catch (IOException | RuntimeException restoreError) {
             if (handle != null) {
-                handle.abort(restoreError.getMessage());
+                abort(handle, restoreError);
             }
             // Best-effort: the same failing storage may reject the restore too.
             // The file may be left truncated; the JS layer still holds the new
             // content as a recovery draft. Keep the original write error primary.
-            cause.addSuppressed(restoreError);
+            if (restoreError != cause) cause.addSuppressed(restoreError);
         }
     }
 }

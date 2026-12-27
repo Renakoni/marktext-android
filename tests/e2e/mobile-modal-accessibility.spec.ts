@@ -27,15 +27,15 @@ async function expectModalContract(page: Page, modal: Locator) {
   })
   expect(unisolatedBackground).toEqual([])
 
-  const focusableCount = await modal.locator(
-    'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
-  ).count()
-  for (let index = 0; index < focusableCount + 2; index += 1) {
-    await page.keyboard.press('Tab')
-    expect(await modal.evaluate(element => element.contains(document.activeElement))).toBe(true)
-  }
+  // Exercise both boundaries without tabbing through each intermediate item.
+  const controls = modal.locator('button:visible:enabled, input:visible:enabled')
+  await controls.first().focus()
   await page.keyboard.press('Shift+Tab')
-  expect(await modal.evaluate(element => element.contains(document.activeElement))).toBe(true)
+  await expect(controls.last()).toBeFocused()
+  await expect(controls.last()).toBeInViewport()
+  await page.keyboard.press('Tab')
+  await expect(controls.first()).toBeFocused()
+  await expect(controls.first()).toBeInViewport()
 }
 
 async function expectBackgroundRestored(page: Page) {
@@ -50,10 +50,16 @@ test('document actions and local-exit prompts isolate the editor', async ({ page
     title: /Modal editor draft/,
   })
 
+  await page.setViewportSize({ width: 420, height: 260 })
   const menuButton = page.getByTestId('editor-menu-button')
   await menuButton.click()
   const actionSheet = page.getByTestId('editor-action-sheet')
+  await expect(actionSheet.locator('button:visible:enabled').first()).toBeFocused()
   await expectModalContract(page, actionSheet)
+  for (const flags of [{ isComposing: true }, { repeat: true }]) {
+    await actionSheet.dispatchEvent('keydown', { key: 'Escape', ...flags })
+    await expect(actionSheet).toBeVisible()
+  }
   await page.keyboard.press('Escape')
   await expect(actionSheet).toHaveCount(0)
   await expect(menuButton).toBeFocused()
@@ -68,6 +74,29 @@ test('document actions and local-exit prompts isolate the editor', async ({ page
   await page.getByTestId('prompt-keep-draft-button').click()
   await expect(exitPrompt).toHaveCount(0)
   await expectBackgroundRestored(page)
+})
+
+test('wrapping keyboard focus scrolls to the last heading in a short outline', async ({ page }) => {
+  await page.setViewportSize({ width: 420, height: 260 })
+  await installAndroidAppMock(page)
+  await openLocalDraft(page, {
+    id: 'short-outline',
+    markdown: Array.from({ length: 18 }, (_, i) => '# Chapter ' + (i + 1)).join('\n\n'),
+    title: /Chapter 1/,
+  })
+  const trigger = page.getByTestId('outline-open-button')
+  await trigger.click()
+  const sheet = page.getByTestId('outline-sheet')
+  const last = sheet.getByRole('button', { name: 'Chapter 18', exact: true })
+  await expect(sheet).toBeFocused()
+  await expect(last).not.toBeInViewport()
+  await page.keyboard.press('Shift+Tab')
+  await expect(last).toBeFocused()
+  await expect(last).toBeInViewport()
+  await page.keyboard.press('Tab')
+  await expect(sheet.locator('button:visible:enabled').first()).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
 })
 
 test('incoming-open safety prompt isolates the unsaved editor', async ({ page }) => {

@@ -43,6 +43,24 @@ describe('resolveSystemLocale', () => {
   })
 })
 
+describe('cloud recovery guidance', () => {
+  it('maps native errors through the selected language without changing the error codes', async () => {
+    const { getAndroidDocumentUserMessage } = await import('./androidDocuments')
+    const { translateKnownText, useI18n } = await import('./i18n')
+    const { setLocale } = useI18n()
+    setLocale('zh-CN')
+    const message = (code: string) => translateKnownText(getAndroidDocumentUserMessage({ code }))
+    expect(message('CLOUD_AUTH_EXPIRED')).toContain('重新登录')
+    expect(message('CLOUD_ACCOUNT_CHANGED')).toContain('原账户')
+    expect(message('CLOUD_PERMISSION_DENIED')).toContain('检查权限')
+    expect(message('CLOUD_DOCUMENT_CONFLICT')).toContain('先另存副本')
+    expect(message('CLOUD_VERSION_MISSING')).toContain('无法确认')
+    expect(message('CLOUD_DOCUMENT_NOT_FOUND')).toContain('查找或恢复')
+    expect(message('CLOUD_NETWORK_FAILED')).toContain('网络连接')
+    expect(message('CLOUD_NAME_EXISTS')).toContain('同名文档')
+  })
+})
+
 describe('locale preference', () => {
   it('defaults to Auto and resolves the current system language', async () => {
     setSystemLanguages(['ja-JP'])

@@ -1,9 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { partialImageRegistry } from '../../lib/documentStorage.fixtures'
 import {
   IMPORTED_IMAGE_REGISTRY_STORAGE_KEY,
   protectImportedImagesInAndroidDocument,
-  readImportedImageRegistry,
   readImportedImageRegistryState,
   registerImportedImageCopy,
 } from './importedImageRegistry'
@@ -36,12 +35,10 @@ describe('imported image registry', () => {
     ['{"version":2}', 'unavailable'],
     ['{"version":1,"managedFileNames":["a.png"]}', 'partial'],
     ['{"version":1,"managedFileNames":["../x"],"protectedFileNames":[]}', 'partial'],
-    [partialImageRegistry, 'partial'],
   ])('rejects unsafe cleanup and registration for %s', (raw, status) => {
     const storage = createMemoryStorage()
     storage.setItem(IMPORTED_IMAGE_REGISTRY_STORAGE_KEY, raw)
     expect(readImportedImageRegistryState(storage).status).toBe(status)
-    expect(readImportedImageRegistry(storage).managedFileNames).toEqual([])
     expect(registerImportedImageCopy('marktext-image://local/new.png', false, storage)).toBe(false)
     expect(storage.getItem(IMPORTED_IMAGE_REGISTRY_STORAGE_KEY)).toBe(raw)
   })
@@ -54,15 +51,6 @@ describe('imported image registry', () => {
     expect(registerImportedImageCopy(src, true, storage)).toBe(false)
     expect(protectImportedImagesInAndroidDocument(src, storage)).toBe(false)
     expect(storage.getItem(IMPORTED_IMAGE_REGISTRY_STORAGE_KEY)).toBe(partialImageRegistry)
-  })
-
-  it('keeps pre-registry files outside the managed cleanup set', () => {
-    const storage = createMemoryStorage()
-
-    expect(readImportedImageRegistry(storage)).toEqual({
-      managedFileNames: [],
-      protectedFileNames: [],
-    })
   })
 
   it('persists managed imports and Android document protection independently of recents', () => {
@@ -83,10 +71,12 @@ describe('imported image registry', () => {
       storage,
     )).toBe(true)
 
-    expect(readImportedImageRegistry(storage)).toEqual({
+    expect(readImportedImageRegistryState(storage).registry).toEqual({
       managedFileNames: ['draft.png', 'android.png'],
       protectedFileNames: ['android.png', 'shared.png'],
     })
-    expect(storage.getItem(IMPORTED_IMAGE_REGISTRY_STORAGE_KEY)).not.toBeNull()
+    const write = vi.spyOn(storage, 'setItem')
+    expect(protectImportedImagesInAndroidDocument('marktext-image://local/shared.png', storage)).toBe(true)
+    expect(write).not.toHaveBeenCalled()
   })
 })

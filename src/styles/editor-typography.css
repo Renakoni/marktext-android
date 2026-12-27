@@ -70,10 +70,10 @@
 
 .mu-container :is(.mu-atx-heading, .mu-setext-heading) > .mu-icon {
   flex: none;
-  width: 44px;
-  height: 44px;
+  width: var(--touch-target);
+  height: var(--touch-target);
   margin-inline: 0;
-  margin-block: calc(var(--first-line-center) - 22px);
+  margin-block: calc(var(--first-line-center) - var(--touch-target) / 2);
   color: var(--text-muted);
   -webkit-text-stroke-width: 0;
   border-radius: 50%;
@@ -101,35 +101,70 @@
   }
 }
 
+.mu-editor .mu-code-block:has(> .mu-code-copy:not([hidden])) {
+  padding-right: calc(var(--touch-target) + 8px);
+  min-height: calc(var(--touch-target) + 8px);
+}
+
 .mu-editor .mu-code-copy {
   --icon-color: var(--text-muted);
+  width: var(--touch-target);
+  height: var(--touch-target);
   opacity: 1;
+}
+
+.mu-editor .mu-code-copy i.icon {
+  top: calc(50% - 8px);
+  left: calc(50% - 8px);
 }
 
 .mu-container :is(.mu-fold-toggle, .mu-copy-header-link):active {
   background-color: var(--press);
 }
 
-.mu-container :is(.mu-fold-toggle, .mu-copy-header-link):focus-visible {
-  outline: 2px solid var(--accent);
+.mu-editor .mu-container :is(.mu-fold-toggle, .mu-copy-header-link, .mu-code-copy, .mu-task-list-checkbox):focus-visible {
+  outline: 2px solid var(--focus-ring);
   outline-offset: -3px;
-}
-
-.mu-editor li.mu-task-list-item {
-  min-height: 22px;
-}
-
-/* WebView text zoom scales the actual line box but not lengths in em or
-   px. The checkbox has its own UA font, so set its line height directly. */
-@supports (height: 1lh) {
-  .mu-editor .mu-task-list-item > :is(input[type='checkbox'], .mu-task-list-checkbox) {
-    line-height: calc(var(--mu-font-size, 16px) * var(--mu-line-height, 1.6));
-    top: calc(0.5lh - 7px);
-  }
 }
 
 .mu-editor .mu-container ol.mu-order-list {
   padding-inline-start: max(30px, 1.8em);
+}
+
+/* Reserve the checkbox column in the text flow. Adjacent rows stay
+   independent even when the user chooses the smallest line height. */
+.mu-editor .mu-container .mu-task-list {
+  padding-inline-start: var(--touch-target);
+}
+
+.mu-editor li.mu-task-list-item {
+  min-height: var(--touch-target);
+  padding-block: max(0px, calc((var(--touch-target) - 1lh) / 2));
+}
+
+.mu-editor li.mu-task-list-item > .mu-task-list-checkbox {
+  width: var(--touch-target);
+  height: var(--touch-target);
+  inset-inline-start: calc(-1 * var(--touch-target));
+  line-height: calc(var(--mu-font-size, 16px) * var(--mu-line-height, 1.6));
+  top: 0;
+  top: max(0px, calc((1lh - var(--touch-target)) / 2));
+}
+
+.mu-editor li.mu-task-list-item > .mu-task-list-checkbox::before {
+  top: calc(50% - 9px);
+  left: calc(50% - 9px);
+  border-color: var(--control-border);
+}
+
+.mu-editor li.mu-task-list-item > .mu-task-list-checkbox.mu-checkbox-checked::before {
+  background: var(--editor-selection-fill);
+  border-color: var(--editor-selection-fill);
+}
+
+.mu-editor li.mu-task-list-item > .mu-task-list-checkbox::after {
+  top: calc(50% - 6px);
+  left: calc(50% - 3px);
 }
 
 .mu-editor .mu-container :is(a.mu-inline-rule, .mu-link) {
@@ -191,9 +226,33 @@
 }
 
 .mu-editor .mu-container :not(.mu-hide)::selection,
-.mu-editor .mu-container .mu-selection {
+.mu-editor .mu-container .mu-highlight {
   color: var(--editor-selection-ink);
   background: var(--editor-selection-fill);
+}
+
+/* Muya marks the current search result and the remaining matches separately. */
+.mu-editor .mu-container .mu-highlight {
+  outline: 2px solid var(--editor-selection-fill);
+}
+
+.mu-editor .mu-container .mu-selection {
+  color: var(--accent-strong);
+  background: var(--surface-muted);
+  text-decoration: underline dashed;
+  text-underline-offset: 0.15em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mu-editor .mu-container .mu-highlight {
+    animation: none;
+  }
+
+  .mu-editor li.mu-task-list-item > .mu-task-list-checkbox,
+  .mu-editor li.mu-task-list-item > .mu-task-list-checkbox::before,
+  .mu-editor li.mu-task-list-item > .mu-task-list-checkbox::after {
+    transition: none;
+  }
 }
 
 .mu-editor .mu-table-inner tr:first-child td {

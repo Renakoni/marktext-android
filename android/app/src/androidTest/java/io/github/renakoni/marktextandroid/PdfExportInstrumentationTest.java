@@ -44,7 +44,7 @@ public final class PdfExportInstrumentationTest {
         AtomicInteger callbacks = new AtomicInteger();
 
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
-            PdfExporter session = new PdfExporter(context, output, Collections.emptyMap(), new PdfExporter.Callback() {
+            PdfExporter session = new PdfExporter(context, output, Collections::emptyMap, new PdfExporter.Callback() {
                 @Override
                 public void onSuccess(boolean hasMissingImages) {
                     callbacks.incrementAndGet();
