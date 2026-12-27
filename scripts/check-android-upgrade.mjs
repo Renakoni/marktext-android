@@ -69,6 +69,28 @@ async function readDraftsKey(page) {
   return page.evaluate(key => globalThis.localStorage.getItem(key), draftsKey)
 }
 
+async function readActiveDrafts(page) {
+  const marker = await readDraftsKey(page)
+  if (marker !== 'indexeddb:v1') return JSON.parse(marker)
+  const records = await page.evaluate(key => new Promise((resolve, reject) => {
+    const open = globalThis.indexedDB.open(key)
+    open.onerror = reject
+    open.onsuccess = () => {
+      const db = open.result
+      try {
+        const request = db.transaction('snapshots').objectStore('snapshots').get('drafts')
+        request.onerror = reject
+        request.onsuccess = () => resolve(request.result)
+      } catch (error) {
+        reject(error)
+      } finally {
+        db.close()
+      }
+    }
+  }), draftsKey)
+  return JSON.parse(records)
+}
+
 async function testUpgrade() {
   assert.equal(process.env.GITHUB_ACTIONS, 'true')
   const serial = run('adb', '-e', 'get-serialno')
@@ -116,15 +138,38 @@ async function testUpgrade() {
 
     stage = 'replace APK and verify all old records'
     adb('install', '-r', apk)
-    const page = await launch()
-    await verifyHome(page)
-    assert.deepEqual(JSON.parse(await readDraftsKey(page)), originals)
+    const upgraded = await launch()
+    await verifyHome(upgraded)
+    assert.deepEqual(await readActiveDrafts(upgraded), originals)
     console.log('In-place upgrade preserved', originals.length, 'drafts and metadata')
 
-    stage = 'abort first quota migration'
+    stage = 'ordinary save without quota pressure'
+    await upgraded.getByRole('button', { name: /Route notes/ }).first().click()
+    const initial = upgraded.getByTestId('source-mode-editor')
+    assert.equal((await initial.inputValue()).trimEnd(), draft.markdown.trimEnd())
+    const ordinary = draft.markdown + '\nNext stop'
+    await initial.fill(ordinary)
+    await upgraded.getByText('Autosaved locally', { exact: true }).waitFor()
+    const acknowledged = (await readActiveDrafts(upgraded)).find(d => d.id === draft.id)
+    assert.equal(acknowledged.markdown.trimEnd(), ordinary)
+    await stop()
+    stage = 'reopen immediately after an ordinary save'
+    const page = await launch()
+    await verifyHome(page)
+    const before = await readActiveDrafts(page)
+    const restored = before.find(d => d.id === draft.id)
+    assert.equal(restored.markdown, acknowledged.markdown)
+    assert.equal(restored.createdAt, draft.createdAt)
+    assert.equal(restored.displayName, draft.displayName)
+    assert.ok(Date.parse(restored.lastSavedAt) >= Date.parse(acknowledged.lastSavedAt))
+    assert.equal(before.length, originals.length)
+    for (const record of originals.slice(1)) assert.deepEqual(before.find(d => d.id === record.id), record)
     await page.getByRole('button', { name: /Route notes/ }).first().click()
     const editor = page.getByTestId('source-mode-editor')
-    assert.equal((await editor.inputValue()).trimEnd(), draft.markdown.trimEnd())
+    assert.equal((await editor.inputValue()).trimEnd(), ordinary)
+    console.log('Cold start restored a regular small edit without quota pressure')
+
+    stage = 'abort draft transaction'
     await page.evaluate(key => {
       const set = globalThis.Storage.prototype.setItem
       globalThis.Storage.prototype.setItem = function (name, value) {
@@ -141,11 +186,11 @@ async function testUpgrade() {
         return request
       }
     }, draftsKey)
-    const pending = draft.markdown + '\nSecond stop'
+    const pending = ordinary + '\n\nLast stop'
     await editor.fill(pending)
     await page.getByText('Autosave failed', { exact: true }).waitFor()
     assert.equal(await editor.inputValue(), pending)
-    assert.deepEqual(JSON.parse(await readDraftsKey(page)), originals)
+    assert.deepEqual(await readActiveDrafts(page), before)
     console.log('Abort retained the previous snapshot and live edit')
 
     stage = 'retry and force-stop after confirmed save'
@@ -162,23 +207,7 @@ async function testUpgrade() {
     const marker = await readDraftsKey(reopened)
     console.log('Cold start storage selector', marker === 'indexeddb:v1' ? 'indexeddb'
       : marker === JSON.stringify(originals) ? 'original array' : marker === null ? 'missing' : 'other')
-    const records = await reopened.evaluate(key => new Promise((resolve, reject) => {
-      const open = globalThis.indexedDB.open(key)
-      open.onerror = reject
-      open.onsuccess = () => {
-        const db = open.result
-        try {
-          const request = db.transaction('snapshots').objectStore('snapshots').get('drafts')
-          request.onerror = reject
-          request.onsuccess = () => resolve(request.result)
-        } catch (error) {
-          reject(error)
-        } finally {
-          db.close()
-        }
-      }
-    }), draftsKey)
-    const saved = JSON.parse(records)
+    const saved = await readActiveDrafts(reopened)
     stage = 'compare untouched records'
     assert.equal(saved.length, originals.length)
     for (const record of originals.slice(1)) assert.deepEqual(saved.find(d => d.id === record.id), record)
