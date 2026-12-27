@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   ANDROID_RECENT_DOCUMENTS_STORAGE_KEY,
   LEGACY_DRAFT_STORAGE_KEY,
@@ -8,12 +8,13 @@ import {
   readStoredAndroidRecentDocumentIndex,
   readStoredLocalDrafts,
   readStoredPinnedDocumentIndex,
+  restoreStoredLocalDrafts,
   writeStoredAndroidRecentDocuments,
   writeStoredLocalDrafts,
   writeStoredPinnedDocuments,
 } from './documentStorage'
 import { createRecentDocumentFromLocalDraft } from './recentDocuments'
-import { partialRecents, storedRecent } from './documentStorage.fixtures'
+import { legacyMarkdown, oldDrafts, partialRecents, storedRecent } from './documentStorage.fixtures'
 import type { LocalDraftRecord } from './localDrafts'
 import type { RecentDocumentRecord } from './recentDocuments'
 
@@ -133,17 +134,100 @@ describe('documentStorage', () => {
     expect(readStoredLocalDrafts(storage)).toEqual([localDraft])
   })
 
-  it('writes local drafts and clears the legacy draft key', () => {
+  it('preserves old draft bodies, names, times and recovery references across a rewrite', async () => {
     const storage = new MemoryStorage()
-    storage.setItem(LEGACY_DRAFT_STORAGE_KEY, '# Legacy draft')
+    storage.setItem(LOCAL_DRAFTS_STORAGE_KEY, JSON.stringify(oldDrafts))
+    const records = await readStoredLocalDrafts(storage)
+    await writeStoredLocalDrafts(records, storage)
+    expect(await readStoredLocalDrafts(storage)).toEqual(oldDrafts.map(draft => ({
+      ...draft, createdAt: draft.createdAt ?? draft.updatedAt,
+    })))
+  })
+
+  it.each([legacyMarkdown, ' \t\r\n', ''])('imports an exact legacy body once alongside other drafts (%j)', async body => {
+    const storage = new MemoryStorage()
+    storage.setItem(LEGACY_DRAFT_STORAGE_KEY, body)
+    storage.setItem(LOCAL_DRAFTS_STORAGE_KEY, JSON.stringify(oldDrafts))
+    const restored = await restoreStoredLocalDrafts(storage)
+    expect(restored.status).toBe('complete')
+    expect(restored.records).toHaveLength(oldDrafts.length + 1)
+    expect(restored.records[0].markdown).toBe(body)
+    expect(restored.records.slice(1)).toMatchObject(oldDrafts)
+    expect(readLegacyDraft(storage)).toBeNull()
+    expect(await restoreStoredLocalDrafts(storage)).toEqual(restored)
+  })
+
+  it('resumes an interrupted legacy import without creating a duplicate', async () => {
+    const storage = new MemoryStorage()
+    storage.setItem(LEGACY_DRAFT_STORAGE_KEY, legacyMarkdown)
+    vi.spyOn(storage, 'removeItem').mockImplementationOnce(() => { throw new Error('interrupted') })
+    const first = await restoreStoredLocalDrafts(storage)
+    expect(first.status).toBe('partial')
+    expect(readLegacyDraft(storage)).toBe(legacyMarkdown)
+    const second = await restoreStoredLocalDrafts(storage)
+    expect(second).toEqual({ status: 'complete', records: first.records })
+    expect(second.records).toHaveLength(1)
+    expect(readLegacyDraft(storage)).toBeNull()
+  })
+
+  it('keeps both sources when the legacy text changes during migration', async () => {
+    const storage = new MemoryStorage()
+    storage.setItem(LEGACY_DRAFT_STORAGE_KEY, legacyMarkdown)
+    const write = storage.setItem.bind(storage)
+    vi.spyOn(storage, 'setItem').mockImplementationOnce((key, value) => {
+      write(key, value)
+      write(LEGACY_DRAFT_STORAGE_KEY, 'another version')
+    })
+    expect((await restoreStoredLocalDrafts(storage)).status).toBe('partial')
+    expect((await restoreStoredLocalDrafts(storage)).status).toBe('partial')
+    expect(readLegacyDraft(storage)).toBe('another version')
+    expect((await readStoredLocalDrafts(storage))[0].markdown).toBe(legacyMarkdown)
+  })
+
+  it('leaves the legacy key available after a failed write or failed verification', async () => {
+    const storage = new MemoryStorage()
+    storage.setItem(LEGACY_DRAFT_STORAGE_KEY, legacyMarkdown)
+    vi.spyOn(storage, 'setItem')
+      .mockImplementationOnce(() => { throw new Error('denied') })
+      .mockImplementationOnce(() => {})
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect((await restoreStoredLocalDrafts(storage)).status).toBe('partial')
+      expect(readLegacyDraft(storage)).toBe(legacyMarkdown)
+    }
+    expect((await restoreStoredLocalDrafts(storage)).status).toBe('complete')
+    expect(readLegacyDraft(storage)).toBeNull()
+  })
+
+  it('only displays readable drafts when a snapshot is damaged, leaving both keys untouched', async () => {
+    const storage = new MemoryStorage()
+    const raw = JSON.stringify([localDraft, { id: 'unreadable' }])
+    storage.setItem(LOCAL_DRAFTS_STORAGE_KEY, raw)
+    storage.setItem(LEGACY_DRAFT_STORAGE_KEY, legacyMarkdown)
+    expect(await restoreStoredLocalDrafts(storage)).toEqual({ status: 'partial', records: [localDraft] })
+    expect(storage.getItem(LOCAL_DRAFTS_STORAGE_KEY)).toBe(raw)
+    expect(readLegacyDraft(storage)).toBe(legacyMarkdown)
+  })
+
+  it('does not fall back to a legacy draft if the IndexedDB snapshot is unavailable', async () => {
+    const storage = new MemoryStorage()
+    storage.setItem(LOCAL_DRAFTS_STORAGE_KEY, 'indexeddb:v1')
+    storage.setItem(LEGACY_DRAFT_STORAGE_KEY, legacyMarkdown)
+    expect(await restoreStoredLocalDrafts(storage)).toEqual({ status: 'unavailable', records: [] })
+    expect(storage.getItem(LOCAL_DRAFTS_STORAGE_KEY)).toBe('indexeddb:v1')
+    expect(readLegacyDraft(storage)).toBe(legacyMarkdown)
+  })
+
+  it('does not remove an unverified legacy draft when saving another draft', () => {
+    const storage = new MemoryStorage()
+    storage.setItem(LEGACY_DRAFT_STORAGE_KEY, legacyMarkdown)
 
     writeStoredLocalDrafts([localDraft], storage)
 
     expect(readStoredLocalDrafts(storage)).toEqual([localDraft])
-    expect(readLegacyDraft(storage)).toBeNull()
+    expect(readLegacyDraft(storage)).toBe(legacyMarkdown)
   })
 
-  it('removes the local drafts key and legacy key for an empty draft list', () => {
+  it('does not treat a clear of the current snapshot as a verified legacy import', () => {
     const storage = new MemoryStorage()
     storage.setItem(LOCAL_DRAFTS_STORAGE_KEY, JSON.stringify([localDraft]))
     storage.setItem(LEGACY_DRAFT_STORAGE_KEY, '# Legacy draft')
@@ -151,7 +235,7 @@ describe('documentStorage', () => {
     writeStoredLocalDrafts([], storage)
 
     expect(storage.getItem(LOCAL_DRAFTS_STORAGE_KEY)).toBeNull()
-    expect(storage.getItem(LEGACY_DRAFT_STORAGE_KEY)).toBeNull()
+    expect(storage.getItem(LEGACY_DRAFT_STORAGE_KEY)).toBe('# Legacy draft')
   })
 
   it('reads only Android recent documents from the recent documents key', () => {

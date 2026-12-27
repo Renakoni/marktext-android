@@ -149,15 +149,11 @@ import {
   destroyMuyaEditor,
   getDiagramThemeOptions,
 } from './features/editor/editorRuntime'
+import type { LocalDraftRecord } from './lib/localDrafts'
 import {
-  assignUntitledDraftNames,
-  type LocalDraftRecord,
-} from './lib/localDrafts'
-import {
-  readLegacyDraft,
   readStoredAndroidRecentDocumentIndex,
-  readStoredLocalDrafts,
   readStoredPinnedDocumentIndex,
+  restoreStoredLocalDrafts,
   writeStoredAndroidRecentDocuments,
   writeStoredLocalDrafts,
   writeStoredPinnedDocuments,
@@ -333,6 +329,7 @@ const editorStyleVars = computed(() => getEditorStyleVars(appearanceTextSettings
 const displayStatus = computed(() => translateKnownText(status.value))
 const displayHomeNotice = computed(() => {
   if (homeNotice.value) return translateKnownText(homeNotice.value)
+  if (draftReadFailed) return t('app.notice.draftLoadFailed')
   return documentIndexFailed.value ? t('app.notice.documentIndexFailed') : null
 })
 const homeDocumentText = computed<HomeDocumentText>(() => ({
@@ -1075,6 +1072,7 @@ function hasDraftContent() {
 }
 
 function shouldPromptLocalDraftSaveToDevice() {
+  if (draftReadFailed && isLocalDraftDocument() && documentState.value.isDirty) return true
   return promptLocalDraftSaveOnExit.value && isLocalDraftDocument() && hasDraftContent()
 }
 
@@ -2784,7 +2782,8 @@ async function keepLocalDraftAndShowHome() {
 
 async function discardLocalDraftAndShowHome() {
   appLog.info('discard local draft and show recent home', { id: documentState.value.id })
-  if (!await removeStoredDraft(documentState.value.id)) return
+  // When storage is read-only, discard only this session's unsaved edits.
+  if (!draftReadFailed && !await removeStoredDraft(documentState.value.id)) return
   promptLocalDraftSaveOnExit.value = false
   closeEditorToHome()
 }
@@ -2903,21 +2902,12 @@ onMounted(async () => {
   systemColorSchemeCleanup = watchSystemColorScheme(prefersDark => {
     systemPrefersDark.value = prefersDark
   })
-  // Drafts saved before per-draft numbering shared the generic Untitled-1;
-  // give each genuinely untitled one a distinct, frozen Untitled-N once so
-  // their identities are stable from here on.
-  let storedDrafts: LocalDraftRecord[]
-  let legacyDraft: string | null = null
-  try {
-    storedDrafts = await readStoredLocalDrafts()
-    if (storedDrafts.length === 0 && canPersistLocalDrafts()) legacyDraft = readLegacyDraft()
-  } catch (error) {
-    draftReadFailed = true
-    storedDrafts = []
+  const { status: draftStatus, records: restoredDrafts } = await restoreStoredLocalDrafts()
+  draftReadFailed = draftStatus !== 'complete'
+  if (draftReadFailed) {
     homeNotice.value = 'Could not load drafts. Reopen the app to try again.'
-    draftLog.error('could not load local drafts', error)
+    draftLog.error('could not load all local drafts', { draftStatus })
   }
-  let restoredDrafts = assignUntitledDraftNames(storedDrafts)
   const recents = readStoredAndroidRecentDocumentIndex()
   const pins = readStoredPinnedDocumentIndex()
   recentIndexComplete = recents.status === 'complete'
@@ -2927,24 +2917,8 @@ onMounted(async () => {
   androidRecentDocuments.value = recents.records
   pinnedDocuments.value = pins.records
 
-  if (legacyDraft?.trim()) {
-    const { id, markdown, createdAt, updatedAt, lastSavedAt } = createUntitledDocument({
-      markdown: legacyDraft,
-      autosaveTarget: 'local-draft',
-    })
-    restoredDrafts = [{ id, markdown, createdAt, updatedAt, lastSavedAt }]
-  }
-
   localDrafts.value = restoredDrafts
   committedDrafts = localDrafts.value
-  if (restoredDrafts !== storedDrafts) {
-    try {
-      await writeStoredLocalDrafts(restoredDrafts)
-    } catch (error) {
-      homeNotice.value = 'Autosave failed'
-      draftLog.error('could not migrate local drafts', error)
-    }
-  }
   const visibleDraft = restoredDrafts.find(draft => shouldShowLocalDraftRecord(draft.id))
   documentState.value = visibleDraft
     ? createDocumentStateFromLocalDraft(visibleDraft)

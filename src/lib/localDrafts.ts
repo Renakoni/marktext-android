@@ -3,6 +3,7 @@ import {
   getUntitledNumber,
   hasDerivedTitle,
 } from './documentState'
+import { parseStoredIndex } from './storedIndex'
 
 export interface LocalDraftRecord {
   id: string
@@ -25,7 +26,7 @@ function isStoredLocalDraftRecord(value: unknown): value is StoredLocalDraftReco
 
   const record = value as Partial<LocalDraftRecord>
   return (
-    typeof record.id === 'string' &&
+    typeof record.id === 'string' && record.id.trim().length > 0 &&
     typeof record.markdown === 'string' &&
     (typeof record.createdAt === 'string' || record.createdAt === undefined) &&
     typeof record.updatedAt === 'string' &&
@@ -46,8 +47,8 @@ function compareDraftsByUpdateTime(left: StoredLocalDraftRecord, right: StoredLo
 }
 
 /**
- * Sorts drafts newest-first and drops duplicates and empty drafts, keeping
- * EVERY remaining draft. Persistence must never cap this list: each record is
+ * Sorts drafts newest-first. Only the editor knows whether clearing text
+ * should remove a record. Persistence must never cap this list: each record is
  * the only durable copy of that draft's content, so evicting the oldest to fit
  * a limit would silently lose a user's work ("never lose a word"). Any list
  * length limit belongs to the home projection as a presentation-only slice
@@ -59,7 +60,7 @@ export function normalizeLocalDrafts(records: StoredLocalDraftRecord[]) {
 
   for (const rawRecord of [...records].sort(compareDraftsByUpdateTime)) {
     const record = normalizeLocalDraftRecord(rawRecord)
-    if (seen.has(record.id) || !record.markdown.trim()) {
+    if (seen.has(record.id)) {
       continue
     }
 
@@ -70,17 +71,15 @@ export function normalizeLocalDrafts(records: StoredLocalDraftRecord[]) {
   return normalized
 }
 
-export function parseLocalDrafts(value: string | null) {
-  if (value === null) {
-    return []
-  }
+export function parseLocalDraftIndex(value: string | null) {
+  return parseStoredIndex(value, rows => normalizeLocalDrafts(rows.filter(isStoredLocalDraftRecord)))
+}
 
+export function parseLocalDrafts(value: string | null) {
   // An empty or partial result would let the next autosave erase unreadable drafts.
-  const parsed: unknown = JSON.parse(value)
-  if (!Array.isArray(parsed) || !parsed.every(isStoredLocalDraftRecord)) {
-    throw new Error('Invalid draft snapshot')
-  }
-  return normalizeLocalDrafts(parsed)
+  const index = parseLocalDraftIndex(value)
+  if (index.status !== 'complete') throw new Error('Invalid draft snapshot')
+  return index.records
 }
 
 export function serializeLocalDrafts(records: LocalDraftRecord[]) {

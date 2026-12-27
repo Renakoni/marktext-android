@@ -1,7 +1,43 @@
 import { expect, test } from '@playwright/test'
-import { partialRecents, storedRecent } from '../../src/lib/documentStorage.fixtures'
+import { legacyMarkdown, oldDrafts, partialRecents, storedRecent } from '../../src/lib/documentStorage.fixtures'
 import { installAndroidAppMock } from './helpers/androidAppMock'
 import { expectEditorReady } from './helpers/editor'
+
+test('a jump upgrade leaves every draft and the original single-draft text intact across restarts', async ({ page }) => {
+  await page.goto('/')
+  await page.evaluate(({ legacyMarkdown, oldDrafts }) => {
+    localStorage.setItem('marktext-for-android:draft', legacyMarkdown)
+    localStorage.setItem('marktext-for-android:drafts', JSON.stringify(oldDrafts))
+  }, { legacyMarkdown, oldDrafts })
+  const snapshot = () => page.evaluate(() => ({
+    legacy: localStorage.getItem('marktext-for-android:draft'),
+    drafts: JSON.parse(localStorage.getItem('marktext-for-android:drafts')!),
+  }))
+  await page.reload()
+  await expect(page.getByTestId('new-document-button')).toBeVisible()
+  const migrated = await snapshot()
+  expect(migrated.legacy).toBeNull()
+  expect(migrated.drafts).toMatchObject([{ markdown: legacyMarkdown }, ...oldDrafts])
+  await page.reload()
+  await expect(page.getByTestId('new-document-button')).toBeVisible()
+  expect(await snapshot()).toEqual(migrated)
+})
+
+test('discarding edits in a readable draft never removes data from a damaged snapshot', async ({ page }) => {
+  const raw = JSON.stringify([oldDrafts[0], { id: 'unreadable' }])
+  await page.goto('/')
+  await page.evaluate(raw => localStorage.setItem('marktext-for-android:drafts', raw), raw)
+  await page.reload()
+  await expect(page.getByText(/Could not load drafts/)).toBeVisible()
+  await page.getByRole('button', { name: /山路/ }).first().click()
+  await expectEditorReady(page)
+  await page.getByTestId('editor-host').click()
+  await page.keyboard.insertText('temporary change')
+  await page.getByTestId('back-button').click()
+  await page.getByRole('button', { name: 'Discard', exact: true }).click()
+  await expect(page.getByTestId('new-document-button')).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('marktext-for-android:drafts'))).toBe(raw)
+})
 
 const hidden = 'android-document:content://test/hidden'
 const pins = JSON.stringify([{ id: hidden, pinnedAt: storedRecent.updatedAt }])
