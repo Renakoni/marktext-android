@@ -59,12 +59,25 @@ high-entropy password. Clear the clipboard after each secret is entered.
 
 Run [Android Upgrade](../.github/workflows/android-upgrade.yml) on the candidate.
 It builds the pinned v0.2.1 source and the candidate with one debug identity.
-On a fresh API 35 emulator it seeds synthetic data in the old WebView, replaces
-the APK in place, edits a small draft, aborts a transaction, retries and
-force-stops the app after each acknowledged edit. Check the reopened editor,
+While both use version code 3, the workflow gives only its disposable candidate
+code 4. It verifies an increase before installing. Each fresh API 24, 25, 35
+and 37 emulator receives the same pair of APKs, seeds synthetic data in the old
+WebView and replaces the APK in place.
+
+On factory engines below Chrome 111, the instrumentation APK verifies the
+update page, raw drafts and metadata at the original WebView origin. It must
+first reopen v0.2.1 in a fresh process before replacing it. Editing on Android 7
+requires a separate check with a compatible WebView. API 35 and 37 must load
+the editor, save a small draft, abort a transaction, retry and survive a
+force-stop after each acknowledged edit. Check the reopened editor,
 untouched drafts, hidden recovery record, pins, reading position, settings and
 image references. The [browser cases](../tests/e2e/mobile-draft-quota.spec.ts)
 also simulate a lost storage marker and conflicting copies.
+
+The old app takes a persistable read grant from the test provider. Check
+both the grant and the actual bytes after replacement. On modern images
+the last check disables WebView in a separate test process and waits for
+the native fallback message to draw past the splash.
 
 Record the build SHAs, API level, WebView version, font scale, IME and pass or
 failure stage. Keep document data, private links and raw logs out of reports.
