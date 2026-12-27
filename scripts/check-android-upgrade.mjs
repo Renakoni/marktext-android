@@ -1,0 +1,188 @@
+// Destructive process tests are confined to an empty, disposable CI emulator.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import console from 'node:console'
+import { createHash } from 'node:crypto'
+import { once } from 'node:events'
+import process from 'node:process'
+import { _android as android } from '@playwright/test'
+
+const pkg = 'io.github.renakoni.marktextandroid.debug'
+const apk = 'android/app/build/outputs/apk/debug/app-debug.apk'
+const previous = 'refs/previous/' + apk
+const prefix = 'marktext-for-android:'
+const draftsKey = prefix + 'drafts'
+const savedAt = '2026-06-20T12:00:00.000Z'
+const times = { createdAt: '2026-06-10T09:00:00.000Z', updatedAt: savedAt, lastSavedAt: savedAt }
+const draft = { ...times, id: 'edit', displayName: 'Route notes', markdown: '# Route\n\nFirst stop\n' }
+const numbered = { ...times, id: 'numbered', displayName: 'Untitled-7', markdown: '下一站 🚲' }
+const originals = [
+  draft,
+  numbered,
+  { ...times, id: 'renamed', displayName: '山路', markdown: '\uFEFF路口  \r\n\r\n尾部\t\r\n' },
+  {
+    ...times, id: 'android-recovery:content://test/hidden', lastSavedAt: null,
+    markdown: '# Recovery\r\n\r\n![hidden](marktext-image://local/hidden.png)\r\n',
+  },
+]
+const metadata = {
+  'locale': 'en',
+  'settings-ui': JSON.stringify({ startUpAction: 'home', recoveryDrafts: false, sourceCodeModeEnabled: true }),
+  'pinned-documents': JSON.stringify([{ id: 'renamed', pinnedAt: savedAt }]),
+  'resume-positions': JSON.stringify({
+    'local-draft:numbered': {
+      schemaVersion: 1, capturedAt: savedAt, normalizedLength: numbered.markdown.length,
+      markdownSha256: createHash('sha256').update(numbered.markdown).digest('hex'),
+      topBlockIndex: 0, topBlockRatio: 0, displayText: numbered.markdown,
+    },
+  }),
+  'imported-image-registry': JSON.stringify({
+    version: 1, managedFileNames: ['hidden.png'], protectedFileNames: ['hidden.png'],
+  }),
+}
+
+let stage = 'validate CI emulator and debug packages'
+function run(command, ...args) {
+  return execFileSync(command, args, { encoding: 'utf8', stdio: 'pipe', timeout: 90000 }).trim()
+}
+
+async function verifyHome(page) {
+  await page.getByRole('button', { name: /Route notes/ }).first().waitFor()
+  await page.getByRole('button', { name: /山路/ }).first().waitFor()
+  assert.equal(await page.getByRole('button', { name: /Recovery/ }).count(), 0)
+  for (const [key, value] of Object.entries(metadata)) {
+    const actual = await page.evaluate(key => globalThis.localStorage.getItem(key), prefix + key)
+    if (key === 'resume-positions') {
+      // The edited document can acquire its own position.
+      assert.deepEqual(JSON.parse(actual)['local-draft:numbered'], JSON.parse(value)['local-draft:numbered'])
+    } else {
+      assert.equal(actual, value)
+    }
+  }
+}
+
+async function readDraftsKey(page) {
+  return page.evaluate(key => globalThis.localStorage.getItem(key), draftsKey)
+}
+
+async function testUpgrade() {
+  assert.equal(process.env.GITHUB_ACTIONS, 'true')
+  const serial = run('adb', '-e', 'get-serialno')
+  assert.match(serial, /^emulator-\d+$/)
+  const adb = (...args) => run('adb', '-s', serial, ...args)
+  const shell = (...args) => adb('shell', ...args)
+  assert.equal(shell('getprop', 'ro.kernel.qemu'), '1')
+  assert.equal(shell('pm', 'list', 'packages', pkg), '')
+  for (const file of [previous, apk]) {
+    assert.equal(run('apkanalyzer', 'manifest', 'application-id', file), pkg)
+  }
+  console.log('Android', shell('getprop', 'ro.build.version.release'), shell('getprop', 'ro.product.model'),
+    'font scale', shell('settings', 'get', 'system', 'font_scale'),
+    'IME', shell('settings', 'get', 'secure', 'default_input_method').split('/')[0])
+  console.log(shell('dumpsys', 'webviewupdate').split('\n').find(line => line.includes('Current WebView package')))
+
+  const devices = await android.devices({ omitDriverInstall: true })
+  try {
+    const device = devices.find(d => d.serial() === serial)
+    async function launch() {
+      shell('am', 'start', '-W', '-n', pkg + '/io.github.renakoni.marktextandroid.MainActivity')
+      const view = await device.webView({ pkg, timeout: 30000 })
+      const page = await view.page()
+      page.setDefaultTimeout(30000)
+      await page.getByTestId('new-document-button').waitFor()
+      return page
+    }
+    async function stop() {
+      const view = await device.webView({ pkg, timeout: 15000 })
+      const closed = once(view, 'close', { signal: globalThis.AbortSignal.timeout(15000) })
+      shell('am', 'force-stop', pkg)
+      await closed
+    }
+
+    stage = 'install and seed v0.2.1'
+    adb('install', previous)
+    const old = await launch()
+    await old.evaluate(({ prefix, fixtures }) => {
+      for (const [key, value] of Object.entries(fixtures)) globalThis.localStorage.setItem(prefix + key, value)
+    }, { prefix, fixtures: { ...metadata, drafts: JSON.stringify(originals) } })
+    await old.reload()
+    await verifyHome(old)
+    assert.deepEqual(JSON.parse(await readDraftsKey(old)), originals)
+    await stop()
+
+    stage = 'replace APK and verify all old records'
+    adb('install', '-r', apk)
+    const page = await launch()
+    await verifyHome(page)
+    assert.deepEqual(JSON.parse(await readDraftsKey(page)), originals)
+    console.log('In-place upgrade preserved', originals.length, 'drafts and metadata')
+
+    stage = 'abort first quota migration'
+    await page.getByRole('button', { name: /Route notes/ }).first().click()
+    const editor = page.getByTestId('source-mode-editor')
+    assert.equal((await editor.inputValue()).trimEnd(), draft.markdown.trimEnd())
+    await page.evaluate(key => {
+      const set = globalThis.Storage.prototype.setItem
+      globalThis.Storage.prototype.setItem = function (name, value) {
+        if (name === key && value.startsWith('[')) throw new globalThis.DOMException('full', 'QuotaExceededError')
+        set.call(this, name, value)
+      }
+      const put = globalThis.IDBObjectStore.prototype.put
+      globalThis.IDBObjectStore.prototype.put = function (...args) {
+        const request = put.apply(this, args)
+        if (this.name === 'snapshots') {
+          globalThis.IDBObjectStore.prototype.put = put
+          this.transaction.abort()
+        }
+        return request
+      }
+    }, draftsKey)
+    const pending = draft.markdown + '\nSecond stop'
+    await editor.fill(pending)
+    await page.getByText('Autosave failed', { exact: true }).waitFor()
+    assert.equal(await editor.inputValue(), pending)
+    assert.deepEqual(JSON.parse(await readDraftsKey(page)), originals)
+    console.log('Abort retained the previous snapshot and live edit')
+
+    stage = 'retry and force-stop after confirmed save'
+    const committed = pending + ' recovered'
+    await editor.fill(committed)
+    await page.getByText('Autosaved locally', { exact: true }).waitFor()
+    assert.equal(await readDraftsKey(page), 'indexeddb:v1')
+    await stop()
+
+    stage = 'cold start and verify committed snapshot'
+    const reopened = await launch()
+    await verifyHome(reopened)
+    assert.equal(await readDraftsKey(reopened), 'indexeddb:v1')
+    const records = await reopened.evaluate(key => new Promise((resolve, reject) => {
+      const open = globalThis.indexedDB.open(key)
+      open.onerror = reject
+      open.onsuccess = () => {
+        const db = open.result
+        const request = db.transaction('snapshots').objectStore('snapshots').get('drafts')
+        request.onerror = reject
+        request.onsuccess = () => resolve(request.result)
+        db.close()
+      }
+    }), draftsKey)
+    const saved = JSON.parse(records)
+    assert.equal(saved.length, originals.length)
+    for (const record of originals.slice(1)) assert.deepEqual(saved.find(d => d.id === record.id), record)
+    const edited = saved.find(d => d.id === draft.id)
+    assert.equal(edited.markdown.trimEnd(), committed)
+    assert.equal(edited.createdAt, draft.createdAt)
+    assert.equal(edited.displayName, draft.displayName)
+    await reopened.getByRole('button', { name: /Route notes/ }).first().click()
+    assert.equal((await reopened.getByTestId('source-mode-editor').inputValue()).trimEnd(), committed)
+    console.log('Cold start restored the acknowledged edit and retained the untouched records')
+  } finally {
+    await Promise.all(devices.map(device => device.close()))
+  }
+}
+
+// Playwright errors and assertion diffs may contain document text. No dumps or traces.
+testUpgrade().catch(error => {
+  console.error('Android upgrade failed during', stage, error.name)
+  process.exitCode = 1
+})
