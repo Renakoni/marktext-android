@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { editorMarkdown } from '../../../tests/fixtures/editorMarkdown'
 import { createDocumentDelivery } from './documentDelivery'
+import { createDocumentStateFromLocalDraft } from './documentSessionState'
 import { createAndroidRecoveryDraft } from '../android-documents/androidRecoveryDrafts'
 import { createCurrentDocumentPersistence } from './currentDocumentPersistence'
 import type { AppScreen } from '../../lib/appExitDecisions'
@@ -969,6 +970,27 @@ describe('currentDocumentPersistence', () => {
       editorMarkdown, expect.any(String), expect.objectContaining({ attachImages: true }),
     )
   })
+
+  it.each(['shareCurrentMarkdownDocument', 'exportCurrentDocumentPdf'] as const)(
+    'keeps the unedited table source through %s and saves the first real edit', async action => {
+      const now = '2026-07-10T00:00:00.000Z'
+      const stored = { id: 'table', markdown: '| A | B |\n| - | - |\n| x | y |\n', createdAt: now, updatedAt: now, lastSavedAt: now }
+      const normalized = '| A   | B   |\n| --- | --- |\n| x   | y   |\n'
+      const { delivery, options, persistence, revision } = createPersistence({
+        documentState: updateDocumentMarkdown(createDocumentStateFromLocalDraft(stored), normalized, { markDirty: false }),
+        drafts: [stored],
+      })
+      revision.value = 0
+      await delivery[action]()
+      await persistence.saveDraft() // the chooser also backgrounds the editor
+      expect(options.persistLocalDrafts).not.toHaveBeenCalled()
+      expect(options.localDrafts.value[0]?.markdown).toBe(stored.markdown)
+      options.documentState.value = updateDocumentMarkdown(options.documentState.value, normalized + 'new text')
+      await delivery[action]()
+      expect(options.persistLocalDrafts).toHaveBeenCalledOnce()
+      expect(options.localDrafts.value[0]?.markdown).toBe(normalized + 'new text')
+    },
+  )
 
   it.each(['shareCurrentMarkdownDocument', 'exportCurrentDocumentPdf'] as const)(
     'keeps the draft failure visible after a successful %s', async action => {

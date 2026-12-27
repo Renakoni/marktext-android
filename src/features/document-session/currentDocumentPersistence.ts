@@ -178,7 +178,13 @@ export function createCurrentDocumentPersistence(
       return { snapshot, kind: 'empty' }
     }
     if (!options.canPersistLocalDrafts()) return { snapshot, kind: 'disabled' }
-    if (!options.documentState.value.isDirty && stored?.markdown === document.markdown
+    // The first Muya serialization can pad a table before the user types.
+    // Opening a chooser also triggers a lifecycle save. In both cases keep
+    // the committed draft until the model advances or an edit marks it dirty.
+    const justOpened = snapshot.editorGeneration !== null && snapshot.revision === 0
+      && stored?.lastSavedAt === document.lastSavedAt
+    if (!options.documentState.value.isDirty && stored
+      && (stored.markdown === document.markdown || justOpened)
       && (!stored.displayName || stored.displayName === document.displayName)) {
       return { snapshot, kind: 'saved' }
     }

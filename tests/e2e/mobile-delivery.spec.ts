@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { installAndroidAppMock, type MockCapacitorWindow } from './helpers/androidAppMock'
-import { openLocalDraft } from './helpers/drafts'
+import { getStoredDraftMarkdown, openLocalDraft } from './helpers/drafts'
 
 interface PrintWindow extends MockCapacitorWindow {
   printed?: Array<{ id: string, html: string }>
@@ -8,9 +8,11 @@ interface PrintWindow extends MockCapacitorWindow {
   finishPrint?: (partial: boolean) => void
 }
 
+const report = '# Report\n\n| A | B |\n| - | - |\n| x | y |\n\nFirst revision\n'
+
 async function openReport(page: Page) {
   await installAndroidAppMock(page)
-  await openLocalDraft(page, { id: 'print', title: /Report/, markdown: '# Report\n\nFirst revision' })
+  await openLocalDraft(page, { id: 'print', title: /Report/, markdown: report })
   await page.evaluate(() => {
     const win = window as PrintWindow
     win.printed = []
@@ -43,6 +45,7 @@ async function startPrint(page: Page, count: number) {
 test('PDF uses the chosen revision and cancellation leaves the next edit available for retry', async ({ page }) => {
   await openReport(page)
   await startPrint(page, 1)
+  expect(await getStoredDraftMarkdown(page)).toBe(report)
   const editor = page.getByTestId('editor-host')
   await editor.locator('p').last().click()
   await page.keyboard.press('End')
