@@ -6,7 +6,7 @@ import { getAndroidDocumentUserMessage, AndroidDocumentError } from '../../lib/a
 import * as cloudDocuments from '../../lib/cloudDocuments'
 import { createUntitledDocument } from '../../lib/documentState'
 import {
-  getRecentDocumentListItems,
+  toRecentDocumentListItems,
   parseRecentDocuments,
   serializeRecentDocuments,
 } from '../../lib/recentDocuments'
@@ -67,7 +67,7 @@ function createActions(overrides: {
   const androidRecentDocuments = ref(overrides.androidDocuments ?? [androidRecord])
   const pinnedDocuments = ref(overrides.pins ?? [])
   const documentItems = ref(
-    getRecentDocumentListItems([draftListRecord, ...androidRecentDocuments.value]),
+    toRecentDocumentListItems([draftListRecord, ...androidRecentDocuments.value]),
   )
   const selection = useDocumentSelection()
   const session = Symbol()
@@ -427,10 +427,6 @@ describe('homeDocumentActions', () => {
       androidDocuments: [pinnedOldest, ...newerRecords],
       pins: [{ id: pinnedOldest.id, pinnedAt: '2026-07-09T00:00:00.000Z' }],
     })
-    options.documentItems.value = getRecentDocumentListItems(
-      options.androidRecentDocuments.value,
-      Number.POSITIVE_INFINITY,
-    )
     options.persistAndroidRecentDocuments.mockImplementation(
       (records: RecentDocumentRecord[]) => {
         options.androidRecentDocuments.value = parseRecentDocuments(

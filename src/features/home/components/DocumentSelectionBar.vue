@@ -5,6 +5,9 @@ import { useI18n } from '../../../lib/i18n'
 const props = defineProps<{
   count: number
   allPinned: boolean
+  canManage: boolean
+  removalLabel: string
+  removesOnly: boolean
   canRename: boolean
   renameNotice: string | null
 }>()
@@ -63,6 +66,7 @@ function renameSelected() {
     </span>
     <div class="selection-bar-actions">
       <button
+        v-if="canManage"
         class="selection-icon-button"
         type="button"
         :aria-label="allPinned ? t('home.selection.unpin') : t('home.selection.pin')"
@@ -81,14 +85,18 @@ function renameSelected() {
         </svg>
       </button>
       <button
+        v-if="canManage"
         class="selection-icon-button"
         type="button"
-        :aria-label="t('home.selection.delete')"
-        :title="t('home.selection.delete')"
+        :aria-label="removalLabel"
+        :title="removalLabel"
         data-testid="home-selection-delete"
         @click="emit('requestDelete')"
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <svg v-if="removesOnly" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M4 6h16M4 12h10M4 18h6M15 18h6" />
+        </svg>
+        <svg v-else viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path d="M5 7h14" />
           <path d="M9.5 7V4.8h5V7" />
           <path d="M7.3 7l.8 12.5h7.8L16.7 7" />

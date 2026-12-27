@@ -16,6 +16,8 @@ interface Props {
   pinnedDocuments: HomeDocumentItem[]
   earlierDocuments: HomeDocumentItem[]
   hiddenDocumentCount: number
+  emptyState: 'empty' | 'hidden' | 'unavailable'
+  canManageSelection: boolean
   notice: string | null
   selectionActive: boolean
   selectionCount: number
@@ -54,6 +56,33 @@ const isSettingsDetail = computed(
 
 const showBottomNav = computed(() => !isSettingsDetail.value)
 
+// Keep the most recent selection in view when split-screen changes the
+// scrollport. Scrolling away deliberately must not pull the reader back.
+watch(
+  () => [...props.selectedIds].at(-1),
+  (id, _, onCleanup) => {
+    const main = homeMain.value
+    if (!main || !id) return
+    const row = main.querySelector<HTMLElement>(`[data-doc-id="${CSS.escape(id)}"]`)
+    if (!row) return
+
+    let visible = false
+    const visibility = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting
+    }, { root: main })
+    const resize = new ResizeObserver(() => {
+      if (visible) row.scrollIntoView({ block: 'nearest' })
+    })
+    visibility.observe(row)
+    resize.observe(main)
+    onCleanup(() => {
+      visibility.disconnect()
+      resize.disconnect()
+    })
+  },
+  { flush: 'post' },
+)
+
 watch(
   () => [props.activeTab, props.settingsPage] as const,
   () => {
@@ -72,6 +101,8 @@ watch(
         :pinned-documents="pinnedDocuments"
         :earlier-documents="earlierDocuments"
         :hidden-document-count="hiddenDocumentCount"
+        :empty-state="emptyState"
+        :can-manage-selection="canManageSelection"
         :notice="notice"
         :selection-active="selectionActive"
         :selection-count="selectionCount"

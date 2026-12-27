@@ -60,7 +60,8 @@ test('returns a clean Android document to recent home from the Android back butt
 
   await expect(page.getByRole('heading', { name: 'MarkText' })).toBeVisible()
   await expect(page.getByTestId('editor-host')).toBeHidden()
-  await expect(page.getByText('Clean Android Note')).toBeVisible()
+  await expect(page.getByText('Clean Android Note', { exact: true })).toBeVisible()
+  await expect(page.getByText(document.displayName, { exact: true })).toBeVisible()
 })
 
 test('keeps a stale Android recent file on home with a recovery notice', async ({ page }) => {
@@ -109,7 +110,8 @@ test('keeps a stale Android recent file on home with a recovery notice', async (
   await expect(
     page.getByText('This file was moved or deleted. Open it again from Android.'),
   ).toBeVisible()
-  await expect(page.getByText('Missing Android Note')).toBeVisible()
+  await expect(page.getByText('Missing Android Note', { exact: true })).toBeVisible()
+  await expect(page.getByText(document.displayName, { exact: true })).toBeVisible()
 })
 
 test('opens a Markdown document delivered by Android open-with on app launch', async ({

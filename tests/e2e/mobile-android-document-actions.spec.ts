@@ -65,7 +65,8 @@ test('saves a writable Android document as a copy and switches to the new docume
   }, { now, document })
   await page.reload()
 
-  await page.getByRole('button', { name: /Original Save Copy/ }).click()
+  await expect(page.getByRole('button', { name: /^Existing Save Copy/ })).toContainText('Original Save Copy copy.md')
+  await page.getByRole('button', { name: /^Original Save Copy/ }).click()
   await expectEditorReady(page)
   await page.getByTestId('editor-host').click()
   await page.keyboard.press('End')

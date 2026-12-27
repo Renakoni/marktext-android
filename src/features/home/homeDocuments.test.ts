@@ -35,6 +35,7 @@ describe('homeDocuments', () => {
       kind: 'local-draft',
       title: 'Draft',
       displayName: 'draft.md',
+      fileLabel: null,
       sourceUri: null,
       canWrite: true,
       details: 'Local draft - 1 word',
@@ -61,6 +62,8 @@ describe('homeDocuments', () => {
     }
     const zh = {
       localDraftSource: '本地草稿',
+      recoveryCopy: '本地恢复副本',
+      readOnly: '只读',
       markdownDocumentSource: 'Markdown 文档',
       detailsSeparator: ' · ',
       formatWordCount: (count: number) => `${count} 字`,
@@ -109,6 +112,26 @@ describe('homeDocuments', () => {
     expect(formatHomeDocumentSavedTime('not-a-date')).toBe('')
   })
 
+  it('distinguishes edits on different days at the same local time', () => {
+    const morning = (day: string) => formatHomeDocumentSavedTime(`2025-03-${day}T08:15:00`, 'en-US')
+    expect(morning('10')).not.toBe(morning('11'))
+  })
+
+  it('never derives a location from a provider URI or repeats the same file name', () => {
+    const sourceUri = 'content://provider/opaque'
+    const item: RecentDocumentListItem = {
+      kind: 'android-document', id: 'android-document:' + sourceUri, sourceUri,
+      displayName: 'Work.md', title: 'Notes', pathHint: sourceUri,
+      providerName: 'Documents', markdownPreview: null, stats: null,
+      createdAt: '', updatedAt: '', lastOpenedAt: '', lastSavedAt: null,
+      autosaveState: 'clean', canWrite: null,
+    }
+    expect(toHomeDocumentItem(item).fileLabel).toBe('Work.md')
+    expect(toHomeDocumentItem({ ...item, pathHint: 'https://example.org/link' }).fileLabel).toBe('Work.md')
+    expect(toHomeDocumentItem({ ...item, pathHint: 'Reports' }).fileLabel).toBe('Reports / Work.md')
+    expect(toHomeDocumentItem({ ...item, pathHint: 'Work.md', title: 'Work.md' }).fileLabel).toBeNull()
+  })
+
   it('formats app-owned recent draft details with localized presentation text', () => {
     const item: RecentDocumentListItem = {
       id: 'draft-1',
@@ -135,6 +158,8 @@ describe('homeDocuments', () => {
     expect(
       toHomeDocumentItem(item, {
         localDraftSource: '本地草稿',
+        recoveryCopy: '本地恢复副本',
+        readOnly: '只读',
         markdownDocumentSource: 'Markdown 文档',
         detailsSeparator: ' · ',
         formatWordCount: count => `${count} 字`,
@@ -144,6 +169,7 @@ describe('homeDocuments', () => {
       kind: 'local-draft',
       title: 'Draft',
       displayName: 'draft.md',
+      fileLabel: null,
       sourceUri: null,
       canWrite: true,
       details: '本地草稿 · 2 字',

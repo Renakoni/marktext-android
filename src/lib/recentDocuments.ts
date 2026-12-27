@@ -60,7 +60,7 @@ type StoredRecentDocumentRecord = Omit<RecentDocumentRecord, 'createdAt'> & {
   createdAt?: string
 }
 
-const RECENT_DOCUMENT_PAGE_SIZE = 100
+export const RECENT_DOCUMENT_PAGE_SIZE = 100
 
 function isRecentDocumentKind(value: unknown): value is RecentDocumentKind {
   return value === 'local-draft' || value === 'android-document' || value === 'incoming-document'
@@ -256,18 +256,4 @@ export function toRecentDocumentListItems(
     ...record,
     stats: record.markdownPreview ? getDocumentStats(record.markdownPreview) : null,
   }))
-}
-
-export function getRecentDocumentPage(
-  records: RecentDocumentRecord[],
-  limit = RECENT_DOCUMENT_PAGE_SIZE,
-) {
-  return normalizeRecentDocuments(records).slice(0, limit)
-}
-
-export function getRecentDocumentListItems(
-  records: RecentDocumentRecord[],
-  limit?: number,
-): RecentDocumentListItem[] {
-  return toRecentDocumentListItems(getRecentDocumentPage(records, limit))
 }
