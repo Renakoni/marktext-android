@@ -73,6 +73,7 @@ function scheduleUpdate() {
 
   frameId = window.requestAnimationFrame(() => {
     frameId = null
+    toolbarElement.value?.style.removeProperty('pointer-events')
     updateFromSelection()
   })
 }
@@ -341,6 +342,21 @@ function isInsideToolbar(target: EventTarget | null) {
   )
 }
 
+function onEditorContextMenu(event: MouseEvent) {
+  const toolbar = toolbarElement.value
+  if (
+    !toolbar || event.defaultPrevented ||
+    !(event.target instanceof Node) || !props.host?.contains(event.target) ||
+    !toolbar.contains(document.elementFromPoint(event.clientX, event.clientY))
+  ) return
+
+  // Native Select All hit-tests the new selection origin after contextmenu.
+  // If the old toolbar covers it, WebView drops the handles. Let the editor
+  // receive that hit until the toolbar is repositioned on the next frame.
+  toolbar.style.pointerEvents = 'none'
+  scheduleUpdate()
+}
+
 function dismissSelectionAtPoint(x: number, y: number) {
   if (!props.host) {
     return
@@ -424,6 +440,7 @@ function onImageShortcut(event: KeyboardEvent) {
 
 onMounted(() => {
   document.addEventListener('keydown', onImageShortcut)
+  document.addEventListener('contextmenu', onEditorContextMenu)
   document.addEventListener('touchstart', onDocumentTouchStart, { capture: true, passive: true })
   document.addEventListener('touchend', onDocumentTouchEnd, { capture: true, passive: true })
   document.addEventListener('mousedown', onDocumentMouseDown, true)
@@ -437,6 +454,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', onImageShortcut)
+  document.removeEventListener('contextmenu', onEditorContextMenu)
   document.removeEventListener('touchstart', onDocumentTouchStart, { capture: true })
   document.removeEventListener('touchend', onDocumentTouchEnd, { capture: true })
   document.removeEventListener('mousedown', onDocumentMouseDown, true)

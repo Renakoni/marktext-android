@@ -39,4 +39,5 @@ Android 的 `WindowInsets` 报告输入法显隐，系统浮动 ActionMode 保�
 - [移动光标用例](../tests/e2e/mobile-editor-caret-follow.spec.ts) 中，编辑壳缩到 240 CSS 像素时，基线最后一行超出底边约 211 像素。修复后光标留在可见区，手动上翻后继续收缩也不会跳回文末。另见 [跨段剪切、全选及粘贴](../tests/e2e/mobile-selection-toolbar.spec.ts) 和 [浮动键盘、底栏及焦点](../tests/e2e/mobile-editor-toolbar.spec.ts)。
 - [拼写建议 #146](https://github.com/Renakoni/marktext-android/issues/146) 单独验证开启英文拼写检查时的候选替换和单次提交。CDP 驱动 Chromium 的组合流程，不代表 Android 词典或真实输入法建议面板。真机复核时记录系统、输入法与 WebView 版本，分别跑拼音连续选词、英文联想、浮动键盘、硬件键盘、横屏及辅助功能拖柄。
 - [Android 显隐用例](../android/app/src/androidTest/java/io/github/renakoni/marktextandroid/ImeVisibilityInstrumentationTest.java) 覆盖 WebView 的监听器接管窗口边距。Android 15 模拟器上（API 35，WebView 124.0.6367.219，Gboard 14.2.09.629370537），按返回收起键盘，再展开格式栏，原来会重新弹出键盘。现在在 `dispatchApplyWindowInsets` 中读取显隐并继续交给 WebView 分发。复测时收到一次显示和一次隐藏，格式栏展开后键盘保持收起。
+- 同一模拟器上，长按第二段再全选时，旧浮栏可能盖住第一段起点。WebView 发出 `contextmenu` 后在该点寻找编辑区，命中旧按钮会丢失系统拖柄。仅当编辑区事件的落点被浮栏覆盖时，让点击穿透到下一次浮栏定位。升级 WebView 后，先关闭这段处理。若浮栏遮住起点和未遮住起点时都能保留拖柄、跨段拖动并再次点击菜单，即可移除。
 - 组合收尾、原生菜单生命周期、视口跟随、诊断和 Android 键盘显隐分别提交。只回退有问题的部分，诊断可直接在设置里关闭。没有新增厂商或系统版本特判。
