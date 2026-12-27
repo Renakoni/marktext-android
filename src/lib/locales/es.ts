@@ -47,6 +47,7 @@ export const es = {
 
   'app.status.ready': 'Listo',
   'app.status.edited': 'Editado',
+  'app.status.savePending': 'Pendiente de guardar',
   'app.status.autosavingLocally': 'Autoguardando localmente',
   'app.status.autosavedLocally': 'Autoguardado localmente',
   'app.status.autosaveFailed': 'Error de autoguardado',

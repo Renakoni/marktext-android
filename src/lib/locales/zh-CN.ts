@@ -45,6 +45,7 @@ export const zhCN = {
 
   'app.status.ready': '就绪',
   'app.status.edited': '已编辑',
+  'app.status.savePending': '等待保存',
   'app.status.autosavingLocally': '本地自动保存中',
   'app.status.autosavedLocally': '已自动保存到本地',
   'app.status.autosaveFailed': '自动保存失败',

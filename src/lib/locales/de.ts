@@ -47,6 +47,7 @@ export const de = {
 
   'app.status.ready': 'Bereit',
   'app.status.edited': 'Bearbeitet',
+  'app.status.savePending': 'Speichern ausstehend',
   'app.status.autosavingLocally': 'Wird automatisch lokal gespeichert',
   'app.status.autosavedLocally': 'Automatisch lokal gespeichert',
   'app.status.autosaveFailed': 'Automatisches Speichern fehlgeschlagen',

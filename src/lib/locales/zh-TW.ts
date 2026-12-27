@@ -47,6 +47,7 @@ export const zhTW = {
 
   'app.status.ready': '就緒',
   'app.status.edited': '已編輯',
+  'app.status.savePending': '等待儲存',
   'app.status.autosavingLocally': '正在自動儲存至本機',
   'app.status.autosavedLocally': '已自動儲存至本機',
   'app.status.autosaveFailed': '自動儲存失敗',

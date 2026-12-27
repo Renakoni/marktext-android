@@ -33,7 +33,7 @@ describe('saveLocalDraftToAndroidDocumentWorkflow', () => {
     const createAndroidMarkdownDocument = vi.fn()
 
     const result = await saveLocalDraftToAndroidDocumentWorkflow({
-      draftDocument: createDraftDocument('   \n'),
+      draftDocument: createDraftDocument(''),
       returnHomeAfterSave: false,
       reopenPromptOnCancel: false,
       transientAccessMessage: 'transient',
@@ -132,7 +132,7 @@ describe('saveLocalDraftToAndroidDocumentWorkflow', () => {
     })
   })
 
-  it('returns failed document state and user-facing error status', async () => {
+  it('reports a creation error independently of the local draft', async () => {
     const result = await saveLocalDraftToAndroidDocumentWorkflow({
       draftDocument: createDraftDocument(),
       returnHomeAfterSave: true,
@@ -146,11 +146,7 @@ describe('saveLocalDraftToAndroidDocumentWorkflow', () => {
       kind: 'failed',
       status: 'message: permission lost',
       reopenPrompt: true,
-      failedDocument: {
-        isDirty: true,
-        autosaveState: 'save-failed',
-        lastSaveError: 'permission lost',
-      },
+      error: expect.any(Error),
     })
   })
 

@@ -88,7 +88,7 @@ describe('saveAndroidDocumentCopyWorkflow', () => {
     })
   })
 
-  it('returns the saved copy state and recovery draft removal source', async () => {
+  it('returns the saved copy without changing the original target', async () => {
     const result = await saveAndroidDocumentCopyWorkflow({
       copySourceDocument: createDirtyAndroidDocumentState(),
       originalSourceUri: 'content://provider/original.md',
@@ -103,7 +103,6 @@ describe('saveAndroidDocumentCopyWorkflow', () => {
     expect(result).toMatchObject({
       kind: 'saved',
       canWrite: true,
-      removeRecoveryDraftSourceUri: 'content://provider/original.md',
       closeEditorToHome: true,
       createdDocument: {
         sourceUri: 'content://provider/original-copy.md',
@@ -119,7 +118,7 @@ describe('saveAndroidDocumentCopyWorkflow', () => {
     })
   })
 
-  it('returns failed document state, status, and recovery draft request on save-copy failure', async () => {
+  it('returns the copy error and recovery request separately from the original', async () => {
     const result = await saveAndroidDocumentCopyWorkflow({
       copySourceDocument: createDirtyAndroidDocumentState(),
       originalSourceUri: 'content://provider/original.md',
@@ -133,11 +132,7 @@ describe('saveAndroidDocumentCopyWorkflow', () => {
     expect(result).toMatchObject({
       kind: 'failed',
       status: 'message: creator failed',
-      failedDocument: {
-        isDirty: true,
-        autosaveState: 'save-failed',
-        lastSaveError: 'creator failed',
-      },
+      error: expect.any(Error),
       recoveryDraft: {
         sourceUri: 'content://provider/original.md',
         markdown: '# Original\n\nbody\n\nchanged',

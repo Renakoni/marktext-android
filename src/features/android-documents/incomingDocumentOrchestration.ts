@@ -9,8 +9,6 @@ import {
   createAndroidShareDocumentEventAction,
   createImportedIncomingDocumentOpenResult,
   createSharedTextDocumentOpenResult,
-  getIncomingDocumentPreservationAction,
-  shouldKeepAndroidRecoveryAfterPreserveFailure,
   type AndroidIncomingDocumentAction,
 } from './androidDocumentOpenWorkflow'
 import type {
@@ -19,9 +17,10 @@ import type {
   OpenedAndroidDocument,
 } from '../../lib/androidDocuments'
 import { saveBeforeLeaving, type DocumentOpenRequest } from '../document-session/documentSession'
-import type { MarkdownDocumentState } from '../../lib/documentState'
+import { sameRevision, type DocumentSnapshot } from '../document-session/documentSnapshot'
 import { upsertLocalDraft, type LocalDraftRecord } from '../../lib/localDrafts'
-import type { SaveAndroidDocumentOptions } from '../document-session/currentDocumentPersistence'
+import type { DraftChange } from '../local-drafts/draftCommitQueue'
+import { isSaved, type DocumentSaveResult } from '../document-session/currentDocumentPersistence'
 
 interface OrchestrationLogger {
   info(message: string, context?: unknown): void
@@ -43,7 +42,6 @@ export interface IncomingDocumentOrchestrationOptions {
   beginOpen: () => DocumentOpenRequest
   hasDocument: () => boolean
   isChoosingDestination: () => boolean
-  documentState: Ref<MarkdownDocumentState>
   localDrafts: Ref<LocalDraftRecord[]>
   homeNotice: Ref<string | null>
   status: Ref<string>
@@ -56,12 +54,10 @@ export interface IncomingDocumentOrchestrationOptions {
   // imported draft is deleted, so the protection registry — not the draft —
   // is what keeps them alive.
   protectIncomingDocumentImages: (document: OpenedAndroidDocument) => void
-  saveAndroidDocument: (options?: SaveAndroidDocumentOptions) => Promise<boolean>
-  saveDraft: () => boolean | Promise<boolean>
-  syncDocumentFromEditor: (markDirty: boolean, flushPending: boolean) => void
-  persistAndroidRecoveryDraft: (sourceUri: string, markdown: string) => boolean | Promise<boolean>
+  readExitSnapshot: () => DocumentSnapshot | null
+  saveSnapshot: (snapshot: DocumentSnapshot) => Promise<DocumentSaveResult>
   canPersistLocalDrafts: () => boolean
-  persistLocalDrafts: (drafts: LocalDraftRecord[]) => void | Promise<void>
+  persistLocalDrafts: (change: DraftChange) => void | Promise<void>
   // Called instead of replacing the editor when preservation was blocked: keep
   // the current editor mounted and let the user keep editing or discard + open.
   confirmIncomingOpenAfterBlockedPreserve: (request: BlockedIncomingOpenRequest) => void
@@ -118,31 +114,11 @@ export function createIncomingDocumentOrchestration(
     })
   }
 
-  function currentMarkdown() {
-    if (options.hasDocument()) options.syncDocumentFromEditor(options.documentState.value.isDirty, true)
-    return options.documentState.value.markdown
-  }
-
   async function preserveCurrentDocument(request: DocumentOpenRequest): Promise<boolean> {
-    const action = getIncomingDocumentPreservationAction({
-      hasDocument: options.hasDocument(),
-      autosaveTarget: options.documentState.value.autosaveTarget,
-    })
-    if (action.kind === 'none') return true
-
-    const result = await saveBeforeLeaving(request.isCurrent, currentMarkdown, async () => {
-      if (action.kind === 'save-local-draft') return options.saveDraft()
-      const saved = await options.saveAndroidDocument({
-        waitForPendingSave: true,
-        persistRecoveryDraftOnFailure: false,
-      })
-      if (saved || !request.isCurrent()) return saved
-      const { sourceUri } = options.documentState.value
-      const markdown = currentMarkdown()
-      if (!sourceUri || !shouldKeepAndroidRecoveryAfterPreserveFailure(saved, sourceUri, markdown)) {
-        return false
-      }
-      return options.persistAndroidRecoveryDraft(sourceUri, markdown)
+    if (!options.hasDocument()) return true
+    const result = await saveBeforeLeaving(request.isCurrent, options.readExitSnapshot, async snapshot => {
+      const outcome = await options.saveSnapshot(snapshot)
+      return isSaved(outcome) || ('recovered' in outcome && outcome.recovered)
     })
     return result?.saved ?? false
   }
@@ -207,11 +183,14 @@ export function createIncomingDocumentOrchestration(
       if (!request.isCurrent()) return
       const candidate = prepareCandidate(action)
       if ('localDraft' in candidate && candidate.localDraft && options.canPersistLocalDrafts()) {
-        const before = currentMarkdown()
-        await options.persistLocalDrafts(upsertLocalDraft(options.localDrafts.value, candidate.localDraft))
+        const before = options.readExitSnapshot()
+        const draft = candidate.localDraft
+        await options.persistLocalDrafts(records => upsertLocalDraft(records, draft))
         if (!request.isCurrent()) return
         // The outgoing editor is still live during the import's IndexedDB write.
-        if (before !== currentMarkdown() && !await preserveCurrentDocument(request)) {
+        const after = options.readExitSnapshot()
+        if (after && (!before || !sameRevision(before, after) || after.pendingComposition)
+          && !await preserveCurrentDocument(request)) {
           if (request.isCurrent()) {
             awaitingDecision = true
             options.confirmIncomingOpenAfterBlockedPreserve({

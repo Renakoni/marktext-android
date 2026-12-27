@@ -47,6 +47,7 @@ export const ja = {
 
   'app.status.ready': '準備完了',
   'app.status.edited': '編集済み',
+  'app.status.savePending': '保存待ち',
   'app.status.autosavingLocally': 'ローカルに自動保存中',
   'app.status.autosavedLocally': 'ローカルに自動保存しました',
   'app.status.autosaveFailed': '自動保存に失敗しました',

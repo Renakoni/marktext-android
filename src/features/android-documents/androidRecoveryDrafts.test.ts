@@ -20,8 +20,8 @@ describe('androidRecoveryDrafts', () => {
     })
   })
 
-  it('does not create recovery drafts for blank Markdown', () => {
-    expect(createAndroidRecoveryDraft('content://test/document', '  \n', '2026-07-02T00:00:00Z'))
-      .toBeNull()
+  it.each(['  \n', ''])('can recover intentional edits to %j', markdown => {
+    expect(createAndroidRecoveryDraft('content://test/document', markdown, '2026-07-02T00:00:00Z'))
+      .toMatchObject({ markdown })
   })
 })

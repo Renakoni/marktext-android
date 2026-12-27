@@ -44,6 +44,7 @@ export const en = {
 
   'app.status.ready': 'Ready',
   'app.status.edited': 'Edited',
+  'app.status.savePending': 'Waiting to save',
   'app.status.autosavingLocally': 'Autosaving locally',
   'app.status.autosavedLocally': 'Autosaved locally',
   'app.status.autosaveFailed': 'Autosave failed',
