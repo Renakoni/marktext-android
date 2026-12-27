@@ -70,6 +70,44 @@ test('document actions and local-exit prompts isolate the editor', async ({ page
   await expectBackgroundRestored(page)
 })
 
+test('wrapping keyboard focus scrolls to the last heading in a short outline', async ({ page }) => {
+  await page.setViewportSize({ width: 420, height: 260 })
+  await installAndroidAppMock(page)
+  await openLocalDraft(page, {
+    id: 'short-outline',
+    markdown: Array.from({ length: 18 }, (_, i) => '# Chapter ' + (i + 1)).join('\n\n'),
+    title: /Chapter 1/,
+  })
+  const trigger = page.getByTestId('outline-open-button')
+  await trigger.click()
+  const sheet = page.getByTestId('outline-sheet')
+  const last = sheet.getByRole('button', { name: 'Chapter 18', exact: true })
+  await expect(sheet).toBeFocused()
+  await expect(last).not.toBeInViewport()
+  await page.keyboard.press('Shift+Tab')
+  await expect(last).toBeFocused()
+  await expect(last).toBeInViewport()
+  await page.keyboard.press('Tab')
+  await expect(sheet.locator('button:visible:enabled').first()).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+})
+
+test('composition and held Escape do not dismiss a second surface', async ({ page }) => {
+  await installAndroidAppMock(page)
+  await newBlankDocument(page)
+  const trigger = page.getByTestId('editor-menu-button')
+  await trigger.click()
+  const sheet = page.getByTestId('editor-action-sheet')
+  await expect(sheet).toBeVisible()
+  for (const flags of [{ isComposing: true }, { repeat: true }]) {
+    await sheet.dispatchEvent('keydown', { key: 'Escape', ...flags })
+    expect(await trigger.evaluate(el => !!el.closest('[inert]'))).toBe(true)
+  }
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+})
+
 test('incoming-open safety prompt isolates the unsaved editor', async ({ page }) => {
   await installAndroidAppMock(page)
   await newBlankDocument(page, { localDrafts: false })
