@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { nextTick, ref, watch } from 'vue'
 import AboutSettings from './components/AboutSettings.vue'
 import SettingsDetailPage from './components/SettingsDetailPage.vue'
 import SettingsRow from './components/SettingsRow.vue'
@@ -12,7 +13,7 @@ import {
 } from './settingsNavigation'
 import type { AdvancedMaintenanceActionHandler } from './advancedSettings'
 
-defineProps<{
+const props = defineProps<{
   activePage: SettingsPage
   runMaintenanceAction: AdvancedMaintenanceActionHandler
 }>()
@@ -22,6 +23,34 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const index = ref<HTMLElement | null>(null)
+const back = ref<HTMLButtonElement | null>(null)
+const detail = ref<HTMLElement | null>(null)
+
+// Modal focus is restored with preventScroll. Locate the same control after
+// reflow instead of restoring a pixel offset from the other column layout.
+function revealFocusedControl() {
+  const control = document.activeElement
+  if (control instanceof HTMLElement && detail.value?.contains(control) && !control.closest('[role="dialog"]')) {
+    control.scrollIntoView({ block: 'nearest' })
+  }
+}
+
+watch(detail, (element, _, onCleanup) => {
+  if (!element) return
+  const observer = new ResizeObserver(revealFocusedControl)
+  observer.observe(element)
+  onCleanup(() => observer.disconnect())
+})
+
+watch(() => props.activePage, async (page, previous) => {
+  await nextTick()
+  if (page === SETTINGS_PAGES.INDEX) {
+    index.value?.querySelector<HTMLElement>(`[data-entry="${previous}"]`)?.focus()
+  } else {
+    back.value?.focus({ preventScroll: true })
+  }
+})
 </script>
 
 <template>
@@ -35,6 +64,7 @@ const { t } = useI18n()
       <div class="settings-top-inner">
         <button
           v-if="activePage !== SETTINGS_PAGES.INDEX"
+          ref="back"
           class="settings-back-button"
           type="button"
           :aria-label="t('settings.back')"
@@ -48,40 +78,50 @@ const { t } = useI18n()
         <h1 data-testid="settings-title">{{ t(SETTINGS_PAGE_TITLE_KEYS[activePage]) }}</h1>
       </div>
     </header>
-    <Transition name="settings-page" mode="out-in">
-      <div :key="activePage" class="settings-content">
-        <template v-if="activePage === SETTINGS_PAGES.INDEX">
-          <div class="settings-index" data-testid="settings-index">
-            <SettingsSection
-              v-for="section in SETTINGS_HOME_SECTIONS"
-              :key="section.titleKey"
-              :title="t(section.titleKey)"
-            >
-              <SettingsRow
-                v-for="item in section.items"
-                :key="item.id"
-                :label="t(item.labelKey)"
-                button
-                chevron
-                :test-id="item.testId"
-                @activate="emit('setPage', item.id)"
-              />
-            </SettingsSection>
-          </div>
-        </template>
-        <AboutSettings v-else-if="activePage === SETTINGS_PAGES.ABOUT" />
-        <SettingsDetailPage
-          v-else
-          :page="activePage"
-          :run-maintenance-action="runMaintenanceAction"
-        />
+    <div class="settings-columns">
+      <div ref="index" class="settings-index" data-testid="settings-index">
+        <SettingsSection
+          v-for="section in SETTINGS_HOME_SECTIONS"
+          :key="section.titleKey"
+          :title="t(section.titleKey)"
+        >
+          <SettingsRow
+            v-for="item in section.items"
+            :key="item.id"
+            :label="t(item.labelKey)"
+            :value="item.labelKey === item.valueKey ? undefined : t(item.valueKey)"
+            :data-entry="item.id"
+            :aria-current="activePage === item.id ? 'page' : undefined"
+            button
+            chevron
+            :test-id="item.testId"
+            @activate="emit('setPage', item.id)"
+          />
+        </SettingsSection>
       </div>
-    </Transition>
+      <Transition name="settings-page" mode="out-in">
+        <div
+          v-if="activePage !== SETTINGS_PAGES.INDEX"
+          :key="activePage"
+          ref="detail"
+          class="settings-content"
+          @focusin="revealFocusedControl"
+        >
+          <AboutSettings v-if="activePage === SETTINGS_PAGES.ABOUT" />
+          <SettingsDetailPage
+            v-else
+            :page="activePage"
+            :run-maintenance-action="runMaintenanceAction"
+          />
+        </div>
+      </Transition>
+    </div>
   </section>
 </template>
 
 <style scoped>
 .settings-screen {
+  container-type: inline-size;
   min-height: 100%;
   padding: calc(env(safe-area-inset-top, 0px) + 26px) 0 40px;
   background: var(--app-bg);
@@ -117,7 +157,8 @@ const { t } = useI18n()
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 38px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0 10px 0 6px;
   margin-left: -6px;
   border: 0;
@@ -158,33 +199,61 @@ const { t } = useI18n()
 .settings-top h1 {
   margin: 0;
   color: var(--text);
-  font-size: 23px;
+  font-size: 1.4375rem;
+  overflow-wrap: anywhere;
   line-height: 1.1;
   font-weight: 700;
   letter-spacing: -0.02em;
 }
 
 .settings-top.is-detail h1 {
-  font-size: 17px;
+  font-size: 1.0625rem;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
 
-.settings-content {
+.settings-columns {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
   max-width: 720px;
-  margin: 28px auto 0;
-  gap: 30px;
+  margin: 22px auto 0;
 }
 
-.settings-screen.is-detail .settings-content {
-  margin-top: 22px;
-  gap: 26px;
-}
-
+.settings-content,
 .settings-index {
   display: grid;
-  gap: 26px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+}
+
+.is-detail .settings-index {
+  display: none;
+}
+
+.settings-content :deep(:is(button, input)) {
+  scroll-margin-block-start: calc(env(safe-area-inset-top, 0px) + 76px);
+}
+
+@container (min-width: 62rem) {
+  .settings-screen.is-detail .settings-columns {
+    grid-template-columns: minmax(18rem, 1fr) minmax(0, 2fr);
+    gap: 24px;
+    max-width: 1120px;
+  }
+
+  .settings-screen.is-detail .settings-index {
+    display: grid;
+    position: sticky;
+    top: calc(env(safe-area-inset-top, 0px) + 90px);
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 100px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .settings-top.is-detail .settings-top-inner {
+    max-width: 1120px;
+  }
 }
 
 .settings-page-enter-active {

@@ -158,7 +158,7 @@ function selectOption(value: string) {
 
 .settings-select-label {
   min-width: 0;
-  font-size: 15px;
+  font-size: var(--ui-title-size);
   font-weight: 500;
   line-height: 1.35;
   letter-spacing: -0.006em;
@@ -171,14 +171,14 @@ function selectOption(value: string) {
   align-items: center;
   justify-content: space-between;
   min-width: 0;
-  min-height: 38px;
+  min-height: 44px;
   padding: 0 32px 0 14px;
   border: 0;
   border-radius: var(--radius-sm);
   background: var(--surface-muted);
   color: var(--text);
   font: inherit;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
   text-align: left;
   touch-action: manipulation;
@@ -235,7 +235,7 @@ function selectOption(value: string) {
 .settings-select-group-heading {
   padding: 14px 14px 6px;
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--ui-status-size);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -312,7 +312,7 @@ function selectOption(value: string) {
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 15px;
+  font-size: var(--ui-title-size);
   font-weight: 500;
   text-align: left;
   touch-action: manipulation;
@@ -390,7 +390,7 @@ function selectOption(value: string) {
   }
 }
 
-@media (max-width: 380px) {
+@container (max-width: 24rem) {
   .settings-select-row {
     grid-template-columns: minmax(0, 1fr);
     align-items: stretch;
