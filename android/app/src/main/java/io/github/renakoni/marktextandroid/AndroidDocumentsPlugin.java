@@ -36,6 +36,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -65,6 +66,9 @@ public class AndroidDocumentsPlugin extends Plugin {
     // cleanupDocumentGrants needs before it may release one (#153).
     private static final String DOCUMENT_GRANTS_PREFS = "document_grants";
     private static final String PREF_GRANT_LEDGER = "ledger";
+    // A cold-start intent can arrive before the WebView reads recents. Keep
+    // new grants until a snapshot acknowledges them, even under quota pressure.
+    private final Set<String> pendingDocumentUris = new HashSet<>();
     private String lastHandledIncomingIntentId = "";
     private String defaultMarkdownEncoding = "utf8";
     private boolean autoDetectMarkdownEncoding = true;
@@ -119,8 +123,8 @@ public class AndroidDocumentsPlugin extends Plugin {
         try {
             startActivityForResult(call, intent, CALLBACK_OPEN_MARKDOWN_DOCUMENT);
         } catch (ActivityNotFoundException ex) {
-            Log.e(TAG, "No Android document picker is available", ex);
-            call.reject("No Android document picker is available", "DOCUMENT_PICKER_UNAVAILABLE", ex);
+            Log.e(TAG, "No Android document picker is available");
+            call.reject("No Android document picker is available", "DOCUMENT_PICKER_UNAVAILABLE");
         }
     }
 
@@ -167,12 +171,12 @@ public class AndroidDocumentsPlugin extends Plugin {
             startActivityForResult(call, intent, CALLBACK_CREATE_MARKDOWN_DOCUMENT);
             pending = null; // The result callback owns the file now.
         } catch (DocumentReadException ex) {
-            call.reject(ex.getMessage(), ex.code, ex);
+            call.reject(ex.getMessage(), ex.code);
         } catch (IOException ex) {
-            call.reject("Failed to prepare Android document", "DOCUMENT_WRITE_FAILED", ex);
+            call.reject("Failed to prepare Android document", "DOCUMENT_WRITE_FAILED");
         } catch (ActivityNotFoundException ex) {
-            Log.e(TAG, "No Android document creator is available", ex);
-            call.reject("No Android document creator is available", "DOCUMENT_CREATOR_UNAVAILABLE", ex);
+            Log.e(TAG, "No Android document creator is available");
+            call.reject("No Android document creator is available", "DOCUMENT_CREATOR_UNAVAILABLE");
         } finally {
             if (pending != null) pending.delete();
         }
@@ -275,17 +279,17 @@ public class AndroidDocumentsPlugin extends Plugin {
             Log.i(TAG, "Opened Android share sheet for " + documents.length() + " Markdown documents");
             call.resolve(result);
         } catch (org.json.JSONException ex) {
-            Log.w(TAG, "Android share received malformed documents", ex);
-            call.reject("Markdown content is required", "INVALID_MARKDOWN", ex);
+            Log.w(TAG, "Android share received malformed documents");
+            call.reject("Markdown content is required", "INVALID_MARKDOWN");
         } catch (DocumentReadException ex) {
-            Log.w(TAG, "Android share rejected: " + ex.getMessage());
-            call.reject(ex.getMessage(), ex.code, ex);
+            Log.w(TAG, "Android share rejected");
+            call.reject(ex.getMessage(), ex.code);
         } catch (ActivityNotFoundException ex) {
-            Log.w(TAG, "No Android share target is available", ex);
-            call.reject("No Android share target is available", "SHARE_TARGET_UNAVAILABLE", ex);
+            Log.w(TAG, "No Android share target is available");
+            call.reject("No Android share target is available", "SHARE_TARGET_UNAVAILABLE");
         } catch (IOException | SecurityException ex) {
-            Log.e(TAG, "Failed to prepare Markdown documents for sharing", ex);
-            call.reject("Could not prepare Markdown documents for sharing", "SHARE_WRITE_FAILED", ex);
+            Log.e(TAG, "Failed to prepare Markdown documents for sharing");
+            call.reject("Could not prepare Markdown documents for sharing", "SHARE_WRITE_FAILED");
         }
     }
 
@@ -312,8 +316,8 @@ public class AndroidDocumentsPlugin extends Plugin {
                 throw new SecurityException("PDF export path escaped the expected directory");
             }
         } catch (IOException | SecurityException ex) {
-            Log.e(TAG, "Failed to prepare PDF export directory", ex);
-            call.reject("Could not prepare the PDF file for sharing", "PDF_WRITE_FAILED", ex);
+            Log.e(TAG, "Failed to prepare PDF export directory");
+            call.reject("Could not prepare the PDF file for sharing", "PDF_WRITE_FAILED");
             return;
         }
 
@@ -346,7 +350,7 @@ public class AndroidDocumentsPlugin extends Plugin {
             File image = SharePreparation.writeSharePng(getContext(), png);
             shareExport(call, activity, image, "image/png", "Share image", "SHARE_WRITE_FAILED");
         } catch (IOException | IllegalArgumentException | SecurityException ex) {
-            call.reject("Could not prepare the image for sharing", "SHARE_WRITE_FAILED", ex);
+            call.reject("Could not prepare the image for sharing", "SHARE_WRITE_FAILED");
         }
     }
 
@@ -387,20 +391,14 @@ public class AndroidDocumentsPlugin extends Plugin {
             result.put("displayName", displayName);
             result.put("mimeType", mimeType);
             result.put("bytes", file.length());
-            Log.i(
-                TAG,
-                "Opened Android share sheet for export: " +
-                safeForLog(displayName) +
-                ", bytes=" +
-                file.length()
-            );
+            Log.i(TAG, "Opened Android share sheet for export, bytes=" + file.length());
             call.resolve(result);
         } catch (ActivityNotFoundException ex) {
-            Log.w(TAG, "No Android share target is available", ex);
-            call.reject("No Android share target is available", "SHARE_TARGET_UNAVAILABLE", ex);
+            Log.w(TAG, "No Android share target is available");
+            call.reject("No Android share target is available", "SHARE_TARGET_UNAVAILABLE");
         } catch (RuntimeException ex) {
-            Log.e(TAG, "Failed to share export", ex);
-            call.reject("Could not prepare the file for sharing", failureCode, ex);
+            Log.e(TAG, "Failed to share export");
+            call.reject("Could not prepare the file for sharing", failureCode);
         }
     }
 
@@ -429,8 +427,8 @@ public class AndroidDocumentsPlugin extends Plugin {
                 return;
             }
 
-            int flags = getDocumentFlags(uri);
-            if ((flags & DocumentsContract.Document.FLAG_SUPPORTS_RENAME) == 0) {
+            Integer flags = getDocumentFlags(uri);
+            if (flags == null || (flags & DocumentsContract.Document.FLAG_SUPPORTS_RENAME) == 0) {
                 call.reject(
                     "This Android storage provider does not support renaming",
                     "DOCUMENT_RENAME_UNSUPPORTED"
@@ -448,50 +446,30 @@ public class AndroidDocumentsPlugin extends Plugin {
                 return;
             }
 
-            // Renaming can change the document URI; the provider migrates the
-            // runtime grant but revokes the old persisted one, so re-persist
-            // when possible and report the real state.
-            try {
-                getContext()
-                    .getContentResolver()
-                    .takePersistableUriPermission(
-                        renamedUri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                    );
-                recordGrantTaken(renamedUri, DocumentGrantPolicy.Kind.DOCUMENT);
-            } catch (SecurityException ignored) {
-                // The migrated grant is not persistable on most providers.
-            }
-
-            String displayName = getDisplayName(renamedUri);
-            JSObject result = new JSObject();
-            result.put("sourceUri", renamedUri.toString());
-            result.put("displayName", displayName);
-            result.put("providerName", getProviderName(renamedUri));
-            result.put("pathHint", displayName);
-            result.put("canWrite", canWrite(renamedUri, null));
-            result.put("persisted", hasPersistedReadPermission(renamedUri));
-            Log.i(TAG, "Renamed Android document to: " + safeForLog(displayName));
+            // A rename may migrate only a read grant to the new URI.
+            persistGrantedPermissions(renamedUri, grantedModes(renamedUri), DocumentGrantPolicy.Kind.DOCUMENT);
+            JSObject result = documentMetadata(renamedUri, getDisplayName(renamedUri));
+            putDocumentAccess(result, renamedUri, true);
+            Log.i(TAG, "Renamed Android document");
             call.resolve(result);
         } catch (FileNotFoundException ex) {
-            Log.w(TAG, "Android document no longer exists", ex);
-            call.reject("This Android document was moved or deleted", "DOCUMENT_NOT_FOUND", ex);
+            Log.w(TAG, "Android document no longer exists");
+            call.reject("This Android document was moved or deleted", "DOCUMENT_NOT_FOUND");
         } catch (SecurityException ex) {
-            Log.w(TAG, "Android document rename permission is no longer available", ex);
-            call.reject("Android document permission is no longer available", "DOCUMENT_PERMISSION_LOST", ex);
+            Log.w(TAG, "Android document rename permission is no longer available");
+            call.reject("Android document permission is no longer available", "DOCUMENT_PERMISSION_LOST");
         } catch (UnsupportedOperationException ex) {
-            Log.w(TAG, "Android storage provider does not support renaming", ex);
+            Log.w(TAG, "Android storage provider does not support renaming");
             call.reject(
                 "This Android storage provider does not support renaming",
-                "DOCUMENT_RENAME_UNSUPPORTED",
-                ex
+                "DOCUMENT_RENAME_UNSUPPORTED"
             );
         } catch (RuntimeException ex) {
             // Storage providers surface arbitrary runtime failures through
             // ContentResolver.call; keep them as a rename failure instead of
             // crashing the WebView bridge.
-            Log.e(TAG, "Failed to rename Android document", ex);
-            call.reject("Could not rename this Android document", "DOCUMENT_RENAME_FAILED", ex);
+            Log.e(TAG, "Failed to rename Android document");
+            call.reject("Could not rename this Android document", "DOCUMENT_RENAME_FAILED");
         }
     }
 
@@ -513,27 +491,12 @@ public class AndroidDocumentsPlugin extends Plugin {
 
     @PluginMethod
     public void cleanupImportedImages(PluginCall call) {
-        JSArray referencedValues = call.getArray("referencedFileNames");
-        JSArray managedValues = call.getArray("managedFileNames");
-        if (referencedValues == null || managedValues == null) {
-            call.reject("Imported image cleanup metadata is required", "INVALID_IMAGE_REFERENCES");
+        Set<String> referencedFileNames = cleanupReferences(call.getArray("referencedFileNames"), false);
+        Set<String> managedFileNames = cleanupReferences(call.getArray("managedFileNames"), false);
+        if (referencedFileNames == null || managedFileNames == null) {
+            call.reject("Invalid imported image cleanup metadata", "INVALID_IMAGE_REFERENCES");
             return;
         }
-        Set<String> referencedFileNames = new java.util.HashSet<>();
-        for (int index = 0; index < referencedValues.length(); index++) {
-            String fileName = referencedValues.optString(index, "").trim();
-            if (fileName.length() > 0) {
-                referencedFileNames.add(fileName);
-            }
-        }
-        Set<String> managedFileNames = new java.util.HashSet<>();
-        for (int index = 0; index < managedValues.length(); index++) {
-            String fileName = managedValues.optString(index, "").trim();
-            if (fileName.length() > 0) {
-                managedFileNames.add(fileName);
-            }
-        }
-
         ImportedImageStorage.CleanupResult cleanup = ImportedImageStorage.cleanup(
             getImportedImageDirectoryFile(),
             referencedFileNames,
@@ -548,21 +511,32 @@ public class AndroidDocumentsPlugin extends Plugin {
         call.resolve(result);
     }
 
+    // Never coerce or drop a damaged item in a destructive request. An
+    // explicitly empty array, in contrast, is a valid reference set.
+    private Set<String> cleanupReferences(JSArray values, boolean documentUris) {
+        if (values == null) return null;
+        Set<String> references = new HashSet<>();
+        for (int index = 0; index < values.length(); index++) {
+            Object item = values.opt(index);
+            if (!(item instanceof String)) return null;
+            String value = (String) item;
+            if (value.isEmpty() || !value.equals(value.trim())) return null;
+            if (documentUris ? parseContentUri(value) == null
+                : value.contains("/") || value.contains("\\") || value.equals(".") || value.equals("..")) {
+                return null;
+            }
+            references.add(value);
+        }
+        return references;
+    }
+
     @PluginMethod
     public void cleanupDocumentGrants(PluginCall call) {
-        JSArray referencedValues = call.getArray("referencedUris");
-        if (referencedValues == null) {
-            call.reject("Document grant references are required", "INVALID_GRANT_REFERENCES");
+        Set<String> referencedUris = cleanupReferences(call.getArray("referencedUris"), true);
+        if (referencedUris == null) {
+            call.reject("Invalid document grant references", "INVALID_GRANT_REFERENCES");
             return;
         }
-        Set<String> referencedUris = new java.util.HashSet<>();
-        for (int index = 0; index < referencedValues.length(); index++) {
-            String uri = referencedValues.optString(index, "").trim();
-            if (uri.length() > 0) {
-                referencedUris.add(uri);
-            }
-        }
-
         int releasedGrantCount = 0;
         int failedReleaseCount = 0;
         int remainingGrantCount;
@@ -576,7 +550,13 @@ public class AndroidDocumentsPlugin extends Plugin {
             SharedPreferences prefs = getContext()
                 .getSharedPreferences(DOCUMENT_GRANTS_PREFS, Context.MODE_PRIVATE);
             Map<String, DocumentGrantPolicy.Entry> ledger =
-                DocumentGrantPolicy.parseLedger(prefs.getString(PREF_GRANT_LEDGER, ""));
+                DocumentGrantPolicy.parseCompleteLedger(prefs.getString(PREF_GRANT_LEDGER, ""));
+            if (ledger == null) {
+                call.reject("Document grant ledger is incomplete", "INVALID_GRANT_LEDGER");
+                return;
+            }
+            pendingDocumentUris.removeAll(referencedUris);
+            referencedUris.addAll(pendingDocumentUris);
             DocumentGrantPolicy.Decision decision = DocumentGrantPolicy.decide(
                 persistedGrants.keySet(),
                 ledger,
@@ -592,12 +572,12 @@ public class AndroidDocumentsPlugin extends Plugin {
                 try {
                     resolver.releasePersistableUriPermission(permission.getUri(), grantFlags);
                     releasedGrantCount += 1;
-                } catch (SecurityException ex) {
+                } catch (RuntimeException ex) {
                     // The grant survived; restore its ledger entry so a later
                     // cleanup retries instead of orphaning it as unmanaged.
                     decision.nextLedger.put(uri, ledger.get(uri));
                     failedReleaseCount += 1;
-                    Log.w(TAG, "Could not release Android document URI permission", ex);
+                    Log.w(TAG, "Could not release Android document URI permission");
                 }
             }
 
@@ -643,8 +623,8 @@ public class AndroidDocumentsPlugin extends Plugin {
         try {
             startActivityForResult(call, intent, CALLBACK_PICK_IMAGE_DOCUMENT);
         } catch (ActivityNotFoundException ex) {
-            Log.e(TAG, "No Android image picker is available", ex);
-            call.reject("No Android image picker is available", "IMAGE_PICKER_UNAVAILABLE", ex);
+            Log.e(TAG, "No Android image picker is available");
+            call.reject("No Android image picker is available", "IMAGE_PICKER_UNAVAILABLE");
         }
     }
 
@@ -660,21 +640,21 @@ public class AndroidDocumentsPlugin extends Plugin {
 
         try {
             JSObject result = buildDocumentResult(uri);
-            putDocumentAccess(result, uri, null);
-            Log.i(TAG, "Read Android document: " + safeForLog(result.getString("displayName")));
+            putDocumentAccess(result, uri, false);
+            Log.i(TAG, "Read Android document");
             call.resolve(result);
         } catch (DocumentReadException ex) {
-            Log.w(TAG, "Android document read rejected: " + ex.getMessage());
-            call.reject(ex.getMessage(), ex.code, ex);
+            Log.w(TAG, "Android document read rejected");
+            call.reject(ex.getMessage(), ex.code);
         } catch (FileNotFoundException ex) {
-            Log.w(TAG, "Android document no longer exists", ex);
-            call.reject("This Android document was moved or deleted", "DOCUMENT_NOT_FOUND", ex);
+            Log.w(TAG, "Android document no longer exists");
+            call.reject("This Android document was moved or deleted", "DOCUMENT_NOT_FOUND");
         } catch (SecurityException ex) {
-            Log.w(TAG, "Android document read permission is no longer available", ex);
-            call.reject("Android document permission is no longer available", "DOCUMENT_PERMISSION_LOST", ex);
-        } catch (IOException ex) {
-            Log.e(TAG, "Failed to read Android document", ex);
-            call.reject("Failed to read Android document", "DOCUMENT_READ_FAILED", ex);
+            Log.w(TAG, "Android document read permission is no longer available");
+            call.reject("Android document permission is no longer available", "DOCUMENT_PERMISSION_LOST");
+        } catch (IOException | RuntimeException ex) {
+            Log.e(TAG, "Failed to read Android document");
+            call.reject("Failed to read Android document", "DOCUMENT_READ_FAILED");
         }
     }
 
@@ -694,20 +674,20 @@ public class AndroidDocumentsPlugin extends Plugin {
 
         try {
             JSObject result = writeDocumentResult(uri, markdown, getMarkdownWriteOptions(call));
-            Log.i(TAG, "Wrote Android document: " + safeForLog(result.getString("displayName")));
+            Log.i(TAG, "Wrote Android document");
             call.resolve(result);
         } catch (DocumentReadException ex) {
-            Log.w(TAG, "Android document write rejected: " + ex.getMessage());
-            call.reject(ex.getMessage(), ex.code, ex);
+            Log.w(TAG, "Android document write rejected");
+            call.reject(ex.getMessage(), ex.code);
         } catch (FileNotFoundException ex) {
-            Log.w(TAG, "Android document no longer exists", ex);
-            call.reject("This Android document was moved or deleted", "DOCUMENT_NOT_FOUND", ex);
+            Log.w(TAG, "Android document no longer exists");
+            call.reject("This Android document was moved or deleted", "DOCUMENT_NOT_FOUND");
         } catch (SecurityException ex) {
-            Log.w(TAG, "Android document write permission is no longer available", ex);
-            call.reject("Android document permission is no longer available", "DOCUMENT_PERMISSION_LOST", ex);
-        } catch (IOException ex) {
-            Log.e(TAG, "Failed to write Android document", ex);
-            call.reject("Failed to write Android document", "DOCUMENT_WRITE_FAILED", ex);
+            Log.w(TAG, "Android document write permission is no longer available");
+            call.reject("Android document permission is no longer available", "DOCUMENT_PERMISSION_LOST");
+        } catch (IOException | RuntimeException ex) {
+            Log.e(TAG, "Failed to write Android document");
+            call.reject("Failed to write Android document", "DOCUMENT_WRITE_FAILED");
         }
     }
 
@@ -744,7 +724,7 @@ public class AndroidDocumentsPlugin extends Plugin {
     private boolean markIncomingIntentForHandling(Intent intent) {
         String intentId = intent.getAction() + ":" + System.identityHashCode(intent);
         if (intentId.equals(lastHandledIncomingIntentId)) {
-            Log.d(TAG, "Ignored duplicate Android incoming intent: " + safeForLog(intent.getAction()));
+            Log.d(TAG, "Ignored duplicate Android incoming intent");
             return false;
         }
 
@@ -755,52 +735,46 @@ public class AndroidDocumentsPlugin extends Plugin {
     private void emitOpenWithDocument(Uri uri, Intent intent) {
         try {
             JSObject document = buildOpenWithDocumentResult(uri, intent);
-            if ((intent.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0) {
-                persistUriPermission(uri, intent, DocumentGrantPolicy.Kind.DOCUMENT);
-            }
-            putDocumentAccess(document, uri, intent);
+            acceptDocumentGrant(document, uri, intent);
             JSObject event = new JSObject();
             event.put("document", document);
             event.put("source", "open-with");
-            Log.i(TAG, "Received Android open-with Markdown document: " + safeForLog(document.getString("displayName")));
+            Log.i(TAG, "Received Android open-with Markdown document");
             notifyListeners(EVENT_OPEN_WITH_DOCUMENT, event, true);
         } catch (DocumentReadException ex) {
-            Log.w(TAG, "Android open-with document rejected: " + ex.getMessage());
+            Log.w(TAG, "Android open-with document rejected");
             notifyOpenWithRejected(ex.code, ex.getMessage());
         } catch (FileNotFoundException ex) {
-            Log.w(TAG, "Android open-with document no longer exists", ex);
+            Log.w(TAG, "Android open-with document no longer exists");
             notifyOpenWithRejected("DOCUMENT_NOT_FOUND", "This Android document was moved or deleted");
         } catch (SecurityException ex) {
-            Log.w(TAG, "Android open-with document permission is not available", ex);
+            Log.w(TAG, "Android open-with document permission is not available");
             notifyOpenWithRejected("DOCUMENT_PERMISSION_LOST", "Android document permission is no longer available");
-        } catch (IOException ex) {
-            Log.e(TAG, "Failed to open Android open-with document", ex);
+        } catch (IOException | RuntimeException ex) {
+            Log.e(TAG, "Failed to open Android open-with document");
             notifyOpenWithRejected("DOCUMENT_READ_FAILED", "Failed to read Android document");
         }
     }
     private void emitSharedStream(Uri uri, Intent intent) {
         try {
             JSObject document = buildSharedStreamDocumentResult(uri, intent);
-            if ((intent.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0) {
-                persistUriPermission(uri, intent, DocumentGrantPolicy.Kind.DOCUMENT);
-            }
-            putDocumentAccess(document, uri, intent);
+            acceptDocumentGrant(document, uri, intent);
             JSObject event = new JSObject();
             event.put("document", document);
             event.put("source", "share");
-            Log.i(TAG, "Received Android shared Markdown file: " + safeForLog(document.getString("displayName")));
+            Log.i(TAG, "Received Android shared Markdown file");
             notifyListeners(EVENT_SHARE_DOCUMENT, event, true);
         } catch (DocumentReadException ex) {
-            Log.w(TAG, "Android shared document rejected: " + ex.getMessage());
+            Log.w(TAG, "Android shared document rejected");
             notifyShareRejected(ex.code, ex.getMessage());
         } catch (FileNotFoundException ex) {
-            Log.w(TAG, "Android shared document no longer exists", ex);
+            Log.w(TAG, "Android shared document no longer exists");
             notifyShareRejected("DOCUMENT_NOT_FOUND", "This Android document was moved or deleted");
         } catch (SecurityException ex) {
-            Log.w(TAG, "Android shared document permission is not available", ex);
+            Log.w(TAG, "Android shared document permission is not available");
             notifyShareRejected("DOCUMENT_PERMISSION_LOST", "Android document permission is no longer available");
-        } catch (IOException ex) {
-            Log.e(TAG, "Failed to open Android shared document", ex);
+        } catch (IOException | RuntimeException ex) {
+            Log.e(TAG, "Failed to open Android shared document");
             notifyShareRejected("DOCUMENT_READ_FAILED", "Failed to read Android document");
         }
     }
@@ -824,7 +798,7 @@ public class AndroidDocumentsPlugin extends Plugin {
         JSObject event = new JSObject();
         event.put("document", document);
         event.put("source", "share");
-        Log.i(TAG, "Received Android shared Markdown text: " + safeForLog(displayName));
+        Log.i(TAG, "Received Android shared Markdown text");
         notifyListeners(EVENT_SHARE_DOCUMENT, event, true);
     }
 
@@ -847,33 +821,29 @@ public class AndroidDocumentsPlugin extends Plugin {
                 call.resolve(new JSObject().put("canceled", true));
                 return;
             }
-            Uri uri = data.getData();
-            if (uri == null) {
-                call.reject("Android document creator returned no URI", "DOCUMENT_URI_MISSING");
-                return;
-            }
+            Uri uri = pickerUri(call, data, "DOCUMENT_URI_MISSING");
+            if (uri == null) return;
             byte[] bytes = new byte[call.getInt(PENDING_MARKDOWN_BYTES)];
             try (DataInputStream input = new DataInputStream(new FileInputStream(pending))) {
                 input.readFully(bytes);
             }
             JSObject document = createDocumentResult(uri, bytes, getMarkdownWriteOptions(call));
-            persistUriPermission(uri, data, DocumentGrantPolicy.Kind.DOCUMENT);
-            putDocumentAccess(document, uri, data);
-            Log.i(TAG, "Created Android document: " + safeForLog(document.getString("displayName")));
+            acceptDocumentGrant(document, uri, data);
+            Log.i(TAG, "Created Android document");
             call.resolve(document);
         } catch (SecurityException ex) {
-            Log.e(TAG, "Missing write permission for created Android document", ex);
-            call.reject("Missing write permission for Android document", "DOCUMENT_WRITE_PERMISSION_MISSING", ex);
-        } catch (IOException ex) {
-            Log.e(TAG, "Failed to create Android document", ex);
-            call.reject("Failed to create Android document", "DOCUMENT_WRITE_FAILED", ex);
+            Log.e(TAG, "Missing write permission for created Android document");
+            call.reject("Missing write permission for Android document", "DOCUMENT_WRITE_PERMISSION_MISSING");
+        } catch (IOException | RuntimeException ex) {
+            Log.e(TAG, "Failed to create Android document");
+            call.reject("Failed to create Android document", "DOCUMENT_WRITE_FAILED");
         } finally {
             pending.delete();
         }
     }
 
     @ActivityCallback
-    private void openMarkdownDocumentResult(PluginCall call, ActivityResult result) {
+    void openMarkdownDocumentResult(PluginCall call, ActivityResult result) {
         if (call == null) {
             Log.w(TAG, "Missing plugin call for Android document picker result");
             return;
@@ -887,30 +857,26 @@ public class AndroidDocumentsPlugin extends Plugin {
         }
 
         Intent data = result.getData();
-        Uri uri = data.getData();
-        if (uri == null) {
-            call.reject("Android document picker returned no URI", "DOCUMENT_URI_MISSING");
-            return;
-        }
+        Uri uri = pickerUri(call, data, "DOCUMENT_URI_MISSING");
+        if (uri == null) return;
 
         try {
             JSObject document = buildDocumentResult(uri);
-            persistUriPermission(uri, data, DocumentGrantPolicy.Kind.DOCUMENT);
-            putDocumentAccess(document, uri, data);
-            Log.i(TAG, "Opened Android document: " + safeForLog(document.getString("displayName")));
+            acceptDocumentGrant(document, uri, data);
+            Log.i(TAG, "Opened Android document");
             call.resolve(document);
         } catch (DocumentReadException ex) {
-            Log.w(TAG, "Android document open rejected: " + ex.getMessage());
-            call.reject(ex.getMessage(), ex.code, ex);
+            Log.w(TAG, "Android document open rejected");
+            call.reject(ex.getMessage(), ex.code);
         } catch (FileNotFoundException ex) {
-            Log.w(TAG, "Android document no longer exists", ex);
-            call.reject("This Android document was moved or deleted", "DOCUMENT_NOT_FOUND", ex);
+            Log.w(TAG, "Android document no longer exists");
+            call.reject("This Android document was moved or deleted", "DOCUMENT_NOT_FOUND");
         } catch (SecurityException ex) {
-            Log.w(TAG, "Android document read permission is no longer available", ex);
-            call.reject("Android document permission is no longer available", "DOCUMENT_PERMISSION_LOST", ex);
-        } catch (IOException ex) {
-            Log.e(TAG, "Failed to open Android document", ex);
-            call.reject("Failed to open Android document", "DOCUMENT_READ_FAILED", ex);
+            Log.w(TAG, "Android document read permission is no longer available");
+            call.reject("Android document permission is no longer available", "DOCUMENT_PERMISSION_LOST");
+        } catch (IOException | RuntimeException ex) {
+            Log.e(TAG, "Failed to open Android document");
+            call.reject("Failed to open Android document", "DOCUMENT_READ_FAILED");
         }
     }
 
@@ -929,29 +895,26 @@ public class AndroidDocumentsPlugin extends Plugin {
         }
 
         Intent data = result.getData();
-        Uri uri = data.getData();
-        if (uri == null) {
-            call.reject("Android image picker returned no URI", "IMAGE_URI_MISSING");
-            return;
-        }
+        Uri uri = pickerUri(call, data, "IMAGE_URI_MISSING");
+        if (uri == null) return;
 
         try {
             boolean copyImage = call.getBoolean("copyImage", true);
             JSObject image = copyImage ? importImageResult(uri, data) : linkedImageResult(uri, data);
-            Log.i(TAG, "Imported Android image: " + safeForLog(image.getString("displayName")));
+            Log.i(TAG, "Imported Android image");
             call.resolve(image);
         } catch (DocumentReadException ex) {
-            Log.w(TAG, "Android image import rejected: " + ex.getMessage());
-            call.reject(ex.getMessage(), ex.code, ex);
+            Log.w(TAG, "Android image import rejected");
+            call.reject(ex.getMessage(), ex.code);
         } catch (FileNotFoundException ex) {
-            Log.w(TAG, "Android image no longer exists", ex);
-            call.reject("This Android image was moved or deleted", "IMAGE_NOT_FOUND", ex);
+            Log.w(TAG, "Android image no longer exists");
+            call.reject("This Android image was moved or deleted", "IMAGE_NOT_FOUND");
         } catch (SecurityException ex) {
-            Log.w(TAG, "Android image read permission is no longer available", ex);
-            call.reject("Android image permission is no longer available", "IMAGE_PERMISSION_LOST", ex);
-        } catch (IOException ex) {
-            Log.e(TAG, "Failed to import Android image", ex);
-            call.reject("Failed to import Android image", "IMAGE_IMPORT_FAILED", ex);
+            Log.w(TAG, "Android image read permission is no longer available");
+            call.reject("Android image permission is no longer available", "IMAGE_PERMISSION_LOST");
+        } catch (IOException | RuntimeException ex) {
+            Log.e(TAG, "Failed to import Android image");
+            call.reject("Failed to import Android image", "IMAGE_IMPORT_FAILED");
         }
     }
 
@@ -968,26 +931,59 @@ public class AndroidDocumentsPlugin extends Plugin {
         return readDocumentContent(uri, displayName, mimeType);
     }
 
-    private JSObject readDocumentContent(Uri uri, String displayName, String mimeType)
-        throws IOException, DocumentReadException {
-        DecodedMarkdown decoded = readText(uri);
+    private JSObject documentMetadata(Uri uri, String displayName) {
         JSObject result = new JSObject();
-        result.put("canceled", false);
         result.put("sourceUri", uri.toString());
         result.put("displayName", displayName);
         result.put("providerName", getProviderName(uri));
         result.put("pathHint", displayName);
+        return result;
+    }
+
+    private JSObject readDocumentContent(Uri uri, String displayName, String mimeType)
+        throws IOException, DocumentReadException {
+        DecodedMarkdown decoded = readText(uri);
+        JSObject result = documentMetadata(uri, displayName);
+        result.put("canceled", false);
         result.put("mimeType", mimeType);
         result.put("markdown", decoded.markdown);
         putMarkdownEncodingMetadata(result, decoded);
         return result;
     }
 
-    private void putDocumentAccess(JSObject result, Uri uri, Intent grantIntent) {
-        result.put("canWrite", canWrite(uri, grantIntent));
-        result.put("persisted", hasPersistedReadPermission(uri));
+    private void acceptDocumentGrant(JSObject result, Uri uri, Intent data) {
+        persistUriPermission(uri, data, DocumentGrantPolicy.Kind.DOCUMENT);
+        putDocumentAccess(result, uri, true);
     }
 
+    private void putDocumentAccess(JSObject result, Uri uri, boolean incoming) {
+        // A transient write grant and durable read access are independent.
+        boolean persisted = false;
+        boolean writable = (grantedModes(uri) & Intent.FLAG_GRANT_WRITE_URI_PERMISSION) != 0;
+        synchronized (this) {
+            for (UriPermission permission : getContext().getContentResolver().getPersistedUriPermissions()) {
+                if (uri.equals(permission.getUri())) {
+                    persisted = permission.isReadPermission();
+                    writable |= permission.isWritePermission();
+                    break;
+                }
+            }
+            if (incoming && persisted) pendingDocumentUris.add(uri.toString());
+        }
+        result.put("persisted", persisted);
+        result.put("canWrite", writable && supportsWrite(uri));
+    }
+
+    private int grantedModes(Uri uri) {
+        int modes = 0;
+        for (int mode : new int[] { Intent.FLAG_GRANT_READ_URI_PERMISSION, Intent.FLAG_GRANT_WRITE_URI_PERMISSION }) {
+            if (getContext().checkUriPermission(uri, android.os.Process.myPid(), android.os.Process.myUid(), mode)
+                == PackageManager.PERMISSION_GRANTED) {
+                modes |= mode;
+            }
+        }
+        return modes;
+    }
     private JSObject importImageResult(Uri uri, Intent grantIntent) throws IOException, DocumentReadException {
         String mimeType = getMimeType(uri, grantIntent);
         String displayName = normalizeImageDisplayName(getDisplayName(uri), mimeType);
@@ -1072,19 +1068,12 @@ public class AndroidDocumentsPlugin extends Plugin {
         byte[] bytes,
         MarkdownWriteOptions writeOptions
     ) throws IOException {
-        // A freshly created document has no prior content to protect.
-        writeText(uri, bytes, false);
-
-        String displayName = getDisplayName(uri);
-        String mimeType = getMimeType(uri);
-        JSObject result = new JSObject();
+        if (!supportsWrite(uri)) throw new SecurityException("This document is read only");
+        JSObject result = documentMetadata(uri, getDisplayName(uri));
         result.put("canceled", false);
-        result.put("sourceUri", uri.toString());
-        result.put("displayName", displayName);
-        result.put("providerName", getProviderName(uri));
-        result.put("pathHint", displayName);
-        result.put("mimeType", mimeType);
+        result.put("mimeType", getMimeType(uri));
         putMarkdownEncodingMetadata(result, writeOptions.encoding, writeOptions.writeBom);
+        writeText(uri, bytes, false);
         return result;
     }
 
@@ -1102,43 +1091,60 @@ public class AndroidDocumentsPlugin extends Plugin {
             );
         }
 
+        if (!supportsWrite(uri)) {
+            throw new DocumentReadException("DOCUMENT_WRITE_PERMISSION_MISSING", "This document is read only");
+        }
         byte[] bytes = MarkdownCodec.encode(markdown, writeOptions);
-        // Overwriting an existing document: protect its bytes with backup+rollback.
-        writeText(uri, bytes, true);
-        JSObject result = new JSObject();
-        result.put("sourceUri", uri.toString());
-        result.put("displayName", displayName);
-        result.put("providerName", getProviderName(uri));
-        result.put("pathHint", displayName);
+        JSObject result = documentMetadata(uri, displayName);
         result.put("mimeType", mimeType);
         putMarkdownEncodingMetadata(result, writeOptions.encoding, writeOptions.writeBom);
-        putDocumentAccess(result, uri, null);
+        writeText(uri, bytes, true);
+        putDocumentAccess(result, uri, false);
         return result;
     }
 
+    private Uri pickerUri(PluginCall call, Intent data, String missingCode) {
+        Uri uri = data.getData();
+        if (uri == null) {
+            call.reject("Android picker returned no URI", missingCode);
+        } else if (parseContentUri(uri.toString()) == null) {
+            call.reject("A valid content URI is required", "INVALID_SOURCE_URI");
+            return null;
+        }
+        return uri;
+    }
     private Uri parseContentUri(String value) {
         if (value == null || value.length() == 0) {
             return null;
         }
 
         Uri uri = Uri.parse(value);
-        if (!"content".equals(uri.getScheme())) {
+        if (!"content".equals(uri.getScheme()) || uri.getAuthority() == null || uri.getAuthority().isEmpty()
+            || value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0) {
             return null;
         }
         return uri;
     }
 
-    private int getDocumentFlags(Uri uri) {
-        try (
-            Cursor cursor = getContext()
-                .getContentResolver()
-                .query(uri, new String[] { DocumentsContract.Document.COLUMN_FLAGS }, null, null, null)
-        ) {
-            if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0)) {
-                return cursor.getInt(0);
+    private boolean supportsWrite(Uri uri) {
+        Integer flags = getDocumentFlags(uri);
+        // Plain content providers do not have a DocumentsContract flags column.
+        return flags != null
+            ? (flags & DocumentsContract.Document.FLAG_SUPPORTS_WRITE) != 0
+            : !DocumentsContract.isDocumentUri(getContext(), uri);
+    }
+
+    private Integer getDocumentFlags(Uri uri) {
+        String column = DocumentsContract.Document.COLUMN_FLAGS;
+        try (Cursor cursor = getContext().getContentResolver().query(uri, new String[] { column }, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int index = cursor.getColumnIndex(column);
+                if (index >= 0 && !cursor.isNull(index)) return cursor.getInt(index);
             }
+        } catch (RuntimeException ignored) {
+            // Some non-document providers reject unknown columns.
         }
-        return 0;
+        return null;
     }
     private File getImportedImageDirectoryFile() {
         return new File(getContext().getFilesDir(), IMPORTED_IMAGE_DIRECTORY);
@@ -1172,20 +1178,20 @@ public class AndroidDocumentsPlugin extends Plugin {
             }
         } finally {
             if (!copied && outputFile.exists() && !outputFile.delete()) {
-                Log.w(TAG, "Could not delete incomplete imported image: " + safeForLog(outputFile.getName()));
+                Log.w(TAG, "Could not delete incomplete imported image");
             }
         }
     }
 
     private void persistUriPermission(Uri uri, Intent data, DocumentGrantPolicy.Kind grantKind) {
-        if (data == null) {
-            return;
-        }
+        if (data == null || (data.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) == 0) return;
+        persistGrantedPermissions(uri, data.getFlags(), grantKind);
+    }
 
+    private synchronized void persistGrantedPermissions(Uri uri, int intentFlags, DocumentGrantPolicy.Kind grantKind) {
         // Rebuild the mask from the two allowed constants instead of masking the
         // raw Intent flags; lint's WrongConstant check cannot narrow a bitwise-and
         // of the broader @Intent.Flags value down to the persistable grant set.
-        int intentFlags = data.getFlags();
         int grantFlags = 0;
         if ((intentFlags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0) {
             grantFlags |= Intent.FLAG_GRANT_READ_URI_PERMISSION;
@@ -1201,29 +1207,30 @@ public class AndroidDocumentsPlugin extends Plugin {
             getContext().getContentResolver().takePersistableUriPermission(uri, grantFlags);
             recordGrantTaken(uri, grantKind);
         } catch (SecurityException ex) {
-            Log.w(TAG, "Could not persist Android document URI permission", ex);
+            if (grantFlags == (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION)) {
+                persistGrantedPermissions(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION, grantKind);
+            } else {
+                Log.w(TAG, "Could not persist Android document URI permission");
+            }
         }
     }
 
-    private synchronized void recordGrantTaken(Uri uri, DocumentGrantPolicy.Kind grantKind) {
+    private void recordGrantTaken(Uri uri, DocumentGrantPolicy.Kind grantKind) {
         SharedPreferences prefs = getContext()
             .getSharedPreferences(DOCUMENT_GRANTS_PREFS, Context.MODE_PRIVATE);
         Map<String, DocumentGrantPolicy.Entry> ledger =
-            DocumentGrantPolicy.parseLedger(prefs.getString(PREF_GRANT_LEDGER, ""));
-        ledger.put(
-            uri.toString(),
-            new DocumentGrantPolicy.Entry(grantKind, System.currentTimeMillis())
-        );
+            DocumentGrantPolicy.parseCompleteLedger(prefs.getString(PREF_GRANT_LEDGER, ""));
+        if (ledger == null) return;
+        DocumentGrantPolicy.recordTaken(ledger, uri.toString(), grantKind, System.currentTimeMillis());
+        if (grantKind == DocumentGrantPolicy.Kind.DOCUMENT) {
+            pendingDocumentUris.add(uri.toString());
+        }
         prefs
             .edit()
             .putString(PREF_GRANT_LEDGER, DocumentGrantPolicy.serializeLedger(ledger))
             .apply();
     }
 
-    // Atomic-intent write: never leave the user's real file truncated on a
-    // mid-write failure. The algorithm (backup, write, fsync, verify, restore
-    // on failure) lives in the Android-free SafeDocumentWriter; this only binds
-    // it to the resolver + URI.
     private void writeText(Uri uri, byte[] bytes, boolean protectExisting) throws IOException {
         SafeDocumentWriter.write(
             new ContentResolverDocumentIo(getContext().getContentResolver(), uri),
@@ -1305,7 +1312,7 @@ public class AndroidDocumentsPlugin extends Plugin {
                 }
             }
         } catch (SecurityException ex) {
-            Log.w(TAG, "Could not query Android document display name", ex);
+            Log.w(TAG, "Could not query Android document display name");
         }
 
         String path = uri.getLastPathSegment();
@@ -1458,33 +1465,4 @@ public class AndroidDocumentsPlugin extends Plugin {
         event.put("message", message);
         notifyListeners(EVENT_SHARE_DOCUMENT, event, true);
     }
-    private boolean canWrite(Uri uri, Intent grantIntent) {
-        if (grantIntent != null && (grantIntent.getFlags() & Intent.FLAG_GRANT_WRITE_URI_PERMISSION) != 0) {
-            return true;
-        }
-
-        for (UriPermission permission : getContext().getContentResolver().getPersistedUriPermissions()) {
-            if (uri.equals(permission.getUri()) && permission.isWritePermission()) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private boolean hasPersistedReadPermission(Uri uri) {
-        for (UriPermission permission : getContext().getContentResolver().getPersistedUriPermissions()) {
-            if (uri.equals(permission.getUri()) && permission.isReadPermission()) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static String safeForLog(String value) {
-        if (value == null) {
-            return "";
-        }
-        return value.replace('\r', ' ').replace('\n', ' ').trim();
-    }
-
 }
