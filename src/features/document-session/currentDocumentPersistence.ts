@@ -6,7 +6,7 @@ import {
 import { saveAndroidDocumentCopyWorkflow } from '../android-documents/saveAndroidDocumentCopyWorkflow'
 import { saveLocalDraftToAndroidDocumentWorkflow } from '../android-documents/saveLocalDraftToAndroidDocumentWorkflow'
 import { shareAndroidMarkdownDocumentWorkflow } from '../android-documents/shareAndroidMarkdownDocumentWorkflow'
-import { exportAndroidPdfWorkflow } from '../android-documents/exportAndroidPdfWorkflow'
+import { exportAndroidPdfWorkflow, type ExportAndroidPdfWorkflowOptions } from '../android-documents/exportAndroidPdfWorkflow'
 import {
   createAndroidRecoveryDraft,
   getAndroidRecoveryDraftId,
@@ -95,11 +95,7 @@ export interface CurrentDocumentPersistenceOptions {
     suggestedName: string,
     options: AndroidShareOptions,
   ) => Promise<AndroidShareResult>
-  renderPdfExportHtml: (options: {
-    markdown: string
-    title: string
-    textDirection: 'ltr' | 'rtl'
-  }) => Promise<string>
+  capturePdfRenderer: () => ExportAndroidPdfWorkflowOptions['renderPdfExportHtml']
   exportAndroidMarkdownPdf: (
     html: string,
     suggestedName: string,
@@ -232,7 +228,7 @@ export function createCurrentDocumentPersistence(
     await removeAndroidRecoveryDraft(sourceUri)
   }
 
-  async function saveDraft() {
+  async function saveDraft(markdown?: string) {
     options.clearDraftSaveTimer()
 
     if (!options.hasEditor()) {
@@ -248,7 +244,7 @@ export function createCurrentDocumentPersistence(
       return true
     }
 
-    const value = options.getEditorMarkdownSnapshot(true)
+    const value = markdown ?? options.getEditorMarkdownSnapshot(true)
 
     if (!options.canPersistLocalDrafts()) {
       options.draftLogger.debug('skip local draft save because local drafts are disabled', {
@@ -574,10 +570,12 @@ export function createCurrentDocumentPersistence(
       options.documentState.value.isDirty,
       true,
     )
+    const imageSharingSettings = { ...options.imageSharingSettings.value }
+    const markdownSaveSettings = { ...options.markdownSaveSettings.value }
     options.sharingCurrentDocument.value = true
     try {
       if (currentDocument.autosaveTarget === 'local-draft') {
-        await saveDraft()
+        await saveDraft(currentDocument.markdown)
         if (!isCurrent(currentDocument)) return false
       }
       options.status.value = 'Sharing'
@@ -585,8 +583,8 @@ export function createCurrentDocumentPersistence(
         currentDocument,
         shareAndroidMarkdownDocument: options.shareAndroidMarkdownDocument,
         getAndroidDocumentUserMessage: options.getAndroidDocumentUserMessage,
-        imageSharingSettings: options.imageSharingSettings.value,
-        markdownSaveSettings: options.markdownSaveSettings.value,
+        imageSharingSettings,
+        markdownSaveSettings,
         logger: options.documentLogger,
       })
 
@@ -612,17 +610,19 @@ export function createCurrentDocumentPersistence(
       options.documentState.value.isDirty,
       true,
     )
+    const textDirection = options.getPdfTextDirection()
+    const renderPdfExportHtml = options.capturePdfRenderer()
     options.exportingPdfDocument.value = true
     try {
       if (currentDocument.autosaveTarget === 'local-draft') {
-        await saveDraft()
+        await saveDraft(currentDocument.markdown)
         if (!isCurrent(currentDocument)) return false
       }
       options.status.value = 'Exporting PDF'
       const result = await exportAndroidPdfWorkflow({
         currentDocument,
-        textDirection: options.getPdfTextDirection(),
-        renderPdfExportHtml: options.renderPdfExportHtml,
+        textDirection,
+        renderPdfExportHtml,
         exportAndroidMarkdownPdf: options.exportAndroidMarkdownPdf,
         getAndroidDocumentUserMessage: options.getAndroidDocumentUserMessage,
         logger: options.documentLogger,
