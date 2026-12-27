@@ -8,6 +8,12 @@ name: Android Connected Tests
 
 on:
   workflow_dispatch:
+    inputs:
+      api-level:
+        description: API level for the combined host and document permission checks
+        type: choice
+        options: ["24", "25", "35", "37.0"]
+        default: "24"
   workflow_call:
     inputs:
       api-level:
