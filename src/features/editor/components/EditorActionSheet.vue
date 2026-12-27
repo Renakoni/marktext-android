@@ -56,7 +56,9 @@ const { onModalKeydown } = useModalFocus({
           {{ workspace.location }} · {{ workspace.status }}
           <template v-if="workspace.fileName && workspace.fileName !== documentTitle"> · <bdi>{{ workspace.fileName }}</bdi></template>
         </p>
-        <p v-if="workspace.reason" class="editor-action-reason">{{ workspace.reason }}</p>
+        <p v-if="workspace.reason || workspace.protection" class="editor-action-reason">
+          {{ workspace.reason }} {{ workspace.protection }}
+        </p>
       </div>
       <div class="editor-action-list" role="menu">
         <button

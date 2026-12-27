@@ -783,7 +783,7 @@ onBeforeUnmount(() => {
     />
 
     <MobileEditorToolbar
-      v-if="toolbarVisible && editorReady && !searchOpen && workspace.mode === 'editing'"
+      v-if="toolbarVisible && editorReady && workspace.mode === 'editing'"
       :aria-hidden="linkSheetBackgroundAriaHidden"
       :expanded="toolbarExpanded"
       :active-panel="toolbarPanel"

@@ -772,6 +772,13 @@ textarea {
   z-index: 20;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
+  /* Large WebView text and translated errors must leave room to write.
+     Let the bar scroll through whole rows before it covers the document. */
+  grid-auto-rows: max-content;
+  max-height: 55vh;
+  max-height: 55dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   align-items: center;
   gap: 10px;
   min-height: 60px;
@@ -942,6 +949,7 @@ textarea {
    smallest targets elsewhere are the 40px top-bar icons). */
 .search-replace-row .search-field {
   flex: 1;
+  min-width: 90px;
   min-height: 44px;
 }
 
@@ -976,7 +984,7 @@ textarea {
 }
 
 .search-replace-action {
-  flex: none;
+  flex: 0 1 auto;
   min-width: 44px;
   min-height: 44px;
   padding: 0 11px;
@@ -987,6 +995,8 @@ textarea {
   font: inherit;
   font-size: 14px;
   font-weight: 600;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
   letter-spacing: -0.006em;
   touch-action: manipulation;
   transition: background-color var(--dur-standard) var(--ease-out);
@@ -1118,9 +1128,10 @@ textarea {
 .workspace-notice {
   grid-column: 1 / -1;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   min-height: 44px;
-  padding-inline-start: 12px;
   border-radius: var(--radius-sm);
   background: var(--surface-muted);
   color: var(--text);
@@ -1134,8 +1145,10 @@ textarea {
 }
 
 .workspace-notice > div {
-  flex: 1;
+  flex: 1 1 10em;
+  min-width: 0;
   padding-block: 4px;
+  padding-inline-start: 12px;
 }
 
 .workspace-notice [role='status'] + [role='status'] {
@@ -1147,7 +1160,7 @@ textarea {
   flex: none;
   min-width: 44px;
   min-height: 44px;
-  max-width: 39%;
+  max-width: calc(100% - 44px);
   padding: 4px 12px;
   border: 0;
   border-radius: inherit;
@@ -1195,7 +1208,6 @@ textarea {
   .search-replace-action {
     padding-inline: 6px;
     max-width: 26vw;
-    overflow-wrap: anywhere;
   }
 }
 
@@ -2037,6 +2049,10 @@ textarea {
 /* --------------------------------------------------------- breakpoints */
 
 @media (max-height: 360px) {
+  .search-bar ~ .mobile-editor-toolbar {
+    display: none;
+  }
+
   .top-bar {
     min-height: 48px;
     padding-block: calc(env(safe-area-inset-top, 0px) + 2px) 2px;
@@ -2066,20 +2082,14 @@ textarea {
     padding-bottom: 0;
   }
 
-  .search-replace-row .search-field {
-    min-width: 90px;
-  }
-
   .search-replace-action {
-    flex-shrink: 1;
     padding-inline: 6px;
-    overflow-wrap: anywhere;
   }
 }
 
 @media (max-height: 360px) and (min-width: 600px) {
   .top-bar:has(.workspace-notice) {
-    grid-template-columns: auto minmax(0, 2fr) minmax(0, 3fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 2.5fr) auto;
     column-gap: 6px;
   }
 
@@ -2091,7 +2101,14 @@ textarea {
   .workspace-notice {
     grid-column: 3;
     grid-row: 1;
+    align-self: start;
+    flex-wrap: nowrap;
     font-size: 13px;
+  }
+
+  .workspace-notice button {
+    padding-inline: 6px;
+    max-width: 36%;
   }
 
   .editor-action-list {
@@ -2123,6 +2140,34 @@ textarea {
   .editor-exit-sheet .draft-save-actions {
     grid-template-columns: 1fr 1fr;
     column-gap: 8px;
+  }
+}
+
+/* With a landscape keyboard, give a warning the title's space. The full
+   document details and recovery status remain in the document menu. */
+@media (max-height: 216px) and (min-width: 600px) {
+  .top-bar:has(.workspace-notice) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .top-bar:has(.workspace-notice) .document-heading {
+    display: none;
+  }
+
+  .top-bar:has(.workspace-notice) .editor-actions {
+    grid-column: 3;
+  }
+
+  .workspace-notice {
+    grid-column: 2;
+  }
+}
+
+@media (max-height: 152px) {
+  .top-bar.search-bar,
+  .workspace-notice,
+  .search-replace-row {
+    align-items: start;
   }
 }
 
