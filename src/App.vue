@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { IHeadingFoldState, IPreviewDiagramPayload } from '@muyajs/core'
 import { App } from '@capacitor/app'
 import HomeScreen from './features/home/HomeScreen.vue'
@@ -7,36 +7,21 @@ import EditorScreen from './features/editor/EditorScreen.vue'
 import MediaViewer from './features/editor/components/MediaViewer.vue'
 import type { EditorMedia } from './features/editor/mediaViewer'
 import {
-  createAndroidMarkdownDocument,
   configureAndroidMarkdownSettings,
   exportAndroidMarkdownPdf,
-  getAndroidDocumentErrorCode,
   getAndroidDocumentUserMessage,
   isAndroidDocumentAccessAvailable,
-  openAndroidMarkdownDocument,
   renameAndroidMarkdownDocument,
   shareAndroidMarkdownDocument,
   shareAndroidMarkdownDocuments,
   type OpenedAndroidDocument,
 } from './lib/androidDocuments'
-import {
-  addCloudAuthListener,
-  addCloudAuthPendingListener,
-  connectCloudAccount,
-  disconnectCloudAccount,
-  getCloudAccountState,
-  isCloudDocumentAccessAvailable,
-  listCloudFolder,
-  readCloudDocument,
-  type CloudAccountState,
-  type CloudFolderEntry,
-} from './lib/cloudDocuments'
-import { createGoogleDrivePickFlow } from './features/open-locations/googleDrivePickFlow'
+import { useDocumentLocations } from './features/open-locations/useDocumentLocations'
+import { createDocumentSession, saveBeforeLeaving, type DocumentOpenRequest } from './features/document-session/documentSession'
 import { isCloudSourceUri } from './lib/cloudDocumentUris'
 import {
-  createRoutedCloudDocument,
+  adoptCloudDocument,
   readRoutedMarkdownDocument,
-  toOpenedDocumentFromCloud,
   writeRoutedMarkdownDocument,
 } from './features/cloud-documents/cloudDocumentBridge'
 import OpenLocationsScreen from './features/open-locations/OpenLocationsScreen.vue'
@@ -86,9 +71,8 @@ import { createEditorSession, normalizeEditorMarkdown } from './features/editor/
 import {
   consumeEditorRecoveryHandoff,
   persistEditorRecoveryHandoff,
-  type EditorRecoveryHandoff,
 } from './features/editor/editorRecoveryHandoff'
-import { renderMarkdownToPdfExportHtml } from './features/editor/pdfExportHtml'
+import { capturePdfRenderer } from './features/editor/pdfExportHtml'
 import {
   getAppBackButtonAction,
   getShowHomeAfterAndroidSaveAction,
@@ -96,15 +80,15 @@ import {
   getShowHomeDocumentSaveAction,
   type AppScreen,
 } from './lib/appExitDecisions'
-import { useModalFocus } from './lib/modalFocus'
 import { isAndroidRecoveryDraftId } from './features/android-documents/androidRecoveryDrafts'
 import { rememberAndroidRecentDocument } from './features/android-documents/androidRecentDocuments'
 import { getImageSharingSettings } from './features/android-documents/imageSharingSettings'
 import {
   ImportedImageCleanupBlockedError,
   cleanupUnusedImportedImages,
+  readCloudMarkdownForImageScan,
 } from './features/android-documents/importedImageMaintenance'
-import { createDocumentGrantSync } from './features/android-documents/documentGrantMaintenance'
+import { createDocumentGrantSync, hasPendingDocumentRecovery } from './features/android-documents/documentGrantMaintenance'
 import {
   protectImportedImagesInAndroidDocument,
   registerImportedImageCopy,
@@ -121,8 +105,6 @@ import { createAutosaveScheduler } from './features/document-session/autosaveSch
 import { createCurrentDocumentPersistence } from './features/document-session/currentDocumentPersistence'
 import {
   createAndroidDocumentOpenResult,
-  openAndroidMarkdownDocumentWorkflow,
-  type AndroidDocumentOpenSource,
 } from './features/android-documents/androidDocumentOpenWorkflow'
 import {
   createAndroidImageInsertStart,
@@ -213,7 +195,6 @@ import {
   getAndroidMarkdownSettings,
   getMarkdownSaveSettings,
   type AdvancedMaintenanceActionId,
-  type MarkdownEncoding,
 } from './features/settings/advancedSettings'
 import { createMuyaMobileEditorCommandTarget } from './lib/muyaMobileAdapter'
 import {
@@ -898,8 +879,9 @@ async function runEditorSelectionCommand(
   commandId: SelectionToolbarCommandId,
   restoreRange: Range | null,
 ) {
+  const editor = getEditor()
   await runSelectionToolbarCommand(commandId, restoreRange)
-  notifySelectionToolbarCommandRun()
+  if (editor === getEditor()) notifySelectionToolbarCommandRun()
 }
 
 // Follow a link from the floating link overlay. The scheme is re-validated
@@ -998,23 +980,48 @@ function restoreDocumentFolds() {
   else void restore()
 }
 
-// Every document open lands here (including incoming share/open-with intents),
-// so stale find-bar, outline, and resume state never carries across documents.
-async function openEditor(markdown: string, focus = false) {
-  // The outgoing document's position is written under the resume session's
-  // cached key (documentState already points at the incoming document here).
+const documentSession = createDocumentSession({
+  documentState,
+  currentAndroidDocumentCanWrite,
+  promptLocalDraftSaveOnExit,
+  homeNotice,
+  status,
+  editorReady,
+  rememberAndroidDocument,
+  resetWorkspace,
+  openEditor: openEditorSessionDocument,
+  onEditorReady: restoreWorkspace,
+})
+
+// A navigation away and back in the same tick also abandons a page's read.
+// The editor's internal host remount is part of the same active session.
+watch([currentScreen, homeTab, settingsPage, homeSelection.isActive], () => {
+  if (!documentSession.id) documentSession.invalidate()
+}, { flush: 'sync' })
+
+function resetWorkspace() {
   rememberDocumentFolds()
   void persistResumePosition('document replaced')
   resetResumeForNewDocument()
   resetSelectionToolbarLongPress()
-  readingMode.value = false
-  viewerMedia.value = null
   resetEditorSearchForNewDocument()
   resetEditorOutlineForNewDocument()
-  // The sheets and their pending ranges belong to the outgoing document.
+  closeEditorMenu()
+  closeEditorToolbar()
   closeLinkSheet()
   closeTableSheet()
-  await openEditorSessionDocument(markdown, focus)
+  draftExitPromptOpen.value = false
+  androidExitPromptOpen.value = false
+  importingAndroidImage.value = false
+  sharingCurrentDocument.value = false
+  exportingPdfDocument.value = false
+  readingMode.value = false
+  viewerMedia.value = null
+  sourceMode.reset()
+  adoptCloudDocument(null)
+}
+
+function restoreWorkspace() {
   restoreDocumentFolds()
   void startResumeForOpenedDocument()
   // Long-press entry: Android uses the native suppressed-ActionMode signal;
@@ -1028,6 +1035,7 @@ async function openEditor(markdown: string, focus = false) {
 // SAME document and so must not repeat the destructive "new document is opening"
 // resets. Resume position tracking once the retry succeeds.
 async function retryEditorFromRecovery() {
+  const session = documentSession.id
   const statusAfterRecovery =
     status.value === 'Editor failed'
       ? documentState.value.autosaveTarget === 'android-document'
@@ -1035,17 +1043,17 @@ async function retryEditorFromRecovery() {
         : 'Ready'
       : status.value
   await retryEditor()
+  if (session !== documentSession.id || incomingOpenPromptOpen.value) return
   if (editorReady.value) {
     status.value = statusAfterRecovery
-    restoreDocumentFolds()
-    void startResumeForOpenedDocument()
+    restoreWorkspace()
     return
   }
   // The in-app retry could not recover in this page — e.g. a rejected Muya
   // dynamic import, which the WebView caches per-specifier and refuses to
   // re-resolve. Only a full reload gets a fresh module registry. But a temporary
-  // Open With / shared session has no Recents entry and, with init failed, no
-  // live editor to save a draft from, so persist the live document as a one-shot
+  // Open With / shared session can lack a Recents entry and a saved draft,
+  // so persist the live document as a one-shot
   // handoff FIRST and reopen it after boot — the reload must never drop the
   // only in-memory copy.
   const handoffPersisted = persistEditorRecoveryHandoff({
@@ -1376,15 +1384,16 @@ async function insertImageFromAndroidPicker(restoreRange: Range | null = null) {
       syncAfterToolbarCommand(beforeMarkdown)
     }
   } finally {
-    importingAndroidImage.value = false
+    if (activeEditor === getEditor()) importingAndroidImage.value = false
   }
 }
 
 function syncAfterToolbarCommand(beforeMarkdown: string) {
+  const editor = getEditor()
   scheduleEditorToolbarSync({
     beforeMarkdown,
     requestFrame: callback => window.requestAnimationFrame(callback),
-    getMarkdown: () => getEditor()?.getMarkdown() ?? null,
+    getMarkdown: () => editor && editor === getEditor() ? editor.getMarkdown() : null,
     normalizeMarkdown: normalizeEditorMarkdown,
     onEdited: () => syncMarkdown('Edited'),
     onUnchanged: () => syncDocumentFromEditor(documentState.value.isDirty),
@@ -1525,7 +1534,7 @@ function persistAndroidRecentDocuments(nextDocuments: RecentDocumentRecord[]) {
     const stored = writeStoredAndroidRecentDocuments(nextDocuments)
     if (stored) {
       androidRecentDocuments.value = stored
-      if (!draftReadFailed) requestAndroidDocumentGrantCleanup()
+      requestAndroidDocumentGrantCleanup()
       return
     }
   } catch (error) {
@@ -1539,20 +1548,21 @@ function persistAndroidRecentDocuments(nextDocuments: RecentDocumentRecord[]) {
 
 const syncAndroidDocumentGrants = createDocumentGrantSync()
 
+function documentReferencesComplete() {
+  return draftsReady.value && !draftReadFailed && recentIndexComplete && pinIndexComplete
+    && committedDrafts === localDrafts.value && !hasPendingDocumentRecovery()
+}
+
+watch(() => documentState.value.sourceUri, requestAndroidDocumentGrantCleanup)
+
 // Fire-and-forget: grant cleanup is background maintenance and must never
 // block or fail the recents mutation that triggered it.
 function requestAndroidDocumentGrantCleanup() {
   syncAndroidDocumentGrants({
-    currentDocument: {
-      sourceUri: isCloudSourceUri(documentState.value.sourceUri)
-        ? null
-        : documentState.value.sourceUri,
-    },
-    // cloud: source URIs have no SAF grant; keep the referenced set to
-    // real content:// URIs.
-    recentDocuments: androidRecentDocuments.value.filter(
-      record => !isCloudSourceUri(record.sourceUri),
-    ),
+    referencesComplete: documentReferencesComplete(),
+    currentDocument: documentState.value,
+    localDrafts: localDrafts.value,
+    recentDocuments: androidRecentDocuments.value,
   })
     .then(result => {
       if (result && (result.releasedGrantCount > 0 || result.failedReleaseCount > 0)) {
@@ -1577,6 +1587,51 @@ function persistPinnedDocuments(nextPins: PinnedDocumentRecord[]) {
   pinIndexComplete = false
   documentIndexFailed.value = true
 }
+
+const {
+  oneDriveAccountState,
+  cloudConnecting,
+  cloudBrowserLoading,
+  cloudBrowserError,
+  cloudBrowserEntries,
+  cloudBrowserPath,
+  cloudOpeningFileId,
+  googleDriveAccountState,
+  googleDriveBusy,
+  openLocationsNotice,
+  showOpenLocations,
+  openFileFromLocations,
+  showCloudBrowser,
+  handleCloudEntryOpen,
+  cloudBrowserNavigateUp,
+  loadCloudFolder,
+  connectOneDrive,
+  disconnectOneDrive,
+  handleOpenGoogleDrive,
+  disconnectGoogleDrive,
+  installCloudAuthListener,
+  createMarkdownDocumentAtChosenDestination,
+  chooseSaveDestination,
+  cloudNameProvider,
+  cloudNameSuggested,
+  resolveCloudDocumentName,
+  cloudBrowserSaveModeActive,
+  handleCloudSaveHere,
+  cancelOneDriveSaveFolderPick,
+  googleDriveSaveMode,
+  cancelGoogleDriveSaveFolderPick,
+  onGoogleDrivePickOverlayKeydown,
+  cloudSaveInProgress,
+  onCloudSaveOverlayKeydown,
+  onSaveDestinationScreenKeydown,
+  onOneDriveSaveScreenKeydown,
+} = useDocumentLocations({
+  currentScreen,
+  homeNotice,
+  androidMarkdownSettings,
+  documentSession,
+  acceptAndroidDocument,
+})
 
 const {
   persistAndroidRecoveryDraft,
@@ -1605,6 +1660,7 @@ const {
   sharingCurrentDocument,
   exportingPdfDocument,
   hasEditor,
+  getSessionId: () => documentSession.id,
   getEditorMarkdownSnapshot,
   syncDocumentFromEditor,
   closeEditorMenu,
@@ -1634,11 +1690,7 @@ const {
   // the workflows only ever see the shared create contract.
   createAndroidMarkdownDocument: createMarkdownDocumentAtChosenDestination,
   shareAndroidMarkdownDocument,
-  // The live editor instance carries the user's rendering settings
-  // (footnotes, super/subscript, GitLab compatibility, diagram options), so
-  // the PDF renders with editor parity.
-  renderPdfExportHtml: options =>
-    renderMarkdownToPdfExportHtml({ ...options, muya: getEditor() }),
+  capturePdfRenderer: () => capturePdfRenderer(getEditor()),
   exportAndroidMarkdownPdf,
   getPdfTextDirection: () => appearanceTextSettings.value.textDirection,
   getAndroidDocumentUserMessage,
@@ -1658,601 +1710,23 @@ function protectAndroidDocumentImportedImages(document: OpenedAndroidDocument) {
 }
 
 function rememberAndroidDocument(document: OpenedAndroidDocument) {
+  adoptCloudDocument(document)
   protectAndroidDocumentImportedImages(document)
-  persistAndroidRecentDocuments(
-    rememberAndroidRecentDocument(androidRecentDocuments.value, document),
-  )
+  try {
+    persistAndroidRecentDocuments(rememberAndroidRecentDocument(androidRecentDocuments.value, document))
+  } catch (error) {
+    // A metadata failure must not strand the old editor under the new identity.
+    androidDocumentLog.error('could not remember opened document', error)
+    homeNotice.value = getAndroidDocumentUserMessage(error)
+  }
 }
 
-async function openAndroidDocumentResult(
+function acceptAndroidDocument(
+  request: DocumentOpenRequest,
   document: OpenedAndroidDocument,
-  options: { source?: AndroidDocumentOpenSource } = {},
+  source: 'picker' | 'recent' = 'picker',
 ) {
-  const openResult = createAndroidDocumentOpenResult(document, {
-    source: options.source,
-    logger: androidDocumentLog,
-  })
-
-  homeNotice.value = openResult.homeNotice
-  rememberAndroidDocument(openResult.rememberDocument)
-  promptLocalDraftSaveOnExit.value = openResult.promptLocalDraftSaveOnExit
-  currentAndroidDocumentCanWrite.value = openResult.currentAndroidDocumentCanWrite
-  documentState.value = openResult.documentState
-  await openEditor(openResult.markdown)
-  status.value = openResult.statusAfterOpen
-}
-
-async function openFileFromAndroid() {
-  homeNotice.value = null
-
-  const result = await openAndroidMarkdownDocumentWorkflow({
-    openAndroidMarkdownDocument: () => openAndroidMarkdownDocument(androidMarkdownSettings.value),
-    getAndroidDocumentErrorCode,
-    getAndroidDocumentUserMessage,
-    logger: androidDocumentLog,
-  })
-
-  if (result.kind === 'opened') {
-    await openAndroidDocumentResult(result.document)
-  } else if (result.kind === 'failed') {
-    homeNotice.value = result.homeNotice
-  }
-}
-
-// --- Open locations + cloud providers (#185) ---
-
-const oneDriveAccountState = ref<CloudAccountState | null>(null)
-// 'browser' = waiting for the sign-in browser (clearable when the app
-// merely becomes visible again — the user backed out); 'completing' = the
-// redirect landed and the token exchange is running (only the auth event
-// may clear it, or the sign-in button revives mid-exchange).
-const cloudConnecting = ref<'browser' | 'completing' | null>(null)
-const cloudBrowserLoading = ref(false)
-const cloudBrowserError = ref<string | null>(null)
-const cloudBrowserEntries = ref<CloudFolderEntry[]>([])
-const cloudBrowserPath = ref<{ id: string; name: string }[]>([])
-const cloudOpeningFileId = ref<string | null>(null)
-
-async function refreshOneDriveAccountState() {
-  if (!isCloudDocumentAccessAvailable()) {
-    oneDriveAccountState.value = { connected: false, available: false, accountName: null }
-    return
-  }
-  try {
-    oneDriveAccountState.value = await getCloudAccountState('onedrive')
-  } catch (error) {
-    androidDocumentLog.warn('OneDrive account state unavailable', { error })
-    oneDriveAccountState.value = { connected: false, available: false, accountName: null }
-  }
-}
-
-function showOpenLocations() {
-  homeNotice.value = null
-  openLocationsNotice.value = null
-  currentScreen.value = 'open-locations'
-  void refreshOneDriveAccountState()
-  void refreshGoogleDriveAccountState()
-}
-
-async function openFileFromLocations() {
-  await openFileFromAndroid()
-  // A failure notice renders on the home screen; a cancel stays here.
-  if (homeNotice.value) {
-    currentScreen.value = 'home'
-  }
-}
-
-// Guards stale async listings: only the newest request may touch the UI
-// (Back during a slow folder load fires a competing root request, and the
-// two can complete in either order).
-let cloudBrowserRequestGeneration = 0
-
-async function loadCloudFolder() {
-  const generation = ++cloudBrowserRequestGeneration
-  const folderId = cloudBrowserPath.value.at(-1)?.id
-  cloudBrowserLoading.value = true
-  cloudBrowserError.value = null
-  refocusOneDriveSaveDialog()
-  try {
-    const entries = await listCloudFolder('onedrive', folderId)
-    if (generation !== cloudBrowserRequestGeneration) {
-      return
-    }
-    cloudBrowserEntries.value = entries
-  } catch (error) {
-    if (generation !== cloudBrowserRequestGeneration) {
-      return
-    }
-    cloudBrowserEntries.value = []
-    cloudBrowserError.value = getAndroidDocumentUserMessage(error)
-    androidDocumentLog.warn('OneDrive folder listing failed', { error })
-  } finally {
-    if (generation === cloudBrowserRequestGeneration) {
-      cloudBrowserLoading.value = false
-    }
-  }
-}
-
-async function showCloudBrowser() {
-  currentScreen.value = 'cloud-browser'
-  cloudBrowserPath.value = []
-  cloudBrowserEntries.value = []
-  cloudBrowserError.value = null
-  // Wait for the account state when it has not resolved yet, so a signed-in
-  // user entering quickly is not stranded on an empty, never-loaded list.
-  if (oneDriveAccountState.value === null) {
-    await refreshOneDriveAccountState()
-  }
-  if (oneDriveAccountState.value?.connected) {
-    void loadCloudFolder()
-  }
-}
-
-async function connectOneDrive() {
-  if (cloudConnecting.value !== null) {
-    return
-  }
-  cloudConnecting.value = 'browser'
-  cloudBrowserError.value = null
-  // The sign-in button disables itself, dropping any focus it held.
-  refocusOneDriveSaveDialog()
-  try {
-    await connectCloudAccount('onedrive')
-    // Completion arrives through the cloudAuthCompleted listener once the
-    // browser redirects back.
-  } catch (error) {
-    cloudConnecting.value = null
-    cloudBrowserError.value = getAndroidDocumentUserMessage(error)
-    androidDocumentLog.warn('OneDrive connect failed to start', { error })
-  }
-}
-
-async function disconnectOneDrive() {
-  try {
-    await disconnectCloudAccount('onedrive')
-  } catch (error) {
-    androidDocumentLog.warn('OneDrive disconnect failed', { error })
-  }
-  cloudBrowserEntries.value = []
-  cloudBrowserPath.value = []
-  cloudBrowserError.value = null
-  await refreshOneDriveAccountState()
-}
-
-async function handleCloudEntryOpen(entry: CloudFolderEntry) {
-  if (entry.isFolder) {
-    cloudBrowserPath.value = [...cloudBrowserPath.value, { id: entry.id, name: entry.name }]
-    await loadCloudFolder()
-    return
-  }
-  if (cloudBrowserSaveModeActive.value) {
-    // Files are inert while choosing a save-as destination folder.
-    return
-  }
-
-  cloudOpeningFileId.value = entry.id
-  try {
-    const content = await readCloudDocument('onedrive', entry.id, androidMarkdownSettings.value)
-    await openAndroidDocumentResult(toOpenedDocumentFromCloud('onedrive', content))
-  } catch (error) {
-    cloudBrowserError.value = getAndroidDocumentUserMessage(error)
-    androidDocumentLog.error('open OneDrive document failed', { fileId: entry.id, error })
-  } finally {
-    cloudOpeningFileId.value = null
-  }
-}
-
-async function cloudBrowserNavigateUp() {
-  cloudBrowserPath.value = cloudBrowserPath.value.slice(0, -1)
-  await loadCloudFolder()
-}
-
-// --- Google Drive (in-flow picker: the OAuth page hosts the file picker,
-// picked_file_ids ride the redirect — drive.file cannot browse folders and
-// the Picker cannot run in a session-less WebView) ---
-
-const googleDriveAccountState = ref<CloudAccountState | null>(null)
-// 'connecting' = browser trip (visibility-clearable, see above);
-// 'completing' = redirect landed, exchange running; 'opening' = reading
-// the picked document.
-const googleDriveBusy = ref<'connecting' | 'completing' | 'opening' | null>(null)
-
-// "Still on the Open page" is not "still in the flow that started this
-// pick": leaving and returning mid-exchange/mid-download must not let the
-// abandoned completion through (Codex round 4).
-const googleDrivePickFlow = createGoogleDrivePickFlow()
-watch(currentScreen, (next, previous) => {
-  if (previous === 'open-locations' && next !== 'open-locations') {
-    googleDrivePickFlow.noteLeftOpenPage()
-  }
-})
-
-function ownsGoogleDrivePickCompletion() {
-  return googleDrivePickFlow.ownsCompletion() && currentScreen.value === 'open-locations'
-}
-const openLocationsNotice = ref<string | null>(null)
-
-async function refreshGoogleDriveAccountState() {
-  if (!isCloudDocumentAccessAvailable()) {
-    googleDriveAccountState.value = { connected: false, available: false, accountName: null }
-    return
-  }
-  try {
-    googleDriveAccountState.value = await getCloudAccountState('googledrive')
-  } catch (error) {
-    androidDocumentLog.warn('Google Drive account state unavailable', { error })
-    googleDriveAccountState.value = { connected: false, available: false, accountName: null }
-  }
-}
-
-// Every pick is one browser round trip (sign-in and picking are the same
-// authorization flow), so connected or not, the row starts the same trip.
-async function handleOpenGoogleDrive() {
-  if (googleDriveBusy.value !== null) {
-    return
-  }
-  // Lock BEFORE the first await: a second tap during the account-state
-  // refresh would otherwise start a competing browser flow whose fresh
-  // OAuth state clobbers the first one's pending record.
-  googleDriveBusy.value = 'connecting'
-  googleDrivePickFlow.beginFlow()
-  openLocationsNotice.value = null
-  try {
-    if (googleDriveAccountState.value === null) {
-      await refreshGoogleDriveAccountState()
-    }
-    if (!googleDriveAccountState.value?.available) {
-      googleDriveBusy.value = null
-      return
-    }
-    await connectCloudAccount('googledrive')
-    // Completion arrives through the cloudAuthCompleted listener once the
-    // browser redirects back, carrying the picked file ids.
-  } catch (error) {
-    googleDriveBusy.value = null
-    openLocationsNotice.value = getAndroidDocumentUserMessage(error)
-    androidDocumentLog.warn('Google Drive pick failed to start', { error })
-  }
-}
-
-async function openPickedGoogleDriveDocument(fileId: string) {
-  googleDriveBusy.value = 'opening'
-  try {
-    const content = await readCloudDocument('googledrive', fileId, androidMarkdownSettings.value)
-    if (!ownsGoogleDrivePickCompletion()) {
-      // The user moved on while the document was downloading; opening it
-      // now would replace their current work without consent.
-      androidDocumentLog.info('discarded a picked document open: the user left the Open page', {
-        fileId,
-      })
-      return
-    }
-    await openAndroidDocumentResult(toOpenedDocumentFromCloud('googledrive', content))
-  } catch (error) {
-    openLocationsNotice.value = getAndroidDocumentUserMessage(error)
-    androidDocumentLog.error('open Google Drive document failed', { fileId, error })
-  } finally {
-    googleDriveBusy.value = null
-  }
-}
-
-async function disconnectGoogleDrive() {
-  try {
-    await disconnectCloudAccount('googledrive')
-  } catch (error) {
-    androidDocumentLog.warn('Google Drive disconnect failed', { error })
-  }
-  openLocationsNotice.value = null
-  await refreshGoogleDriveAccountState()
-}
-
-// --- Save-as destinations (#185): the draft save and save-copy flows get
-// their create function from here — a full-screen destination page (the
-// Open page in save mode) routes to the SAF creator, an in-app OneDrive
-// folder pick, or a Drive folder browser trip.
-
-let saveDestinationResolver:
-  | ((choice: 'device' | 'onedrive' | 'googledrive' | null) => void)
-  | null = null
-
-function promptSaveDestination(): Promise<'device' | 'onedrive' | 'googledrive' | null> {
-  return new Promise(resolve => {
-    saveDestinationResolver = choice => {
-      saveDestinationResolver = null
-      resolve(choice)
-    }
-    currentScreen.value = 'save-locations'
-    void refreshOneDriveAccountState()
-    void refreshGoogleDriveAccountState()
-  })
-}
-
-function chooseSaveDestination(choice: 'device' | 'onedrive' | 'googledrive' | null) {
-  saveDestinationResolver?.(choice)
-}
-
-type CloudSaveName = { name: string; myDrive: boolean }
-const cloudNameProvider = ref<'onedrive' | 'googledrive' | null>(null)
-const cloudNameSuggested = ref('')
-let cloudNameResolver: ((choice: CloudSaveName | null) => void) | null = null
-
-function promptCloudDocumentName(
-  suggestedName: string,
-  provider: 'onedrive' | 'googledrive',
-): Promise<CloudSaveName | null> {
-  return new Promise(resolve => {
-    cloudNameResolver = choice => {
-      cloudNameResolver = null
-      cloudNameProvider.value = null
-      resolve(choice)
-    }
-    cloudNameSuggested.value = suggestedName
-    cloudNameProvider.value = provider
-  })
-}
-
-function resolveCloudDocumentName(name: string | null, myDrive = false) {
-  cloudNameResolver?.(name === null ? null : { name, myDrive })
-}
-
-const cloudBrowserSaveModeActive = ref(false)
-let oneDriveSaveFolderResolver: ((folderId: string | null) => void) | null = null
-
-function pickOneDriveSaveFolder(): Promise<string | null> {
-  return new Promise(resolve => {
-    oneDriveSaveFolderResolver = folderId => {
-      oneDriveSaveFolderResolver = null
-      // Save mode stays on through the create that follows — dropping it
-      // here would hand the browser back its file rows and sign-out while
-      // the upload still runs. The orchestrator's finally clears it and
-      // restores the screen.
-      resolve(folderId)
-    }
-    cloudBrowserSaveModeActive.value = true
-    cloudBrowserPath.value = []
-    cloudBrowserEntries.value = []
-    cloudBrowserError.value = null
-    currentScreen.value = 'cloud-browser'
-    void loadCloudFolder()
-  })
-}
-
-function handleCloudSaveHere() {
-  // Empty id = the drive root.
-  oneDriveSaveFolderResolver?.(cloudBrowserPath.value.at(-1)?.id ?? '')
-}
-
-function cancelOneDriveSaveFolderPick() {
-  oneDriveSaveFolderResolver?.(null)
-}
-
-const googleDriveSaveMode = ref<'root' | 'folder' | null>(null)
-let googleDriveSaveFolderResolver: ((folderId: string | null) => void) | null = null
-
-function pickGoogleDriveSaveFolder(myDrive: boolean): Promise<string | null> {
-  if (myDrive && googleDriveAccountState.value?.connected) {
-    return Promise.resolve('')
-  }
-  return new Promise((resolve, reject) => {
-    const pickMode = myDrive ? 'root' : 'folder'
-    const finish = (folderId: string | null) => {
-      googleDriveSaveFolderResolver = null
-      googleDriveSaveMode.value = null
-      resolve(folderId)
-    }
-    googleDriveSaveFolderResolver = finish
-    googleDriveSaveMode.value = pickMode
-    connectCloudAccount('googledrive', { pickMode }).catch(error => {
-      if (googleDriveSaveFolderResolver === finish) {
-        googleDriveSaveFolderResolver = null
-        googleDriveSaveMode.value = null
-        reject(error)
-      }
-    })
-  })
-}
-
-function cancelGoogleDriveSaveFolderPick() {
-  googleDriveSaveFolderResolver?.(null)
-}
-
-const googleDrivePickOverlay = ref<HTMLElement | null>(null)
-const { onModalKeydown: onGoogleDrivePickOverlayKeydown } = useModalFocus({
-  root: googleDrivePickOverlay,
-  onEscape: cancelGoogleDriveSaveFolderPick,
-})
-
-/** Set while the routed cloud create is in flight; locks the whole UI. */
-const cloudSaveInProgress = ref<'onedrive' | 'googledrive' | null>(null)
-const cloudSaveOverlay = ref<HTMLElement | null>(null)
-const { onModalKeydown: onCloudSaveOverlayKeydown } = useModalFocus({ root: cloudSaveOverlay })
-
-// The save-as screens cover the still-mounted editor; each takes the
-// modal focus scope so the editor leaves the accessibility tree and the
-// Tab order (inert + aria-hidden) and focus enters the page. Separate
-// instances per screen keep the background-isolation counters balanced
-// across the destination-page → folder-browser hop.
-const saveDestinationScreen = ref<HTMLElement | null>(null)
-const { onModalKeydown: onSaveDestinationScreenKeydown } = useModalFocus({
-  root: saveDestinationScreen,
-  initialFocus: () => saveDestinationScreen.value,
-})
-const oneDriveSaveScreen = ref<HTMLElement | null>(null)
-const { onModalKeydown: onOneDriveSaveScreenKeydown } = useModalFocus({
-  root: oneDriveSaveScreen,
-  initialFocus: () => oneDriveSaveScreen.value,
-})
-
-/**
- * Re-anchor focus on the OneDrive save dialog after a re-render removes
- * the control that held it — folder navigation and retry swap the entry
- * list for the loading state, and starting a sign-in disables its button.
- * Focus falling to body would leave the aria-modal dialog, and anchoring
- * on the labelled root makes the new folder title the announced name.
- */
-function refocusOneDriveSaveDialog() {
-  if (!cloudBrowserSaveModeActive.value) {
-    return
-  }
-  void nextTick(() => {
-    oneDriveSaveScreen.value?.focus({ preventScroll: true })
-  })
-}
-
-/**
- * The create function injected into the persistence workflows: same
- * contract as the SAF creator, with the destination chosen first on a
- * full-screen page (the Open page in save mode). Backing out at any step
- * reads as a cancel, which the workflows already handle; the editor
- * screen is restored whichever way the flow ends.
- */
-async function createMarkdownDocumentAtChosenDestination(
-  markdown: string,
-  suggestedName: string,
-  options: { encoding: MarkdownEncoding; writeBom: boolean },
-) {
-  try {
-    const destination = await promptSaveDestination()
-    if (destination === null) {
-      return { canceled: true as const }
-    }
-    if (destination === 'device') {
-      return await createAndroidMarkdownDocument(markdown, suggestedName, options)
-    }
-    const choice = await promptCloudDocumentName(suggestedName, destination)
-    if (choice === null) {
-      return { canceled: true as const }
-    }
-    const { name, myDrive } = choice
-    const folderId =
-      destination === 'onedrive'
-        ? await pickOneDriveSaveFolder()
-        : await pickGoogleDriveSaveFolder(myDrive)
-    if (folderId === null) {
-      return { canceled: true as const }
-    }
-    cloudSaveInProgress.value = destination
-    return await createRoutedCloudDocument(destination, folderId, name, markdown, options)
-  } finally {
-    cloudSaveInProgress.value = null
-    cloudBrowserSaveModeActive.value = false
-    currentScreen.value = 'editor'
-  }
-}
-
-function installCloudAuthListener() {
-  if (!isCloudDocumentAccessAvailable()) {
-    return
-  }
-  // Backing out of the sign-in browser produces no redirect and therefore
-  // no auth event; returning to a visible app with `connecting` still set
-  // means exactly that. Reset so the button recovers — a redirect that DID
-  // land completes asynchronously and wins via the auth event below.
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible') {
-      return
-    }
-    // Only the browser-wait phase may be cleared here: with no redirect
-    // there will never be an auth event, so visibility is the only signal
-    // the user backed out. The 'completing' phase belongs to the pending/
-    // completed events below — a landed redirect flips visibility too, and
-    // clearing it would revive the sign-in mid-exchange (Codex round 2).
-    if (cloudConnecting.value === 'browser') {
-      cloudConnecting.value = null
-      void refreshOneDriveAccountState()
-    }
-    if (googleDriveBusy.value === 'connecting') {
-      googleDriveBusy.value = null
-      void refreshGoogleDriveAccountState()
-    }
-  })
-  // The redirect landed and the token exchange started: lock the sign-in
-  // controls until the completed event reports the outcome.
-  void addCloudAuthPendingListener(event => {
-    if (event.provider === 'googledrive') {
-      // A save-folder trip has its own modal overlay; the Open-page row
-      // state machine only tracks document-pick trips.
-      if (googleDriveSaveFolderResolver !== null) {
-        return
-      }
-      if (googleDriveBusy.value === null || googleDriveBusy.value === 'connecting') {
-        googleDriveBusy.value = 'completing'
-      }
-      return
-    }
-    if (event.provider === 'onedrive') {
-      cloudConnecting.value = 'completing'
-    }
-  })
-  void addCloudAuthListener(event => {
-    if (event.provider === 'googledrive') {
-      // Save-as folder trips resolve their own promise; nothing here may
-      // fall through to the document-open handling below.
-      if (googleDriveSaveFolderResolver !== null) {
-        const resolveFolder = googleDriveSaveFolderResolver
-        if (event.connected) {
-          void refreshGoogleDriveAccountState()
-          resolveFolder(googleDriveSaveMode.value === 'root' ? '' : event.pickedFileIds?.[0] ?? null)
-        } else {
-          androidDocumentLog.warn('Google Drive folder pick did not complete', {
-            errorCode: event.errorCode,
-          })
-          resolveFolder(null)
-        }
-        return
-      }
-      if (event.connected) {
-        const pickedFileId = event.pickedFileIds?.[0]
-        if (pickedFileId && ownsGoogleDrivePickCompletion()) {
-          // Atomic completing → opening: no unlocked gap in which a second
-          // flow could start before the picked document begins loading.
-          googleDriveBusy.value = 'opening'
-          void refreshGoogleDriveAccountState()
-          void openPickedGoogleDriveDocument(pickedFileId)
-        } else {
-          // The user left the Open page while the exchange ran (Back is
-          // never blocked); a late event must not clobber whatever they
-          // are working on now — the pick is dropped, the account stays
-          // connected, and picking again is one tap.
-          if (pickedFileId) {
-            androidDocumentLog.info('discarded a picked document: the user left the Open page')
-          }
-          googleDriveBusy.value = null
-          void refreshGoogleDriveAccountState()
-        }
-        return
-      }
-      if (googleDriveBusy.value === 'connecting' || googleDriveBusy.value === 'completing') {
-        googleDriveBusy.value = null
-      }
-      if (event.errorCode !== 'CLOUD_AUTH_CANCELED') {
-        openLocationsNotice.value = event.message ?? 'The Google Drive sign-in failed'
-      }
-      androidDocumentLog.warn('Google Drive sign-in did not complete', {
-        errorCode: event.errorCode,
-      })
-      return
-    }
-    if (event.connected) {
-      // Unlock only after the account state reflects the connection: the
-      // native exchange gate is already released, so an early unlock would
-      // let a second sign-in start in the refresh window.
-      void refreshOneDriveAccountState().then(() => {
-        cloudConnecting.value = null
-        if (currentScreen.value === 'cloud-browser') {
-          void loadCloudFolder()
-        }
-      })
-      return
-    }
-    cloudConnecting.value = null
-    if (event.errorCode !== 'CLOUD_AUTH_CANCELED') {
-      cloudBrowserError.value = event.message ?? 'OneDrive sign-in failed'
-    }
-    androidDocumentLog.warn('OneDrive sign-in did not complete', {
-      errorCode: event.errorCode,
-    })
-  })
+  return request.accept(createAndroidDocumentOpenResult(document, { source, logger: androidDocumentLog }))
 }
 
 const {
@@ -2293,6 +1767,7 @@ async function openDocument(id: string) {
     return
   }
 
+  const request = documentSession.beginOpen()
   if (recentDocument.kind === 'local-draft') {
     const draft = localDrafts.value.find(record => record.id === id)
     if (!draft) {
@@ -2300,26 +1775,25 @@ async function openDocument(id: string) {
       return
     }
 
-    homeNotice.value = null
-    androidExitPromptOpen.value = false
-    promptLocalDraftSaveOnExit.value = false
-    currentAndroidDocumentCanWrite.value = false
-    documentState.value = createDocumentStateFromLocalDraft(draft)
     appLog.info('open recent local document', { id })
-    await openEditor(draft.markdown)
+    await request.accept({
+      documentState: createDocumentStateFromLocalDraft(draft),
+      promptLocalDraftSaveOnExit: false,
+      currentAndroidDocumentCanWrite: false,
+    })
     return
   }
 
   if (recentDocument.kind === 'android-document' && recentDocument.sourceUri) {
     homeNotice.value = null
-    androidExitPromptOpen.value = false
     try {
       const document = await readRoutedMarkdownDocument(
         recentDocument.sourceUri,
         androidMarkdownSettings.value,
       )
-      await openAndroidDocumentResult(document)
+      await acceptAndroidDocument(request, document, 'recent')
     } catch (error) {
+      if (!request.isCurrent()) return
       homeNotice.value = getAndroidDocumentUserMessage(error)
       androidDocumentLog.error('open recent Android document failed', {
         id,
@@ -2354,15 +1828,6 @@ function applyDocumentStartupAction() {
     return
   }
 
-  // A recovery reload carried the live document across the page restart as a
-  // one-shot handoff; restoring it takes priority over the configured startup
-  // action so a temporary Open With / shared session is reopened, not lost.
-  const recoveryHandoff = consumeEditorRecoveryHandoff()
-  if (recoveryHandoff) {
-    void restoreEditorRecoveryHandoff(recoveryHandoff)
-    return
-  }
-
   if (documentSettings.value.startUpAction === 'blank') {
     newDocument()
     return
@@ -2373,34 +1838,14 @@ function applyDocumentStartupAction() {
   }
 }
 
-// Reopen the exact document a recovery reload carried across the page restart.
-// Mirrors a normal incoming open (state, editor, status) but from
-// the persisted handoff — the only path back to a temporary Open With / shared
-// session that never reached Recents.
-async function restoreEditorRecoveryHandoff(handoff: EditorRecoveryHandoff) {
-  appLog.info('restore editor recovery handoff', {
-    autosaveTarget: handoff.documentState.autosaveTarget,
-  })
-  homeNotice.value = null
-  androidExitPromptOpen.value = false
-  currentAndroidDocumentCanWrite.value = handoff.currentAndroidDocumentCanWrite
-  promptLocalDraftSaveOnExit.value = handoff.promptLocalDraftSaveOnExit
-  documentState.value = handoff.documentState
-  await openEditor(handoff.documentState.markdown)
-  if (!editorReady.value) {
-    return
-  }
-  status.value = handoff.status
-}
-
 function newDocument() {
-  homeNotice.value = null
-  androidExitPromptOpen.value = false
   appLog.info('create new local document')
-  currentAndroidDocumentCanWrite.value = false
-  promptLocalDraftSaveOnExit.value = true
-  documentState.value = createUntitledDocument({ autosaveTarget: 'local-draft' })
-  void openEditor('', true)
+  void documentSession.beginOpen().accept({
+    documentState: createUntitledDocument({ autosaveTarget: 'local-draft' }),
+    promptLocalDraftSaveOnExit: true,
+    currentAndroidDocumentCanWrite: false,
+    focus: true,
+  })
 }
 
 function openEditorSearch() {
@@ -2430,20 +1875,7 @@ async function installCjkBoldCompensation() {
 }
 
 function closeEditorToHome() {
-  // Write the resume position while the editor still exists; the session is
-  // gone right after, so a late flush cannot double-write.
-  rememberDocumentFolds()
-  void persistResumePosition('editor closed')
-  resetResumeForNewDocument()
-  draftExitPromptOpen.value = false
-  androidExitPromptOpen.value = false
-  closeEditorMenu()
-  closeLinkSheet()
-  closeTableSheet()
-  closeEditorToolbar()
-  // No hand-back on the way out: the document state already tracks the
-  // textarea, and the muya instance is about to be destroyed anyway.
-  sourceMode.reset()
+  documentSession.close()
   destroyEditor()
   homeTab.value = HOME_TABS.DOCUMENTS
   settingsPage.value = DEFAULT_SETTINGS_PAGE
@@ -2459,6 +1891,10 @@ function setSettingsPage(page: SettingsPage) {
   settingsPage.value = page
 }
 
+function readExitMarkdown() {
+  return syncDocumentFromEditor(false, true).markdown
+}
+
 async function showHome() {
   appLog.info('show recent home')
   closeEditorMenu()
@@ -2470,8 +1906,16 @@ async function showHome() {
   closeEditorSearch({ restoreCursor: false })
 
   const saveAction = getShowHomeDocumentSaveAction(documentState.value.autosaveTarget)
+  const result = await saveBeforeLeaving(
+    documentSession.beginExit(),
+    readExitMarkdown,
+    saveAction === 'save-android-document'
+      ? () => saveAndroidDocument({ waitForPendingSave: true })
+      : saveDraft,
+  )
+  if (!result) return
+  const { saved } = result
   if (saveAction === 'save-android-document') {
-    const saved = await saveAndroidDocument()
     const afterSaveAction = getShowHomeAfterAndroidSaveAction({
       saved,
       shouldPromptAndroidExitAfterSaveFailure: shouldPromptAndroidExitAfterSaveFailure(),
@@ -2486,10 +1930,9 @@ async function showHome() {
       return
     }
   } else {
-    const saved = await saveDraft()
     if (!saved && canPersistLocalDrafts()) return
     const afterSaveAction = getShowHomeAfterLocalDraftSaveAction({
-      shouldPromptLocalDraftSaveToDevice: shouldPromptLocalDraftSaveToDevice(),
+      shouldPromptLocalDraftSaveToDevice: !saved || shouldPromptLocalDraftSaveToDevice(),
     })
 
     if (afterSaveAction === 'open-local-draft-exit-prompt') {
@@ -2503,24 +1946,25 @@ async function showHome() {
 
 async function keepAndroidRecoveryAndShowHome() {
   const sourceUri = documentState.value.sourceUri
-  const currentDocument = syncDocumentFromEditor(documentState.value.isDirty, true)
-  if (sourceUri && currentDocument.markdown.trim() && canPersistAndroidRecoveryDrafts()) {
-    if (!await persistAndroidRecoveryDraft(sourceUri, currentDocument.markdown)) {
-      status.value = 'Autosave failed'
-      return
-    }
-    if (documentState.value.sourceUri !== sourceUri || documentState.value.markdown !== currentDocument.markdown) return
-    homeNotice.value = ANDROID_EXIT_RECOVERY_MESSAGE
-  } else {
-    homeNotice.value = ANDROID_EXIT_DISCARD_MESSAGE
+  if (!sourceUri || !canPersistAndroidRecoveryDrafts()) return
+  const result = await saveBeforeLeaving(
+    documentSession.beginExit(), readExitMarkdown,
+    () => persistAndroidRecoveryDraft(sourceUri, documentState.value.markdown),
+  )
+  if (!result) return
+  if (!result.saved) {
+    status.value = 'Autosave failed'
+    return
   }
-
+  homeNotice.value = ANDROID_EXIT_RECOVERY_MESSAGE
   closeEditorToHome()
 }
 
 async function discardAndroidChangesAndShowHome() {
   const sourceUri = documentState.value.sourceUri
+  const isCurrent = documentSession.beginExit()
   if (sourceUri && !await removeAndroidRecoveryDraft(sourceUri)) return
+  if (!isCurrent()) return
 
   homeNotice.value = ANDROID_EXIT_DISCARD_MESSAGE
   closeEditorToHome()
@@ -2580,7 +2024,7 @@ async function discardCurrentAndOpenIncoming() {
     // Always release the decision gate, even when the deferred open fails.
     // Otherwise every future incoming Intent stays queued with no prompt left
     // on screen to resume it.
-    void incomingDocuments.resolveIncomingDecision()
+    if (!incomingOpenPromptOpen.value) void incomingDocuments.resolveIncomingDecision()
   }
 }
 
@@ -2651,7 +2095,7 @@ async function handleAppBackButton() {
       return
     case 'close-local-draft-exit-prompt':
       draftExitPromptOpen.value = false
-      status.value = isLocalDraftDocument() ? 'Autosaved locally' : status.value
+      if (isLocalDraftDocument()) status.value = canPersistLocalDrafts() ? 'Autosaved locally' : 'Edited'
       return
     case 'close-link-sheet':
       closeLinkSheet()
@@ -2680,7 +2124,8 @@ async function handleAppBackButton() {
       closeEditorToolbar()
       return
     case 'show-home':
-      await showHome()
+      if (currentScreen.value === 'editor') await showHome()
+      else currentScreen.value = 'home'
       return
     case 'show-open-locations':
       currentScreen.value = 'open-locations'
@@ -2711,6 +2156,7 @@ async function handleAppBackButton() {
       settingsPage.value = DEFAULT_SETTINGS_PAGE
       return
     case 'exit-app':
+      documentSession.invalidate()
       try {
         await App.exitApp()
       } catch (error) {
@@ -2734,25 +2180,19 @@ function installAppLifecycleListeners() {
   })
 }
 
+const choosingDestination = computed(() => savingLocalDraftToAndroid.value || savingAndroidDocumentCopy.value)
 const incomingDocuments = createIncomingDocumentOrchestration({
-  currentScreen,
+  beginOpen: documentSession.beginOpen,
+  hasDocument: () => documentSession.id !== null,
+  isChoosingDestination: () => choosingDestination.value,
   documentState,
   localDrafts,
   homeNotice,
   status,
-  draftExitPromptOpen,
-  androidExitPromptOpen,
-  promptLocalDraftSaveOnExit,
-  currentAndroidDocumentCanWrite,
   sharedTextImportedMessage: SHARED_TEXT_IMPORTED_MESSAGE,
   incomingFileImportedMessage: INCOMING_FILE_IMPORTED_MESSAGE,
   openWithTemporaryAccessMessage: OPEN_WITH_TEMPORARY_ACCESS_MESSAGE,
   shareTemporaryAccessMessage: SHARE_TEMPORARY_ACCESS_MESSAGE,
-  hasEditor,
-  openEditor,
-  closeEditorMenu,
-  closeEditorToolbar,
-  openAndroidDocumentResult,
   protectIncomingDocumentImages: protectAndroidDocumentImportedImages,
   saveAndroidDocument,
   saveDraft,
@@ -2766,6 +2206,10 @@ const incomingDocuments = createIncomingDocumentOrchestration({
   documentLogger: androidDocumentLog,
 })
 
+watch(choosingDestination, active => {
+  if (!active) void incomingDocuments.resumeAfterSaveAs()
+})
+
 function removeAppLifecycleListeners() {
   appLifecycleListeners?.remove()
   appLifecycleListeners = null
@@ -2775,7 +2219,8 @@ function removeAppLifecycleListeners() {
 
 async function keepLocalDraftAndShowHome() {
   appLog.info('keep local draft and show recent home')
-  if (canPersistLocalDrafts() && !await saveDraft()) return
+  const result = await saveBeforeLeaving(documentSession.beginExit(), readExitMarkdown, saveDraft)
+  if (!result?.saved) return
   promptLocalDraftSaveOnExit.value = false
   closeEditorToHome()
 }
@@ -2787,7 +2232,8 @@ async function discardLocalDraftAndShowHome() {
     return closeEditorToHome()
   }
   appLog.info('discard local draft and show recent home', { id: documentState.value.id })
-  if (!await removeStoredDraft(documentState.value.id)) return
+  const isCurrent = documentSession.beginExit()
+  if (!await removeStoredDraft(documentState.value.id) || !isCurrent()) return
   promptLocalDraftSaveOnExit.value = false
   closeEditorToHome()
 }
@@ -2819,20 +2265,28 @@ async function cleanImportedImagesMaintenanceState() {
     throw new Error(t('settings.maintenance.cleanImagesUnavailable'))
   }
 
-  let result: ImportedAndroidImageCleanupResult
+  const current = documentState.value
+  const { sourceUri, markdown } = current
+  const drafts = localDrafts.value
+  const recents = androidRecentDocuments.value
+  let result: ImportedAndroidImageCleanupResult | null
   try {
     result = await cleanupUnusedImportedImages({
-      currentDocument: {
-        sourceUri: documentState.value.sourceUri,
-        markdown: documentState.value.markdown,
-      },
-      localDrafts: localDrafts.value,
-      recentDocuments: androidRecentDocuments.value,
-      readRecentMarkdown: sourceUri =>
-        readRoutedMarkdownDocument(sourceUri, androidMarkdownSettings.value),
+      currentDocument: { sourceUri, markdown },
+      localDrafts: drafts,
+      recentDocuments: recents,
+      referencesCurrent: () => documentReferencesComplete()
+        && current === documentState.value && current.markdown === markdown && current.sourceUri === sourceUri
+        && drafts === localDrafts.value && recents === androidRecentDocuments.value,
+      readRecentMarkdown: uri => isCloudSourceUri(uri)
+        ? readCloudMarkdownForImageScan(uri, androidMarkdownSettings.value)
+        : readRoutedMarkdownDocument(uri, androidMarkdownSettings.value),
     })
   } catch (error) {
     if (error instanceof ImportedImageCleanupBlockedError) {
+      if (error.code === 'REFERENCES_UNVERIFIED') {
+        throw new Error(t('settings.maintenance.cleanImagesBlocked'), { cause: error })
+      }
       throw new Error(
         t(error.unreadableDocumentCount === 1
           ? 'settings.maintenance.cleanImagesUnreadable.one'
@@ -2845,6 +2299,7 @@ async function cleanImportedImagesMaintenanceState() {
     throw error
   }
 
+  if (!result) return { message: t('settings.maintenance.cleanImagesNone') }
   androidDocumentLog.info('cleaned unused imported images from Advanced maintenance', result)
   if (result.removedFileCount === 0) {
     if (result.failedFileCount > 0) {
@@ -2955,13 +2410,21 @@ onMounted(async () => {
 
   // Releases grants left pending by a previous session (for example the app
   // was killed between a recents mutation and its cleanup call).
-  if (!draftReadFailed && recentIndexComplete) requestAndroidDocumentGrantCleanup()
+  requestAndroidDocumentGrantCleanup()
 
+  // Restore the only copy of a temporary document before a launch Intent can
+  // arrive. Incoming opens must preserve it even while the editor is mounting.
+  const handoff = consumeEditorRecoveryHandoff()
+  if (handoff) {
+    void documentSession.beginOpen().accept({ ...handoff, statusAfterOpen: handoff.status })
+  }
+  // A pending launch Intent or an explicit tap supersedes the startup preference.
+  const startup = handoff ? null : documentSession.beginOpen()
   incomingDocuments.installListeners()
   installCloudAuthListener()
   startupActionTimer = window.setTimeout(() => {
     startupActionTimer = null
-    applyDocumentStartupAction()
+    if (startup?.isCurrent()) applyDocumentStartupAction()
   }, 0)
 
   void installCjkBoldCompensation()
@@ -2986,13 +2449,12 @@ onBeforeUnmount(() => {
   removeAppLifecycleListeners()
   systemColorSchemeCleanup?.()
   systemColorSchemeCleanup = null
-  void persistResumePosition('app unmount')
-  resetResumeForNewDocument()
   if (documentState.value.autosaveTarget === 'android-document') {
     void saveAndroidDocument()
   } else {
     void saveDraft()
   }
+  documentSession.close()
   destroyEditor()
 })
 </script>

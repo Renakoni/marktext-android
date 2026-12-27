@@ -7,7 +7,7 @@ import {
 } from '../../lib/documentState'
 import type { AppearanceTextSettings } from '../settings/appearanceSettings'
 import type { EditingSettings } from '../settings/editingSettings'
-import { readEditorMarkdownSnapshot } from './editorMarkdownSnapshot'
+import { readEditorMarkdownSnapshot, type EditorContentSnapshot } from './editorMarkdownSnapshot'
 import { resolveEditorDomNode } from './editorInlineInsert'
 import type { CreateMuyaEditorOptions, MuyaEditor } from './editorRuntime'
 
@@ -80,6 +80,7 @@ export interface EditorSession {
   getEditorElement(): HTMLElement | null
   getEditor(): MuyaEditor | null
   hasEditor(): boolean
+  captureEditorSnapshot(flushPending?: boolean): EditorContentSnapshot | null
   getEditorMarkdownSnapshot(flushPending?: boolean): string
   syncDocumentFromEditor(markDirty?: boolean, flushPending?: boolean): MarkdownDocumentState
   openEditor(markdown: string, focus?: boolean): Promise<void>
@@ -110,6 +111,7 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
   const editorFailed = ref(false)
   const selectedImage = ref<HTMLElement | null>(null)
   let lastOpenedMarkdown = ''
+  let lastSnapshot: EditorContentSnapshot | null = null
 
   let editor: MuyaEditor | null = null
   let editorInitToken = 0
@@ -136,29 +138,38 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
     return Boolean(editor)
   }
 
-  function getEditorMarkdownSnapshot(flushPending = false) {
-    const override = options.getMarkdownOverride?.()
-    if (override != null) {
-      return normalizeEditorMarkdown(override)
-    }
+  function captureEditorSnapshot(flushPending = true): EditorContentSnapshot | null {
+    const current = editor
+    if (!current) return null
 
-    if (!editor) {
-      return ''
-    }
+    const source = options.getMarkdownOverride?.()
+    const markdown = source != null
+      ? normalizeEditorMarkdown(source)
+      : readEditorMarkdownSnapshot(current, { flushPending, normalizeMarkdown: normalizeEditorMarkdown })
+    // A synchronous flush can dispatch changes and trigger teardown.
+    if (current !== editor) return null
 
-    return readEditorMarkdownSnapshot(editor, {
-      flushPending,
-      normalizeMarkdown: normalizeEditorMarkdown,
+    let revision = lastSnapshot?.revision ?? 0
+    if (lastSnapshot && markdown !== lastSnapshot.markdown) revision++
+    lastSnapshot = Object.freeze({
+      editorGeneration: editorInitToken,
+      revision,
+      surface: source != null ? 'source' : current.isReadOnly ? 'reading' : 'editing',
+      markdown,
+      pendingComposition: source == null && current.isComposing,
     })
+    return lastSnapshot
+  }
+
+  function getEditorMarkdownSnapshot(flushPending = false) {
+    return captureEditorSnapshot(flushPending)?.markdown ?? ''
   }
 
   function syncDocumentFromEditor(markDirty = false, flushPending = false) {
-    if (!editor && options.getMarkdownOverride?.() == null) {
-      return options.documentState.value
-    }
+    const snapshot = captureEditorSnapshot(flushPending)
+    if (!snapshot) return options.documentState.value
 
-    const value = getEditorMarkdownSnapshot(flushPending)
-    options.documentState.value = updateDocumentMarkdown(options.documentState.value, value, {
+    options.documentState.value = updateDocumentMarkdown(options.documentState.value, snapshot.markdown, {
       markDirty,
     })
     return options.documentState.value
@@ -186,18 +197,29 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
       } catch (error) {
         options.logger.warn('Android image resolver unavailable during editor init', error)
       }
+      if (token !== editorInitToken) return 'superseded'
       const nextEditor = await options.createMuyaEditor({
         element,
         markdown: initialMarkdown,
         focus,
-        onContentChange: options.syncMarkdown,
-        onJsonChange: options.syncMarkdown,
-        onSelectionChange: options.onEditorSelectionChange,
+        onContentChange: status => {
+          if (token === editorInitToken) options.syncMarkdown(status)
+        },
+        onJsonChange: status => {
+          if (token === editorInitToken) options.syncMarkdown(status)
+        },
+        onSelectionChange: (...args) => {
+          if (token === editorInitToken) options.onEditorSelectionChange?.(...args)
+        },
         onImageSelectionChange: element => {
           if (token === editorInitToken) selectedImage.value = element
         },
-        onFocus: options.onEditorFocus,
-        onBlur: options.onEditorBlur,
+        onFocus: () => {
+          if (token === editorInitToken) options.onEditorFocus()
+        },
+        onBlur: () => {
+          if (token === editorInitToken) options.onEditorBlur()
+        },
         appLocale: options.locale.value,
         appearanceTextSettings: options.appearanceTextSettings.value,
         editingSettings: options.editingSettings.value,
@@ -205,6 +227,10 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
         isStale: () => token !== editorInitToken || !editorElement.value,
         logger: options.logger,
       })
+      if (token !== editorInitToken) {
+        if (nextEditor) options.destroyMuyaEditor(nextEditor)
+        return 'superseded'
+      }
       if (!nextEditor) {
         await options.setEditorSelectionMenuSuppression(false, 'editor-init-stale')
         return 'superseded'
@@ -253,13 +279,14 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
   // init against a newly mounted host, never the detached leftover of a failed
   // attempt. The home bounce forces EditorScreen to remount its host; the two
   // screen writes are batched within a frame, so no home flash is painted.
-  async function remountEditorHost() {
+  async function remountEditorHost(generation: number) {
     const wasEditorOpen = options.currentScreen.value === 'editor'
     // The remount between attempts must NOT cancel its own open loop.
     destroyEditor({ updateSelectionMenuSuppression: !wasEditorOpen, preserveOpenGeneration: true })
     if (wasEditorOpen) {
       options.currentScreen.value = 'home'
       await nextTick()
+      if (generation !== openGeneration) return
     }
     options.currentScreen.value = 'editor'
     await nextTick()
@@ -273,7 +300,7 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
     options.closeEditorToolbar()
 
     for (let attempt = 1; attempt <= MAX_INIT_ATTEMPTS; attempt++) {
-      await remountEditorHost()
+      await remountEditorHost(generation)
       if (generation !== openGeneration) {
         return
       }
@@ -327,6 +354,7 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
     void options.uninstallNativeSelectionTapListener()
     options.destroyMuyaEditor(editor)
     editor = null
+    lastSnapshot = null
     if (destroyOptions.updateSelectionMenuSuppression !== false) {
       void options.setEditorSelectionMenuSuppression(false, 'editor-destroy')
     }
@@ -441,6 +469,7 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
     getEditorElement,
     getEditor,
     hasEditor,
+    captureEditorSnapshot,
     getEditorMarkdownSnapshot,
     syncDocumentFromEditor,
     openEditor,

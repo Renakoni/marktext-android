@@ -450,6 +450,7 @@ export const ko = {
   'settings.maintenance.cleanImagesAction': '정리',
   'settings.maintenance.cleanImagesConfirm': '정리',
   'settings.maintenance.cleanImagesUnavailable': 'Android 앱 빌드에서 가져온 이미지를 정리하세요.',
+  'settings.maintenance.cleanImagesBlocked': '문서와 이미지 참조를 모두 확인할 수 없어 이미지를 삭제하지 않았습니다. 나중에 다시 시도하세요.',
   'settings.maintenance.cleanImagesUnreadable.one': '최근 파일 1개를 확인하지 못했습니다.',
   'settings.maintenance.cleanImagesUnreadable.other': '최근 파일 {count}개를 확인하지 못했습니다.',
   'settings.maintenance.cleanImagesNone': '정리할 항목이 없습니다.',

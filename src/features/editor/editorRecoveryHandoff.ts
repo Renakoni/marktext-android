@@ -2,6 +2,11 @@ import type { MarkdownDocumentState } from '../../lib/documentState'
 
 const RECOVERY_HANDOFF_KEY = 'marktext-for-android:editor-recovery-handoff'
 
+// Startup maintenance runs before the one-shot handoff is consumed.
+export function hasPendingEditorRecoveryHandoff() {
+  return window.localStorage.getItem(RECOVERY_HANDOFF_KEY) !== null
+}
+
 // A one-shot snapshot the recovery flow persists immediately before a page
 // reload. A reload is the only way to clear a cached module-load failure, but a
 // temporary Open With / shared session (URI permission not persisted) and

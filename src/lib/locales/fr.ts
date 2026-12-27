@@ -450,6 +450,7 @@ export const fr = {
   'settings.maintenance.cleanImagesAction': 'Nettoyer',
   'settings.maintenance.cleanImagesConfirm': 'Nettoyer',
   'settings.maintenance.cleanImagesUnavailable': 'Nettoyez les images importées depuis la version Android de l’application.',
+  'settings.maintenance.cleanImagesBlocked': 'Impossible de vérifier toutes les références aux documents et aux images. Aucune image supprimée. Réessayez plus tard.',
   'settings.maintenance.cleanImagesUnreadable.one': 'Impossible de vérifier 1 fichier récent.',
   'settings.maintenance.cleanImagesUnreadable.other': 'Impossible de vérifier {count} fichiers récents.',
   'settings.maintenance.cleanImagesNone': 'Rien à nettoyer.',

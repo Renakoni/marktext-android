@@ -60,12 +60,15 @@ export interface RenderPdfExportHtmlOptions {
   markdown: string
   title: string
   textDirection: 'ltr' | 'rtl'
-  // The live editor instance. The export renderer reads its options so the
-  // PDF renders with the same feature set as the editor (footnotes,
-  // super/subscript, GitLab compatibility, diagram themes, PlantUML server);
-  // without it the renderer falls back to defaults that differ from this
-  // app's settings.
-  muya?: MuyaEditor | null
+  muya?: Pick<MuyaEditor, 'options'> | null
+}
+
+// Capture before draft I/O. The renderer only uses scalar options and can
+// outlive the editor that supplied them.
+export function capturePdfRenderer(editor: MuyaEditor | null) {
+  const muya = editor && { options: { ...editor.options } }
+  return (input: Omit<RenderPdfExportHtmlOptions, 'muya'>) =>
+    renderMarkdownToPdfExportHtml({ ...input, muya })
 }
 
 // Builds the self-contained export document the native PDF printer renders:
