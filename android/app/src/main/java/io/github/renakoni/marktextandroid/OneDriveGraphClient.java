@@ -284,18 +284,17 @@ final class OneDriveGraphClient {
         }
         return new FileContent(
             metadata.optString("name", ""),
-            metadata.optString("eTag", ""),
+            CloudDocumentVersion.read(metadata, "eTag"),
             bytes
         );
     }
 
     WriteResult writeFile(String accessToken, String itemId, byte[] bytes, String expectedETag)
         throws IOException, CloudProviderException {
+        CloudDocumentVersion.require(expectedETag);
         Map<String, String> headers = bearerHeaders(accessToken);
         headers.put("Content-Type", "application/octet-stream");
-        if (expectedETag != null && expectedETag.length() > 0) {
-            headers.put("If-Match", expectedETag);
-        }
+        headers.put("If-Match", expectedETag);
 
         HttpTransport.Response response = transport.execute(new HttpTransport.Request(
             "PUT",
@@ -319,7 +318,7 @@ final class OneDriveGraphClient {
         }
         return new WriteResult(
             json.optString("name", ""),
-            json.optString("eTag", ""),
+            CloudDocumentVersion.read(json, "eTag"),
             json.optString("lastModifiedDateTime", "")
         );
     }
@@ -361,9 +360,44 @@ final class OneDriveGraphClient {
         return new CreateResult(
             json.optString("id", ""),
             json.optString("name", ""),
-            json.optString("eTag", ""),
+            CloudDocumentVersion.read(json, "eTag"),
             json.optString("lastModifiedDateTime", "")
         );
+    }
+
+    CloudRenameTarget getRenameTarget(String accessToken, String itemId)
+        throws IOException, CloudProviderException {
+        JSONObject item = graphJson(accessToken, GRAPH + "/me/drive/items/" + urlEncode(itemId)
+            + "?$select=id,name,eTag,file,deleted,remoteItem");
+        // Files.ReadWrite covers the user's own drive. A shared shortcut
+        // does not establish permission to rename the underlying item.
+        if (item.optJSONObject("file") == null || !item.isNull("remoteItem") || !item.isNull("deleted")) {
+            throw new CloudProviderException("CLOUD_PERMISSION_DENIED", "Cannot rename this OneDrive item");
+        }
+        CloudRenameTarget target = new CloudRenameTarget(item, itemId, "eTag");
+        CloudDocumentVersion.require(target.version);
+        return target;
+    }
+
+    CloudRenameTarget renameFile(String accessToken, String itemId, String name, String expectedETag)
+        throws IOException, CloudProviderException {
+        CloudDocumentVersion.require(expectedETag);
+        Map<String, String> headers = bearerHeaders(accessToken);
+        headers.put("Content-Type", "application/json; charset=UTF-8");
+        headers.put("If-Match", expectedETag);
+        HttpTransport.Response response = transport.execute(new HttpTransport.Request(
+            "PATCH", GRAPH + "/me/drive/items/" + urlEncode(itemId), headers, CloudRenameTarget.body(name)
+        ));
+        if (response.status == 409) {
+            throw new CloudProviderException("CLOUD_NAME_EXISTS", "A OneDrive item already uses this name");
+        }
+        if (response.status == 412) {
+            throw new CloudProviderException("CLOUD_DOCUMENT_CONFLICT", "The OneDrive item changed");
+        }
+        if (response.status != 200) {
+            throw statusException(response, "DOCUMENT_RENAME_FAILED", "OneDrive rename failed");
+        }
+        return new CloudRenameTarget(parseJson(response.body), itemId, "eTag");
     }
 
     /** Percent-encodes a Graph path segment (URLEncoder's '+' is form encoding, not path). */
@@ -403,11 +437,14 @@ final class OneDriveGraphClient {
         String fallbackCode,
         String fallbackMessage
     ) {
-        if (response.status == 401 || response.status == 403) {
+        if (response.status == 401) {
             return new CloudProviderException(
                 "CLOUD_AUTH_EXPIRED",
                 "OneDrive access is no longer authorized; connect the account again"
             );
+        }
+        if (response.status == 403) {
+            return new CloudProviderException("CLOUD_PERMISSION_DENIED", "OneDrive denied access to this item");
         }
         if (response.status == 404) {
             return new CloudProviderException(

@@ -269,21 +269,25 @@ final class GoogleDriveClient {
         // canModifyContent is the capability that governs media uploads
         // (canEdit can be true while content is restricted), and a missing
         // answer fails closed to a read-only open.
-        JSONObject capabilities = metadata.optJSONObject("capabilities");
-        boolean canWrite = capabilities != null && capabilities.optBoolean("canModifyContent", false);
         return new FileContent(
             name,
-            metadata.optString("headRevisionId", ""),
-            canWrite,
+            CloudDocumentVersion.read(metadata, "headRevisionId"),
+            canModifyContent(metadata),
             bytes
         );
     }
 
+    private static boolean canModifyContent(JSONObject metadata) {
+        JSONObject capabilities = metadata.optJSONObject("capabilities");
+        return capabilities != null && capabilities.optBoolean("canModifyContent", false);
+    }
+
     WriteResult writeFile(String accessToken, String fileId, byte[] bytes, String expectedRevision)
         throws IOException, CloudProviderException {
+        CloudDocumentVersion.require(expectedRevision);
         JSONObject metadata = driveJson(
             accessToken,
-            DRIVE + "/files/" + urlEncode(fileId) + "?fields=name,mimeType,headRevisionId,trashed"
+            DRIVE + "/files/" + urlEncode(fileId) + "?fields=mimeType,headRevisionId,trashed,capabilities/canModifyContent"
         );
         if (metadata.optBoolean("trashed", false)) {
             throw new CloudProviderException(
@@ -291,15 +295,17 @@ final class GoogleDriveClient {
                 "This Google Drive document was moved to the trash"
             );
         }
-        String headRevision = metadata.optString("headRevisionId", "");
-        if (expectedRevision != null
-            && expectedRevision.length() > 0
-            && headRevision.length() > 0
-            && !expectedRevision.equals(headRevision)) {
+        String headRevision = CloudDocumentVersion.read(metadata, "headRevisionId");
+        CloudDocumentVersion.require(headRevision);
+        if (!expectedRevision.equals(headRevision)) {
             throw new CloudProviderException(
                 "CLOUD_DOCUMENT_CONFLICT",
                 "This document changed on Google Drive since it was opened"
             );
+        }
+
+        if (!canModifyContent(metadata)) {
+            throw new CloudProviderException("CLOUD_PERMISSION_DENIED", "This Google Drive file is read-only");
         }
 
         // Echo the file's own MIME type: uploadType=media derives the type
@@ -307,8 +313,7 @@ final class GoogleDriveClient {
         String mimeType = metadata.optString("mimeType", "");
         Map<String, String> headers = bearerHeaders(accessToken);
         headers.put("Content-Type", mimeType.length() > 0 ? mimeType : "text/markdown");
-        // files.update is PATCH, which HttpURLConnection cannot send;
-        // Google APIs accept the documented POST + method-override form.
+        // The existing media upload uses Google's POST + method override.
         headers.put("X-HTTP-Method-Override", "PATCH");
 
         HttpTransport.Response response = transport.execute(new HttpTransport.Request(
@@ -328,9 +333,44 @@ final class GoogleDriveClient {
         }
         return new WriteResult(
             json.optString("name", ""),
-            json.optString("headRevisionId", ""),
+            CloudDocumentVersion.read(json, "headRevisionId"),
             json.optString("modifiedTime", "")
         );
+    }
+
+    CloudRenameTarget getRenameTarget(String accessToken, String fileId)
+        throws IOException, CloudProviderException {
+        JSONObject item = driveJson(accessToken, DRIVE + "/files/" + urlEncode(fileId)
+            + "?fields=id,name,headRevisionId,trashed,capabilities(canModifyContent,canRename)");
+        if (item.optBoolean("trashed", false)) {
+            throw new CloudProviderException("CLOUD_DOCUMENT_NOT_FOUND", "The Google Drive file is in the trash");
+        }
+        if (!canModifyContent(item) || !item.optJSONObject("capabilities").optBoolean("canRename", false)) {
+            throw new CloudProviderException("CLOUD_PERMISSION_DENIED", "Cannot rename this Google Drive file");
+        }
+        CloudRenameTarget target = new CloudRenameTarget(item, fileId, "headRevisionId");
+        CloudDocumentVersion.require(target.version);
+        return target;
+    }
+
+    CloudRenameTarget renameFile(String accessToken, String fileId, String name, String expectedRevision)
+        throws IOException, CloudProviderException {
+        CloudDocumentVersion.require(expectedRevision);
+        CloudRenameTarget current = getRenameTarget(accessToken, fileId);
+        if (!expectedRevision.equals(current.version)) {
+            throw new CloudProviderException("CLOUD_DOCUMENT_CONFLICT", "The Google Drive file changed");
+        }
+        Map<String, String> headers = bearerHeaders(accessToken);
+        headers.put("Content-Type", "application/json; charset=UTF-8");
+        HttpTransport.Response response = transport.execute(new HttpTransport.Request(
+            "PATCH", DRIVE + "/files/" + urlEncode(fileId) + "?fields=id,name,headRevisionId",
+            headers, CloudRenameTarget.body(name)
+        ));
+        if (response.status != 200) {
+            throw statusException(response, "DOCUMENT_RENAME_FAILED", "Google Drive rename failed");
+        }
+        JSONObject item = parseJson(response.body);
+        return new CloudRenameTarget(item, fileId, "headRevisionId", expectedRevision);
     }
 
     static final class CreateResult {
@@ -399,7 +439,7 @@ final class GoogleDriveClient {
         return new CreateResult(
             json.optString("id", ""),
             json.optString("name", ""),
-            json.optString("headRevisionId", ""),
+            CloudDocumentVersion.read(json, "headRevisionId"),
             json.optString("modifiedTime", "")
         );
     }
@@ -458,7 +498,7 @@ final class GoogleDriveClient {
             }
             if (body.contains("insufficient") || body.contains("cannotmodify")
                 || body.contains("filenotdownloadable")) {
-                return new CloudProviderException(fallbackCode, fallbackMessage + " (no permission)");
+                return new CloudProviderException("CLOUD_PERMISSION_DENIED", fallbackMessage + " (no permission)");
             }
             return authExpired();
         }

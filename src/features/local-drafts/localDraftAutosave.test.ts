@@ -51,18 +51,17 @@ describe('localDraftAutosave', () => {
     expect(result.nextDrafts[0].displayName).toBe('Trip plan')
   })
 
-  it('removes the local draft when autosaved Markdown is blank', () => {
+  it.each(['   ', ''])('keeps an existing record when its body becomes %j', markdown => {
     const documentState = createUntitledDocument({
       markdown: '# Existing',
       now: '2026-07-02T00:00:00.000Z',
     })
-    const result = createLocalDraftAutosaveResult(documentState, '   ', [
+    const result = createLocalDraftAutosaveResult(documentState, markdown, [
       { ...existingDraft, id: documentState.id },
     ])
 
-    expect(result.hasContent).toBe(false)
-    expect(result.savedDocument.markdown).toBe('   ')
-    expect(result.nextDrafts).toEqual([])
+    expect(result.savedDocument.markdown).toBe(markdown)
+    expect(result.nextDrafts[0]).toMatchObject({ id: documentState.id, markdown })
   })
 
   // A genuinely untitled draft is one whose Markdown derives no title (an

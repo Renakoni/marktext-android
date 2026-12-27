@@ -12,9 +12,12 @@ export const pt = {
   'home.earlier': 'Anteriores',
   'home.emptyTitle': 'Nenhum arquivo Markdown recente',
   'home.emptyBody': 'Comece um rascunho local ou abra um arquivo Markdown deste dispositivo.',
+  'home.hiddenTitle': 'Ocultos pelas configurações de documentos',
+  'home.hiddenBody': 'Ative os rascunhos em Configurações → Documentos para vê-los aqui.',
   'home.showAllDocuments': 'Mostrar mais {count}',
   'home.documentsRevealed': 'Mais {count} documentos exibidos',
   'home.source.localDraft': 'Rascunho local',
+  'home.source.recoveryCopy': 'Cópia de recuperação local',
   'home.source.markdownDocument': 'Documento Markdown',
   'home.wordCount.one': '{count} palavra',
   'home.wordCount.other': '{count} palavras',
@@ -26,16 +29,15 @@ export const pt = {
   'home.selection.pin': 'Fixar',
   'home.selection.unpin': 'Desafixar',
   'home.selection.delete': 'Excluir',
+  'home.selection.remove': 'Remover dos recentes',
   'home.selection.menu': 'Mais ações',
   'home.selection.share': 'Compartilhar',
   'home.selection.rename': 'Renomear',
   'home.delete.title.one': 'Excluir este documento?',
   'home.delete.title.other': 'Excluir {count} documentos?',
   'home.delete.drafts': 'Os rascunhos locais são excluídos permanentemente.',
-  'home.delete.androidDocuments':
-    'Removidos apenas desta lista. Os arquivos do dispositivo são mantidos.',
-  'home.delete.mixed':
-    'Os rascunhos locais são excluídos permanentemente. Os arquivos do dispositivo são removidos apenas desta lista.',
+  'home.delete.androidDocuments': 'Os originais permanecem no dispositivo ou na nuvem.',
+  'home.delete.mixed': 'Excluir rascunhos e remover dos recentes',
   'home.delete.confirm': 'Excluir',
   'home.rename.title': 'Renomear',
   'home.rename.label': 'Nome',
@@ -47,6 +49,7 @@ export const pt = {
 
   'app.status.ready': 'Pronto',
   'app.status.edited': 'Editado',
+  'app.status.savePending': 'Aguardando para salvar',
   'app.status.autosavingLocally': 'Salvando localmente',
   'app.status.autosavedLocally': 'Salvo localmente',
   'app.status.autosaveFailed': 'Falha no salvamento automático',
@@ -74,6 +77,7 @@ export const pt = {
   'app.notice.sharedTextImported': 'Texto compartilhado importado como rascunho local.',
   'app.notice.incomingFileImported': 'Este arquivo foi importado como rascunho local.',
   'app.notice.draftLoadFailed': 'Não foi possível carregar os rascunhos. Reabra o aplicativo para tentar novamente.',
+  'app.notice.documentIndexFailed': 'Alguns registros de documentos estão em modo somente leitura porque não foi possível carregar ou salvar os dados. Reabra o aplicativo para tentar novamente.',
   'app.notice.draftRemoveFailed': 'Não foi possível remover o rascunho local.',
   'app.notice.androidSaveRecovery': 'Falha ao salvar. Um rascunho de recuperação local foi mantido.',
   'app.notice.androidExitRecovery': 'As alterações não salvas foram mantidas como rascunho de recuperação.',
@@ -257,6 +261,19 @@ export const pt = {
   'android.message.renameUnsupported':
     'O local de armazenamento deste arquivo não permite renomear.',
   'android.message.renameFailed': 'Não foi possível renomear este arquivo Markdown.',
+  'cloud.message.signIn':
+    'Entre novamente na conta da nuvem. Se houver alterações não salvas, salve uma cópia primeiro.',
+  'cloud.message.accountChanged':
+    'A conta da nuvem mudou. Salve uma cópia ou reabra o arquivo com a conta original.',
+  'cloud.message.permission':
+    'Você não tem mais acesso a este arquivo. Verifique as permissões ou salve uma cópia em outro local.',
+  'cloud.message.conflict':
+    'O documento foi alterado na nuvem. Salve uma cópia antes de reabrir a versão mais recente.',
+  'cloud.message.versionMissing':
+    'Não foi possível verificar a versão na nuvem. Salve uma cópia antes de reabrir o documento.',
+  'cloud.message.notFound': 'O documento foi movido ou excluído. Localize-o ou restaure-o na nuvem.',
+  'cloud.message.network': 'Não foi possível acessar a nuvem. Verifique a conexão e tente novamente.',
+  'cloud.message.nameExists': 'Já existe um documento com esse nome neste local. Escolha outro nome.',
   'android.message.readFailed': 'Não foi possível ler este arquivo Markdown.',
   'android.message.readOnly': 'Este arquivo é somente leitura.',
   'android.message.saveFailed': 'Não foi possível salvar este arquivo Markdown.',
@@ -449,6 +466,7 @@ export const pt = {
   'settings.maintenance.cleanImagesAction': 'Limpar',
   'settings.maintenance.cleanImagesConfirm': 'Limpar',
   'settings.maintenance.cleanImagesUnavailable': 'Limpe as imagens importadas pelo app Android.',
+  'settings.maintenance.cleanImagesBlocked': 'Não foi possível verificar todas as referências a documentos e imagens. Nenhuma imagem foi excluída. Tente novamente mais tarde.',
   'settings.maintenance.cleanImagesUnreadable.one': 'Não foi possível verificar 1 arquivo recente.',
   'settings.maintenance.cleanImagesUnreadable.other': 'Não foi possível verificar {count} arquivos recentes.',
   'settings.maintenance.cleanImagesNone': 'Nada para limpar.',

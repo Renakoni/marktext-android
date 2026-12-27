@@ -92,7 +92,7 @@ public final class TestDocumentProvider extends ContentProvider {
 
     @Override
     public String getType(Uri uri) {
-        return "linked.png".equals(uri.getLastPathSegment()) ? "image/png" : "text/markdown";
+        return uri.getLastPathSegment().endsWith(".png") ? "image/png" : "text/markdown";
     }
 
     @Override

@@ -12,9 +12,12 @@ export const fr = {
   'home.earlier': 'Plus anciens',
   'home.emptyTitle': 'Aucun fichier Markdown récent',
   'home.emptyBody': 'Créez un brouillon local ou ouvrez un fichier Markdown depuis cet appareil.',
+  'home.hiddenTitle': 'Masqués par les réglages des documents',
+  'home.hiddenBody': 'Activez les brouillons dans Réglages → Documents pour les voir ici.',
   'home.showAllDocuments': 'Afficher {count} de plus',
   'home.documentsRevealed': '{count} documents supplémentaires affichés',
   'home.source.localDraft': 'Brouillon local',
+  'home.source.recoveryCopy': 'Copie de récupération locale',
   'home.source.markdownDocument': 'Document Markdown',
   'home.wordCount.one': '{count} mot',
   'home.wordCount.other': '{count} mots',
@@ -26,16 +29,15 @@ export const fr = {
   'home.selection.pin': 'Épingler',
   'home.selection.unpin': 'Désépingler',
   'home.selection.delete': 'Supprimer',
+  'home.selection.remove': 'Retirer des fichiers récents',
   'home.selection.menu': 'Plus d’actions',
   'home.selection.share': 'Partager',
   'home.selection.rename': 'Renommer',
   'home.delete.title.one': 'Supprimer ce document ?',
   'home.delete.title.other': 'Supprimer {count} documents ?',
   'home.delete.drafts': 'Les brouillons locaux sont supprimés définitivement.',
-  'home.delete.androidDocuments':
-    'Retirés de cette liste uniquement. Vos fichiers sur l’appareil sont conservés.',
-  'home.delete.mixed':
-    'Les brouillons locaux sont supprimés définitivement. Les fichiers de l’appareil sont retirés de cette liste uniquement.',
+  'home.delete.androidDocuments': 'Les fichiers d’origine restent sur votre appareil ou dans le cloud.',
+  'home.delete.mixed': 'Supprimer les brouillons et retirer des récents',
   'home.delete.confirm': 'Supprimer',
   'home.rename.title': 'Renommer',
   'home.rename.label': 'Nom',
@@ -47,6 +49,7 @@ export const fr = {
 
   'app.status.ready': 'Prêt',
   'app.status.edited': 'Modifié',
+  'app.status.savePending': 'En attente d’enregistrement',
   'app.status.autosavingLocally': 'Enregistrement local…',
   'app.status.autosavedLocally': 'Enregistré localement',
   'app.status.autosaveFailed': 'Échec de l’enregistrement automatique',
@@ -74,6 +77,7 @@ export const fr = {
   'app.notice.sharedTextImported': 'Texte partagé importé comme brouillon local.',
   'app.notice.incomingFileImported': 'Fichier importé comme brouillon local.',
   'app.notice.draftLoadFailed': 'Impossible de charger les brouillons. Rouvrez l’application pour réessayer.',
+  'app.notice.documentIndexFailed': 'Certaines données des documents sont en lecture seule suite à un échec de lecture ou d’enregistrement. Rouvrez l’application pour réessayer.',
   'app.notice.draftRemoveFailed': 'Impossible de supprimer le brouillon local.',
   'app.notice.androidSaveRecovery': 'Échec de l’enregistrement. Un brouillon de récupération local a été conservé.',
   'app.notice.androidExitRecovery': 'Les modifications non enregistrées ont été conservées comme brouillon de récupération.',
@@ -257,6 +261,20 @@ export const fr = {
   'android.message.renameUnsupported':
     'L’emplacement de stockage de ce fichier ne prend pas en charge le renommage.',
   'android.message.renameFailed': 'Impossible de renommer ce fichier Markdown.',
+  'cloud.message.signIn':
+    'Reconnectez-vous à votre compte cloud. Si des modifications ne sont pas enregistrées, sauvegardez une copie au préalable.',
+  'cloud.message.accountChanged':
+    'Le compte cloud a changé. Enregistrez une copie ou rouvrez le fichier avec le compte d’origine.',
+  'cloud.message.permission':
+    'Vous n’avez plus accès à ce fichier. Vérifiez vos droits ou enregistrez une copie ailleurs.',
+  'cloud.message.conflict':
+    'Le document a été modifié dans le cloud. Enregistrez une copie avant de rouvrir la dernière version.',
+  'cloud.message.versionMissing':
+    'Impossible de vérifier la version dans le cloud. Enregistrez une copie avant de rouvrir le document.',
+  'cloud.message.notFound':
+    'Le document a été déplacé ou supprimé. Recherchez-le ou restaurez-le dans le cloud.',
+  'cloud.message.network': 'Impossible d’accéder au cloud. Vérifiez la connexion et réessayez.',
+  'cloud.message.nameExists': 'Un document porte déjà ce nom à cet emplacement. Choisissez un autre nom.',
   'android.message.readFailed': 'Impossible de lire ce fichier Markdown.',
   'android.message.readOnly': 'Ce fichier est en lecture seule.',
   'android.message.saveFailed': 'Impossible d’enregistrer ce fichier Markdown.',
@@ -449,6 +467,7 @@ export const fr = {
   'settings.maintenance.cleanImagesAction': 'Nettoyer',
   'settings.maintenance.cleanImagesConfirm': 'Nettoyer',
   'settings.maintenance.cleanImagesUnavailable': 'Nettoyez les images importées depuis la version Android de l’application.',
+  'settings.maintenance.cleanImagesBlocked': 'Impossible de vérifier toutes les références aux documents et aux images. Aucune image supprimée. Réessayez plus tard.',
   'settings.maintenance.cleanImagesUnreadable.one': 'Impossible de vérifier 1 fichier récent.',
   'settings.maintenance.cleanImagesUnreadable.other': 'Impossible de vérifier {count} fichiers récents.',
   'settings.maintenance.cleanImagesNone': 'Rien à nettoyer.',

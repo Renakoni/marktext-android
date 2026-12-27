@@ -50,7 +50,7 @@ jobs:
       # The debug APK bundles the built web assets, so produce and sync them
       # before assembling the app under test.
       - name: Build web shell
-        run: pnpm build
+        run: pnpm exec vite build
 
       - name: Sync Capacitor Android assets
         run: pnpm exec cap sync android

@@ -11,7 +11,7 @@
 [data-theme='tokyo-night'] .token.prolog,
 [data-theme='tokyo-night'] .token.doctype,
 [data-theme='tokyo-night'] .token.cdata {
-  color: #565f89;
+  color: var(--editor-note-color);
 }
 
 [data-theme='tokyo-night'] .token.punctuation {

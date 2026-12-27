@@ -12,9 +12,12 @@ export const de = {
   'home.earlier': 'Älter',
   'home.emptyTitle': 'Keine zuletzt verwendeten Markdown-Dateien',
   'home.emptyBody': 'Lege einen lokalen Entwurf an oder öffne eine Markdown-Datei von deinem Gerät.',
+  'home.hiddenTitle': 'Durch Dokumenteinstellungen ausgeblendet',
+  'home.hiddenBody': 'Aktiviere Entwürfe unter Einstellungen → Dokumente, um sie hier zu sehen.',
   'home.showAllDocuments': '{count} weitere anzeigen',
   'home.documentsRevealed': '{count} weitere Dokumente werden angezeigt',
   'home.source.localDraft': 'Lokaler Entwurf',
+  'home.source.recoveryCopy': 'Lokale Wiederherstellungskopie',
   'home.source.markdownDocument': 'Markdown-Dokument',
   'home.wordCount.one': '{count} Wort',
   'home.wordCount.other': '{count} Wörter',
@@ -26,16 +29,15 @@ export const de = {
   'home.selection.pin': 'Anheften',
   'home.selection.unpin': 'Lösen',
   'home.selection.delete': 'Löschen',
+  'home.selection.remove': 'Aus „Zuletzt verwendet“ entfernen',
   'home.selection.menu': 'Weitere Aktionen',
   'home.selection.share': 'Teilen',
   'home.selection.rename': 'Umbenennen',
   'home.delete.title.one': 'Dieses Dokument löschen?',
   'home.delete.title.other': '{count} Dokumente löschen?',
   'home.delete.drafts': 'Lokale Entwürfe werden endgültig gelöscht.',
-  'home.delete.androidDocuments':
-    'Nur aus dieser Liste entfernt. Die Dateien auf deinem Gerät bleiben erhalten.',
-  'home.delete.mixed':
-    'Lokale Entwürfe werden endgültig gelöscht. Dateien auf deinem Gerät werden nur aus dieser Liste entfernt.',
+  'home.delete.androidDocuments': 'Originaldateien auf dem Gerät oder in der Cloud bleiben erhalten.',
+  'home.delete.mixed': 'Entwürfe löschen und Einträge entfernen',
   'home.delete.confirm': 'Löschen',
   'home.rename.title': 'Umbenennen',
   'home.rename.label': 'Name',
@@ -47,6 +49,7 @@ export const de = {
 
   'app.status.ready': 'Bereit',
   'app.status.edited': 'Bearbeitet',
+  'app.status.savePending': 'Speichern ausstehend',
   'app.status.autosavingLocally': 'Wird automatisch lokal gespeichert',
   'app.status.autosavedLocally': 'Automatisch lokal gespeichert',
   'app.status.autosaveFailed': 'Automatisches Speichern fehlgeschlagen',
@@ -74,6 +77,7 @@ export const de = {
   'app.notice.sharedTextImported': 'Geteilten Text als lokalen Entwurf importiert.',
   'app.notice.incomingFileImported': 'Diese Datei als lokalen Entwurf importiert.',
   'app.notice.draftLoadFailed': 'Entwürfe konnten nicht geladen werden. Öffne die App erneut, um es noch einmal zu versuchen.',
+  'app.notice.documentIndexFailed': 'Einige Dokumenteinträge konnten nicht geladen oder gespeichert werden und sind schreibgeschützt. Öffne die App erneut, um es noch einmal zu versuchen.',
   'app.notice.draftRemoveFailed': 'Der lokale Entwurf konnte nicht gelöscht werden.',
   'app.notice.androidSaveRecovery':
     'Speichern fehlgeschlagen. Die Änderungen bleiben als lokaler Wiederherstellungsentwurf erhalten.',
@@ -258,6 +262,22 @@ export const de = {
   'android.message.renameUnsupported':
     'Der Speicherort dieser Datei unterstützt kein Umbenennen.',
   'android.message.renameFailed': 'Diese Markdown-Datei konnte nicht umbenannt werden.',
+  'cloud.message.signIn':
+    'Melde dich erneut bei deinem Cloud-Konto an. Speichere bei ungesicherten Änderungen zuerst eine Kopie.',
+  'cloud.message.accountChanged':
+    'Das Cloud-Konto hat sich geändert. Speichere eine Kopie oder öffne die Datei erneut mit dem ursprünglichen Konto.',
+  'cloud.message.permission':
+    'Du hast keinen Zugriff mehr auf diese Datei. Prüfe die Berechtigungen oder speichere eine Kopie an einem anderen Ort.',
+  'cloud.message.conflict':
+    'Das Dokument wurde in der Cloud geändert. Speichere eine Kopie, bevor du die aktuelle Version erneut öffnest.',
+  'cloud.message.versionMissing':
+    'Die Cloud-Version ließ sich nicht prüfen. Speichere eine Kopie, bevor du das Dokument erneut öffnest.',
+  'cloud.message.notFound':
+    'Das Dokument wurde verschoben oder gelöscht. Suche es in der Cloud oder stelle es dort wieder her.',
+  'cloud.message.network':
+    'Der Cloud-Speicher ist nicht erreichbar. Prüfe die Verbindung und versuche es erneut.',
+  'cloud.message.nameExists':
+    'Ein Dokument mit diesem Namen ist bereits vorhanden. Wähle einen anderen Namen.',
   'android.message.readFailed': 'Diese Markdown-Datei konnte nicht gelesen werden.',
   'android.message.readOnly': 'Diese Datei ist schreibgeschützt.',
   'android.message.saveFailed': 'Diese Markdown-Datei konnte nicht gespeichert werden.',
@@ -450,6 +470,7 @@ export const de = {
   'settings.maintenance.cleanImagesAction': 'Bereinigen',
   'settings.maintenance.cleanImagesConfirm': 'Bereinigen',
   'settings.maintenance.cleanImagesUnavailable': 'Importierte Bilder im Android-App-Build bereinigen.',
+  'settings.maintenance.cleanImagesBlocked': 'Nicht alle Dokument- und Bildverweise konnten geprüft werden. Es wurden keine Bilder gelöscht. Bitte später erneut versuchen.',
   'settings.maintenance.cleanImagesUnreadable.one': '1 zuletzt verwendete Datei konnte nicht geprüft werden.',
   'settings.maintenance.cleanImagesUnreadable.other': '{count} zuletzt verwendete Dateien konnten nicht geprüft werden.',
   'settings.maintenance.cleanImagesNone': 'Nichts zu bereinigen.',

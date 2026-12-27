@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { getDocumentStorage, getDraftStorage } from './helpers/drafts'
 import {
   installAndroidAppMock,
   type MockCapacitorWindow,
@@ -59,7 +60,8 @@ test('returns a clean Android document to recent home from the Android back butt
 
   await expect(page.getByRole('heading', { name: 'MarkText' })).toBeVisible()
   await expect(page.getByTestId('editor-host')).toBeHidden()
-  await expect(page.getByText('Clean Android Note')).toBeVisible()
+  await expect(page.getByText('Clean Android Note', { exact: true })).toBeVisible()
+  await expect(page.getByText(document.displayName, { exact: true })).toBeVisible()
 })
 
 test('keeps a stale Android recent file on home with a recovery notice', async ({ page }) => {
@@ -108,7 +110,8 @@ test('keeps a stale Android recent file on home with a recovery notice', async (
   await expect(
     page.getByText('This file was moved or deleted. Open it again from Android.'),
   ).toBeVisible()
-  await expect(page.getByText('Missing Android Note')).toBeVisible()
+  await expect(page.getByText('Missing Android Note', { exact: true })).toBeVisible()
+  await expect(page.getByText(document.displayName, { exact: true })).toBeVisible()
 })
 
 test('opens a Markdown document delivered by Android open-with on app launch', async ({
@@ -180,10 +183,7 @@ test('opens a warm Android open-with document after preserving the current draft
   await expect(page.getByTestId('editor-host')).toContainText('Open With Warm')
   await expect(page.getByText('Imported this file as a local draft.')).toBeVisible()
 
-  const storage = await page.evaluate(() => ({
-    drafts: localStorage.getItem('marktext-for-android:drafts') ?? '',
-    recentDocuments: localStorage.getItem('marktext-for-android:recent-documents') ?? '',
-  }))
+  const storage = await getDocumentStorage(page)
   expect(storage.drafts).toContain('Draft Before Open With')
   // The one-shot grant cannot be remembered, so the file itself is imported
   // as a named local draft — that is its durable history entry.
@@ -270,7 +270,7 @@ test('keeps dirty Android edits in the editor and in a recovery draft when save 
   await expect(page.getByRole('heading', { name: 'MarkText' })).toBeVisible()
   await expect(page.getByText('Unsaved changes were kept as a recovery draft.')).toBeVisible()
 
-  const drafts = await page.evaluate(() => localStorage.getItem('marktext-for-android:drafts') ?? '')
+  const drafts = await getDraftStorage(page)
   expect(drafts).toContain('android-recovery:content://test/write-fails')
   expect(drafts).toContain('unsaved recovery line')
 })
@@ -376,10 +376,7 @@ test('keeps temporary open-with edits in the imported draft when leaving', async
   await expect(page.getByRole('heading', { name: 'MarkText' })).toBeVisible()
   await expect(page.getByText('Temporary Exit').first()).toBeVisible()
 
-  const storage = await page.evaluate(() => ({
-    drafts: localStorage.getItem('marktext-for-android:drafts') ?? '',
-    recentDocuments: localStorage.getItem('marktext-for-android:recent-documents') ?? '',
-  }))
+  const storage = await getDocumentStorage(page)
   expect(storage.drafts).toContain('Temporary Exit.md')
   expect(storage.drafts).toContain('temporary open-with edit')
   expect(storage.drafts).not.toContain('android-recovery:')

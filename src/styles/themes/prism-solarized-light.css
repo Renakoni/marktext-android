@@ -11,7 +11,7 @@
 [data-theme='solarized-light'] .token.prolog,
 [data-theme='solarized-light'] .token.doctype,
 [data-theme='solarized-light'] .token.cdata {
-  color: #93a1a1;
+  color: var(--editor-note-color);
 }
 
 [data-theme='solarized-light'] .token.punctuation {
@@ -22,12 +22,12 @@
 [data-theme='solarized-light'] .token.tag,
 [data-theme='solarized-light'] .token.constant,
 [data-theme='solarized-light'] .token.symbol {
-  color: #268bd2;
+  color: #1e6fa8;
 }
 
 [data-theme='solarized-light'] .token.boolean,
 [data-theme='solarized-light'] .token.number {
-  color: #d33682;
+  color: #c03176;
 }
 
 [data-theme='solarized-light'] .token.selector,
@@ -35,16 +35,16 @@
 [data-theme='solarized-light'] .token.string,
 [data-theme='solarized-light'] .token.char,
 [data-theme='solarized-light'] .token.builtin {
-  color: #2aa198;
+  color: #1f7770;
 }
 
 [data-theme='solarized-light'] .token.inserted {
-  color: #2aa198;
+  color: #1d6f69;
   background: rgba(42, 161, 152, 0.12);
 }
 
 [data-theme='solarized-light'] .token.deleted {
-  color: #268bd2;
+  color: #1d689e;
   background: rgba(38, 139, 210, 0.1);
 }
 
@@ -53,22 +53,22 @@
 [data-theme='solarized-light'] .token.url,
 [data-theme='solarized-light'] .language-css .token.string,
 [data-theme='solarized-light'] .style .token.string {
-  color: #cb4b16;
+  color: #b94414;
 }
 
 [data-theme='solarized-light'] .token.atrule,
 [data-theme='solarized-light'] .token.attr-value,
 [data-theme='solarized-light'] .token.function,
 [data-theme='solarized-light'] .token.class-name {
-  color: #b58900;
+  color: #866500;
 }
 
 [data-theme='solarized-light'] .token.keyword {
-  color: #859900;
+  color: #627100;
 }
 
 [data-theme='solarized-light'] .token.regex,
 [data-theme='solarized-light'] .token.important,
 [data-theme='solarized-light'] .token.variable {
-  color: #cb4b16;
+  color: #b94414;
 }

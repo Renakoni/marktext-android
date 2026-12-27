@@ -12,9 +12,12 @@ export const tr = {
   'home.earlier': 'Daha eski',
   'home.emptyTitle': 'Son kullanılan Markdown dosyası yok',
   'home.emptyBody': 'Yerel bir taslak başlatın veya bu cihazdan bir Markdown dosyası açın.',
+  'home.hiddenTitle': 'Belge ayarlarında gizlendi',
+  'home.hiddenBody': 'Taslakları burada görmek için Ayarlar → Belgeler bölümünden etkinleştirin.',
   'home.showAllDocuments': '{count} belge daha göster',
   'home.documentsRevealed': '{count} belge daha gösterildi',
   'home.source.localDraft': 'Yerel taslak',
+  'home.source.recoveryCopy': 'Yerel kurtarma kopyası',
   'home.source.markdownDocument': 'Markdown belgesi',
   'home.wordCount.one': '{count} sözcük',
   'home.wordCount.other': '{count} sözcük',
@@ -26,16 +29,15 @@ export const tr = {
   'home.selection.pin': 'Sabitle',
   'home.selection.unpin': 'Sabitlemeyi kaldır',
   'home.selection.delete': 'Sil',
+  'home.selection.remove': 'Son kullanılanlardan kaldır',
   'home.selection.menu': 'Diğer işlemler',
   'home.selection.share': 'Paylaş',
   'home.selection.rename': 'Yeniden adlandır',
   'home.delete.title.one': 'Bu belge silinsin mi?',
   'home.delete.title.other': '{count} belge silinsin mi?',
   'home.delete.drafts': 'Yerel taslaklar kalıcı olarak silinir.',
-  'home.delete.androidDocuments':
-    'Yalnızca bu listeden kaldırılır; cihazınızdaki Markdown dosyaları korunur.',
-  'home.delete.mixed':
-    'Yerel taslaklar kalıcı olarak silinir. Cihaz dosyaları yalnızca bu listeden kaldırılır.',
+  'home.delete.androidDocuments': 'Cihazdaki veya buluttaki asıl dosyalar korunur.',
+  'home.delete.mixed': 'Taslakları sil ve son kullanılanlardan kaldır',
   'home.delete.confirm': 'Sil',
   'home.rename.title': 'Yeniden adlandır',
   'home.rename.label': 'Ad',
@@ -47,6 +49,7 @@ export const tr = {
 
   'app.status.ready': 'Hazır',
   'app.status.edited': 'Düzenlendi',
+  'app.status.savePending': 'Kaydetme bekleniyor',
   'app.status.autosavingLocally': 'Yerel olarak kaydediliyor',
   'app.status.autosavedLocally': 'Yerel olarak kaydedildi',
   'app.status.autosaveFailed': 'Otomatik kaydetme başarısız',
@@ -74,6 +77,7 @@ export const tr = {
   'app.notice.sharedTextImported': 'Paylaşılan metin yerel taslak olarak içe aktarıldı.',
   'app.notice.incomingFileImported': 'Bu dosya yerel taslak olarak içe aktarıldı.',
   'app.notice.draftLoadFailed': 'Taslaklar yüklenemedi. Tekrar denemek için uygulamayı yeniden açın.',
+  'app.notice.documentIndexFailed': 'Bazı belge kayıtları yüklenemediği veya kaydedilemediği için salt okunur durumda. Yeniden denemek için uygulamayı tekrar açın.',
   'app.notice.draftRemoveFailed': 'Yerel taslak silinemedi.',
   'app.notice.androidSaveRecovery': 'Kaydetme başarısız. Yerel bir kurtarma taslağı korundu.',
   'app.notice.androidExitRecovery': 'Kaydedilmemiş değişiklikler kurtarma taslağı olarak korundu.',
@@ -257,6 +261,19 @@ export const tr = {
   'android.message.renameUnsupported':
     'Bu dosyanın depolama konumu yeniden adlandırmayı desteklemiyor.',
   'android.message.renameFailed': 'Bu Markdown dosyası yeniden adlandırılamadı.',
+  'cloud.message.signIn':
+    'Bulut hesabınızda yeniden oturum açın. Kaydedilmemiş değişiklikler varsa önce bir kopya kaydedin.',
+  'cloud.message.accountChanged':
+    'Bulut hesabı değişti. Bir kopya kaydedin veya dosyayı önceki hesapla yeniden açın.',
+  'cloud.message.permission':
+    'Bu dosyaya artık erişemiyorsunuz. İzinleri kontrol edin veya başka bir konuma bir kopya kaydedin.',
+  'cloud.message.conflict': 'Belge bulutta değişti. En son sürümü yeniden açmadan önce bir kopya kaydedin.',
+  'cloud.message.versionMissing':
+    'Buluttaki sürüm doğrulanamadı. Belgeyi yeniden açmadan önce bir kopya kaydedin.',
+  'cloud.message.notFound':
+    'Belge taşınmış veya silinmiş. Bulut depolama alanında belgeyi bulun veya geri yükleyin.',
+  'cloud.message.network': 'Buluta erişilemedi. Bağlantıyı kontrol edip tekrar deneyin.',
+  'cloud.message.nameExists': 'Burada aynı adda bir belge var. Başka bir ad seçin.',
   'android.message.readFailed': 'Bu Markdown dosyası okunamadı.',
   'android.message.readOnly': 'Bu dosya salt okunur.',
   'android.message.saveFailed': 'Bu Markdown dosyası kaydedilemedi.',
@@ -449,6 +466,7 @@ export const tr = {
   'settings.maintenance.cleanImagesAction': 'Temizle',
   'settings.maintenance.cleanImagesConfirm': 'Temizle',
   'settings.maintenance.cleanImagesUnavailable': 'İçe aktarılan görselleri Android uygulamasında temizleyin.',
+  'settings.maintenance.cleanImagesBlocked': 'Tüm belge ve görsel başvuruları doğrulanamadı. Hiçbir görsel silinmedi. Daha sonra tekrar deneyin.',
   'settings.maintenance.cleanImagesUnreadable.one': 'Son kullanılan 1 dosya kontrol edilemedi.',
   'settings.maintenance.cleanImagesUnreadable.other': 'Son kullanılan {count} dosya kontrol edilemedi.',
   'settings.maintenance.cleanImagesNone': 'Temizlenecek bir şey yok.',

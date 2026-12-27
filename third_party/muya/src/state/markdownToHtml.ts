@@ -136,7 +136,7 @@ const BLOCKISH_TAG
     = /^(?:ADDRESS|ARTICLE|ASIDE|BLOCKQUOTE|CAPTION|COL|COLGROUP|DETAILS|DIV|DL|DD|DT|FIELDSET|FIGCAPTION|FIGURE|FOOTER|FORM|H[1-6]|HEADER|HR|LI|MAIN|NAV|OL|P|PRE|SECTION|TABLE|TBODY|TD|TFOOT|TH|THEAD|TR|UL)$/;
 
 export class MarkdownToHtml {
-    constructor(public markdown: string, private _muya?: Muya) {}
+    constructor(public markdown: string, private _muya?: Pick<Muya, 'options'>) {}
 
     /**
      * Render authored soft line breaks as `<br>` (#3676). CommonMark

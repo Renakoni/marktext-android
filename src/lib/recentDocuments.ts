@@ -5,6 +5,8 @@ import {
   type AutosaveState,
   type DocumentStats,
 } from './documentState'
+import { parseCloudSourceUri } from './cloudDocumentUris'
+import { parseStoredIndex } from './storedIndex'
 
 export type RecentDocumentKind = 'local-draft' | 'android-document' | 'incoming-document'
 
@@ -58,7 +60,7 @@ type StoredRecentDocumentRecord = Omit<RecentDocumentRecord, 'createdAt'> & {
   createdAt?: string
 }
 
-const RECENT_DOCUMENT_PAGE_SIZE = 100
+export const RECENT_DOCUMENT_PAGE_SIZE = 100
 
 function isRecentDocumentKind(value: unknown): value is RecentDocumentKind {
   return value === 'local-draft' || value === 'android-document' || value === 'incoming-document'
@@ -178,7 +180,7 @@ export function normalizeRecentDocuments(records: StoredRecentDocumentRecord[]) 
       continue
     }
 
-    if (record.kind === 'local-draft' && !record.markdownPreview?.trim()) {
+    if (record.kind === 'local-draft' && record.markdownPreview == null) {
       continue
     }
 
@@ -190,20 +192,18 @@ export function normalizeRecentDocuments(records: StoredRecentDocumentRecord[]) 
 }
 
 export function parseRecentDocuments(value: string | null) {
-  if (!value) {
-    return []
-  }
+  return parseStoredIndex(value, rows =>
+    normalizeRecentDocuments(rows.filter(isStoredRecentDocumentRecord)),
+  ).records
+}
 
-  try {
-    const parsed: unknown = JSON.parse(value)
-    if (!Array.isArray(parsed)) {
-      return []
-    }
-
-    return normalizeRecentDocuments(parsed.filter(isStoredRecentDocumentRecord))
-  } catch {
-    return []
-  }
+export function parseAndroidRecentDocumentIndex(value: string | null | undefined) {
+  return parseStoredIndex(value, rows => normalizeRecentDocuments(
+    rows.filter(isStoredRecentDocumentRecord).filter(({ kind, id, sourceUri }) =>
+      kind === 'android-document' && sourceUri && id === `android-document:${sourceUri}`
+      && (/^content:\/\/[^/?#\s]+(?:[/?#]\S*)?$/i.test(sourceUri) || parseCloudSourceUri(sourceUri)),
+    ),
+  ))
 }
 
 export function serializeRecentDocuments(records: RecentDocumentRecord[]) {
@@ -256,18 +256,4 @@ export function toRecentDocumentListItems(
     ...record,
     stats: record.markdownPreview ? getDocumentStats(record.markdownPreview) : null,
   }))
-}
-
-export function getRecentDocumentPage(
-  records: RecentDocumentRecord[],
-  limit = RECENT_DOCUMENT_PAGE_SIZE,
-) {
-  return normalizeRecentDocuments(records).slice(0, limit)
-}
-
-export function getRecentDocumentListItems(
-  records: RecentDocumentRecord[],
-  limit?: number,
-): RecentDocumentListItem[] {
-  return toRecentDocumentListItems(getRecentDocumentPage(records, limit))
 }

@@ -11,10 +11,9 @@ import java.util.Set;
 /**
  * Android-free policy for the persisted SAF grant lifecycle (#153).
  *
- * The web layer's recent-documents store is the LRU: it is capped at 100
- * records, pin-protected, and recency-ordered, and every Android document
- * record in it carries the content URI whose grant it depends on. This
- * policy follows that store instead of keeping a second recency clock: a
+ * The web layer supplies the complete reference set, including records
+ * outside the visible home page and files with recovery drafts. This
+ * policy follows that set instead of keeping a second recency clock: a
  * grant is released only when ALL of the following hold, so a release is
  * provably safe rather than heuristically likely:
  *

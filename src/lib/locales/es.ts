@@ -12,9 +12,12 @@ export const es = {
   'home.earlier': 'Anteriores',
   'home.emptyTitle': 'No hay archivos Markdown recientes',
   'home.emptyBody': 'Crea un borrador local o abre un archivo Markdown de este dispositivo.',
+  'home.hiddenTitle': 'Ocultos por los ajustes de documentos',
+  'home.hiddenBody': 'Activa los borradores en Ajustes → Documentos para verlos aquí.',
   'home.showAllDocuments': 'Mostrar {count} más',
   'home.documentsRevealed': 'Se muestran {count} documentos más',
   'home.source.localDraft': 'Borrador local',
+  'home.source.recoveryCopy': 'Copia de recuperación local',
   'home.source.markdownDocument': 'Documento Markdown',
   'home.wordCount.one': '{count} palabra',
   'home.wordCount.other': '{count} palabras',
@@ -26,16 +29,15 @@ export const es = {
   'home.selection.pin': 'Fijar',
   'home.selection.unpin': 'Dejar de fijar',
   'home.selection.delete': 'Eliminar',
+  'home.selection.remove': 'Quitar de recientes',
   'home.selection.menu': 'Más acciones',
   'home.selection.share': 'Compartir',
   'home.selection.rename': 'Renombrar',
   'home.delete.title.one': '¿Eliminar este documento?',
   'home.delete.title.other': '¿Eliminar {count} documentos?',
   'home.delete.drafts': 'Los borradores locales se eliminan definitivamente.',
-  'home.delete.androidDocuments':
-    'Solo se quitan de esta lista; los archivos del dispositivo se conservan.',
-  'home.delete.mixed':
-    'Los borradores locales se eliminan definitivamente. Los archivos del dispositivo solo se quitan de esta lista.',
+  'home.delete.androidDocuments': 'Se conservan los originales en el dispositivo o en la nube.',
+  'home.delete.mixed': 'Eliminar borradores y quitar de recientes',
   'home.delete.confirm': 'Eliminar',
   'home.rename.title': 'Renombrar',
   'home.rename.label': 'Nombre',
@@ -47,6 +49,7 @@ export const es = {
 
   'app.status.ready': 'Listo',
   'app.status.edited': 'Editado',
+  'app.status.savePending': 'Pendiente de guardar',
   'app.status.autosavingLocally': 'Autoguardando localmente',
   'app.status.autosavedLocally': 'Autoguardado localmente',
   'app.status.autosaveFailed': 'Error de autoguardado',
@@ -74,6 +77,7 @@ export const es = {
   'app.notice.sharedTextImported': 'Se importó el texto compartido como borrador local.',
   'app.notice.incomingFileImported': 'Se importó este archivo como borrador local.',
   'app.notice.draftLoadFailed': 'No se pudieron cargar los borradores. Vuelve a abrir la aplicación para intentarlo de nuevo.',
+  'app.notice.documentIndexFailed': 'Algunos registros de documentos son de solo lectura porque no se pudieron cargar o guardar. Vuelve a abrir la aplicación para reintentarlo.',
   'app.notice.draftRemoveFailed': 'No se pudo eliminar el borrador local.',
   'app.notice.androidSaveRecovery': 'No se pudo guardar. Se conservó un borrador de recuperación local.',
   'app.notice.androidExitRecovery': 'Los cambios sin guardar se conservaron como borrador de recuperación.',
@@ -257,6 +261,19 @@ export const es = {
   'android.message.renameUnsupported':
     'La ubicación de este archivo no permite renombrarlo.',
   'android.message.renameFailed': 'No se pudo renombrar este archivo Markdown.',
+  'cloud.message.signIn':
+    'Vuelve a iniciar sesión en la cuenta de la nube. Si hay cambios sin guardar, guarda una copia primero.',
+  'cloud.message.accountChanged':
+    'La cuenta de la nube ha cambiado. Guarda una copia o vuelve a abrir el archivo con la cuenta original.',
+  'cloud.message.permission':
+    'Ya no tienes acceso a este archivo. Revisa los permisos o guarda una copia en otra ubicación.',
+  'cloud.message.conflict':
+    'El documento ha cambiado en la nube. Guarda una copia antes de volver a abrir la última versión.',
+  'cloud.message.versionMissing':
+    'No se pudo verificar la versión en la nube. Guarda una copia antes de volver a abrir el documento.',
+  'cloud.message.notFound': 'El documento se ha movido o eliminado. Búscalo o restáuralo en la nube.',
+  'cloud.message.network': 'No se pudo acceder a la nube. Comprueba la conexión y vuelve a intentarlo.',
+  'cloud.message.nameExists': 'Ya hay un documento con ese nombre en esta ubicación. Elige otro nombre.',
   'android.message.readFailed': 'No se pudo leer este archivo Markdown.',
   'android.message.readOnly': 'Este archivo es de solo lectura.',
   'android.message.saveFailed': 'No se pudo guardar este archivo Markdown.',
@@ -449,6 +466,7 @@ export const es = {
   'settings.maintenance.cleanImagesAction': 'Limpiar',
   'settings.maintenance.cleanImagesConfirm': 'Limpiar',
   'settings.maintenance.cleanImagesUnavailable': 'Limpia las imágenes importadas desde la app de Android.',
+  'settings.maintenance.cleanImagesBlocked': 'No se pudieron verificar todas las referencias a documentos e imágenes. No se eliminó ninguna imagen. Inténtalo más tarde.',
   'settings.maintenance.cleanImagesUnreadable.one': 'No se pudo comprobar 1 archivo reciente.',
   'settings.maintenance.cleanImagesUnreadable.other': 'No se pudieron comprobar {count} archivos recientes.',
   'settings.maintenance.cleanImagesNone': 'No hay nada que limpiar.',
