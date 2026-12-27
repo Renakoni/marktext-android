@@ -86,19 +86,21 @@ const { onModalKeydown } = useModalFocus({
       <header class="outline-header">
         <div class="editor-action-grabber" aria-hidden="true" />
         <div class="outline-header-row">
-          <h2 class="editor-action-title outline-title">{{ t('editor.outline.title') }}</h2>
-          <select
-            v-if="pageCount > 1"
-            class="outline-pages"
-            data-testid="outline-pages"
-            :aria-label="t('editor.outline.title')"
-            :value="page"
-            @change="goToPage(($event.target as HTMLSelectElement).selectedIndex)"
-          >
-            <option v-for="n in pageCount" :key="n" :value="n - 1">
-              {{ rangeLabel(n - 1) }} / {{ rows.length }}
-            </option>
-          </select>
+          <div class="outline-heading">
+            <h2 class="editor-action-title outline-title">{{ t('editor.outline.title') }}</h2>
+            <select
+              v-if="pageCount > 1"
+              class="outline-pages"
+              data-testid="outline-pages"
+              :aria-label="t('editor.outline.title')"
+              :value="page"
+              @change="goToPage(($event.target as HTMLSelectElement).selectedIndex)"
+            >
+              <option v-for="n in pageCount" :key="n" :value="n - 1">
+                {{ rangeLabel(n - 1) }} / {{ rows.length }}
+              </option>
+            </select>
+          </div>
           <button
             v-if="hasSections"
             class="icon-button"
@@ -191,10 +193,28 @@ const { onModalKeydown } = useModalFocus({
 </template>
 
 <style scoped>
+.outline-panel {
+  min-width: 0;
+}
+
+.outline-heading {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+  min-width: 0;
+}
+
+.outline-title {
+  flex-basis: auto;
+  overflow-wrap: anywhere;
+}
+
 .outline-pages,
 .outline-range {
-  min-height: 44px;
-  min-width: 0;
+  min-height: var(--touch-target, 48px);
+  min-width: var(--touch-target, 48px);
   border: 0;
   background: transparent;
   color: var(--accent-strong);

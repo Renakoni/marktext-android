@@ -120,6 +120,8 @@ test('selecting a repeated heading scrolls the editor to the correct occurrence'
 })
 
 test('a long outline keeps all headings reachable across pages, folding and reopening', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.addInitScript(() => localStorage.setItem('marktext-for-android:locale', 'de'))
   const markdown = '# Opening\n\n' + '## Repeat\n\n'.repeat(220) + '# Last\n'
   await openLocalDraft(page, { id: 'outline-pages', markdown, title: /Opening/ })
   await openOutline(page)
@@ -127,9 +129,16 @@ test('a long outline keeps all headings reachable across pages, folding and reop
   const rows = page.getByTestId('outline-row')
   const ranges = page.getByTestId('outline-pages')
   const entries = page.getByTestId('outline-list').getByRole('listitem')
+  await expect(page.getByTestId('outline-sheet')).toBeInViewport({ ratio: 1 })
   await expect(entries.first()).toHaveAttribute('aria-setsize', '222')
   expect(await rows.count()).toBeLessThan(222)
-  await page.getByTestId('outline-next').click()
+  const next = page.getByTestId('outline-next')
+  for (const control of [ranges, next]) {
+    const box = await control.boundingBox()
+    expect(box?.width).toBeGreaterThanOrEqual(48)
+    expect(box?.height).toBeGreaterThanOrEqual(48)
+  }
+  await next.click()
   await expect(rows.first()).toBeFocused()
   await page.getByTestId('outline-previous').click()
   await expect(rows.last()).toBeFocused()

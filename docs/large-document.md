@@ -14,6 +14,8 @@
 | --- | --- | --- | --- |
 | ![原目录](screenshots/large-document/outline-before.png) | ![选择标题范围](screenshots/large-document/outline-after.png) | ![最后 49 个标题](screenshots/large-document/outline-last.png) | ![窄屏选择范围](screenshots/large-document/outline-narrow.png) |
 
+标题和页码放不下时，范围选择器会在标题下方另起一行，给折叠和关闭按钮留出空间。参见 [320 像素德语界面](screenshots/large-document/outline-narrow-de.png)。
+
 ## 复测
 
 从项目根目录依次运行。没有本地 `git mt` 别名时，用 `pnpm install --frozen-lockfile` 安装，后续命令从 `pnpm` 开始执行。脚本启动本机预览服务，使用独立的临时 Chromium 上下文和合成草稿，不连接手机。两棵树使用相同版本的探测脚本。基线可以单独构建，再把它的生产包目录作为第一个参数传入。
