@@ -780,6 +780,11 @@ textarea {
   background: var(--surface);
 }
 
+/* A save error can wrap between pointerdown and click when the editor blurs. */
+.top-bar:not(.search-bar) > :is(.nav-button, .editor-actions) {
+  align-self: start;
+}
+
 .nav-button,
 .icon-button {
   display: grid;

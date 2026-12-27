@@ -7,17 +7,16 @@ import {
   type OpenedAndroidDocument,
 } from '../../lib/androidDocuments'
 import {
-  addCloudAuthListener,
-  addCloudAuthPendingListener,
-  connectCloudAccount,
   disconnectCloudAccount,
   getCloudAccountState,
   isCloudDocumentAccessAvailable,
   listCloudFolder,
   readCloudDocument,
   type CloudAccountState,
+  type CloudAuthEvent,
   type CloudFolderEntry,
 } from '../../lib/cloudDocuments'
+import { createCloudAuthFlow } from '../cloud-documents/cloudAuthFlow'
 import type { AppScreen } from '../../lib/appExitDecisions'
 import { createLogger } from '../../lib/logger'
 import { useModalFocus } from '../../lib/modalFocus'
@@ -41,6 +40,7 @@ export function useDocumentLocations({
   documentSession,
   acceptAndroidDocument,
 }: LocationOptions) {
+  const auth = createCloudAuthFlow()
   const androidDocumentLog = createLogger('android-document')
 
   async function openFileFromLocations() {
@@ -71,7 +71,7 @@ export function useDocumentLocations({
 
     async function refresh() {
       const request = ++generation
-      let next: CloudAccountState = { connected: false, available: false, accountName: null }
+      let next: CloudAccountState = { connected: false, available: false, accountName: null, accountSession: null }
       try {
         if (isCloudDocumentAccessAvailable()) next = await getCloudAccountState(provider)
       } catch (error) {
@@ -80,15 +80,23 @@ export function useDocumentLocations({
       if (request === generation) state.value = next
     }
 
-    return { state, refresh }
+    function setLogin(result: CloudAuthEvent | null) {
+      generation++
+      state.value = {
+        available: true,
+        connected: !!result?.accountSession,
+        accountSession: result?.accountSession ?? null,
+        accountName: result?.accountName ?? null,
+      }
+    }
+
+    return { state, refresh, setLogin }
   }
 
-  const { state: oneDriveAccountState, refresh: refreshOneDriveAccountState } = account('onedrive')
-  const { state: googleDriveAccountState, refresh: refreshGoogleDriveAccountState } = account('googledrive')
-  // 'browser' = waiting for the sign-in browser (clearable when the app
-  // merely becomes visible again — the user backed out); 'completing' = the
-  // redirect landed and the token exchange is running (only the auth event
-  // may clear it, or the sign-in button revives mid-exchange).
+  const oneDrive = account('onedrive')
+  const googleDrive = account('googledrive')
+  const oneDriveAccountState = oneDrive.state
+  const googleDriveAccountState = googleDrive.state
   const cloudConnecting = ref<'browser' | 'completing' | null>(null)
   const cloudBrowserLoading = ref(false)
   const cloudBrowserError = ref<string | null>(null)
@@ -100,25 +108,36 @@ export function useDocumentLocations({
     homeNotice.value = null
     openLocationsNotice.value = null
     currentScreen.value = 'open-locations'
-    void refreshOneDriveAccountState()
-    void refreshGoogleDriveAccountState()
+    void oneDrive.refresh()
+    void googleDrive.refresh()
   }
 
   // Guards stale async listings: only the newest request may touch the UI
   // (Back during a slow folder load fires a competing root request, and the
   // two can complete in either order).
   let cloudBrowserRequestGeneration = 0
-  let pendingOneDriveSignIn: number | null = null
 
   watch(currentScreen, (_, previous) => {
     if (previous === 'open-locations') cancelGoogleDrivePick()
     if (previous === 'cloud-browser') {
       cloudBrowserRequestGeneration++
-      pendingOneDriveSignIn = null
+      auth.cancel()
       cloudConnecting.value = null
       cloudOpeningFileId.value = null
     }
   }, { flush: 'sync' })
+
+  function reportOneDriveFailure(error: unknown) {
+    const code = getAndroidDocumentErrorCode(error)
+    if (code === 'CLOUD_AUTH_EXPIRED' || code === 'CLOUD_NOT_CONNECTED' || code === 'CLOUD_ACCOUNT_CHANGED') {
+      // A directory id from the previous login cannot be a destination after reauthorization.
+      cloudBrowserPath.value = []
+      oneDrive.setLogin(null)
+    }
+    cloudBrowserEntries.value = []
+    cloudBrowserError.value = getAndroidDocumentUserMessage(error)
+    androidDocumentLog.warn('OneDrive request failed', { code })
+  }
 
   async function loadCloudFolder() {
     if (!cloudBrowserSaveModeActive.value) documentSession.invalidate()
@@ -129,7 +148,9 @@ export function useDocumentLocations({
     cloudBrowserError.value = null
     refocusOneDriveSaveDialog()
     try {
-      const entries = await listCloudFolder('onedrive', folderId)
+      const session = oneDriveAccountState.value?.accountSession
+      if (!session) return
+      const entries = await listCloudFolder('onedrive', session, folderId)
       if (generation !== cloudBrowserRequestGeneration) {
         return
       }
@@ -138,9 +159,7 @@ export function useDocumentLocations({
       if (generation !== cloudBrowserRequestGeneration) {
         return
       }
-      cloudBrowserEntries.value = []
-      cloudBrowserError.value = getAndroidDocumentUserMessage(error)
-      androidDocumentLog.warn('OneDrive folder listing failed', { error })
+      reportOneDriveFailure(error)
     } finally {
       if (generation === cloudBrowserRequestGeneration) {
         cloudBrowserLoading.value = false
@@ -157,7 +176,7 @@ export function useDocumentLocations({
     // user entering quickly is not stranded on an empty, never-loaded list.
     if (oneDriveAccountState.value === null) {
       const generation = ++cloudBrowserRequestGeneration
-      await refreshOneDriveAccountState()
+      await oneDrive.refresh()
       if (generation !== cloudBrowserRequestGeneration) return
     }
     if (oneDriveAccountState.value?.connected) {
@@ -170,28 +189,31 @@ export function useDocumentLocations({
       return
     }
     const generation = ++cloudBrowserRequestGeneration
-    pendingOneDriveSignIn = generation
     cloudConnecting.value = 'browser'
     cloudBrowserError.value = null
-    // The sign-in button disables itself, dropping any focus it held.
     refocusOneDriveSaveDialog()
     try {
-      await connectCloudAccount('onedrive')
-      // Completion arrives through the cloudAuthCompleted listener once the
-      // browser redirects back.
-    } catch (error) {
-      if (pendingOneDriveSignIn !== generation) return
-      pendingOneDriveSignIn = null
+      const result = await auth.connect('onedrive', 'document', () => {
+        cloudConnecting.value = 'completing'
+      })
+      if (!result || generation !== cloudBrowserRequestGeneration) return
+      oneDrive.setLogin(result)
       cloudConnecting.value = null
-      cloudBrowserError.value = getAndroidDocumentUserMessage(error)
-      androidDocumentLog.warn('OneDrive connect failed to start', { error })
+      void loadCloudFolder()
+    } catch (error) {
+      if (generation === cloudBrowserRequestGeneration) {
+        cloudBrowserError.value = getAndroidDocumentUserMessage(error)
+      }
+    } finally {
+      if (generation === cloudBrowserRequestGeneration) cloudConnecting.value = null
     }
   }
 
   async function disconnectOneDrive() {
+    const session = oneDriveAccountState.value?.accountSession
+    if (!session) return
     documentSession.invalidate()
     cancelGoogleDrivePick()
-    pendingOneDriveSignIn = null
     cloudOpeningFileId.value = null
     cloudBrowserRequestGeneration++
     cloudBrowserEntries.value = []
@@ -199,11 +221,11 @@ export function useDocumentLocations({
     cloudBrowserError.value = null
     oneDriveAccountState.value = null
     try {
-      await disconnectCloudAccount('onedrive')
+      await disconnectCloudAccount('onedrive', session)
     } catch (error) {
       androidDocumentLog.warn('OneDrive disconnect failed', { error })
     }
-    await refreshOneDriveAccountState()
+    await oneDrive.refresh()
   }
 
   async function handleCloudEntryOpen(entry: CloudFolderEntry) {
@@ -220,12 +242,13 @@ export function useDocumentLocations({
     const request = documentSession.beginOpen()
     cloudOpeningFileId.value = entry.id
     try {
-      const content = await readCloudDocument('onedrive', entry.id, androidMarkdownSettings.value)
+      const session = oneDriveAccountState.value?.accountSession
+      if (!session) return
+      const content = await readCloudDocument('onedrive', entry.id, androidMarkdownSettings.value, session)
       await acceptAndroidDocument(request, toOpenedDocumentFromCloud('onedrive', content))
     } catch (error) {
       if (!request.isCurrent()) return
-      cloudBrowserError.value = getAndroidDocumentUserMessage(error)
-      androidDocumentLog.error('open OneDrive document failed', { fileId: entry.id, error })
+      reportOneDriveFailure(error)
     } finally {
       if (request.isCurrent()) cloudOpeningFileId.value = null
     }
@@ -240,17 +263,10 @@ export function useDocumentLocations({
   // picked_file_ids ride the redirect — drive.file cannot browse folders and
   // the Picker cannot run in a session-less WebView) ---
 
-  // 'connecting' = browser trip (visibility-clearable, see above);
-  // 'completing' = redirect landed, exchange running; 'opening' = reading
-  // the picked document.
   const googleDriveBusy = ref<'connecting' | 'completing' | 'opening' | null>(null)
 
-  // The auth event consumes the pick once. The download retains the original
-  // request, so it cannot acquire a newer trip's ownership.
-  let pendingGooglePick: DocumentOpenRequest | null = null
-
   function cancelGoogleDrivePick() {
-    pendingGooglePick = null
+    auth.cancel()
     googleDriveBusy.value = null
   }
 
@@ -267,53 +283,44 @@ export function useDocumentLocations({
     // OAuth state clobbers the first one's pending record.
     googleDriveBusy.value = 'connecting'
     const request = documentSession.beginOpen()
-    pendingGooglePick = request
     openLocationsNotice.value = null
     try {
-      if (googleDriveAccountState.value === null) {
-        await refreshGoogleDriveAccountState()
-      }
-      if (!request.isCurrent()) return
-      if (!googleDriveAccountState.value?.available) {
-        cancelGoogleDrivePick()
-        return
-      }
-      await connectCloudAccount('googledrive')
-      // Completion arrives through the cloudAuthCompleted listener once the
-      // browser redirects back, carrying the picked file ids.
-    } catch (error) {
-      if (pendingGooglePick !== request || !request.isCurrent()) return
-      cancelGoogleDrivePick()
-      openLocationsNotice.value = getAndroidDocumentUserMessage(error)
-      androidDocumentLog.warn('Google Drive pick failed to start', { error })
-    }
-  }
-
-  async function openPickedGoogleDriveDocument(request: DocumentOpenRequest, fileId: string) {
-    googleDriveBusy.value = 'opening'
-    try {
-      const content = await readCloudDocument('googledrive', fileId, androidMarkdownSettings.value)
+      if (googleDriveAccountState.value === null) await googleDrive.refresh()
+      if (!request.isCurrent() || !googleDriveAccountState.value?.available) return
+      const result = await auth.connect('googledrive', 'document', () => {
+        googleDriveBusy.value = 'completing'
+      })
+      if (!request.isCurrent() || !result) return
+      googleDrive.setLogin(result)
+      const fileId = result.pickedFileIds?.[0]
+      if (!fileId) return
+      googleDriveBusy.value = 'opening'
+      const content = await readCloudDocument(
+        'googledrive', fileId, androidMarkdownSettings.value, result.accountSession,
+      )
       await acceptAndroidDocument(request, toOpenedDocumentFromCloud('googledrive', content))
     } catch (error) {
       if (!request.isCurrent()) return
       openLocationsNotice.value = getAndroidDocumentUserMessage(error)
-      androidDocumentLog.error('open Google Drive document failed', { fileId, error })
+      androidDocumentLog.error('open Google Drive document failed', { code: getAndroidDocumentErrorCode(error) })
     } finally {
       if (request.isCurrent()) googleDriveBusy.value = null
     }
   }
 
   async function disconnectGoogleDrive() {
+    const session = googleDriveAccountState.value?.accountSession
+    if (!session) return
     documentSession.invalidate()
     cancelGoogleDrivePick()
     openLocationsNotice.value = null
     googleDriveAccountState.value = null
     try {
-      await disconnectCloudAccount('googledrive')
+      await disconnectCloudAccount('googledrive', session)
     } catch (error) {
       androidDocumentLog.warn('Google Drive disconnect failed', { error })
     }
-    await refreshGoogleDriveAccountState()
+    await googleDrive.refresh()
   }
 
   // --- Save-as destinations (#185): the draft save and save-copy flows get
@@ -333,8 +340,8 @@ export function useDocumentLocations({
         resolve(choice)
       }
       currentScreen.value = 'save-locations'
-      void refreshOneDriveAccountState()
-      void refreshGoogleDriveAccountState()
+      void oneDrive.refresh()
+      void googleDrive.refresh()
     })
   }
 
@@ -367,30 +374,28 @@ export function useDocumentLocations({
   }
 
   const cloudBrowserSaveModeActive = ref(false)
-  let oneDriveSaveFolderResolver: ((folderId: string | null) => void) | null = null
+  type CloudFolder = { folderId: string; accountSession: string }
+  let oneDriveSaveFolderResolver: ((folder: CloudFolder | null) => void) | null = null
 
-  function pickOneDriveSaveFolder(): Promise<string | null> {
+  function pickOneDriveSaveFolder(): Promise<CloudFolder | null> {
     return new Promise(resolve => {
-      oneDriveSaveFolderResolver = folderId => {
+      oneDriveSaveFolderResolver = folder => {
         oneDriveSaveFolderResolver = null
-        // Save mode stays on through the create that follows — dropping it
-        // here would hand the browser back its file rows and sign-out while
-        // the upload still runs. The orchestrator's finally clears it and
-        // restores the screen.
-        resolve(folderId)
+        // Keep the editor covered until the upload settles.
+        resolve(folder)
       }
       cloudBrowserSaveModeActive.value = true
-      cloudBrowserPath.value = []
-      cloudBrowserEntries.value = []
-      cloudBrowserError.value = null
-      currentScreen.value = 'cloud-browser'
-      void loadCloudFolder()
+      void showCloudBrowser()
     })
   }
 
   function handleCloudSaveHere() {
-    // Empty id = the drive root.
-    oneDriveSaveFolderResolver?.(cloudBrowserPath.value.at(-1)?.id ?? '')
+    const session = oneDriveAccountState.value?.accountSession
+    if (!session || cloudBrowserLoading.value || cloudBrowserError.value) return
+    oneDriveSaveFolderResolver?.({
+      folderId: cloudBrowserPath.value.at(-1)?.id ?? '',
+      accountSession: session,
+    })
   }
 
   function cancelOneDriveSaveFolderPick() {
@@ -398,33 +403,26 @@ export function useDocumentLocations({
   }
 
   const googleDriveSaveMode = ref<'root' | 'folder' | null>(null)
-  let googleDriveSaveFolderResolver: ((folderId: string | null) => void) | null = null
 
-  function pickGoogleDriveSaveFolder(myDrive: boolean): Promise<string | null> {
-    if (myDrive && googleDriveAccountState.value?.connected) {
-      return Promise.resolve('')
+  async function pickGoogleDriveSaveFolder(myDrive: boolean): Promise<CloudFolder | null> {
+    const session = googleDriveAccountState.value?.accountSession
+    if (myDrive && session) return { folderId: '', accountSession: session }
+
+    const mode = myDrive ? 'root' : 'folder'
+    googleDriveSaveMode.value = mode
+    try {
+      const result = await auth.connect('googledrive', mode)
+      if (!result) return null
+      googleDrive.setLogin(result)
+      const folderId = myDrive ? '' : result.pickedFileIds?.[0]
+      return folderId === undefined ? null : { folderId, accountSession: result.accountSession }
+    } finally {
+      googleDriveSaveMode.value = null
     }
-    return new Promise((resolve, reject) => {
-      const pickMode = myDrive ? 'root' : 'folder'
-      const finish = (folderId: string | null) => {
-        googleDriveSaveFolderResolver = null
-        googleDriveSaveMode.value = null
-        resolve(folderId)
-      }
-      googleDriveSaveFolderResolver = finish
-      googleDriveSaveMode.value = pickMode
-      connectCloudAccount('googledrive', { pickMode }).catch(error => {
-        if (googleDriveSaveFolderResolver === finish) {
-          googleDriveSaveFolderResolver = null
-          googleDriveSaveMode.value = null
-          reject(error)
-        }
-      })
-    })
   }
 
   function cancelGoogleDriveSaveFolderPick() {
-    googleDriveSaveFolderResolver?.(null)
+    auth.cancel()
   }
 
   const googleDrivePickOverlay = useTemplateRef<HTMLElement>('googleDrivePickOverlay')
@@ -496,15 +494,17 @@ export function useDocumentLocations({
         return { canceled: true as const }
       }
       const { name, myDrive } = choice
-      const folderId =
+      const folder =
         destination === 'onedrive'
           ? await pickOneDriveSaveFolder()
           : await pickGoogleDriveSaveFolder(myDrive)
-      if (folderId === null) {
+      if (folder === null || documentSession.id !== session) {
         return { canceled: true as const }
       }
       cloudSaveInProgress.value = destination
-      return await createRoutedCloudDocument(destination, folderId, name, markdown, options)
+      return await createRoutedCloudDocument(destination, folder.folderId, name, markdown, {
+        ...options, accountSession: folder.accountSession,
+      })
     } finally {
       cloudSaveInProgress.value = null
       cloudBrowserSaveModeActive.value = false
@@ -512,120 +512,12 @@ export function useDocumentLocations({
     }
   }
 
-  let removeAuthListeners: (() => void) | undefined
-  onBeforeUnmount(() => removeAuthListeners?.())
-
-  function installCloudAuthListener() {
-    if (!isCloudDocumentAccessAvailable()) {
-      return
-    }
-    // Backing out of the sign-in browser produces no redirect and therefore
-    // no auth event; returning to a visible app with `connecting` still set
-    // means exactly that. Reset so the button recovers — a redirect that DID
-    // land completes asynchronously and wins via the auth event below.
-    function onVisibilityChange() {
-      if (document.visibilityState !== 'visible') {
-        return
-      }
-      // Only the browser-wait phase may be cleared here: with no redirect
-      // there will never be an auth event, so visibility is the only signal
-      // the user backed out. The 'completing' phase belongs to the pending/
-      // completed events below — a landed redirect flips visibility too, and
-      // clearing it would revive the sign-in mid-exchange (Codex round 2).
-      if (cloudConnecting.value === 'browser') {
-        cloudConnecting.value = null
-        void refreshOneDriveAccountState()
-      }
-      if (googleDriveBusy.value === 'connecting') {
-        googleDriveBusy.value = null
-        void refreshGoogleDriveAccountState()
-      }
-    }
-    document.addEventListener('visibilitychange', onVisibilityChange)
-    // The redirect landed and the token exchange started: lock the sign-in
-    // controls until the completed event reports the outcome.
-    const pending = addCloudAuthPendingListener(event => {
-      if (event.provider === 'googledrive') {
-        // A save-folder trip has its own modal overlay; the Open-page row
-        // state machine only tracks document-pick trips.
-        if (googleDriveSaveFolderResolver !== null) {
-          return
-        }
-        if (pendingGooglePick?.isCurrent()) {
-          googleDriveBusy.value = 'completing'
-        }
-        return
-      }
-      if (event.provider === 'onedrive' && pendingOneDriveSignIn !== null) {
-        cloudConnecting.value = 'completing'
-      }
-    })
-    const completed = addCloudAuthListener(event => {
-      if (event.provider === 'googledrive') {
-        // Save-as folder trips resolve their own promise; nothing here may
-        // fall through to the document-open handling below.
-        if (googleDriveSaveFolderResolver !== null) {
-          const resolveFolder = googleDriveSaveFolderResolver
-          if (event.connected) {
-            void refreshGoogleDriveAccountState()
-            resolveFolder(googleDriveSaveMode.value === 'root' ? '' : event.pickedFileIds?.[0] ?? null)
-          } else {
-            androidDocumentLog.warn('Google Drive folder pick did not complete', {
-              errorCode: event.errorCode,
-            })
-            resolveFolder(null)
-          }
-          return
-        }
-        const request = pendingGooglePick
-        if (!request?.isCurrent()) return
-        pendingGooglePick = null
-        if (event.connected) {
-          void refreshGoogleDriveAccountState()
-          const fileId = event.pickedFileIds?.[0]
-          if (fileId) void openPickedGoogleDriveDocument(request, fileId)
-          else googleDriveBusy.value = null
-          return
-        }
-        googleDriveBusy.value = null
-        if (event.errorCode !== 'CLOUD_AUTH_CANCELED') {
-          openLocationsNotice.value = event.message ?? 'The Google Drive sign-in failed'
-        }
-        androidDocumentLog.warn('Google Drive sign-in did not complete', {
-          errorCode: event.errorCode,
-        })
-        return
-      }
-      const generation = pendingOneDriveSignIn
-      if (event.provider !== 'onedrive' || generation === null) return
-      pendingOneDriveSignIn = null
-      if (event.connected) {
-        // Unlock only after the account state reflects the connection: the
-        // native exchange gate is already released, so an early unlock would
-        // let a second sign-in start in the refresh window.
-        void refreshOneDriveAccountState().then(() => {
-          if (cloudBrowserRequestGeneration !== generation) return
-          cloudConnecting.value = null
-          if (currentScreen.value === 'cloud-browser') {
-            void loadCloudFolder()
-          }
-        })
-        return
-      }
-      cloudConnecting.value = null
-      if (event.errorCode !== 'CLOUD_AUTH_CANCELED') {
-        cloudBrowserError.value = event.message ?? 'OneDrive sign-in failed'
-      }
-      androidDocumentLog.warn('OneDrive sign-in did not complete', {
-        errorCode: event.errorCode,
-      })
-    })
-    removeAuthListeners = () => {
-      document.removeEventListener('visibilitychange', onVisibilityChange)
-      void pending.then(handle => handle.remove())
-      void completed.then(handle => handle.remove())
-    }
-  }
+  onBeforeUnmount(() => {
+    auth.cancel()
+    chooseSaveDestination(null)
+    resolveCloudDocumentName(null)
+    cancelOneDriveSaveFolderPick()
+  })
 
   return {
     oneDriveAccountState,
@@ -648,7 +540,6 @@ export function useDocumentLocations({
     disconnectOneDrive,
     handleOpenGoogleDrive,
     disconnectGoogleDrive,
-    installCloudAuthListener,
     createMarkdownDocumentAtChosenDestination,
     chooseSaveDestination,
     cloudNameProvider,

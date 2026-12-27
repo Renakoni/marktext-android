@@ -24,6 +24,7 @@ async function delayRead(page: Page, method: string) {
             fileId: 'slow', displayName: 'Slow.md', markdown: '# Previous file',
             sourceUri: 'content://test/slow', canWrite: false, persisted: true,
             providerName: 'OneDrive', encoding: 'utf8', hasEncodingBom: false, eTag: 'old',
+            accountSession: options?.accountSession,
           })
         }
       })
@@ -111,6 +112,43 @@ test('selecting a different folder abandons a download on the same screen', asyn
   await expect(page.getByTestId('editor-host')).toBeHidden()
 })
 
+test('returning to Open ignores a previous login and keeps the current exchange locked', async ({ page }) => {
+  await installAndroidAppMock(page, undefined, { googleDriveCloud: { connected: true } })
+  await page.goto('/')
+  await page.getByTestId('open-file-button').click()
+  await delayRead(page, 'readCloudDocument')
+  const drive = page.getByRole('button', { name: /Google Drive/ })
+  const requestId = () => page.evaluate(() => (window as unknown as MockCapacitorWindow).__cloudRequestId)
+  await drive.click()
+  await expect.poll(requestId).toBeTruthy()
+  const first = await requestId()
+  await page.locator('.open-locations-back').click()
+  await page.getByTestId('open-file-button').click()
+  await drive.click()
+  await expect.poll(requestId).not.toBe(first)
+  await page.evaluate(async previous => {
+    const win = window as unknown as PendingReadWindow
+    win.__googleDriveAuthComplete!({
+      provider: 'googledrive', requestId: previous, accountSession: 'old-session',
+      connected: true, pickedFileIds: ['old'],
+    })
+    win.__cloudAuthPending!({ provider: 'googledrive', requestId: win.__cloudRequestId })
+    document.dispatchEvent(new Event('visibilitychange'))
+    await new Promise(resolve => requestAnimationFrame(resolve))
+  }, first)
+  await expect(drive).toBeDisabled()
+  expect(await page.evaluate(() => (window as unknown as PendingReadWindow).readCount)).toBeUndefined()
+  await page.evaluate(() => {
+    const win = window as unknown as PendingReadWindow
+    win.__googleDriveAuthComplete!({
+      provider: 'googledrive', requestId: win.__cloudRequestId, connected: false,
+      errorCode: 'CLOUD_AUTH_CANCELED',
+    })
+  })
+  await expect(drive).toBeEnabled()
+  await expect(page.getByRole('alert')).toBeHidden()
+})
+
 test('a duplicate Drive completion starts only one download', async ({ page }) => {
   await installAndroidAppMock(page, undefined, { googleDriveCloud: { connected: true } })
   await page.goto('/')
@@ -119,7 +157,10 @@ test('a duplicate Drive completion starts only one download', async ({ page }) =
   await page.getByRole('button', { name: /Google Drive/ }).click()
   await page.evaluate(() => {
     const win = window as unknown as PendingReadWindow
-    const event = { provider: 'googledrive', connected: true, pickedFileIds: ['slow'] }
+    const event = {
+      provider: 'googledrive', connected: true, pickedFileIds: ['slow'],
+      requestId: win.__cloudRequestId, accountSession: 'drive-session',
+    }
     win.__googleDriveAuthComplete!(event)
     win.__googleDriveAuthComplete!(event)
   })
