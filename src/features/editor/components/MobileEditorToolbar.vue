@@ -326,7 +326,11 @@ function onToolbarPointerDownCapture() {
 <template>
   <footer
     class="mobile-editor-toolbar"
-    :class="{ 'is-expanded': expanded, 'is-compact': compact }"
+    :class="{
+      'is-expanded': expanded,
+      'is-compact': compact,
+      'is-ime-visible': imeVisibility === 'visible',
+    }"
     :aria-label="t('toolbar.markdownTools')"
     data-testid="mobile-editor-toolbar"
     @pointerdown.capture="onToolbarPointerDownCapture"
@@ -883,6 +887,28 @@ function onToolbarPointerDownCapture() {
 
 .mobile-editor-toolbar.is-compact .toolbar-stats {
   display: none;
+}
+
+/* With the IME open the viewport can be shorter than the title, the
+   expanded footer and a line of text. Keep the commands in a single row. */
+@media (max-height: 256px) {
+  .mobile-editor-toolbar.is-ime-visible .toolbar-expanded {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .mobile-editor-toolbar.is-ime-visible .toolbar-stats {
+    display: none;
+  }
+}
+
+/* Reserve the title (60px), one toolbar row (60px) and one line (32px).
+   Wide panes may also have 18px of padding at each edge. Keep panel state
+   while the keyboard leaves too little room for even one row. */
+@media (max-height: 152px), (min-width: 721px) and (max-height: 188px) {
+  .mobile-editor-toolbar.is-ime-visible {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

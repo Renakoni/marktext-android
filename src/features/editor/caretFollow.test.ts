@@ -153,6 +153,8 @@ describe('createCaretFollow', () => {
     }
     resize(500) // Shell still ends at 400. Do not subtract an IME inset twice.
     expect(getCaretRect).not.toHaveBeenCalled()
+    resize(0) // Rotation can remove the entire editor until the IME listener updates the footer.
+    expect(getCaretRect).not.toHaveBeenCalled()
     resize(280)
     expect(container.scrollTop).toBe(56)
     resize(260) // User has scrolled the caret beyond the previous bottom.

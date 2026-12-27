@@ -156,11 +156,14 @@ export function observeEditorViewport(editor: CaretFollowEditor, logger: CaretFo
   if (!container) return
   let previous = getEditorViewport(container)
   const onResize = () => {
-    const before = previous
-    previous = getEditorViewport(container)
-    if (previous.height > 0 && previous.height < before.height) {
-      followCaret(editor, { isCollapsed: true }, logger, before)
+    const next = getEditorViewport(container)
+    // The IME and the toolbar can resize in separate frames during rotation.
+    // Keep the last usable viewport for the manual-scroll check.
+    if (!next.height) return
+    if (next.height < previous.height) {
+      followCaret(editor, { isCollapsed: true }, logger, previous)
     }
+    previous = next
   }
   const observer = new ResizeObserver(onResize)
   observer.observe(container)
