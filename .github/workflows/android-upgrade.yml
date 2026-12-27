@@ -71,12 +71,17 @@ jobs:
           set -o pipefail
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           certificate() {
-            "$signer" verify --print-certs "$1" | awk '/^Signer #1 certificate SHA-256 digest:/ { print $NF }'
+            "$signer" verify --print-certs "$1" \
+              | sed -n -E 's/^(Signer #[0-9]+|V[0-9.]+ Signer):? certificate SHA-256 digest: //p' \
+              | sort -u
           }
           apk=android/app/build/outputs/apk/debug/app-debug.apk
           current=$(certificate "$apk")
           old=$(certificate "refs/previous/$apk")
-          test -n "$current"
+          if [[ ! "$current" =~ ^[[:xdigit:]]{64}$ || ! "$old" =~ ^[[:xdigit:]]{64}$ ]]; then
+            echo "::error::Could not identify a single debug signing certificate per APK"
+            exit 1
+          fi
           if [ "$old" != "$current" ]; then
             echo "::error::Debug APKs have different signing certificates"
             exit 1
