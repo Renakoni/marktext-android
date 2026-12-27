@@ -26,6 +26,20 @@ export function getCursorCoords(preferEnd = false): DOMRect | null {
     return rect;
 }
 
+// A text node on a blank line can have no caret rectangle. Its parent is
+// useful for revealing the block, but has no reliable line index for arrows.
+export function getCaretRect(root: HTMLElement): DOMRect | null {
+    const selection = root.ownerDocument.getSelection();
+    const node = selection?.anchorNode;
+    if (!selection?.isCollapsed || !node || !root.contains(node))
+        return null;
+    const rect = getCursorCoords();
+    if (rect || isElement(node))
+        return rect;
+    const rects = node.parentElement?.getClientRects();
+    return rects?.length ? rects[rects.length - 1] : null;
+}
+
 export function getSelectionStart(): Node | null {
     const node = document.getSelection()!.anchorNode;
 
