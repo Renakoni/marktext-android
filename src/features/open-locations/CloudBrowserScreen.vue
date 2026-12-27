@@ -64,6 +64,7 @@ const { t } = useI18n()
 
     <div class="cloud-browser-content">
       <template v-if="accountState && !accountState.connected">
+        <p v-if="errorMessage" class="cloud-browser-hint" role="alert">{{ errorMessage }}</p>
         <p class="cloud-browser-hint">{{ t('cloudBrowser.signInHint') }}</p>
         <button
           type="button"
@@ -135,7 +136,12 @@ const { t } = useI18n()
     </div>
 
     <div v-if="saveMode && accountState?.connected" class="cloud-browser-save-bar">
-      <button type="button" class="cloud-browser-primary" @click="emit('saveHere')">
+      <button
+        type="button"
+        class="cloud-browser-primary"
+        :disabled="loading || errorMessage !== null"
+        @click="emit('saveHere')"
+      >
         {{ t('cloudBrowser.saveHere') }}
       </button>
     </div>

@@ -1114,6 +1114,10 @@ function getAndroidExitPromptMessage() {
     return t('editor.exit.androidReadOnlyMessage')
   }
 
+  if (isCloudSourceUri(documentState.value.sourceUri) && documentState.value.autosaveState === 'save-failed') {
+    return displayStatus.value
+  }
+
   return t('editor.exit.androidSaveFailedMessage')
 }
 
@@ -1583,7 +1587,6 @@ const {
   disconnectOneDrive,
   handleOpenGoogleDrive,
   disconnectGoogleDrive,
-  installCloudAuthListener,
   createMarkdownDocumentAtChosenDestination,
   chooseSaveDestination,
   cloudNameProvider,
@@ -2402,7 +2405,6 @@ onMounted(async () => {
   // A pending launch Intent or an explicit tap supersedes the startup preference.
   const startup = handoff ? null : documentSession.beginOpen()
   incomingDocuments.installListeners()
-  installCloudAuthListener()
   startupActionTimer = window.setTimeout(() => {
     startupActionTimer = null
     if (startup?.isCurrent()) applyDocumentStartupAction()
