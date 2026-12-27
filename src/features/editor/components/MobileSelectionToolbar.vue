@@ -762,6 +762,7 @@ watch(
   transition-duration: 0ms;
 }
 
+.selection-pager-button:focus-visible,
 .selection-toolbar-button:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;

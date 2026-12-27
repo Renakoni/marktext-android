@@ -177,9 +177,7 @@ textarea::placeholder {
   font-weight: 500;
   letter-spacing: -0.006em;
   touch-action: manipulation;
-  transition:
-    background-color var(--dur-standard) var(--ease-out),
-    transform var(--dur-standard) var(--ease-out);
+  transition: background-color var(--dur-standard) var(--ease-out);
 }
 
 .home-open-button svg {
@@ -194,7 +192,6 @@ textarea::placeholder {
 
 .home-open-button:active {
   background: var(--press);
-  transform: scale(0.97);
   transition-duration: 0ms;
 }
 
@@ -219,8 +216,7 @@ textarea::placeholder {
   touch-action: manipulation;
   transition:
     background-color var(--dur-standard) var(--ease-out),
-    box-shadow var(--dur-standard) var(--ease-out),
-    transform var(--dur-standard) var(--ease-out);
+    box-shadow var(--dur-standard) var(--ease-out);
 }
 
 .home-new-button svg {
@@ -239,7 +235,6 @@ textarea::placeholder {
      dark-theme values sink the --on-accent glyph below 3:1). */
   background: var(--accent-hover);
   box-shadow: none;
-  transform: scale(0.94);
   transition-duration: 0ms;
 }
 
@@ -333,14 +328,11 @@ textarea::placeholder {
   text-align: left;
   font: inherit;
   touch-action: manipulation;
-  transition:
-    background-color var(--dur-standard) var(--ease-out),
-    transform var(--dur-standard) var(--ease-out);
+  transition: background-color var(--dur-standard) var(--ease-out);
 }
 
 .continue-card:active {
   background: var(--press);
-  transform: scale(0.99);
   transition-duration: 0ms;
 }
 
@@ -576,9 +568,7 @@ textarea::placeholder {
   color: var(--text);
   font: inherit;
   touch-action: manipulation;
-  transition:
-    background-color var(--dur-standard) var(--ease-out),
-    transform var(--dur-standard) var(--ease-out);
+  transition: background-color var(--dur-standard) var(--ease-out);
 }
 
 .selection-icon-button svg {
@@ -593,7 +583,6 @@ textarea::placeholder {
 
 .selection-icon-button:active {
   background: var(--press);
-  transform: scale(0.92);
   transition-duration: 0ms;
 }
 
@@ -817,8 +806,7 @@ textarea::placeholder {
   touch-action: manipulation;
   transition:
     background-color var(--dur-standard) var(--ease-out),
-    color var(--dur-standard) var(--ease-out),
-    transform var(--dur-standard) var(--ease-out);
+    color var(--dur-standard) var(--ease-out);
 }
 
 .nav-button svg,
@@ -840,7 +828,6 @@ textarea::placeholder {
 .icon-button:active {
   background: var(--press);
   color: var(--text);
-  transform: scale(0.92);
   transition-duration: 0ms;
 }
 
@@ -1030,44 +1017,37 @@ textarea::placeholder {
 }
 
 .document-heading h1 {
-  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 4px;
   margin: 0;
   color: var(--text);
   font-size: var(--ui-title-size);
   line-height: 1.35;
   font-weight: 600;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.document-heading h1 span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Android exposes the button's own bounds to TalkBack, ignoring pseudo-elements. */
 .document-heading button {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 100%;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   padding: 0;
   border: 0;
   background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: start;
-}
-
-.document-heading button::after {
-  content: '';
-  position: absolute;
-  inset: 0;
   border-radius: var(--radius-sm);
 }
 
-.document-heading button:focus-visible::after {
+.document-heading button:focus-visible {
   outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
-.document-heading button span {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  outline-offset: -2px;
 }
 
 .document-heading svg {
@@ -1197,7 +1177,7 @@ textarea::placeholder {
 
 @media (max-width: 400px) {
   .top-bar {
-    padding-inline: 8px;
+    padding-inline: 6px;
     column-gap: 4px;
   }
 
@@ -2053,10 +2033,21 @@ textarea::placeholder {
 
 /* --------------------------------------------------------- breakpoints */
 
-@media (max-width: 340px) {
-  .top-bar {
+/* The outline action reappears at 360px. Preserve space for enlarged status text. */
+@media (max-width: 380px) {
+  .top-bar:not(.search-bar) {
     padding-inline: 4px;
-    column-gap: 2px;
+    column-gap: 0;
+  }
+
+  .top-bar .editor-actions {
+    gap: 0;
+  }
+}
+
+@media (max-width: 340px) {
+  .top-bar.search-bar {
+    padding-inline: 4px;
   }
 }
 

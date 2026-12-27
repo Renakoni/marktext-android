@@ -134,13 +134,11 @@ const { t } = useI18n()
   font-weight: 600;
   box-shadow: var(--shadow-accent);
   touch-action: manipulation;
-  transition:
-    background-color var(--dur-standard) var(--ease-out),
-    transform var(--dur-standard) var(--ease-out);
+  transition: background-color var(--dur-standard) var(--ease-out);
 }
 
 .editor-failure-retry:active {
-  transform: scale(0.98);
+  box-shadow: none;
   transition-duration: 0ms;
 }
 
