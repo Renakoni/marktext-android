@@ -21,7 +21,14 @@ function getReadingImage(target: Element): HTMLImageElement | null {
 export function attachReadingEvents(muya: Muya): () => void {
     const { domNode, eventCenter } = muya;
     let linkTimer: ReturnType<typeof setTimeout> | undefined;
+    let press: PointerEvent | null = null;
+    let suppressClick = false;
     const cancelLink = () => clearTimeout(linkTimer);
+    const cancelPress = () => {
+        cancelLink();
+        press = null;
+        suppressClick = true;
+    };
     const attach = (type: string, handler: EventListener) => {
         eventCenter.attachDOMEvent(domNode, type, (event) => {
             if (muya.isReadOnly)
@@ -48,23 +55,48 @@ export function attachReadingEvents(muya: Muya): () => void {
         event.preventDefault();
         event.stopImmediatePropagation();
         cancelLink();
+        const data = getLinkInfo(link) ?? { href: link.getAttribute('href') };
+        if (!data.href)
+            return;
         const followLink = () => {
-            if (muya.isReadOnly && domNode.isConnected && domNode.contains(link)) {
-                eventCenter.emit('format-click', {
-                    event,
-                    formatType: 'link',
-                    data: getLinkInfo(link) ?? { href: link.getAttribute('href') },
-                });
+            if (muya.isReadOnly && domNode.isConnected && domNode.contains(link)
+                && link.getAttribute('href') === data.href && document.getSelection()?.isCollapsed !== false) {
+                eventCenter.emit('format-click', { event, formatType: 'link', data });
             }
         };
-        if (event instanceof KeyboardEvent)
-            followLink();
-        else if (event instanceof MouseEvent && event.detail <= 1 && document.getSelection()?.isCollapsed !== false)
+        if (event instanceof KeyboardEvent) {
+            if (!event.repeat)
+                followLink();
+        }
+        else if (event instanceof MouseEvent && event.button === 0 && event.detail <= 1
+            && (!suppressClick || !event.detail) && document.getSelection()?.isCollapsed !== false) {
             linkTimer = setTimeout(followLink, 300);
+        }
     };
 
     for (const type of ['beforeinput', 'paste', 'cut', 'drop', 'dragover'])
         attach(type, blockMutation);
+    // A follow-up gesture may start outside the editor before the single-tap delay ends.
+    eventCenter.attachDOMEvent(document, 'pointerdown', cancelLink, true);
+    eventCenter.attachDOMEvent(document, 'scroll', (event) => {
+        if (event.target instanceof Node && event.target.contains(domNode))
+            cancelLink();
+    }, true);
+    attach('pointerdown', (event) => {
+        suppressClick = false;
+        press = event as PointerEvent;
+    });
+    attach('pointermove', (event) => {
+        const { clientX, clientY } = event as PointerEvent;
+        if (press && Math.hypot(clientX - press.clientX, clientY - press.clientY) > 8)
+            cancelPress();
+    });
+    attach('pointerup', (event) => {
+        if (press && event.timeStamp - press.timeStamp >= 500)
+            cancelPress();
+        press = null;
+    });
+    attach('pointercancel', cancelPress);
     attach('click', activate);
     attach('dblclick', cancelLink);
     attach('keydown', (event) => {
@@ -79,6 +111,7 @@ export function attachReadingEvents(muya: Muya): () => void {
         }
     });
     attach('contextmenu', (event) => {
+        cancelPress();
         if (!eventCenter.hasListeners('reading-context-menu') || !(event.target instanceof Element))
             return;
         const link = event.target.closest<HTMLElement>(`${LINK_SELECTOR}, a[href]`);
