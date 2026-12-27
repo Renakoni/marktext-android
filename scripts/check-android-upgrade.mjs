@@ -117,29 +117,39 @@ async function testUpgrade() {
   const fixtures = { ...metadata, drafts: JSON.stringify(originals) }
   stage = 'install v0.2.1'
   adb('install', previous)
+  stage = 'install upgrade test runner'
+  assert.equal(run('apkanalyzer', 'manifest', 'application-id', instrumentation), pkg + '.test')
+  adb('install', '-t', instrumentation)
+  function instrument(phase, ...args) {
+    stage = 'instrumentation / ' + phase
+    const result = shell('am', 'instrument', '-w',
+      '-e', 'class', 'io.github.renakoni.marktextandroid.WebViewUpgradeInstrumentationTest',
+      '-e', 'upgradePhase', phase, ...args,
+      pkg + '.test/androidx.test.runner.AndroidJUnitRunner')
+    assert.ok(result.includes('OK (1 test)'))
+    console.log('Passed', phase, 'on API', api)
+    return result
+  }
+  function replace() {
+    instrument('takeGrant')
+    stage = 'replace APK'
+    adb('install', '-r', apk)
+  }
   if (api < 35) {
-    stage = 'install WebView test runner'
-    assert.equal(run('apkanalyzer', 'manifest', 'application-id', instrumentation), pkg + '.test')
-    adb('install', '-t', instrumentation)
     const payload = Buffer.from(JSON.stringify(fixtures)).toString('base64')
     function checkStorage(phase) {
-      stage = phase + ' factory WebView storage'
-      const result = shell('am', 'instrument', '-w',
-        '-e', 'class', 'io.github.renakoni.marktextandroid.WebViewUpgradeInstrumentationTest',
-        '-e', 'upgradeFixture', payload, '-e', 'phase', phase,
-        pkg + '.test/androidx.test.runner.AndroidJUnitRunner')
+      const result = instrument(phase, '-e', 'upgradeFixture', payload)
       const version = result.match(/WebView Chromium (\d+)/)
       assert.ok(version)
       console.log('API', api, phase, 'WebView Chromium', version[1])
-      assert.ok(result.includes('OK (1 test)'))
       return Number(version[1])
     }
     const chrome = checkStorage('seed')
     if (chrome < 111) {
       assert.equal(checkStorage('reopen'), chrome)
-      stage = 'replace APK on factory WebView'
-      adb('install', '-r', apk)
+      replace()
       assert.equal(checkStorage('verify'), chrome)
+      instrument('readGrant')
       console.log('Both static update pages retained', originals.length, 'drafts and metadata. Editor requires a newer WebView.')
       return
     }
@@ -178,8 +188,7 @@ async function testUpgrade() {
     assert.deepEqual(JSON.parse(await readDraftsKey(old)), originals)
     await stop()
 
-    stage = 'replace APK'
-    adb('install', '-r', apk)
+    replace()
     stage = 'launch upgraded APK'
     const upgraded = await launch()
     stage = 'verify all old records'
@@ -263,6 +272,9 @@ async function testUpgrade() {
     await reopened.getByRole('button', { name: /Route notes/ }).first().click()
     assert.equal((await reopened.getByTestId('source-mode-editor').inputValue()).trimEnd(), committed)
     console.log('Cold start restored the acknowledged edit and retained the untouched records')
+    await stop()
+    instrument('readGrant')
+    if (api >= 28) instrument('noWebView')
   } finally {
     await Promise.all(devices.map(device => device.close()))
   }
