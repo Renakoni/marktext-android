@@ -783,6 +783,11 @@ textarea::placeholder {
   background: var(--surface);
 }
 
+.top-bar:not(.search-bar) {
+  container: document-bar / inline-size;
+  font-size: var(--ui-title-size);
+}
+
 /* A save error can wrap between pointerdown and click when the editor blurs. */
 .top-bar:not(.search-bar) > :is(.nav-button, .editor-actions) {
   align-self: start;
@@ -1103,6 +1108,28 @@ textarea::placeholder {
 .document-meta .mode-label {
   color: var(--accent-strong);
   font-weight: 600;
+}
+
+/* WebView text zoom scales line boxes but not em lengths. Use a stable row
+   for the status so changing its text never moves the document underneath. */
+@container document-bar (width < 9lh) {
+  .document-heading {
+    display: contents;
+  }
+
+  .document-heading h1,
+  .document-heading button {
+    grid-area: 1 / 2 / 2 / 3;
+    min-width: 0;
+    min-height: var(--touch-target);
+  }
+
+  .document-meta {
+    grid-area: 2 / 1 / auto / -1;
+    justify-content: center;
+    min-width: 0;
+    margin: 0;
+  }
 }
 
 .workspace-notice {
