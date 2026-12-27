@@ -163,8 +163,7 @@
   transform: translate(-50%, -50%);
 }
 
-.mu-editor .mu-container :is(.mu-gray, .mu-link-in-bracket),
-.mu-editor .mu-code .token.comment {
+.mu-editor .mu-container :is(.mu-gray, .mu-link-in-bracket) {
   color: var(--editor-note-color);
 }
 

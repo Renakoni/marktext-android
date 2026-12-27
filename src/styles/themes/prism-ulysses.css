@@ -11,7 +11,7 @@
 [data-theme='ulysses'] .token.prolog,
 [data-theme='ulysses'] .token.doctype,
 [data-theme='ulysses'] .token.cdata {
-  color: #999999;
+  color: var(--editor-note-color);
 }
 
 [data-theme='ulysses'] .token.punctuation {
@@ -22,12 +22,12 @@
 [data-theme='ulysses'] .token.tag,
 [data-theme='ulysses'] .token.constant,
 [data-theme='ulysses'] .token.symbol {
-  color: #c75991;
+  color: #a54a78;
 }
 
 [data-theme='ulysses'] .token.boolean,
 [data-theme='ulysses'] .token.number {
-  color: #7a70ba;
+  color: #6a61a2;
 }
 
 [data-theme='ulysses'] .token.selector,
@@ -35,16 +35,16 @@
 [data-theme='ulysses'] .token.string,
 [data-theme='ulysses'] .token.char,
 [data-theme='ulysses'] .token.builtin {
-  color: #1a9f7f;
+  color: #14775f;
 }
 
 [data-theme='ulysses'] .token.inserted {
-  color: #1a9f7f;
+  color: #126e58;
   background: rgba(26, 159, 127, 0.12);
 }
 
 [data-theme='ulysses'] .token.deleted {
-  color: #c75991;
+  color: #97446e;
   background: rgba(199, 89, 145, 0.12);
 }
 
@@ -53,22 +53,22 @@
 [data-theme='ulysses'] .token.url,
 [data-theme='ulysses'] .language-css .token.string,
 [data-theme='ulysses'] .style .token.string {
-  color: #708090;
+  color: #5d6a78;
 }
 
 [data-theme='ulysses'] .token.atrule,
 [data-theme='ulysses'] .token.attr-value,
 [data-theme='ulysses'] .token.function,
 [data-theme='ulysses'] .token.class-name {
-  color: #d16a3d;
+  color: #a35330;
 }
 
 [data-theme='ulysses'] .token.keyword {
-  color: #0c8bba;
+  color: #0a7299;
 }
 
 [data-theme='ulysses'] .token.regex,
 [data-theme='ulysses'] .token.important,
 [data-theme='ulysses'] .token.variable {
-  color: #c75991;
+  color: #a54a78;
 }

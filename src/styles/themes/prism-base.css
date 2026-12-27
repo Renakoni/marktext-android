@@ -1,0 +1,56 @@
+/* Shared by Graphite, Classic Light and Sea Glass. A theme's Prism
+   stylesheet follows this one and takes precedence at equal specificity. */
+.mu-code .token.comment,
+.mu-code .token.prolog,
+.mu-code .token.doctype,
+.mu-code .token.cdata,
+.mu-code .token.punctuation {
+  color: var(--editor-note-color);
+}
+
+.mu-code .token.property,
+.mu-code .token.tag,
+.mu-code .token.boolean,
+.mu-code .token.number,
+.mu-code .token.constant,
+.mu-code .token.symbol {
+  color: #962457;
+}
+
+.mu-code .token.selector,
+.mu-code .token.attr-name,
+.mu-code .token.string,
+.mu-code .token.char,
+.mu-code .token.builtin {
+  color: #436713;
+}
+
+.mu-code .token.inserted {
+  color: #216338;
+  background: rgba(30, 123, 66, 0.1);
+}
+
+.mu-code .token.deleted {
+  color: #973042;
+  background: rgba(160, 36, 51, 0.08);
+}
+
+.mu-code .token.operator,
+.mu-code .token.entity,
+.mu-code .token.url,
+.mu-code .token.regex,
+.mu-code .token.important,
+.mu-code .token.variable {
+  color: #875311;
+}
+
+.mu-code .token.atrule,
+.mu-code .token.attr-value,
+.mu-code .token.keyword {
+  color: #096489;
+}
+
+.mu-code .token.function,
+.mu-code .token.class-name {
+  color: #a03255;
+}
