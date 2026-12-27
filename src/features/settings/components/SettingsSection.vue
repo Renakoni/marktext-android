@@ -16,6 +16,7 @@ defineProps<{
 <style scoped>
 .settings-section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 7px;
 }
 
@@ -24,8 +25,9 @@ defineProps<{
   width: 100%;
   margin: 0 auto;
   padding: 0 22px;
-  color: var(--text-faint);
-  font-size: 11px;
+  color: var(--text-muted);
+  font-size: var(--ui-status-size);
+  overflow-wrap: anywhere;
   line-height: 1.2;
   font-weight: 600;
   letter-spacing: 0.08em;

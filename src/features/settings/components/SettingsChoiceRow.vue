@@ -126,7 +126,7 @@ onBeforeUnmount(() => {
 
 .settings-choice-label {
   min-width: 0;
-  font-size: 15px;
+  font-size: var(--ui-title-size);
   font-weight: 500;
   line-height: 1.35;
   letter-spacing: -0.006em;
@@ -153,18 +153,23 @@ onBeforeUnmount(() => {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.settings-choice-options.is-stacked .settings-choice-option {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .settings-choice-option {
   flex: 1 0 auto;
   min-width: 72px;
   max-width: 100%;
-  min-height: 36px;
-  padding: 0 10px;
+  min-height: 44px;
+  padding: 6px 10px;
   border: 0;
   border-radius: 8px;
   background: transparent;
   color: var(--text-muted);
   font: inherit;
-  font-size: 13.5px;
+  font-size: 0.875rem;
   font-weight: 500;
   letter-spacing: -0.004em;
   overflow: hidden;

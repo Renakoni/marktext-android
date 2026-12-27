@@ -31,7 +31,7 @@ export interface SettingsHomeSection {
 
 export const SETTINGS_HOME_SECTIONS = [
   {
-    titleKey: 'settings.display',
+    titleKey: 'settings.writingFiles',
     items: [
       {
         id: SETTINGS_PAGES.APPEARANCE,
@@ -39,34 +39,12 @@ export const SETTINGS_HOME_SECTIONS = [
         valueKey: 'settings.entry.appearance',
         testId: 'settings-entry-appearance',
       },
-    ],
-  },
-  {
-    titleKey: 'settings.editor',
-    items: [
       {
         id: SETTINGS_PAGES.EDITING,
         labelKey: 'settings.editing',
         valueKey: 'settings.entry.editing',
         testId: 'settings-entry-editing',
       },
-      {
-        id: SETTINGS_PAGES.SELECTION_TOOLBAR,
-        labelKey: 'settings.section.selectionToolbar',
-        valueKey: 'settings.section.selectionToolbar',
-        testId: 'settings-entry-selection-toolbar',
-      },
-      {
-        id: SETTINGS_PAGES.TOOLBAR,
-        labelKey: 'settings.section.mobileToolbar',
-        valueKey: 'settings.section.mobileToolbar',
-        testId: 'settings-entry-toolbar',
-      },
-    ],
-  },
-  {
-    titleKey: 'settings.files',
-    items: [
       {
         id: SETTINGS_PAGES.DOCUMENTS,
         labelKey: 'settings.documents',
@@ -78,6 +56,23 @@ export const SETTINGS_HOME_SECTIONS = [
         labelKey: 'settings.imagesSharing',
         valueKey: 'settings.entry.imagesSharing',
         testId: 'settings-entry-images-sharing',
+      },
+    ],
+  },
+  {
+    titleKey: 'settings.editor',
+    items: [
+      {
+        id: SETTINGS_PAGES.SELECTION_TOOLBAR,
+        labelKey: 'settings.section.selectionToolbar',
+        valueKey: 'settings.section.selectionToolbar',
+        testId: 'settings-entry-selection-toolbar',
+      },
+      {
+        id: SETTINGS_PAGES.TOOLBAR,
+        labelKey: 'settings.section.mobileToolbar',
+        valueKey: 'settings.section.mobileToolbar',
+        testId: 'settings-entry-toolbar',
       },
     ],
   },

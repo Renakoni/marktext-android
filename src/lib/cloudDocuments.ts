@@ -41,6 +41,14 @@ export interface CloudDocumentWriteResult {
   lastModified: string
 }
 
+export interface CloudRenameTarget {
+  provider: CloudProviderId
+  accountSession: string
+  fileId: string
+  displayName: string
+  eTag: string
+}
+
 /** Root creation needs sign-in only. The other modes invoke Google's picker. */
 export type CloudPickMode = 'document' | 'folder' | 'root'
 
@@ -90,6 +98,18 @@ interface CloudDocumentsPlugin {
     onlyWaiting: boolean
   }): Promise<{ canceled: boolean }>
   disconnectCloudAccount(options: { provider: CloudProviderId; accountSession: string }): Promise<void>
+  getCloudRenameTarget(options: {
+    provider: CloudProviderId
+    accountSession: string
+    fileId: string
+  }): Promise<Omit<CloudRenameTarget, 'provider'>>
+  renameCloudDocument(options: {
+    provider: CloudProviderId
+    accountSession: string
+    fileId: string
+    eTag: string
+    newName: string
+  }): Promise<Omit<CloudRenameTarget, 'provider'>>
   listCloudFolder(options: {
     provider: CloudProviderId
     accountSession: string
@@ -162,6 +182,27 @@ export async function cancelCloudAuth(provider: CloudProviderId, requestId: stri
 
 export async function disconnectCloudAccount(provider: CloudProviderId, accountSession: string) {
   return wrapCloudErrors(() => CloudDocuments.disconnectCloudAccount({ provider, accountSession }))
+}
+
+export async function getCloudRenameTarget(provider: CloudProviderId, fileId: string) {
+  if (provider === 'webdav' || !isCloudDocumentAccessAvailable()) return null
+  const { accountSession, connected, available } = await getCloudAccountState(provider)
+  if (!available) return null
+  if (!connected || !accountSession) {
+    throw new AndroidDocumentError('CLOUD_NOT_CONNECTED', 'Sign in to rename this file')
+  }
+  const item = await wrapCloudErrors(() =>
+    CloudDocuments.getCloudRenameTarget({ provider, fileId, accountSession }),
+  )
+  if (item.fileId !== fileId || item.accountSession !== accountSession || !item.eTag) return null
+  return { ...item, provider }
+}
+
+export async function renameCloudDocument(target: CloudRenameTarget, newName: string) {
+  const { provider, accountSession, fileId, eTag } = target
+  return wrapCloudErrors(() =>
+    CloudDocuments.renameCloudDocument({ provider, accountSession, fileId, eTag, newName }),
+  )
 }
 
 export async function listCloudFolder(provider: CloudProviderId, accountSession: string, folderId?: string) {

@@ -12,9 +12,12 @@ export const de = {
   'home.earlier': 'Älter',
   'home.emptyTitle': 'Keine zuletzt verwendeten Markdown-Dateien',
   'home.emptyBody': 'Lege einen lokalen Entwurf an oder öffne eine Markdown-Datei von deinem Gerät.',
+  'home.hiddenTitle': 'Durch Dokumenteinstellungen ausgeblendet',
+  'home.hiddenBody': 'Aktiviere Entwürfe unter Einstellungen → Dokumente, um sie hier zu sehen.',
   'home.showAllDocuments': '{count} weitere anzeigen',
   'home.documentsRevealed': '{count} weitere Dokumente werden angezeigt',
   'home.source.localDraft': 'Lokaler Entwurf',
+  'home.source.recoveryCopy': 'Lokale Wiederherstellungskopie',
   'home.source.markdownDocument': 'Markdown-Dokument',
   'home.wordCount.one': '{count} Wort',
   'home.wordCount.other': '{count} Wörter',
@@ -26,16 +29,15 @@ export const de = {
   'home.selection.pin': 'Anheften',
   'home.selection.unpin': 'Lösen',
   'home.selection.delete': 'Löschen',
+  'home.selection.remove': 'Aus „Zuletzt verwendet“ entfernen',
   'home.selection.menu': 'Weitere Aktionen',
   'home.selection.share': 'Teilen',
   'home.selection.rename': 'Umbenennen',
   'home.delete.title.one': 'Dieses Dokument löschen?',
   'home.delete.title.other': '{count} Dokumente löschen?',
   'home.delete.drafts': 'Lokale Entwürfe werden endgültig gelöscht.',
-  'home.delete.androidDocuments':
-    'Nur aus dieser Liste entfernt. Die Dateien auf deinem Gerät bleiben erhalten.',
-  'home.delete.mixed':
-    'Lokale Entwürfe werden endgültig gelöscht. Dateien auf deinem Gerät werden nur aus dieser Liste entfernt.',
+  'home.delete.androidDocuments': 'Originaldateien auf dem Gerät oder in der Cloud bleiben erhalten.',
+  'home.delete.mixed': 'Entwürfe löschen und Einträge entfernen',
   'home.delete.confirm': 'Löschen',
   'home.rename.title': 'Umbenennen',
   'home.rename.label': 'Name',
@@ -279,6 +281,22 @@ export const de = {
   'android.message.renameUnsupported':
     'Der Speicherort dieser Datei unterstützt kein Umbenennen.',
   'android.message.renameFailed': 'Diese Markdown-Datei konnte nicht umbenannt werden.',
+  'cloud.message.signIn':
+    'Melde dich erneut bei deinem Cloud-Konto an. Speichere bei ungesicherten Änderungen zuerst eine Kopie.',
+  'cloud.message.accountChanged':
+    'Das Cloud-Konto hat sich geändert. Speichere eine Kopie oder öffne die Datei erneut mit dem ursprünglichen Konto.',
+  'cloud.message.permission':
+    'Du hast keinen Zugriff mehr auf diese Datei. Prüfe die Berechtigungen oder speichere eine Kopie an einem anderen Ort.',
+  'cloud.message.conflict':
+    'Das Dokument wurde in der Cloud geändert. Speichere eine Kopie, bevor du die aktuelle Version erneut öffnest.',
+  'cloud.message.versionMissing':
+    'Die Cloud-Version ließ sich nicht prüfen. Speichere eine Kopie, bevor du das Dokument erneut öffnest.',
+  'cloud.message.notFound':
+    'Das Dokument wurde verschoben oder gelöscht. Suche es in der Cloud oder stelle es dort wieder her.',
+  'cloud.message.network':
+    'Der Cloud-Speicher ist nicht erreichbar. Prüfe die Verbindung und versuche es erneut.',
+  'cloud.message.nameExists':
+    'Ein Dokument mit diesem Namen ist bereits vorhanden. Wähle einen anderen Namen.',
   'android.message.readFailed': 'Diese Markdown-Datei konnte nicht gelesen werden.',
   'android.message.readOnly': 'Diese Datei ist schreibgeschützt.',
   'android.message.saveFailed': 'Diese Markdown-Datei konnte nicht gespeichert werden.',
@@ -296,6 +314,7 @@ export const de = {
 
   'settings.title': 'Einstellungen',
   'settings.display': 'Anzeige',
+  'settings.writingFiles': 'Schreiben und Dateien',
   'settings.editor': 'Editor',
   'settings.files': 'Dateien',
   'settings.more': 'Mehr',
@@ -309,15 +328,19 @@ export const de = {
   'settings.advanced': 'Erweitert',
   'settings.about': 'Über',
   'settings.back': 'Zurück zu den Einstellungen',
-  'settings.entry.appearance': 'Design, Sprache, Text',
-  'settings.entry.editing': 'Paare, Eingabehilfen, Code, Markdown',
+  'settings.entry.appearance': 'Schriftgröße, Design und Sprache',
+  'settings.entry.editing': 'Tastatur, Eingabe und Markdown',
   'settings.entry.code': 'Blöcke, Umbruch, Code-Schrift',
   'settings.entry.markdown': 'Listen, Erweiterungen, HTML',
-  'settings.entry.documents': 'Entwürfe, Speichern, Start, Zuletzt verwendet',
+  'settings.entry.documents': 'Entwürfe, Wiederherstellung und automatisches Speichern',
   'settings.entry.imagesSharing': 'Import, Teilen',
   'settings.entry.spelling': 'Prüfung, Sprache, Markierungen',
   'settings.entry.advanced': 'Dateien, Diagnose, Wartung',
   'settings.entry.about': 'Version, Updates, GitHub',
+  'settings.compatibility': 'Ein unbekannter Wert wird mit der gezeigten Voreinstellung angezeigt. Der gespeicherte Wert bleibt bis zur Änderung erhalten.',
+  'settings.preview.label': 'Beispieldokument',
+  'settings.preview.title': 'Morgenspaziergang',
+  'settings.preview.body': 'Am Fluss fällt Licht auf die Spitzen der Schilfhalme.',
 
   'settings.section.language': 'Sprache',
   'settings.section.theme': 'Design',

@@ -1,7 +1,10 @@
 import type { Ref } from 'vue'
 import type { DocumentSelection } from './useDocumentSelection'
 import { getAndroidRecoveryDraftId } from '../android-documents/androidRecoveryDrafts'
-import { renameAndroidRecentDocumentWorkflow } from '../android-documents/renameRecentDocumentWorkflow'
+import {
+  renameAndroidRecentDocumentWorkflow,
+  type ReadDocumentForRename,
+} from '../android-documents/renameRecentDocumentWorkflow'
 import { shareRecentDocumentsWorkflow } from '../android-documents/shareRecentDocumentsWorkflow'
 import type { ImageSharingSettings } from '../android-documents/imageSharingSettings'
 import type { MarkdownSaveSettings } from '../settings/advancedSettings'
@@ -11,7 +14,8 @@ import type {
   AndroidShareResult,
   RenamedAndroidDocument,
 } from '../../lib/androidDocuments'
-import { createUntitledDocument, type MarkdownDocumentState } from '../../lib/documentState'
+import type { CloudRenameTarget } from '../../lib/cloudDocuments'
+import { createUntitledDocument, getDocumentTitle, type MarkdownDocumentState } from '../../lib/documentState'
 import { removeLocalDraft, renameLocalDraft, type LocalDraftRecord } from '../../lib/localDrafts'
 import type { DraftChange } from '../local-drafts/draftCommitQueue'
 import {
@@ -41,9 +45,10 @@ export interface HomeDocumentActionsOptions {
   persistPinnedDocuments: (records: PinnedDocumentRecord[]) => void
   // Open editor session state: deletes and renames must not desync it.
   documentState: Ref<MarkdownDocumentState>
+  getSessionId: () => symbol | null
   currentAndroidDocumentCanWrite: Ref<boolean>
   // Native adapters (settings-wrapped where the platform call needs them).
-  readAndroidMarkdownDocument: (sourceUri: string) => Promise<{ markdown: string }>
+  readAndroidMarkdownDocument: ReadDocumentForRename
   shareAndroidMarkdownDocument: (
     markdown: string,
     suggestedName: string,
@@ -69,7 +74,7 @@ export interface HomeDocumentActions {
   pinSelectedDocuments(): void
   deleteSelectedDocuments(): Promise<void>
   shareSelectedDocuments(): Promise<void>
-  renameSelectedDocument(id: string, name: string): Promise<void>
+  renameSelectedDocument(id: string, name: string, cloudTarget?: CloudRenameTarget | null): Promise<void>
 }
 
 /**
@@ -78,6 +83,8 @@ export interface HomeDocumentActions {
  * shapes and the share/rename workflows are reused unchanged.
  */
 export function createHomeDocumentActions(options: HomeDocumentActionsOptions): HomeDocumentActions {
+  const pendingCloudRenames = new Set<string>()
+
   function getSelectedDocumentRecords() {
     const selectedIds = options.selection.selectedIds.value
     return options.documentItems.value.filter(record => selectedIds.has(record.id))
@@ -175,7 +182,7 @@ export function createHomeDocumentActions(options: HomeDocumentActionsOptions): 
     options.selection.clear()
   }
 
-  async function renameSelectedDocument(id: string, name: string) {
+  async function renameSelectedDocument(id: string, name: string, cloudTarget?: CloudRenameTarget | null) {
     const record = options.documentItems.value.find(item => item.id === id)
     if (!record) {
       options.appLogger.warn('rename target not found', { id })
@@ -195,15 +202,29 @@ export function createHomeDocumentActions(options: HomeDocumentActionsOptions): 
     }
 
     if (!options.canChangeDocumentIndexes(true)) return
+    const session = options.getSessionId()
+    const selection = options.selection.selectedIds.value
+    const recent = options.androidRecentDocuments.value.find(item => item.id === id)
+    // A new selection or a reopen of the same URI has different ownership.
+    const isCurrent = () => !cloudTarget || (
+      session === options.getSessionId() && selection === options.selection.selectedIds.value
+      && selection.size === 1 && selection.has(id) && !!recent
+      && options.androidRecentDocuments.value.includes(recent) && options.canChangeDocumentIndexes(true)
+    )
+    if (!isCurrent() || pendingCloudRenames.has(id)) return
+    if (cloudTarget) pendingCloudRenames.add(id)
     const result = await renameAndroidRecentDocumentWorkflow({
       record,
       newName: name,
+      cloudTarget,
+      isCurrent,
       readAndroidMarkdownDocument: options.readAndroidMarkdownDocument,
       renameAndroidMarkdownDocument: options.renameAndroidMarkdownDocument,
       getAndroidDocumentUserMessage: options.getAndroidDocumentUserMessage,
       logger: options.documentLogger,
-    })
+    }).finally(() => pendingCloudRenames.delete(id))
 
+    if (result.kind === 'superseded' || !isCurrent()) return
     if (result.kind === 'failed') {
       options.homeNotice.value = result.status
       return
@@ -269,6 +290,7 @@ export function createHomeDocumentActions(options: HomeDocumentActionsOptions): 
         id: result.updatedRecord.id,
         sourceUri: result.updatedRecord.sourceUri,
         displayName: result.updatedRecord.displayName,
+        title: getDocumentTitle(options.documentState.value.markdown, result.updatedRecord.displayName),
       }
     }
 

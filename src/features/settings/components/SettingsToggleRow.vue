@@ -58,7 +58,7 @@ defineEmits<{
 
 .settings-toggle-label {
   min-width: 0;
-  font-size: 15px;
+  font-size: var(--ui-title-size);
   font-weight: 500;
   line-height: 1.35;
   letter-spacing: -0.006em;
