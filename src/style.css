@@ -171,9 +171,7 @@ textarea {
   font-weight: 500;
   letter-spacing: -0.006em;
   touch-action: manipulation;
-  transition:
-    background-color var(--dur-standard) var(--ease-out),
-    transform var(--dur-standard) var(--ease-out);
+  transition: background-color var(--dur-standard) var(--ease-out);
 }
 
 .home-open-button svg {
@@ -188,7 +186,6 @@ textarea {
 
 .home-open-button:active {
   background: var(--press);
-  transform: scale(0.97);
   transition-duration: 0ms;
 }
 
@@ -213,8 +210,7 @@ textarea {
   touch-action: manipulation;
   transition:
     background-color var(--dur-standard) var(--ease-out),
-    box-shadow var(--dur-standard) var(--ease-out),
-    transform var(--dur-standard) var(--ease-out);
+    box-shadow var(--dur-standard) var(--ease-out);
 }
 
 .home-new-button svg {
@@ -233,7 +229,6 @@ textarea {
      dark-theme values sink the --on-accent glyph below 3:1). */
   background: var(--accent-hover);
   box-shadow: none;
-  transform: scale(0.94);
   transition-duration: 0ms;
 }
 
@@ -327,14 +322,11 @@ textarea {
   text-align: left;
   font: inherit;
   touch-action: manipulation;
-  transition:
-    background-color var(--dur-standard) var(--ease-out),
-    transform var(--dur-standard) var(--ease-out);
+  transition: background-color var(--dur-standard) var(--ease-out);
 }
 
 .continue-card:active {
   background: var(--press);
-  transform: scale(0.99);
   transition-duration: 0ms;
 }
 
@@ -570,9 +562,7 @@ textarea {
   color: var(--text);
   font: inherit;
   touch-action: manipulation;
-  transition:
-    background-color var(--dur-standard) var(--ease-out),
-    transform var(--dur-standard) var(--ease-out);
+  transition: background-color var(--dur-standard) var(--ease-out);
 }
 
 .selection-icon-button svg {
@@ -587,7 +577,6 @@ textarea {
 
 .selection-icon-button:active {
   background: var(--press);
-  transform: scale(0.92);
   transition-duration: 0ms;
 }
 
@@ -811,8 +800,7 @@ textarea {
   touch-action: manipulation;
   transition:
     background-color var(--dur-standard) var(--ease-out),
-    color var(--dur-standard) var(--ease-out),
-    transform var(--dur-standard) var(--ease-out);
+    color var(--dur-standard) var(--ease-out);
 }
 
 .nav-button svg,
@@ -834,7 +822,6 @@ textarea {
 .icon-button:active {
   background: var(--press);
   color: var(--text);
-  transform: scale(0.92);
   transition-duration: 0ms;
 }
 

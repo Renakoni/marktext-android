@@ -109,6 +109,17 @@ test('the editor title, toolbar and outline have reachable, distinct targets', a
   await checkTargets(outline.locator('button:visible'))
 })
 
+test('pressing near the edge keeps the full action under the pointer', async ({ page }) => {
+  await newBlankDocument(page)
+  const search = page.getByTestId('search-open-button')
+  const box = (await search.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + 1)
+  await page.mouse.down()
+  expect((await search.boundingBox())!.height).toBeGreaterThanOrEqual(48)
+  await page.mouse.up()
+  await expect(page.getByTestId('search-input')).toBeFocused()
+})
+
 test('wrapping keyboard focus keeps the active action visible in a short window', async ({ page }) => {
   await page.setViewportSize({ width: 420, height: 260 })
   await installAndroidAppMock(page)
