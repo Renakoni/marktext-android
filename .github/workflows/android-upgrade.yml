@@ -38,12 +38,29 @@ jobs:
           java-version: "21"
           cache: gradle
 
+      - name: Prepare one disposable debug identity for both Gradle versions
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/upgrade.p12" -storetype PKCS12 \
+            -storepass android -keypass android -alias androiddebugkey -keyalg RSA \
+            -keysize 2048 -validity 2 -dname "CN=Android Debug,O=Android,C=US"
+          cat > "$RUNNER_TEMP/upgrade.gradle" <<'GRADLE'
+
+          android.signingConfigs.debug {
+              storeFile = file(System.getenv("RUNNER_TEMP") + "/upgrade.p12")
+              storeType = "PKCS12"
+              storePassword = "android"
+              keyAlias = "androiddebugkey"
+              keyPassword = "android"
+          }
+          GRADLE
+
       - name: Build candidate
         run: |
           git rev-parse HEAD
           pnpm android:sync
           # Until the next release bump, exercise a strictly increasing code in this CI checkout.
           sed -i 's/^        versionCode 3$/        versionCode 4/' android/app/build.gradle
+          cat "$RUNNER_TEMP/upgrade.gradle" >> android/app/build.gradle
           chmod +x android/gradlew
           ./android/gradlew -p android :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
 
@@ -62,9 +79,32 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm exec vite build
           pnpm exec cap sync android
+          cat "$RUNNER_TEMP/upgrade.gradle" >> android/app/build.gradle
           printf '\ndistributionSha256Sum=ed1a8d686605fd7c23bdf62c7fc7add1c5b23b2bbc3721e661934ef4a4911d7c\n' >> android/gradle/wrapper/gradle-wrapper.properties
           chmod +x android/gradlew
           ./android/gradlew -p android :app:assembleDebug --no-daemon
+
+      - name: Compare debug signing identities across Gradle versions
+        run: |
+          set -o pipefail
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          certificate() {
+            "$signer" verify --print-certs "$1" \
+              | sed -n -E 's/^(Signer #[0-9]+|V[0-9.]+ Signer):? certificate SHA-256 digest: //p' \
+              | sort -u
+          }
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          current=$(certificate "$apk")
+          old=$(certificate "refs/previous/$apk")
+          tests=$(certificate android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk)
+          if [[ ! "$current" =~ ^[[:xdigit:]]{64}$ || ! "$old" =~ ^[[:xdigit:]]{64}$ ]]; then
+            echo "::error::Could not identify a single debug signing certificate per APK"
+            exit 1
+          fi
+          if [[ "$old" != "$current" || "$tests" != "$current" ]]; then
+            echo "::error::Debug APKs have different signing certificates"
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v7
         with:
@@ -82,7 +122,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: ["24", "25", "35", "37.0"]
+        api: ["26", "35", "37.0"]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

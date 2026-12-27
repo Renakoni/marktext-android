@@ -43,6 +43,17 @@ jobs:
       - name: Build debug APK
         run: ./android/gradlew -p android assembleDebug --no-daemon
 
+      - name: Verify experimental SDK levels and run R8 without signing
+        run: |
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          min=$("$analyzer" manifest min-sdk "$apk")
+          target=$("$analyzer" manifest target-sdk "$apk")
+          echo "APK minSdk=$min targetSdk=$target"
+          test "$min" = 26
+          test "$target" = 37
+          ./android/gradlew -p android :app:minifyReleaseWithR8 --no-daemon
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
         with:

@@ -7,6 +7,7 @@ import android.util.Log;
 import android.view.ActionMode;
 import android.view.Menu;
 import android.view.MenuItem;
+import androidx.activity.EdgeToEdge;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginHandle;
@@ -51,6 +52,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AndroidAppInfoPlugin.class);
         registerPlugin(AndroidSelectionPlugin.class);
         super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
 
         // Keep the splash up until the web layer has loaded, so the wait reads as
         // the icon holding rather than a blank frame while the bundle initializes.
