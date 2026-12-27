@@ -11,6 +11,7 @@ import type {
     Token,
 } from './types';
 import { isLengthEven } from '../utils';
+import { bareUrlSource, bareWebPrefix, cjkUrlBoundary } from '../utils/bareUrl';
 import { validEmoji } from '../utils/emoji';
 import { decodeCharacterReference } from '../utils/markdownEscape';
 import { BracketScanner } from './brackets';
@@ -391,7 +392,6 @@ function tryHtmlEscape(state: ILexState): boolean {
 // www/url autolink's extent to drop characters that are not part of the link.
 // The match is greedy (`\S+`), so these are applied after the regex, mirroring
 // cmark-gfm's `autolink_delim`:
-//   - a `<` ends the autolink;
 //   - trailing punctuation `?!.,:*_~` is excluded (interior is kept);
 //   - a trailing `)` is excluded when the link has more `)` than `(`, so an
 //     autolink can sit inside parentheses;
@@ -399,10 +399,7 @@ function tryHtmlEscape(state: ILexState): boolean {
 // The last three rules interleave and are applied repeatedly (e.g. `).`).
 function trimAutoLinkExtent(raw: string): string {
     let end = raw.length;
-
-    const lt = raw.indexOf('<');
-    if (lt !== -1)
-        end = lt;
+    let excessClosing: number | undefined;
 
     let changed = true;
     while (changed && end > 0) {
@@ -414,15 +411,17 @@ function trimAutoLinkExtent(raw: string): string {
             changed = true;
         }
         else if (c === ')') {
-            let opening = 0;
-            let closing = 0;
-            for (let i = 0; i < end; i++) {
-                if (raw[i] === '(')
-                    opening += 1;
-                else if (raw[i] === ')')
-                    closing += 1;
+            if (excessClosing === undefined) {
+                excessClosing = 0;
+                for (let i = 0; i < end; i++) {
+                    if (raw[i] === '(')
+                        excessClosing -= 1;
+                    else if (raw[i] === ')')
+                        excessClosing += 1;
+                }
             }
-            if (closing > opening) {
+            if (excessClosing > 0) {
+                excessClosing -= 1;
                 end -= 1;
                 changed = true;
             }
@@ -445,34 +444,23 @@ function tryAutoLinkExtension(state: ILexState): boolean {
     // Trying the email pattern at every character would rescan the rest of
     // a long word each time, even though only its start can form a link.
     const prev = state.context.source[state.pos - 1];
-    if (!state.top || (state.pos !== 0 && !/[* _~(]/.test(prev)))
+    if (!state.top)
+        return false;
+    if (state.pos !== 0 && !/[\s*_~(]/.test(prev)
+        && !(cjkUrlBoundary.includes(prev) && bareWebPrefix.test(state.src)))
         return false;
     // Avoid rescanning every suffix of a delimiter run as an email address.
     if (/[*_~]/.test(prev) && /[*_~]/.test(state.src[0]))
         return false;
 
-    const autoLinkExtTo = state.inlineRules.auto_link_extension.exec(state.src);
+    const autoLinkExtTo = state.inlineRules.auto_link_extension.exec(bareUrlSource(state.src));
     if (!autoLinkExtTo)
         return false;
 
-    let raw = autoLinkExtTo[0];
-    let www = autoLinkExtTo[1];
-    let url = autoLinkExtTo[2];
     const email = autoLinkExtTo[3];
-
-    // GFM §6.9: trim characters that are not part of a www/url autolink so the
-    // leftover renders as plain text instead (#2096). Email autolinks are
-    // unaffected (their extent is fixed by the domain regex).
-    if (!email) {
-        const trimmed = trimAutoLinkExtent(raw);
-        if (trimmed.length !== raw.length) {
-            raw = trimmed;
-            if (www)
-                www = trimmed;
-            if (url)
-                url = trimmed;
-        }
-    }
+    const raw = email || trimAutoLinkExtent(autoLinkExtTo[0]);
+    const www = autoLinkExtTo[1] && raw;
+    const url = autoLinkExtTo[2] && raw;
 
     pushPending(state);
     state.tokens.push({

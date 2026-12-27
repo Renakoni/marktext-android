@@ -136,6 +136,67 @@ describe('reading mode', () => {
         expect(context.mock.calls[0]?.[0].image).toBeUndefined();
     });
 
+    it('abandons a delayed tap after scrolling, selecting, changing targets or opening a menu', () => {
+        const muya = boot('[link](https://example.com)', true);
+        const link = muya.domNode.querySelector<HTMLElement>('[role="link"]')!;
+        const openLink = vi.fn();
+        muya.on('format-click', openLink);
+        const selection = document.getSelection()!;
+        vi.useFakeTimers();
+        try {
+            for (const container of [muya.domNode.parentElement!, link.parentElement!]) {
+                link.click();
+                container.dispatchEvent(new Event('scroll'));
+                vi.advanceTimersByTime(300);
+            }
+            link.click();
+            selection.selectAllChildren(link);
+            vi.advanceTimersByTime(300);
+            selection.removeAllRanges();
+            link.click();
+            link.setAttribute('href', 'https://other.test');
+            vi.advanceTimersByTime(300);
+            link.click();
+            link.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+            vi.advanceTimersByTime(300);
+            expect(openLink).not.toHaveBeenCalled();
+
+            link.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+            link.click();
+            vi.advanceTimersByTime(300);
+            expect(openLink).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+                data: expect.objectContaining({ href: 'https://other.test' }),
+            }));
+        }
+        finally {
+            selection.removeAllRanges();
+            vi.useRealTimers();
+        }
+    });
+
+    it('rejects the click following a drag or long press and ignores repeated Enter', () => {
+        const muya = boot('[link](https://example.com)', true);
+        const link = muya.domNode.querySelector<HTMLElement>('[role="link"]')!;
+        const openLink = vi.fn();
+        muya.on('format-click', openLink);
+        vi.useFakeTimers();
+        try {
+            for (const type of ['pointermove', 'pointercancel', 'contextmenu']) {
+                link.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+                link.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: 40 }));
+                link.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+                vi.advanceTimersByTime(300);
+            }
+            link.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, repeat: true }));
+            expect(openLink).not.toHaveBeenCalled();
+            link.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+            expect(openLink).toHaveBeenCalledTimes(1);
+        }
+        finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('detaches reading events and cancels pending link activation on destroy', () => {
         const muya = boot('[link](https://example.com)', true);
         const link = muya.domNode.querySelector<HTMLElement>('[role="link"]')!;

@@ -168,6 +168,8 @@ export const ko = {
   'editor.link.open': '링크 열기',
   'editor.link.copy': '링크 복사',
   'editor.link.copied': '복사됨',
+  'editor.link.openFailed': '링크를 열 수 없습니다',
+  'editor.link.copyFailed': '복사 실패',
   'editor.failure.title': '편집기를 불러오지 못했습니다',
   'editor.failure.retry': '다시 시도',
   'editor.failure.back': '파일 목록으로 돌아가기',

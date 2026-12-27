@@ -168,6 +168,8 @@ export const pt = {
   'editor.link.open': 'Abrir link',
   'editor.link.copy': 'Copiar link',
   'editor.link.copied': 'Copiado',
+  'editor.link.openFailed': 'Não foi possível abrir o link',
+  'editor.link.copyFailed': 'Falha ao copiar',
   'editor.failure.title': 'O editor não carregou',
   'editor.failure.retry': 'Tentar novamente',
   'editor.failure.back': 'Voltar aos arquivos',

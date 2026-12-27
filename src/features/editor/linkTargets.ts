@@ -54,8 +54,22 @@ export function getOpenableLinkTarget(href: string | null | undefined): string |
   }
 
   const scheme = match[1].toLowerCase()
-  if (!OPENABLE_LINK_SCHEMES.has(scheme)) {
+  if (!OPENABLE_LINK_SCHEMES.has(scheme) || trimmed === match[0] || /\p{Cc}/u.test(trimmed)) {
     return null
+  }
+
+  // The URL constructor repairs "https:notes.md" and extra slashes. Require
+  // an explicit authority first, then validate the host and port without
+  // rewriting the author's spelling or existing escapes.
+  if (scheme === 'http' || scheme === 'https') {
+    if (!/^https?:\/\/[^/\\?#\s]/i.test(trimmed)) {
+      return null
+    }
+    try {
+      new URL(trimmed)
+    } catch {
+      return null
+    }
   }
 
   return trimmed

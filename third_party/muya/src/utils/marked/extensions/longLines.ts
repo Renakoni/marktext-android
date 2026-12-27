@@ -1,5 +1,6 @@
 import type { MarkedOptions } from 'marked';
 import { Lexer } from 'marked';
+import { cjkUrlBoundary } from '../../bareUrl';
 
 // Marked 18.4.1 repeats an alternation per character in Setext headings
 // and link destinations. A single embedded image can exhaust V8's regexp
@@ -30,6 +31,15 @@ function byRun(rule: RegExp, ...classes: RegExp[]) {
 const link = byRun(inline.gfm.link, /[^ \t\n\x00-\x1f\\()]/, /[^\n<>\\]/);
 const blockSkip = byRun(inline.gfm.blockSkip, /[^\\\(\)]/);
 
+// Let the URL tokenizer see www. after the same punctuation as the editor.
+// Marked otherwise consumes the whole address as part of the preceding text.
+function withWwwBoundary(rule: RegExp) {
+    const source = rule.source.replace('[^\\s*_~(]', '[^\\s*_~(' + cjkUrlBoundary + ']');
+    return new RegExp(source, rule.flags);
+}
+const text = withWwwBoundary(inline.gfm.text);
+const breaksText = withWwwBoundary(inline.breaks.text);
+
 export function createLexer(options: MarkedOptions = {}) {
     const lexer = new Lexer(options);
     if (lexer.options.pedantic)
@@ -41,6 +51,6 @@ export function createLexer(options: MarkedOptions = {}) {
         return lexer;
     }
     rules.block = { ...rules.block, def, lheading, lheadingAfterDef };
-    rules.inline = { ...rules.inline, link, blockSkip };
+    rules.inline = { ...rules.inline, link, blockSkip, text: lexer.options.breaks ? breaksText : text };
     return lexer;
 }

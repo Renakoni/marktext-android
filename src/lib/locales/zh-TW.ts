@@ -168,6 +168,8 @@ export const zhTW = {
   'editor.link.open': '開啟連結',
   'editor.link.copy': '複製連結',
   'editor.link.copied': '已複製',
+  'editor.link.openFailed': '無法開啟連結',
+  'editor.link.copyFailed': '複製失敗',
   'editor.failure.title': '編輯器無法載入',
   'editor.failure.retry': '重試',
   'editor.failure.back': '返回文件清單',
