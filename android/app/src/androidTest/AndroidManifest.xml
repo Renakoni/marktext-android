@@ -13,6 +13,12 @@
             android:name="io.github.renakoni.marktextandroid.TestDocumentProvider"
             android:authorities="io.github.renakoni.marktextandroid.test.documents"
             android:exported="true"
-            android:grantUriPermissions="true" />
+            android:grantUriPermissions="true">
+            <!-- Android 7 skips creating a grant when the caller can already read
+                 the URI. Require an explicit grant for this picker fixture. -->
+            <path-permission
+                android:path="/linked.png"
+                android:readPermission="android.permission.MANAGE_DOCUMENTS" />
+        </provider>
     </application>
 </manifest>
