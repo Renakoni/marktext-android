@@ -685,6 +685,8 @@ export const es = {
   'cloudBrowser.completing': 'Finalizando el inicio de sesión…',
   'cloudBrowser.saveHere': 'Guardar aquí',
   'saveAs.title': 'Guardar como',
+  'saveAs.thisPhone': 'Elige una carpeta y un nombre de archivo',
+  'saveAs.cloudSignIn': 'Inicia sesión para guardar un documento',
   'saveAs.nameTitle': 'Nombre del documento',
   'saveAs.nameConfirm': 'Guardar',
   'saveAs.cancel': 'Cancelar',
@@ -695,5 +697,6 @@ export const es = {
   'cloudBrowser.disconnect': 'Cerrar sesión',
   'cloudBrowser.loading': 'Cargando…',
   'cloudBrowser.empty': 'No hay documentos Markdown aquí',
+  'cloudBrowser.emptySave': 'No hay subcarpetas. Puedes guardar aquí.',
   'cloudBrowser.retry': 'Reintentar',
 } satisfies Record<I18nKey, string>

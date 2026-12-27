@@ -679,6 +679,8 @@ export const en = {
   'cloudBrowser.completing': 'Finishing the sign-in…',
   'cloudBrowser.saveHere': 'Save here',
   'saveAs.title': 'Save as',
+  'saveAs.thisPhone': 'Choose a folder and file name',
+  'saveAs.cloudSignIn': 'Sign in to save a document',
   'saveAs.nameTitle': 'Document name',
   'saveAs.nameConfirm': 'Save',
   'saveAs.cancel': 'Cancel',
@@ -689,6 +691,7 @@ export const en = {
   'cloudBrowser.disconnect': 'Sign out',
   'cloudBrowser.loading': 'Loading…',
   'cloudBrowser.empty': 'No Markdown documents here',
+  'cloudBrowser.emptySave': 'No subfolders. You can save here.',
   'cloudBrowser.retry': 'Try again',
 }
 

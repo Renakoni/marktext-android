@@ -15,7 +15,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const modalRoot = ref<HTMLElement | null>(null)
-const { onModalKeydown } = useModalFocus({ root: modalRoot })
+const { onModalKeydown } = useModalFocus({ root: modalRoot, onEscape: () => emit('cancel') })
 const name = ref(props.suggestedName)
 const myDrive = ref(false)
 const nameInput = ref<HTMLInputElement | null>(null)
@@ -47,6 +47,7 @@ function confirm() {
   >
     <div class="draft-save-panel">
       <h2 id="cloud-name-title">{{ t('saveAs.nameTitle') }}</h2>
+      <p>{{ googleDrive ? 'Google Drive' : 'OneDrive' }}</p>
       <input
         ref="nameInput"
         v-model="name"
@@ -75,7 +76,7 @@ function confirm() {
           :disabled="name.trim().length === 0"
           @click="confirm"
         >
-          {{ t('saveAs.nameConfirm') }}
+          {{ t(myDrive ? 'saveAs.nameConfirm' : 'saveAs.chooseFolder') }}
         </button>
         <button type="button" data-testid="cloud-name-cancel" @click="emit('cancel')">
           {{ t('saveAs.cancel') }}
@@ -86,6 +87,12 @@ function confirm() {
 </template>
 
 <style scoped>
+.draft-save-panel {
+  max-height: 100%;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
 .drive-destination label {
   display: flex;
   align-items: center;
@@ -98,7 +105,7 @@ function confirm() {
   box-sizing: border-box;
   margin: 4px 0 12px;
   padding: 10px 12px;
-  font-size: 15px;
+  font-size: var(--ui-title-size);
   color: var(--text);
   background: var(--surface, transparent);
   border: 1px solid var(--border, currentColor);

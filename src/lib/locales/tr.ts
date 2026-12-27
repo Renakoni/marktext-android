@@ -685,6 +685,8 @@ export const tr = {
   'cloudBrowser.completing': 'Oturum açma tamamlanıyor…',
   'cloudBrowser.saveHere': 'Buraya kaydet',
   'saveAs.title': 'Farklı kaydet',
+  'saveAs.thisPhone': 'Klasör ve dosya adı seçin',
+  'saveAs.cloudSignIn': 'Belge kaydetmek için oturum açın',
   'saveAs.nameTitle': 'Belge adı',
   'saveAs.nameConfirm': 'Kaydet',
   'saveAs.cancel': 'İptal',
@@ -695,5 +697,6 @@ export const tr = {
   'cloudBrowser.disconnect': 'Oturumu kapat',
   'cloudBrowser.loading': 'Yükleniyor…',
   'cloudBrowser.empty': 'Burada Markdown belgesi yok',
+  'cloudBrowser.emptySave': 'Alt klasör yok. Buraya kaydedebilirsiniz.',
   'cloudBrowser.retry': 'Yeniden dene',
 } satisfies Record<I18nKey, string>
