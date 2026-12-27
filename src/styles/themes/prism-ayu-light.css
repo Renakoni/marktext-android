@@ -12,7 +12,7 @@
 [data-theme='ayu-light'] .token.prolog,
 [data-theme='ayu-light'] .token.doctype,
 [data-theme='ayu-light'] .token.cdata {
-  color: #abb0b6;
+  color: var(--editor-note-color);
 }
 
 [data-theme='ayu-light'] .token.punctuation {
@@ -23,12 +23,12 @@
 [data-theme='ayu-light'] .token.tag,
 [data-theme='ayu-light'] .token.constant,
 [data-theme='ayu-light'] .token.symbol {
-  color: #f07171;
+  color: #a84f4f;
 }
 
 [data-theme='ayu-light'] .token.boolean,
 [data-theme='ayu-light'] .token.number {
-  color: #a37acc;
+  color: #7c5d9b;
 }
 
 [data-theme='ayu-light'] .token.selector,
@@ -36,15 +36,17 @@
 [data-theme='ayu-light'] .token.string,
 [data-theme='ayu-light'] .token.char,
 [data-theme='ayu-light'] .token.builtin {
-  color: #86b300;
+  color: #577400;
 }
 
 [data-theme='ayu-light'] .token.inserted {
-  color: #86b300;
+  color: #536f00;
+  background: rgba(134, 179, 0, 0.1);
 }
 
 [data-theme='ayu-light'] .token.deleted {
-  color: #f07171;
+  color: #9e4b4b;
+  background: rgba(240, 113, 113, 0.1);
 }
 
 [data-theme='ayu-light'] .token.operator,
@@ -52,22 +54,22 @@
 [data-theme='ayu-light'] .token.url,
 [data-theme='ayu-light'] .language-css .token.string,
 [data-theme='ayu-light'] .style .token.string {
-  color: #4cbf99;
+  color: #2f765f;
 }
 
 [data-theme='ayu-light'] .token.atrule,
 [data-theme='ayu-light'] .token.attr-value,
 [data-theme='ayu-light'] .token.function,
 [data-theme='ayu-light'] .token.class-name {
-  color: #f2ae49;
+  color: #8a632a;
 }
 
 [data-theme='ayu-light'] .token.keyword {
-  color: #fa8d3e;
+  color: #9e5927;
 }
 
 [data-theme='ayu-light'] .token.regex,
 [data-theme='ayu-light'] .token.important,
 [data-theme='ayu-light'] .token.variable {
-  color: #399ee6;
+  color: #2870a3;
 }

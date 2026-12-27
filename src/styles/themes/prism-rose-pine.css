@@ -11,7 +11,7 @@
 [data-theme='rose-pine'] .token.prolog,
 [data-theme='rose-pine'] .token.doctype,
 [data-theme='rose-pine'] .token.cdata {
-  color: #6e6a86;
+  color: var(--editor-note-color);
 }
 
 [data-theme='rose-pine'] .token.punctuation {
@@ -35,7 +35,7 @@
 [data-theme='rose-pine'] .token.string,
 [data-theme='rose-pine'] .token.char,
 [data-theme='rose-pine'] .token.builtin {
-  color: #31748f;
+  color: #5a90a5;
 }
 
 [data-theme='rose-pine'] .token.inserted {

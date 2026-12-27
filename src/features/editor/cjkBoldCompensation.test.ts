@@ -1,8 +1,28 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { applyCjkBoldCompensation, shouldCompensateCjkBold } from './cjkBoldCompensation'
 
 describe('shouldCompensateCjkBold', () => {
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('only reinforces indistinguishable weights on affected devices', () => {
+    const context = {
+      font: '',
+      clearRect: vi.fn(),
+      fillText: vi.fn(),
+      getImageData: vi.fn(() => ({ data: new Uint8ClampedArray([0, 0, 0, 100]) })),
+    }
+    const createElement = vi.fn(() => ({ getContext: () => context }))
+    vi.stubGlobal('document', { createElement })
+    expect(shouldCompensateCjkBold('Google')).toBe(false)
+    expect(createElement).not.toHaveBeenCalled()
+    expect(shouldCompensateCjkBold('Xiaomi')).toBe(true)
+    context.getImageData.mockImplementation(() => ({
+      data: new Uint8ClampedArray([0, 0, 0, context.font.startsWith('700') ? 180 : 100]),
+    }))
+    expect(shouldCompensateCjkBold('Xiaomi')).toBe(false)
+  })
+
   it('enables compensation for manufacturers with the CJK weight clamp', () => {
     expect(shouldCompensateCjkBold('Xiaomi')).toBe(true)
     expect(shouldCompensateCjkBold('xiaomi')).toBe(true)

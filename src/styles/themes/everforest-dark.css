@@ -96,7 +96,7 @@
   --h4-color: #7fbbb3;
   --h5-color: #d699b6;
   --h6-color: #83c092;
-  --blockquote-text-color: rgba(211, 198, 170, 0.6);
+  --blockquote-text-color: var(--text-muted);
   --blockquote-border-color: #475258;
   /* Emphasis keeps the ink color — see graphite-light.css. */
   --strong-color: inherit;

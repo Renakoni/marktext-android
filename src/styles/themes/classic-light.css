@@ -97,11 +97,11 @@
   --h4-color: #333333;
   --h5-color: #333333;
   --h6-color: #333333;
-  --blockquote-text-color: #808080;
+  --blockquote-text-color: var(--text-muted);
   --blockquote-border-color: #21b56f;
   /* Emphasis keeps the ink color — see graphite-light.css. */
   --strong-color: inherit;
   --em-color: inherit;
-  --list-marker-color: #808080;
+  --list-marker-color: var(--accent-strong);
   --hr-color: #e6e6e6;
 }

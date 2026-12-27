@@ -625,16 +625,7 @@ const {
         : 'Editing'
     editorLog.debug('editor focused')
   },
-  onEditorBlur: () => {
-    status.value =
-      documentState.value.autosaveTarget === 'android-document'
-        ? getAndroidEditorStatus()
-        : getLocalDraftStatus()
-    editorLog.debug('editor blurred')
-    if (documentSettings.value.autoSave && documentState.value.isDirty) {
-      void flushCurrentDocument('editor blur')
-    }
-  },
+  onEditorBlur,
   ensureAndroidImageResolver,
   getClipboardText: () =>
     isAndroidSelectionControlAvailable() ? readAndroidClipboardText : undefined,
@@ -684,6 +675,17 @@ function openMediaViewer(media: EditorMedia) {
   viewerMedia.value = media
 }
 
+function onEditorBlur() {
+  // Focusing a link in reading mode must not move it between press and release.
+  if (readingMode.value) return
+  status.value = documentState.value.autosaveTarget === 'android-document'
+    ? getAndroidEditorStatus() : getLocalDraftStatus()
+  editorLog.debug('editor blurred')
+  if (documentSettings.value.autoSave && documentState.value.isDirty) {
+    void flushCurrentDocument('editor blur')
+  }
+}
+
 function toggleReadingMode() {
   const editor = getEditor()
   if (!editorReady.value || !editor || sourceModeActive.value) return
@@ -696,6 +698,7 @@ function toggleReadingMode() {
   dismissEditorKeyboard()
   editor.setReadOnly(!editor.isReadOnly)
   readingMode.value = editor.isReadOnly
+  if (readingMode.value && isSaveScheduled()) void flushCurrentDocument('enter reading mode')
 }
 
 function enterSourceMode(options: { focus: boolean } = { focus: true }) {
@@ -1542,7 +1545,7 @@ function persistAndroidRecentDocuments(nextDocuments: RecentDocumentRecord[]) {
     const stored = writeStoredAndroidRecentDocuments(nextDocuments)
     if (stored) {
       androidRecentDocuments.value = stored
-      if (!draftReadFailed) requestAndroidDocumentGrantCleanup()
+      requestAndroidDocumentGrantCleanup()
       return
     }
   } catch (error) {
@@ -2430,7 +2433,7 @@ onMounted(async () => {
 
   // Releases grants left pending by a previous session (for example the app
   // was killed between a recents mutation and its cleanup call).
-  if (!draftReadFailed && recentIndexComplete) requestAndroidDocumentGrantCleanup()
+  requestAndroidDocumentGrantCleanup()
 
   // Restore the only copy of a temporary document before a launch Intent can
   // arrive. Incoming opens must preserve it even while the editor is mounting.
@@ -2615,6 +2618,7 @@ onBeforeUnmount(() => {
     :source-focus-on-enter="sourceModeFocusOnEnter"
     @toggle-reading-mode="toggleReadingMode"
     @toggle-source-mode="toggleSourceModeFromScreen"
+    @source-blur="onEditorBlur"
     @update:source-text="
       (value: string, caret: { start: number, end: number } | null) =>
         sourceMode.updateText(value, caret)

@@ -363,6 +363,22 @@ export class Editor {
             const selectionResult = this.selection.getSelection();
             const anchorBlock = selectionResult?.anchor.block;
             const isSelectionInSameBlock = selectionResult?.isSelectionInSameBlock;
+            // The Android menu can clear or move the DOM selection before
+            // compositionend. Commit the original block without moving the
+            // new caret or sending the commit to the newly selected block.
+            if (event.type === 'compositionend') {
+                const owner = this._inputSelection?.anchor.block;
+                if (owner && (!isSelectionInSameBlock || anchorBlock !== owner)) {
+                    if (this._muya.isBlockInDocument(owner)) {
+                        owner.finishComposition();
+                        // The next input already belongs to another caret,
+                        // even if it arrives in this same animation frame.
+                        this.jsonState.flush();
+                        this.history.cutoff();
+                    }
+                    return;
+                }
+            }
             // Fix issue that language input can not get focus when it's empty(Firefox only)
             if (
                 event.type === 'click'
@@ -453,6 +469,9 @@ export class Editor {
             }
 
             const pending = this._pendingInput;
+            // finishEditing or a document replacement already consumed it.
+            if (event.type === 'compositionend' && !this.isComposing)
+                return;
             if (!pending || (event.type !== 'input' && event.type !== 'compositionend'))
                 return eventHandler(event);
 
@@ -460,7 +479,7 @@ export class Editor {
                 return eventHandler(event);
 
             this._pendingInput = null;
-            if (pending.event.defaultPrevented || pending.event.target !== event.target)
+            if (pending.event.defaultPrevented || (event.type === 'input' && pending.event.target !== event.target))
                 return eventHandler(event);
 
             const { selection } = pending;

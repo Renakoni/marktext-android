@@ -55,6 +55,37 @@ high-entropy password. Clear the clipboard after each secret is entered.
    creates a draft GitHub Release containing the APK and SHA-256 checksum.
 8. Inspect the draft notes and assets, then publish the Release manually.
 
+## Draft retention and recovery
+
+Run [Android Upgrade](../.github/workflows/android-upgrade.yml) on the candidate.
+It builds the pinned v0.2.1 source and the candidate with one debug identity.
+On a fresh API 35 emulator it seeds synthetic data in the old WebView, replaces
+the APK in place, edits a small draft, aborts a transaction, retries and
+force-stops the app after each acknowledged edit. Check the reopened editor,
+untouched drafts, hidden recovery record, pins, reading position, settings and
+image references. The [browser cases](../tests/e2e/mobile-draft-quota.spec.ts)
+also simulate a lost storage marker and conflicting copies.
+
+Record the build SHAs, API level, WebView version, font scale, IME and pass or
+failure stage. Keep document data, private links and raw logs out of reports.
+For step 5, repeat the upgrade with the release identity and increasing version
+code on dedicated devices, including the oldest supported API and the new
+target. Verify a real imported image and reopen an external file using its
+retained grant. A stored URI alone cannot establish access.
+
+Test backup restore and device transfer separately. The manifest enables
+backup without custom extraction rules. Review app-private images, logs,
+account preferences, grant records and any new database against the
+[Android backup rules](https://developer.android.com/identity/data/autobackup).
+Verify restored drafts and sign-in state on the receiving device. The APK
+replacement check does not exercise either transfer mechanism.
+
+If the storage marker is missing, only a complete snapshot with a matching
+source can replace the old array automatically. Preserve both copies on
+conflict. For rollback, install a compatible follow-up build that understands
+the active snapshot and its recovery metadata. Opening only the old array
+can hide edits made since migration.
+
 ## v0.2.1 release record
 
 `v0.2.1` was published on August 13, 2026 (UTC) from commit `42335a4`. The tag

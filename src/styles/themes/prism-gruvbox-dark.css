@@ -11,7 +11,7 @@
 [data-theme='gruvbox-dark'] .token.prolog,
 [data-theme='gruvbox-dark'] .token.doctype,
 [data-theme='gruvbox-dark'] .token.cdata {
-  color: #928374;
+  color: var(--editor-note-color);
 }
 
 [data-theme='gruvbox-dark'] .token.punctuation {
@@ -22,12 +22,12 @@
 [data-theme='gruvbox-dark'] .token.tag,
 [data-theme='gruvbox-dark'] .token.constant,
 [data-theme='gruvbox-dark'] .token.symbol {
-  color: #fb4934;
+  color: #fc8071;
 }
 
 [data-theme='gruvbox-dark'] .token.boolean,
 [data-theme='gruvbox-dark'] .token.number {
-  color: #d3869b;
+  color: #d791a4;
 }
 
 [data-theme='gruvbox-dark'] .token.selector,
@@ -39,12 +39,12 @@
 }
 
 [data-theme='gruvbox-dark'] .token.inserted {
-  color: #b8bb26;
+  color: #bcbf33;
   background: rgba(184, 187, 38, 0.12);
 }
 
 [data-theme='gruvbox-dark'] .token.deleted {
-  color: #fb4934;
+  color: #fd9083;
   background: rgba(251, 73, 52, 0.12);
 }
 
@@ -64,7 +64,7 @@
 }
 
 [data-theme='gruvbox-dark'] .token.keyword {
-  color: #fb4934;
+  color: #fc8071;
 }
 
 [data-theme='gruvbox-dark'] .token.regex,

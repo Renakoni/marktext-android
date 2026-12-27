@@ -243,6 +243,12 @@ public class CloudDocumentsPlugin extends Plugin {
         maybeCompleteAuth(intent);
     }
 
+    @Override
+    protected void handleOnDestroy() {
+        cloudExecutor.shutdown();
+        super.handleOnDestroy();
+    }
+
     @PluginMethod
     public void getCloudAccountState(PluginCall call) {
         String provider = call.getString("provider", "");
@@ -313,7 +319,7 @@ public class CloudDocumentsPlugin extends Plugin {
                 return;
             }
         } catch (JSONException ex) {
-            call.reject("Could not start the " + auth.label + " sign-in", "CLOUD_AUTH_FAILED", ex);
+            call.reject("Could not start the " + auth.label + " sign-in", "CLOUD_AUTH_FAILED");
             return;
         }
 
@@ -333,13 +339,9 @@ public class CloudDocumentsPlugin extends Plugin {
                     .setShowTitle(true)
                     .build();
             customTab.launchUrl(activity, Uri.parse(authorizeUrl));
-        } catch (ActivityNotFoundException ex) {
+        } catch (ActivityNotFoundException | SecurityException ex) {
             auth.flow.cancel(requestId, false);
-            call.reject(
-                "No browser is available for the " + auth.label + " sign-in",
-                "CLOUD_BROWSER_UNAVAILABLE",
-                ex
-            );
+            call.reject("No browser is available for the " + auth.label + " sign-in", "CLOUD_BROWSER_UNAVAILABLE");
             return;
         }
 
