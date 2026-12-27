@@ -29,7 +29,14 @@ async function openHeadingsDraft(page: Page) {
 }
 
 async function openOutline(page: Page) {
-  await page.getByTestId('outline-open-button').click()
+  const button = page.getByTestId('outline-open-button')
+  if (await button.isVisible()) {
+    await button.click()
+  } else {
+    // The compact workspace moves Outline into the document menu.
+    await page.getByTestId('editor-menu-button').click()
+    await page.getByTestId('menu-outline-button').click()
+  }
   await expect(page.getByTestId('outline-sheet')).toBeVisible()
 }
 

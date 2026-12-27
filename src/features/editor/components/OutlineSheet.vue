@@ -213,8 +213,8 @@ const { onModalKeydown } = useModalFocus({
 
 .outline-pages,
 .outline-range {
-  min-height: var(--touch-target, 48px);
-  min-width: var(--touch-target, 48px);
+  min-height: 48px;
+  min-width: 48px;
   border: 0;
   background: transparent;
   color: var(--accent-strong);
