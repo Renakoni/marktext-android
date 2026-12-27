@@ -104,6 +104,18 @@ describe('scrollPage chunked mount', () => {
         muya.destroy();
     });
 
+    it('publishes slow slices without waiting to fill a batch', () => {
+        const muya = bootMuya();
+        prepareOneBlock();
+        const clock = vi.spyOn(performance, 'now').mockReturnValueOnce(300).mockReturnValueOnce(300).mockReturnValue(320);
+        vi.advanceTimersByTime(1);
+        clock.mockRestore();
+        expect(mountedParagraphs(muya)).toBe(514);
+        vi.runAllTimers();
+        expectDomMatchesState(muya);
+        muya.destroy();
+    });
+
     it('does not expose partial batches or append stale blocks after a first-screen edit', () => {
         const muya = bootMuya();
         const page = muya.editor.scrollPage!;

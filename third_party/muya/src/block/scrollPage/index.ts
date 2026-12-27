@@ -102,11 +102,15 @@ export class ScrollPage extends Parent {
     // Detached text preparation does not trigger a layout on each slice.
     private static readonly _prepareBudgetMs = 8;
     private static readonly _batchSize = 1024;
+    // For expensive inline content a full batch could take seconds to
+    // prepare, leaving a reader scrolling beyond the first screen stranded.
+    private static readonly _publishIntervalMs = 250;
 
     private _pendingMount: {
         handle: ReturnType<typeof setTimeout> | null;
         revision: number;
         readOnly: boolean;
+        preparedAt: number;
         prepared: Parent[];
     } | null = null;
 
@@ -208,6 +212,7 @@ export class ScrollPage extends Parent {
                 handle: null,
                 revision: this.muya.editor.jsonState.revision,
                 readOnly: this.muya.isReadOnly,
+                preparedAt: 0,
                 prepared: [],
             };
             this._scheduleNextChunk();
@@ -270,6 +275,8 @@ export class ScrollPage extends Parent {
         const mounted = this.children.length;
         const budget = prepared.length ? ScrollPage._prepareBudgetMs : ScrollPage._chunkBudgetMs;
         const started = performance.now();
+        if (!prepared.length)
+            pending.preparedAt = started;
         this.muya.runDocumentUpdate(() => {
             let next = mounted + prepared.length;
             while (next < states.length && performance.now() - started < budget) {
@@ -280,7 +287,8 @@ export class ScrollPage extends Parent {
                     this.append(...prepared.splice(0));
                 }
             }
-            if (prepared.length && (invalidated || next === states.length))
+            if (prepared.length && (invalidated || next === states.length
+                || started - pending.preparedAt >= ScrollPage._publishIntervalMs))
                 this.append(...prepared.splice(0));
         });
 
