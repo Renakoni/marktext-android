@@ -1896,7 +1896,7 @@ textarea {
 
 .link-field input {
   width: 100%;
-  min-height: 46px;
+  min-height: var(--touch-target);
   padding: 0 12px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
@@ -2062,7 +2062,17 @@ textarea {
   }
 
   .search-replace-row {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: var(--touch-target) minmax(0, 1fr) minmax(0, 1fr) var(--touch-target);
+  }
+
+  .search-replace-row .search-field {
+    grid-column: 2 / -1;
+  }
+
+  .search-replace-action {
+    grid-column: span 2;
+    max-width: none;
   }
 }
 

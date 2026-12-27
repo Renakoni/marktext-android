@@ -635,6 +635,7 @@ function checkCommandOwner(event: MouseEvent) {
 
 .toolbar-expanded {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   padding: 6px 6px calc(env(safe-area-inset-bottom, 0px) + 6px);
 }
@@ -799,6 +800,7 @@ function checkCommandOwner(event: MouseEvent) {
 
 .toolbar-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
 }
 

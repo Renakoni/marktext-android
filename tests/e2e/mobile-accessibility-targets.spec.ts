@@ -55,12 +55,15 @@ test('settings keep full-size commands even in dense grids', async ({ page }) =>
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   await page.getByTestId('bottom-nav-settings').click()
-  for (const id of ['appearance', 'advanced', 'selection-toolbar', 'toolbar']) {
+  for (const id of ['appearance', 'editing', 'advanced', 'selection-toolbar', 'toolbar']) {
     await page.getByTestId('settings-entry-' + id).click()
     const back = page.getByTestId('settings-detail-back')
     await expect(back).toBeFocused()
     await expect(page.locator('.settings-content')).toHaveCount(1)
     await checkTargets(page.locator('.settings-screen button:visible'))
+    for (const slider of await page.locator('input[type=range]:visible').all()) {
+      expect((await slider.boundingBox())!.height).toBeGreaterThanOrEqual(48)
+    }
     await back.click()
     await expect(page.locator('.settings-content')).toHaveCount(0)
   }
@@ -96,8 +99,9 @@ test('the editor title, toolbar and outline have reachable, distinct targets', a
   await expect(page.getByTestId('toolbar-group-switcher')).toBeVisible()
   await checkTargets(toolbar.locator('button:visible'))
   await page.setViewportSize({ width: 240, height: 520 })
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(240)
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(240)
   await checkTargets(page.locator('.top-bar button:visible'))
+  await checkTargets(toolbar.locator('button:visible'))
   await page.setViewportSize({ width: 360, height: 640 })
   await page.getByTestId('outline-open-button').click()
   const outline = page.getByTestId('outline-sheet')
