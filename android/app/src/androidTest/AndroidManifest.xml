@@ -15,9 +15,12 @@
             android:exported="true"
             android:grantUriPermissions="true">
             <!-- Android 7 skips creating a grant when the caller can already read
-                 the URI. Require an explicit grant for this picker fixture. -->
+                 the URI. Require explicit grants for the picker fixtures. -->
             <path-permission
                 android:path="/linked.png"
+                android:readPermission="android.permission.MANAGE_DOCUMENTS" />
+            <path-permission
+                android:path="/picked-readonly.md"
                 android:readPermission="android.permission.MANAGE_DOCUMENTS" />
         </provider>
     </application>
