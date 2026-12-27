@@ -171,7 +171,7 @@ function selectOption(value: string) {
   align-items: center;
   justify-content: space-between;
   min-width: 0;
-  min-height: 44px;
+  min-height: var(--touch-target);
   padding: 0 32px 0 14px;
   border: 0;
   border-radius: var(--radius-sm);

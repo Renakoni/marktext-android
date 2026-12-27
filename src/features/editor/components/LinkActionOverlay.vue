@@ -357,8 +357,8 @@ watch([openFailed, copyResult], scheduleUpdate)
   display: grid;
   place-items: center;
   flex: none;
-  width: 44px;
-  min-height: 44px;
+  width: var(--touch-target);
+  min-height: var(--touch-target);
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);

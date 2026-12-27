@@ -35,7 +35,8 @@
 
 .quickbar-done-button,
 .quickbar-reset-button {
-  min-height: 38px;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
   padding: 0 13px;
   border: 0;
   border-radius: 999px;
@@ -79,7 +80,7 @@
 .quickbar-item {
   position: relative;
   flex: 0 0 calc((100% - 30px) / 6);
-  min-width: 48px;
+  min-width: var(--touch-target);
   transition:
     opacity 120ms ease,
     transform 190ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -90,7 +91,7 @@
 .quickbar-command-button {
   width: 100%;
   min-width: 0;
-  min-height: 44px;
+  min-height: var(--touch-target);
   border: var(--hairline) solid var(--border);
   border-radius: 8px;
   background: var(--surface-raised);
@@ -166,14 +167,11 @@
 }
 
 .quickbar-remove-button {
-  position: absolute;
-  top: -8px;
-  right: -8px;
-  z-index: 5;
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: var(--touch-target);
+  height: var(--touch-target);
+  margin: 4px auto 0;
   padding: 0;
   border: var(--hairline) solid var(--border);
   border-radius: 999px;
@@ -216,6 +214,12 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
+}
+
+@media (max-width: 260px) {
+  .quickbar-command-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .quickbar-command-button.is-selected {

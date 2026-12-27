@@ -612,7 +612,7 @@ function checkCommandOwner(event: MouseEvent) {
 
 .toolbar-collapsed {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 44px;
+  grid-template-columns: minmax(0, 1fr) var(--touch-target);
   align-items: stretch;
   min-height: 50px;
   padding: 4px 6px calc(env(safe-area-inset-bottom, 0px) + 4px);
@@ -643,7 +643,7 @@ function checkCommandOwner(event: MouseEvent) {
   display: flex;
   align-items: center;
   gap: 4px;
-  min-height: 44px;
+  min-height: var(--touch-target);
 }
 
 .toolbar-header-spacer {
@@ -657,7 +657,8 @@ function checkCommandOwner(event: MouseEvent) {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: 38px;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
   padding: 0 10px;
   border: 0;
   border-radius: 8px;
@@ -698,8 +699,8 @@ function checkCommandOwner(event: MouseEvent) {
 .toolbar-button,
 .toolbar-expand-handle,
 .toolbar-group-option {
-  min-width: 44px;
-  min-height: 44px;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -758,7 +759,7 @@ function checkCommandOwner(event: MouseEvent) {
 .toolbar-expand-handle {
   display: grid;
   place-items: center;
-  width: 44px;
+  width: var(--touch-target);
   border-radius: 8px;
   color: var(--text-muted);
 }
@@ -885,8 +886,6 @@ function checkCommandOwner(event: MouseEvent) {
 }
 
 .mobile-editor-toolbar.is-compact .toolbar-collapsed {
-  grid-template-columns: minmax(0, 1fr) 40px;
-  min-height: 44px;
   padding-top: 2px;
   padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 2px);
 }
@@ -897,15 +896,9 @@ function checkCommandOwner(event: MouseEvent) {
   padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 3px);
 }
 
-.mobile-editor-toolbar.is-compact .toolbar-header {
-  min-height: 40px;
-}
-
 .mobile-editor-toolbar.is-compact .toolbar-button,
 .mobile-editor-toolbar.is-compact .toolbar-expand-handle,
 .mobile-editor-toolbar.is-compact .toolbar-group-option {
-  min-width: 40px;
-  min-height: 40px;
   border-radius: 7px;
 }
 
@@ -919,7 +912,6 @@ function checkCommandOwner(event: MouseEvent) {
 }
 
 .mobile-editor-toolbar.is-compact .toolbar-group-switcher {
-  min-height: 36px;
   padding: 0 9px;
   font-size: 13px;
 }
@@ -928,9 +920,8 @@ function checkCommandOwner(event: MouseEvent) {
   display: none;
 }
 
-/* Six 44px commands, the expand handle and two 6px insets fit at 320px.
-   Longer custom command sets keep the strip's horizontal scrolling. */
-@media (max-width: 350px) {
+/* Narrow phones scroll the strip while the expand button stays fixed. */
+@media (max-width: 360px) {
   .toolbar-quick-strip {
     gap: 0;
     padding-inline: 0;

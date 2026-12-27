@@ -140,7 +140,8 @@ const actionTestId = computed(() =>
 
 .settings-row-action-button {
   min-width: 68px;
-  min-height: 40px;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
   padding: 0 16px;
   border: var(--hairline) solid var(--border-strong);
   border-radius: 999px;

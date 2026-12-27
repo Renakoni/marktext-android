@@ -162,7 +162,7 @@ onBeforeUnmount(() => {
   flex: 1 0 auto;
   min-width: 72px;
   max-width: 100%;
-  min-height: 44px;
+  min-height: var(--touch-target);
   padding: 6px 10px;
   border: 0;
   border-radius: 8px;

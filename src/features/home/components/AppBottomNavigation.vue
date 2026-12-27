@@ -96,7 +96,7 @@ function selectTab(tab: HomeTab) {
   justify-content: center;
   gap: 2px 7px;
   min-width: 0;
-  min-height: 44px;
+  min-height: var(--touch-target);
   padding: 8px 4px;
   border: 0;
   border-radius: 999px;

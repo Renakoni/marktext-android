@@ -123,7 +123,7 @@ const { t } = useI18n()
 
 .editor-failure-retry {
   margin-top: 2px;
-  min-height: 44px;
+  min-height: var(--touch-target);
   padding: 0 26px;
   border: 0;
   border-radius: var(--radius);
@@ -150,7 +150,7 @@ const { t } = useI18n()
 }
 
 .editor-failure-back {
-  min-height: 44px;
+  min-height: var(--touch-target);
   padding: 0 12px;
   border: 0;
   border-radius: var(--radius-sm);

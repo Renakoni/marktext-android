@@ -60,7 +60,7 @@ const pageCapacity = ref(6)
 
 // Used for the first placement pass before the toolbar has rendered; the
 // update loop re-measures the real element right after it becomes visible.
-const FALLBACK_TOOLBAR_SIZE = { width: 194, height: 54 }
+const FALLBACK_TOOLBAR_SIZE = { width: 211, height: 58 }
 let frameId: number | null = null
 // Last non-collapsed editor selection, kept so commands can restore it if the
 // tap that pressed a toolbar button still managed to collapse the selection.
@@ -681,10 +681,10 @@ watch(
 .selection-pager-button {
   display: grid;
   place-items: center;
-  /* Same 44px minimum touch target as every command button: in single-row
+  /* Same 48px minimum touch target as every command button: in single-row
      mode this arrow is the only path into the custom commands. */
-  width: 44px;
-  min-height: 44px;
+  width: var(--touch-target);
+  min-height: var(--touch-target);
   margin-left: auto;
   padding: 0;
   border: 0;
@@ -727,8 +727,8 @@ watch(
 .selection-toolbar-button {
   display: grid;
   place-items: center;
-  width: 44px;
-  min-height: 44px;
+  width: var(--touch-target);
+  min-height: var(--touch-target);
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);

@@ -190,8 +190,8 @@ const { t } = useI18n()
   flex: none;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: var(--touch-target);
+  height: var(--touch-target);
   border: none;
   background: none;
   color: var(--text);
@@ -219,7 +219,7 @@ const { t } = useI18n()
   border: none;
   background: none;
   color: var(--text-muted);
-  min-height: 44px;
+  min-height: var(--touch-target);
   max-width: 42%;
   font-size: 0.875rem;
   padding: 8px;
@@ -292,7 +292,7 @@ const { t } = useI18n()
 
 .cloud-browser-primary {
   display: block;
-  min-height: 44px;
+  min-height: var(--touch-target);
   max-width: calc(100% - 16px);
   margin: 8px;
   padding: 12px 20px;

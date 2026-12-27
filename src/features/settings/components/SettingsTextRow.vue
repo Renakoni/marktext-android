@@ -58,7 +58,7 @@ defineEmits<{
 
 .settings-text-input {
   width: 100%;
-  min-height: 44px;
+  min-height: var(--touch-target);
   padding: 8px 12px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);

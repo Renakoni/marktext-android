@@ -202,8 +202,8 @@ function accountLabel(account: CloudAccountState | null) {
 .open-locations-back {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: var(--touch-target);
+  height: var(--touch-target);
   border: none;
   background: none;
   color: var(--text);
@@ -225,7 +225,7 @@ function accountLabel(account: CloudAccountState | null) {
 }
 
 .open-locations-cancel {
-  min-height: 44px;
+  min-height: var(--touch-target);
   padding: 8px 12px;
   border: 0;
   background: none;
@@ -307,8 +307,8 @@ function accountLabel(account: CloudAccountState | null) {
 .open-location-signout {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: var(--touch-target);
+  height: var(--touch-target);
   border: none;
   background: none;
   color: var(--text-muted);

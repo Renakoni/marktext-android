@@ -157,8 +157,8 @@ watch(() => props.activePage, async (page, previous) => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-width: 44px;
-  min-height: 44px;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
   padding: 0 10px 0 6px;
   margin-left: -6px;
   border: 0;

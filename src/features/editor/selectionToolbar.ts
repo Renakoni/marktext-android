@@ -180,10 +180,10 @@ function clamp(value: number, min: number, max: number) {
 // Users pick the custom command LIST; the device owns the layout math. A
 // page's capacity comes from the live viewport, and commands that do not fit
 // PAGE instead of being trimmed — configuration must always match what is
-// visible. Slot geometry mirrors the rendered buttons (44px + 3px gap); the
+// visible. Slot geometry mirrors the rendered buttons (48px + 3px gap); the
 // budget stays inside the placement margins so a full page can never push
 // the bar past the viewport clamp.
-const SELECTION_SLOT_WIDTH = 47
+const SELECTION_SLOT_WIDTH = 51
 const SELECTION_BAR_CHROME = 10
 const SELECTION_WIDTH_BUDGET_RATIO = 0.85
 

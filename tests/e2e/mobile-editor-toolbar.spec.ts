@@ -1168,9 +1168,15 @@ test('customizes the collapsed quick toolbar from Settings', async ({ page }) =>
       .evaluate(element => getComputedStyle(element).touchAction),
   ).toBe('pan-x')
 
+  const remove = page.getByTestId('settings-quickbar-remove-format-strong')
+  await expect(remove).toBeVisible()
+  const removeBox = (await remove.boundingBox())!
+  expect(Math.min(removeBox.width, removeBox.height)).toBeGreaterThanOrEqual(48)
+
   const boldButtonBox = await page
     .getByTestId('settings-quickbar-button-format-strong')
     .boundingBox()
+  expect(removeBox.y).toBeGreaterThanOrEqual(boldButtonBox!.y + boldButtonBox!.height)
   const headingSlotBox = await page.getByTestId('settings-quickbar-slot-5').boundingBox()
   expect(boldButtonBox).not.toBeNull()
   expect(headingSlotBox).not.toBeNull()
