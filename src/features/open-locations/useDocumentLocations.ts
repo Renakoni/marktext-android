@@ -22,7 +22,11 @@ import { translateKnownText } from '../../lib/i18n'
 import { createLogger } from '../../lib/logger'
 import { useModalFocus } from '../../lib/modalFocus'
 import { openAndroidMarkdownDocumentWorkflow } from '../android-documents/androidDocumentOpenWorkflow'
-import { createRoutedCloudDocument, toOpenedDocumentFromCloud } from '../cloud-documents/cloudDocumentBridge'
+import {
+  createRoutedCloudDocument,
+  toOpenedDocumentFromCloud,
+  type RoutedDocument,
+} from '../cloud-documents/cloudDocumentBridge'
 import type { createDocumentSession, DocumentOpenRequest } from '../document-session/documentSession'
 import type { AndroidMarkdownSettings, MarkdownEncoding } from '../settings/advancedSettings'
 
@@ -32,6 +36,11 @@ interface LocationOptions {
   androidMarkdownSettings: Ref<AndroidMarkdownSettings>
   documentSession: ReturnType<typeof createDocumentSession>
   acceptAndroidDocument(request: DocumentOpenRequest, document: OpenedAndroidDocument): Promise<void>
+}
+
+// The breadcrumb is a label for Recents. Only the provider's id selects the file.
+function withFolderHint(document: RoutedDocument, folderPath?: string) {
+  return folderPath ? { ...document, pathHint: `${folderPath}/${document.displayName}` } : document
 }
 
 export function useDocumentLocations({
@@ -103,6 +112,7 @@ export function useDocumentLocations({
   const cloudBrowserError = ref<string | null>(null)
   const cloudBrowserEntries = ref<CloudFolderEntry[]>([])
   const cloudBrowserPath = ref<{ id: string; name: string }[]>([])
+  const oneDriveFolderPath = computed(() => cloudBrowserPath.value.map(folder => folder.name).join('/'))
   const cloudOpeningFileId = ref<string | null>(null)
 
   function showOpenLocations() {
@@ -245,8 +255,10 @@ export function useDocumentLocations({
     try {
       const session = oneDriveAccountState.value?.accountSession
       if (!session) return
+      const folderPath = oneDriveFolderPath.value
       const content = await readCloudDocument('onedrive', entry.id, androidMarkdownSettings.value, session)
-      await acceptAndroidDocument(request, toOpenedDocumentFromCloud('onedrive', content))
+      const document = withFolderHint(toOpenedDocumentFromCloud('onedrive', content), folderPath)
+      await acceptAndroidDocument(request, document)
     } catch (error) {
       if (!request.isCurrent()) return
       reportOneDriveFailure(error)
@@ -375,7 +387,7 @@ export function useDocumentLocations({
   }
 
   const cloudBrowserSaveModeActive = ref(false)
-  type CloudFolder = { folderId: string; accountSession: string }
+  type CloudFolder = { folderId: string; accountSession: string; folderPath?: string }
   let oneDriveSaveFolderResolver: ((folder: CloudFolder | null) => void) | null = null
 
   function pickOneDriveSaveFolder(): Promise<CloudFolder | null> {
@@ -395,6 +407,7 @@ export function useDocumentLocations({
     if (!session || cloudBrowserLoading.value || cloudBrowserError.value) return
     oneDriveSaveFolderResolver?.({
       folderId: cloudBrowserPath.value.at(-1)?.id ?? '',
+      folderPath: oneDriveFolderPath.value,
       accountSession: session,
     })
   }
@@ -505,9 +518,10 @@ export function useDocumentLocations({
         return { canceled: true as const }
       }
       cloudSaveInProgress.value = destination
-      return await createRoutedCloudDocument(destination, folder.folderId, name, markdown, {
+      const document = await createRoutedCloudDocument(destination, folder.folderId, name, markdown, {
         ...options, accountSession: folder.accountSession,
       })
+      return withFolderHint(document, folder.folderPath)
     } finally {
       cloudSaveInProgress.value = null
       cloudBrowserSaveModeActive.value = false

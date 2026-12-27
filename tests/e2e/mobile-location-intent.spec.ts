@@ -88,6 +88,47 @@ test('shows the account and full destination, and cancels from a nested folder',
   expect(await page.evaluate(() => (window as unknown as MockCapacitorWindow).__cloudCreateOptions)).toBeUndefined()
 })
 
+for (const operation of ['open', 'save'] as const) {
+  test(`keeps the chosen OneDrive folder with the recent file after ${operation}`, async ({ page }) => {
+    if (operation === 'open') {
+      await installAndroidAppMock(page, undefined, { oneDriveCloud: cloud })
+      await page.goto('/')
+      await page.getByTestId('open-file-button').click()
+    } else {
+      await showDestinations(page)
+    }
+    await page.evaluate(() => {
+      const bridge = (window as unknown as MockCapacitorWindow).Capacitor!
+      const original = bridge.nativePromise!
+      bridge.nativePromise = (plugin, method, options) => {
+        if (method !== 'readCloudDocument' && method !== 'createCloudDocument') {
+          return original(plugin, method, options)
+        }
+        return Promise.resolve({
+          accountSession: options?.accountSession, fileId: 'note', displayName: 'Field notes.md',
+          providerName: 'OneDrive', markdown: '# Morning walk', canWrite: true, eTag: 'v1',
+          encoding: 'utf8', hasEncodingBom: false,
+        })
+      }
+    })
+    await page.getByRole('button', { name: /OneDrive/ }).click()
+    if (operation === 'save') {
+      await page.getByTestId('cloud-name-input').fill('Field notes.md')
+      await page.getByTestId('cloud-name-confirm').click()
+    }
+    await page.getByRole('button', { name: parentFolder }).click()
+    await page.getByRole('button', { name: leafFolder }).click()
+    await page.getByRole('button', { name: operation === 'save' ? 'Save here' : 'Field notes.md' }).click()
+    await expect.poll(() => page.evaluate(() =>
+      JSON.parse(localStorage.getItem('marktext-for-android:recent-documents') ?? '[]')[0],
+    )).toMatchObject({
+      sourceUri: 'cloud:onedrive:note',
+      displayName: 'Field notes.md',
+      pathHint: parentFolder + '/' + leafFolder + '/Field notes.md',
+    })
+  })
+}
+
 test('opening a folder announces loading and retry, with no save action', async ({ page }) => {
   await installAndroidAppMock(page, undefined, { oneDriveCloud: cloud })
   await page.goto('/')
