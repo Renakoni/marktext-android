@@ -148,6 +148,7 @@ const emit = defineEmits<{
   'editor-host-change': [element: HTMLElement | null]
   'toggle-reading-mode': []
   'toggle-source-mode': [caret: { start: number, end: number } | null]
+  'source-blur': []
   'update:source-text': [value: string, caret: { start: number, end: number } | null]
 }>()
 
@@ -650,6 +651,7 @@ onBeforeUnmount(() => {
         autocorrect="off"
         spellcheck="false"
         @input="onSourceInput"
+        @blur="emit('source-blur')"
       />
 
       <!-- Non-modal offer: never blocks the editor, never scrolls on its own. -->

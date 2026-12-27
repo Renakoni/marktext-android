@@ -10,6 +10,18 @@ test('opening and leaving a whitespace draft without editing preserves the origi
   expect(JSON.parse(await getDraftStorage(page))).toMatchObject([{ id: 'spaces', markdown: '   ' }])
 })
 
+test('leaving the source textarea flushes an edit before the idle delay', async ({ page }) => {
+  await openLocalDraft(page, {
+    id: 'blur', markdown: '# Before', title: /Before/,
+    settings: { sourceCodeModeEnabled: true, autoSaveDelay: 10 }, waitFor: 'source-mode',
+  })
+  const source = page.getByTestId('source-mode-editor')
+  await source.fill('saved on blur')
+  await source.blur()
+  await expect.poll(async () => JSON.parse(await getDraftStorage(page) || '[]'), { timeout: 4000 })
+    .toMatchObject([{ id: 'blur', markdown: 'saved on blur' }])
+})
+
 test('a background save distinguishes whitespace, deliberate clearing and a fresh empty draft', async ({ page }) => {
   await openLocalDraft(page, {
     id: 'retained', markdown: '# Before', title: /Before/,
