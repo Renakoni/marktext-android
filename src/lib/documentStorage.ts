@@ -5,12 +5,12 @@ import {
   type LocalDraftRecord,
 } from './localDrafts'
 import {
-  parsePinnedDocuments,
+  parsePinnedDocumentIndex,
   serializePinnedDocuments,
   type PinnedDocumentRecord,
 } from './pinnedDocuments'
 import {
-  parseRecentDocuments,
+  parseAndroidRecentDocumentIndex,
   serializeRecentDocuments,
   type RecentDocumentRecord,
 } from './recentDocuments'
@@ -86,33 +86,49 @@ export function readLegacyDraft(storage: DocumentStorage = localStorage) {
   return storage.getItem(LEGACY_DRAFT_STORAGE_KEY)
 }
 
-export function readStoredPinnedDocuments(storage: DocumentStorage = localStorage) {
-  return parsePinnedDocuments(storage.getItem(PINNED_DOCUMENTS_STORAGE_KEY))
+function readIndexValue(key: string, storage?: Pick<DocumentStorage, 'getItem'>) {
+  try {
+    return (storage ?? localStorage).getItem(key)
+  } catch {
+    return undefined
+  }
+}
+
+export function readStoredPinnedDocumentIndex(storage?: Pick<DocumentStorage, 'getItem'>) {
+  return parsePinnedDocumentIndex(readIndexValue(PINNED_DOCUMENTS_STORAGE_KEY, storage))
+}
+
+export function readStoredPinnedDocuments(storage?: DocumentStorage) {
+  return readStoredPinnedDocumentIndex(storage).records
 }
 
 export function writeStoredPinnedDocuments(
   records: PinnedDocumentRecord[],
   storage: DocumentStorage = localStorage,
 ) {
+  if (readStoredPinnedDocumentIndex(storage).status !== 'complete') return false
   if (records.length > 0) {
     storage.setItem(PINNED_DOCUMENTS_STORAGE_KEY, serializePinnedDocuments(records))
   } else {
     storage.removeItem(PINNED_DOCUMENTS_STORAGE_KEY)
   }
+  return true
 }
 
-export function readStoredAndroidRecentDocuments(
-  storage: DocumentStorage = localStorage,
-) {
-  return parseRecentDocuments(storage.getItem(ANDROID_RECENT_DOCUMENTS_STORAGE_KEY)).filter(
-    record => record.kind === 'android-document',
-  )
+export function readStoredAndroidRecentDocumentIndex(storage?: Pick<DocumentStorage, 'getItem'>) {
+  return parseAndroidRecentDocumentIndex(readIndexValue(ANDROID_RECENT_DOCUMENTS_STORAGE_KEY, storage))
+}
+
+export function readStoredAndroidRecentDocuments(storage?: DocumentStorage) {
+  return readStoredAndroidRecentDocumentIndex(storage).records
 }
 
 export function writeStoredAndroidRecentDocuments(
   records: RecentDocumentRecord[],
   storage: DocumentStorage = localStorage,
 ) {
+  const current = readStoredAndroidRecentDocumentIndex(storage)
+  if (current.status !== 'complete') return current.records
   const androidDocuments = records.filter(record => record.kind === 'android-document')
 
   if (androidDocuments.length > 0) {

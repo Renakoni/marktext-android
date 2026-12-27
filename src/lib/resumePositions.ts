@@ -92,27 +92,29 @@ function isStoredResumePositionRecord(value: unknown): value is ResumePositionRe
   )
 }
 
-function parseStoredResumePositions(value: string | null): Record<string, ResumePositionRecord> {
-  if (!value) {
-    return {}
-  }
-
+export function readStoredResumePositions(storage?: ResumePositionStorage) {
+  const records: Record<string, ResumePositionRecord> = Object.create(null)
+  const unavailable = { status: 'unavailable', records } as const
   try {
+    const value = (storage ?? localStorage).getItem(RESUME_POSITIONS_STORAGE_KEY)
+    if (value === null) return { status: 'complete', records } as const
     const parsed: unknown = JSON.parse(value)
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return {}
+      return unavailable
     }
 
-    const records: Record<string, ResumePositionRecord> = {}
+    let status: 'complete' | 'partial' = 'complete'
     for (const [docKey, record] of Object.entries(parsed)) {
-      if (isStoredResumePositionRecord(record)) {
+      if (docKey && isStoredResumePositionRecord(record)) {
         records[docKey] = record
+      } else {
+        status = 'partial'
       }
     }
 
-    return records
+    return { status, records }
   } catch {
-    return {}
+    return unavailable
   }
 }
 
@@ -135,59 +137,42 @@ function writeResumePositionsSafely(
 
 export function readStoredResumePosition(
   docKey: string,
-  storage: ResumePositionStorage = localStorage,
+  storage?: ResumePositionStorage,
 ): ResumePositionRecord | null {
-  try {
-    return parseStoredResumePositions(storage.getItem(RESUME_POSITIONS_STORAGE_KEY))[docKey] ?? null
-  } catch {
-    return null
-  }
+  return readStoredResumePositions(storage).records[docKey] ?? null
 }
 
 export function writeStoredResumePosition(
   docKey: string,
   record: ResumePositionRecord,
-  storage: ResumePositionStorage = localStorage,
+  storage?: ResumePositionStorage,
 ) {
-  try {
-    const records = parseStoredResumePositions(storage.getItem(RESUME_POSITIONS_STORAGE_KEY))
-    records[docKey] = record
-    writeResumePositionsSafely(records, storage)
-  } catch {
-    // Fail safe: a position that cannot be stored is silently dropped.
-  }
+  const { status, records } = readStoredResumePositions(storage)
+  if (status !== 'complete') return
+  records[docKey] = record
+  writeResumePositionsSafely(records, storage ?? localStorage)
 }
 
 export function pruneStoredResumePositions(
   documentKeys: ReadonlySet<string>,
-  storage: ResumePositionStorage = localStorage,
+  storage?: ResumePositionStorage,
 ) {
-  try {
-    const records = parseStoredResumePositions(storage.getItem(RESUME_POSITIONS_STORAGE_KEY))
-    const removed = Object.keys(records).filter(key => !documentKeys.has(key))
-    if (removed.length === 0) return
-    for (const key of removed) delete records[key]
-    writeResumePositionsSafely(records, storage)
-  } catch {
-    // An unavailable position store must not block startup.
-  }
+  const { status, records } = readStoredResumePositions(storage)
+  if (status !== 'complete') return
+  const removed = Object.keys(records).filter(key => !documentKeys.has(key))
+  if (removed.length === 0) return
+  for (const key of removed) delete records[key]
+  writeResumePositionsSafely(records, storage ?? localStorage)
 }
 
 export function removeStoredResumePosition(
   docKey: string,
-  storage: ResumePositionStorage = localStorage,
+  storage?: ResumePositionStorage,
 ) {
-  try {
-    const records = parseStoredResumePositions(storage.getItem(RESUME_POSITIONS_STORAGE_KEY))
-    if (!(docKey in records)) {
-      return
-    }
-
-    delete records[docKey]
-    writeResumePositionsSafely(records, storage)
-  } catch {
-    // Fail safe.
-  }
+  const { status, records } = readStoredResumePositions(storage)
+  if (status !== 'complete' || !(docKey in records)) return
+  delete records[docKey]
+  writeResumePositionsSafely(records, storage ?? localStorage)
 }
 
 export interface CreateResumePositionRecordOptions {

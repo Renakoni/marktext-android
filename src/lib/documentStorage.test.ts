@@ -5,14 +5,17 @@ import {
   LOCAL_DRAFTS_STORAGE_KEY,
   PINNED_DOCUMENTS_STORAGE_KEY,
   readLegacyDraft,
+  readStoredAndroidRecentDocumentIndex,
   readStoredAndroidRecentDocuments,
   readStoredLocalDrafts,
+  readStoredPinnedDocumentIndex,
   readStoredPinnedDocuments,
   writeStoredAndroidRecentDocuments,
   writeStoredLocalDrafts,
   writeStoredPinnedDocuments,
 } from './documentStorage'
 import { createRecentDocumentFromLocalDraft } from './recentDocuments'
+import { partialRecents, storedRecent } from './documentStorage.fixtures'
 import type { LocalDraftRecord } from './localDrafts'
 import type { RecentDocumentRecord } from './recentDocuments'
 
@@ -58,6 +61,73 @@ const androidDocument: RecentDocumentRecord = {
 }
 
 describe('documentStorage', () => {
+  it.each([null, '[]'])('recognizes an empty index (%s)', raw => {
+    const storage = { getItem: () => raw }
+    expect(readStoredAndroidRecentDocumentIndex(storage)).toEqual({ status: 'complete', records: [] })
+    expect(readStoredPinnedDocumentIndex(storage)).toEqual({ status: 'complete', records: [] })
+  })
+
+  it.each(['', 'null', '{', '{}', '[{}]'])('does not mistake a damaged index (%s) for empty', raw => {
+    const storage = new MemoryStorage()
+    storage.setItem(ANDROID_RECENT_DOCUMENTS_STORAGE_KEY, raw)
+    storage.setItem(PINNED_DOCUMENTS_STORAGE_KEY, raw)
+    expect(readStoredAndroidRecentDocumentIndex(storage).status).toBe('unavailable')
+    expect(readStoredPinnedDocumentIndex(storage).status).toBe('unavailable')
+    writeStoredAndroidRecentDocuments([androidDocument], storage)
+    writeStoredPinnedDocuments([], storage)
+    expect(storage.getItem(ANDROID_RECENT_DOCUMENTS_STORAGE_KEY)).toBe(raw)
+    expect(storage.getItem(PINNED_DOCUMENTS_STORAGE_KEY)).toBe(raw)
+  })
+
+  it('distinguishes blocked storage from a fresh installation', () => {
+    const storage = { getItem: () => { throw new Error('denied') } }
+    expect(readStoredAndroidRecentDocumentIndex(storage).status).toBe('unavailable')
+    expect(readStoredPinnedDocumentIndex(storage).status).toBe('unavailable')
+  })
+
+  it.each([null, '', ' ', 'invalid', 'content://', 'content://test/other'])(
+    'does not trust missing or inconsistent recent document references (%s)', sourceUri => {
+      const raw = JSON.stringify([storedRecent, { ...androidDocument, sourceUri }])
+      const index = readStoredAndroidRecentDocumentIndex({ getItem: () => raw })
+      expect(index.status).toBe('partial')
+      expect(index.records.map(record => record.sourceUri)).toEqual([storedRecent.sourceUri])
+    },
+  )
+
+  it('accepts legacy timestamps and cloud records alongside SAF records', () => {
+    const sourceUri = 'cloud:onedrive:sample'
+    const raw = JSON.stringify([storedRecent, {
+      ...androidDocument, id: `android-document:${sourceUri}`, sourceUri,
+    }])
+    const index = readStoredAndroidRecentDocumentIndex({ getItem: () => raw })
+    expect(index.status).toBe('complete')
+    expect(index.records.map(record => record.sourceUri)).toEqual([storedRecent.sourceUri, sourceUri])
+  })
+
+  it('keeps the original recent index after a partial read and a subsequent write or clear', () => {
+    const storage = new MemoryStorage()
+    storage.setItem(ANDROID_RECENT_DOCUMENTS_STORAGE_KEY, partialRecents)
+    expect(readStoredAndroidRecentDocumentIndex(storage).status).toBe('partial')
+    const visible = readStoredAndroidRecentDocuments(storage)
+    expect(visible).toEqual([{ ...storedRecent, createdAt: storedRecent.lastOpenedAt }])
+
+    writeStoredAndroidRecentDocuments([...visible, androidDocument], storage)
+    expect(storage.getItem(ANDROID_RECENT_DOCUMENTS_STORAGE_KEY)).toBe(partialRecents)
+    writeStoredAndroidRecentDocuments([], storage)
+    expect(storage.getItem(ANDROID_RECENT_DOCUMENTS_STORAGE_KEY)).toBe(partialRecents)
+  })
+
+  it('keeps the original pin list after a partial read and pruning', () => {
+    const storage = new MemoryStorage()
+    const pin = { id: localDraft.id, pinnedAt: localDraft.updatedAt }
+    const raw = JSON.stringify([pin, { id: 'unreadable' }])
+    storage.setItem(PINNED_DOCUMENTS_STORAGE_KEY, raw)
+    expect(readStoredPinnedDocumentIndex(storage).status).toBe('partial')
+    expect(readStoredPinnedDocuments(storage)).toEqual([pin])
+    writeStoredPinnedDocuments([], storage)
+    expect(storage.getItem(PINNED_DOCUMENTS_STORAGE_KEY)).toBe(raw)
+  })
+
   it('reads local drafts from the stable drafts key', () => {
     const storage = new MemoryStorage()
     storage.setItem(LOCAL_DRAFTS_STORAGE_KEY, JSON.stringify([localDraft]))

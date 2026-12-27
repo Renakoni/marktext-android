@@ -215,9 +215,20 @@ describe('resume position storage', () => {
 
     const corrupted = createMemoryStorage({ [RESUME_POSITIONS_STORAGE_KEY]: '{not json' })
     expect(readStoredResumePosition('good', corrupted)).toBeNull()
-    // A write over corrupted storage recovers instead of throwing.
+    // A failed read cannot authorize replacing other documents' positions.
     writeStoredResumePosition('good', good, corrupted)
-    expect(readStoredResumePosition('good', corrupted)).toEqual(good)
+    expect(corrupted.getItem(RESUME_POSITIONS_STORAGE_KEY)).toBe('{not json')
+  })
+
+  it('shows readable positions without rewriting a partial map on update, removal or pruning', () => {
+    const good = createRecord()
+    const raw = JSON.stringify({ good, future: { ...good, schemaVersion: 2 } })
+    const storage = createMemoryStorage({ [RESUME_POSITIONS_STORAGE_KEY]: raw })
+    expect(readStoredResumePosition('good', storage)).toEqual(good)
+    writeStoredResumePosition('new', good, storage)
+    removeStoredResumePosition('good', storage)
+    pruneStoredResumePositions(new Set(), storage)
+    expect(storage.getItem(RESUME_POSITIONS_STORAGE_KEY)).toBe(raw)
   })
 
   it('never throws when storage itself fails', () => {
