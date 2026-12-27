@@ -1085,7 +1085,7 @@ textarea {
 .document-meta {
   display: flex;
   align-items: baseline;
-  column-gap: 6px;
+  column-gap: 4px;
   margin: 2px 0 0;
   color: var(--ui-status-color);
   font-size: var(--ui-status-size);
@@ -1104,20 +1104,21 @@ textarea {
 
 .document-meta:not(.wrap-status) > span {
   flex: none;
-  max-width: 50%;
+  max-width: 70%;
 }
 
 .document-meta.wrap-status {
   flex-wrap: wrap;
+  column-gap: 8px;
 }
 
 .document-meta p {
   margin: 0;
 }
 
-.document-meta > span::after {
+.document-meta:not(.wrap-status) > span::after {
   content: '·';
-  margin-inline-start: 6px;
+  margin-inline-start: 4px;
 }
 
 .document-meta .mode-label {
@@ -1149,6 +1150,7 @@ textarea {
   min-width: 0;
   padding-block: 4px;
   padding-inline-start: 12px;
+  text-wrap: balance;
 }
 
 .workspace-notice [role='status'] + [role='status'] {
@@ -1197,7 +1199,7 @@ textarea {
 @media (max-width: 400px) {
   .top-bar {
     padding-inline: 8px;
-    column-gap: 6px;
+    column-gap: 4px;
   }
 
   .search-field {
@@ -1411,6 +1413,7 @@ textarea {
 .editor-action-info {
   margin: 14px 10px 18px;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .editor-action-info h2 {
@@ -1468,8 +1471,10 @@ textarea {
   gap: 8px;
 }
 
-.editor-action-list:has(.mode-action + .mode-action) .mode-action {
-  grid-column: auto;
+@media (min-width: 360px) {
+  .editor-action-list:has(.mode-action + .mode-action) .mode-action {
+    grid-column: auto;
+  }
 }
 
 .editor-action-row.save-action {
@@ -1795,6 +1800,7 @@ textarea {
 .editor-action-label {
   min-width: 0;
   overflow-wrap: anywhere;
+  text-wrap: balance;
   line-height: 1.35;
 }
 
@@ -2202,15 +2208,5 @@ textarea {
   .editor-host-shell .mu-editor,
   .source-mode-editor {
     padding-block: 10px 24px;
-  }
-}
-
-@media (max-width: 359px) {
-  .editor-action-row.mode-action {
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
-    gap: 4px;
-    padding-inline: 6px;
-    text-align: center;
   }
 }

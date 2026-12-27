@@ -119,6 +119,23 @@ test('leaves room for both inputs with a long translated no-match count', async 
   }
 })
 
+test('keeps enlarged Chinese mode and status labels intact at 320px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 609 })
+  await page.addInitScript(() => localStorage.setItem('marktext-for-android:locale', 'zh-CN'))
+  await openLocalDraft(page, { id: 'large-labels', title: /山地城市/, markdown: '# 山地城市\n\n路线' })
+  await page.addStyleTag({ content: '.document-meta { font-size: 24px } .mode-action { font-size: 30px }' })
+  const labels = page.locator('.document-meta > *')
+  const clipped = () => labels.evaluateAll(items => items.filter(el => el.scrollWidth > el.clientWidth).length)
+  await expect(labels).toHaveText(['本地草稿', '就绪'])
+  expect(await clipped()).toBe(0)
+  await page.getByTestId('document-info-button').click()
+  const source = page.getByTestId('source-mode-toggle-button').locator('.editor-action-label')
+  expect(await source.evaluate(el => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))).toBeLessThan(1.1)
+  await page.getByTestId('reading-mode-toggle-button').click()
+  await expect(labels).toHaveText(['阅读', '就绪'])
+  expect(await clipped()).toBe(0)
+})
+
 test('keeps a reading link under the finger when a draft finishes saving', async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 740 })
   await openLocalDraft(page, {
