@@ -85,6 +85,40 @@ describe('scrollPage chunked mount', () => {
         muya.destroy();
     });
 
+    it('shares full exports until a flushed edit, undo, option change or replacement', () => {
+        const muya = bootMuya();
+        const page = muya.editor.scrollPage!;
+        const serialize = vi.spyOn(muya.editor.jsonState, 'getMarkdownFromState');
+        const before = muya.getMarkdown();
+        expect(muya.getMarkdown()).toBe(before);
+        expect(serialize).toHaveBeenCalledTimes(1);
+
+        const first = page.firstContentInDescendant()!;
+        first.setCursor(0, 0, true);
+        first.text = 'First edit';
+        muya.flush();
+        const edited = before.replace('Paragraph 0', 'First edit');
+        expect(muya.getMarkdown()).toBe(edited);
+        expect(muya.getMarkdown()).toBe(edited);
+        expect(serialize).toHaveBeenCalledTimes(2);
+        expect(page.mounting).toBe(true);
+        muya.undo();
+        expect(muya.getMarkdown()).toBe(before);
+        muya.redo();
+        expect(muya.getMarkdown()).toBe(edited);
+
+        serialize.mockClear();
+        muya.options.listIndentation = 'tab';
+        muya.getMarkdown();
+        muya.options.fancyLists = !muya.options.fancyLists;
+        muya.getMarkdown();
+        expect(serialize).toHaveBeenCalledTimes(2);
+        muya.setContent('Replacement\n');
+        vi.runAllTimers();
+        expect(muya.getMarkdown()).toBe('Replacement\n');
+        muya.destroy();
+    });
+
     it('updateState cancels a pending mount instead of appending stale blocks', () => {
         const muya = bootMuya();
         expect(mountedParagraphs(muya)).toBe(512);
