@@ -445,6 +445,7 @@ export const en = {
   'settings.maintenance.cleanImagesAction': 'Clean up',
   'settings.maintenance.cleanImagesConfirm': 'Clean up',
   'settings.maintenance.cleanImagesUnavailable': 'Clean imported images from the Android app build.',
+  'settings.maintenance.cleanImagesBlocked': 'Could not verify all document and image references. No images were deleted. Try again later.',
   'settings.maintenance.cleanImagesUnreadable.one': 'Could not check 1 recent file.',
   'settings.maintenance.cleanImagesUnreadable.other': 'Could not check {count} recent files.',
   'settings.maintenance.cleanImagesNone': 'Nothing to clean up.',

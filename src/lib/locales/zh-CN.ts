@@ -444,6 +444,7 @@ export const zhCN = {
   'settings.maintenance.cleanImagesAction': '清理',
   'settings.maintenance.cleanImagesConfirm': '清理',
   'settings.maintenance.cleanImagesUnavailable': '请在 Android 应用内清理导入图片。',
+  'settings.maintenance.cleanImagesBlocked': '无法核实所有文稿和图片引用，未删除任何图片。请稍后重试。',
   'settings.maintenance.cleanImagesUnreadable.one': '无法检查 1 个最近文件。',
   'settings.maintenance.cleanImagesUnreadable.other': '无法检查 {count} 个最近文件。',
   'settings.maintenance.cleanImagesNone': '没有可清理的图片。',

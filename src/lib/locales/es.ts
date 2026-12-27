@@ -450,6 +450,7 @@ export const es = {
   'settings.maintenance.cleanImagesAction': 'Limpiar',
   'settings.maintenance.cleanImagesConfirm': 'Limpiar',
   'settings.maintenance.cleanImagesUnavailable': 'Limpia las imágenes importadas desde la app de Android.',
+  'settings.maintenance.cleanImagesBlocked': 'No se pudieron verificar todas las referencias a documentos e imágenes. No se eliminó ninguna imagen. Inténtalo más tarde.',
   'settings.maintenance.cleanImagesUnreadable.one': 'No se pudo comprobar 1 archivo reciente.',
   'settings.maintenance.cleanImagesUnreadable.other': 'No se pudieron comprobar {count} archivos recientes.',
   'settings.maintenance.cleanImagesNone': 'No hay nada que limpiar.',

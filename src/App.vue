@@ -86,8 +86,9 @@ import { getImageSharingSettings } from './features/android-documents/imageShari
 import {
   ImportedImageCleanupBlockedError,
   cleanupUnusedImportedImages,
+  readCloudMarkdownForImageScan,
 } from './features/android-documents/importedImageMaintenance'
-import { createDocumentGrantSync } from './features/android-documents/documentGrantMaintenance'
+import { createDocumentGrantSync, hasPendingDocumentRecovery } from './features/android-documents/documentGrantMaintenance'
 import {
   protectImportedImagesInAndroidDocument,
   registerImportedImageCopy,
@@ -1547,20 +1548,21 @@ function persistAndroidRecentDocuments(nextDocuments: RecentDocumentRecord[]) {
 
 const syncAndroidDocumentGrants = createDocumentGrantSync()
 
+function documentReferencesComplete() {
+  return draftsReady.value && !draftReadFailed && recentIndexComplete && pinIndexComplete
+    && committedDrafts === localDrafts.value && !hasPendingDocumentRecovery()
+}
+
+watch(() => documentState.value.sourceUri, requestAndroidDocumentGrantCleanup)
+
 // Fire-and-forget: grant cleanup is background maintenance and must never
 // block or fail the recents mutation that triggered it.
 function requestAndroidDocumentGrantCleanup() {
   syncAndroidDocumentGrants({
-    currentDocument: {
-      sourceUri: isCloudSourceUri(documentState.value.sourceUri)
-        ? null
-        : documentState.value.sourceUri,
-    },
-    // cloud: source URIs have no SAF grant; keep the referenced set to
-    // real content:// URIs.
-    recentDocuments: androidRecentDocuments.value.filter(
-      record => !isCloudSourceUri(record.sourceUri),
-    ),
+    referencesComplete: documentReferencesComplete(),
+    currentDocument: documentState.value,
+    localDrafts: localDrafts.value,
+    recentDocuments: androidRecentDocuments.value,
   })
     .then(result => {
       if (result && (result.releasedGrantCount > 0 || result.failedReleaseCount > 0)) {
@@ -2263,20 +2265,28 @@ async function cleanImportedImagesMaintenanceState() {
     throw new Error(t('settings.maintenance.cleanImagesUnavailable'))
   }
 
-  let result: ImportedAndroidImageCleanupResult
+  const current = documentState.value
+  const { sourceUri, markdown } = current
+  const drafts = localDrafts.value
+  const recents = androidRecentDocuments.value
+  let result: ImportedAndroidImageCleanupResult | null
   try {
     result = await cleanupUnusedImportedImages({
-      currentDocument: {
-        sourceUri: documentState.value.sourceUri,
-        markdown: documentState.value.markdown,
-      },
-      localDrafts: localDrafts.value,
-      recentDocuments: androidRecentDocuments.value,
-      readRecentMarkdown: sourceUri =>
-        readRoutedMarkdownDocument(sourceUri, androidMarkdownSettings.value),
+      currentDocument: { sourceUri, markdown },
+      localDrafts: drafts,
+      recentDocuments: recents,
+      referencesCurrent: () => documentReferencesComplete()
+        && current === documentState.value && current.markdown === markdown && current.sourceUri === sourceUri
+        && drafts === localDrafts.value && recents === androidRecentDocuments.value,
+      readRecentMarkdown: uri => isCloudSourceUri(uri)
+        ? readCloudMarkdownForImageScan(uri, androidMarkdownSettings.value)
+        : readRoutedMarkdownDocument(uri, androidMarkdownSettings.value),
     })
   } catch (error) {
     if (error instanceof ImportedImageCleanupBlockedError) {
+      if (error.code === 'REFERENCES_UNVERIFIED') {
+        throw new Error(t('settings.maintenance.cleanImagesBlocked'), { cause: error })
+      }
       throw new Error(
         t(error.unreadableDocumentCount === 1
           ? 'settings.maintenance.cleanImagesUnreadable.one'
@@ -2289,6 +2299,7 @@ async function cleanImportedImagesMaintenanceState() {
     throw error
   }
 
+  if (!result) return { message: t('settings.maintenance.cleanImagesNone') }
   androidDocumentLog.info('cleaned unused imported images from Advanced maintenance', result)
   if (result.removedFileCount === 0) {
     if (result.failedFileCount > 0) {

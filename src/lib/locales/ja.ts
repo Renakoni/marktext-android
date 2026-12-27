@@ -450,6 +450,7 @@ export const ja = {
   'settings.maintenance.cleanImagesAction': '整理',
   'settings.maintenance.cleanImagesConfirm': '整理',
   'settings.maintenance.cleanImagesUnavailable': 'Android アプリ版で取り込み画像を整理してください。',
+  'settings.maintenance.cleanImagesBlocked': '文書と画像の参照をすべて確認できなかったため、画像を削除しませんでした。後でもう一度お試しください。',
   'settings.maintenance.cleanImagesUnreadable.one': '最近のファイル 1 件を確認できませんでした。',
   'settings.maintenance.cleanImagesUnreadable.other': '最近のファイル {count} 件を確認できませんでした。',
   'settings.maintenance.cleanImagesNone': '整理する画像はありません。',

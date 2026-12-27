@@ -450,6 +450,7 @@ export const tr = {
   'settings.maintenance.cleanImagesAction': 'Temizle',
   'settings.maintenance.cleanImagesConfirm': 'Temizle',
   'settings.maintenance.cleanImagesUnavailable': 'İçe aktarılan görselleri Android uygulamasında temizleyin.',
+  'settings.maintenance.cleanImagesBlocked': 'Tüm belge ve görsel başvuruları doğrulanamadı. Hiçbir görsel silinmedi. Daha sonra tekrar deneyin.',
   'settings.maintenance.cleanImagesUnreadable.one': 'Son kullanılan 1 dosya kontrol edilemedi.',
   'settings.maintenance.cleanImagesUnreadable.other': 'Son kullanılan {count} dosya kontrol edilemedi.',
   'settings.maintenance.cleanImagesNone': 'Temizlenecek bir şey yok.',
