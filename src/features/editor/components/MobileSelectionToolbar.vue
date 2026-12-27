@@ -9,6 +9,7 @@ import {
   computeSelectionToolbarPlacement,
   getDomSelectionSnapshot,
   getSelectionToolbarCommands,
+  SELECTION_TOOLBAR_VIEWPORT_MARGIN,
   shouldShowSelectionToolbar,
   type SelectionToolbarCommandId,
 } from '../selectionToolbar'
@@ -47,6 +48,7 @@ const hasSelection = ref(false)
 const canWrite = ref(true)
 const left = ref(0)
 const top = ref(0)
+const maxWidth = ref(0)
 const placement = ref<'above' | 'below'>('above')
 const toolbarElement = ref<HTMLElement | null>(null)
 // touchstart's default is prevented on the container, so :active never
@@ -60,7 +62,7 @@ const pageCapacity = ref(6)
 
 // Used for the first placement pass before the toolbar has rendered; the
 // update loop re-measures the real element right after it becomes visible.
-const FALLBACK_TOOLBAR_SIZE = { width: 194, height: 54 }
+const FALLBACK_TOOLBAR_SIZE = { width: 211, height: 54 }
 let frameId: number | null = null
 // Last non-collapsed editor selection, kept so commands can restore it if the
 // tap that pressed a toolbar button still managed to collapse the selection.
@@ -199,7 +201,7 @@ watch(totalPages, total => {
 // before Vue patches the DOM. Re-run placement once the new content is
 // actually rendered so the bar can never overflow a resized viewport.
 watch(
-  () => [activeCustomCommands.value, showClipboardRow.value] as const,
+  () => [activeCustomCommands.value, showClipboardRow.value, maxWidth.value] as const,
   () => {
     void nextTick(scheduleUpdate)
   },
@@ -237,6 +239,7 @@ function updateFromSelection() {
   hasSelection.value = Boolean(image) || !snapshot?.collapsed
   canWrite.value = readEditorEditability()
   pageCapacity.value = computeSelectionToolbarPageCapacity(viewport.width)
+  maxWidth.value = Math.max(0, viewport.width - 2 * SELECTION_TOOLBAR_VIEWPORT_MARGIN)
 
   const box = toolbarElement.value
     ? {
@@ -490,7 +493,7 @@ watch(
     ref="toolbarElement"
     class="mobile-selection-toolbar"
     :class="[`is-${placement}`, { 'is-two-row': customRows === 2 && showCustomCommands }]"
-    :style="{ left: `${left}px`, top: `${top}px` }"
+    :style="{ left: `${left}px`, top: `${top}px`, maxWidth: `${maxWidth}px` }"
     role="toolbar"
     :aria-label="t('editor.selection.toolbarLabel')"
     data-testid="mobile-selection-toolbar"
@@ -645,11 +648,12 @@ watch(
 <style scoped>
 .mobile-selection-toolbar {
   position: fixed;
+  width: max-content;
   z-index: 24;
   display: flex;
   align-items: center;
   gap: 3px;
-  padding: 4px;
+  padding: 2px 4px;
   border: var(--hairline) solid var(--float-border-color);
   border-radius: var(--radius);
   background: var(--surface-raised);
@@ -674,6 +678,8 @@ watch(
 
 .selection-toolbar-row {
   display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
   align-items: center;
   gap: 3px;
 }
@@ -681,10 +687,10 @@ watch(
 .selection-pager-button {
   display: grid;
   place-items: center;
-  /* Same 44px minimum touch target as every command button: in single-row
+  /* Same 48px minimum touch target as every command button: in single-row
      mode this arrow is the only path into the custom commands. */
-  width: 44px;
-  min-height: 44px;
+  width: var(--touch-target);
+  min-height: var(--touch-target);
   margin-left: auto;
   padding: 0;
   border: 0;
@@ -727,8 +733,8 @@ watch(
 .selection-toolbar-button {
   display: grid;
   place-items: center;
-  width: 44px;
-  min-height: 44px;
+  width: var(--touch-target);
+  min-height: var(--touch-target);
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
@@ -744,6 +750,7 @@ watch(
   transition-duration: 0ms;
 }
 
+.selection-pager-button:focus-visible,
 .selection-toolbar-button:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;

@@ -105,7 +105,7 @@ function updateFromSelection() {
 
   const box = overlayElement.value
     ? { width: overlayElement.value.offsetWidth, height: overlayElement.value.offsetHeight }
-    : { width: 99, height: 52 }
+    : { width: 109, height: 54 }
   const placed = computeSelectionToolbarPlacement(rect, box, viewport)
   left.value = placed.left
   top.value = placed.top
@@ -326,7 +326,7 @@ watch([openFailed, copyResult], scheduleUpdate)
   align-items: center;
   gap: 3px;
   max-width: calc(100vw - 16px);
-  padding: 4px;
+  padding: 2px 4px;
   border: var(--hairline) solid var(--float-border-color);
   border-radius: var(--radius);
   background: var(--surface-raised);
@@ -357,8 +357,8 @@ watch([openFailed, copyResult], scheduleUpdate)
   display: grid;
   place-items: center;
   flex: none;
-  width: 44px;
-  min-height: 44px;
+  width: var(--touch-target);
+  min-height: var(--touch-target);
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);

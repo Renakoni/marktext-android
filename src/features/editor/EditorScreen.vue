@@ -573,21 +573,20 @@ onBeforeUnmount(() => {
         </svg>
       </button>
       <div class="document-heading">
-        <h1>
-          <button
-            v-if="editorReady"
-            type="button"
-            data-testid="document-info-button"
-            aria-haspopup="dialog"
-            aria-describedby="document-meta"
-            :aria-expanded="editorMenuOpen"
-            @click="emit('toggle-menu')"
-          >
-            <span dir="auto">{{ documentTitle }}</span>
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
-          </button>
-          <template v-else>{{ documentTitle }}</template>
+        <h1 id="document-title">
+          <span dir="auto">{{ documentTitle }}</span>
+          <svg v-if="editorReady" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
         </h1>
+        <button
+          v-if="editorReady"
+          type="button"
+          data-testid="document-info-button"
+          aria-haspopup="dialog"
+          aria-labelledby="document-title"
+          aria-describedby="document-meta"
+          :aria-expanded="editorMenuOpen"
+          @click="emit('toggle-menu')"
+        />
         <div id="document-meta" class="document-meta" :class="{ 'wrap-status': workspace.wrapStatus }">
           <span :class="{ 'mode-label': readingMode || sourceModeActive }">
             {{ readingMode ? t('editor.workspace.reading') : sourceModeActive ? t('editor.workspace.source') : workspace.location }}

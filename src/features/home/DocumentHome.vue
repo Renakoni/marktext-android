@@ -464,7 +464,7 @@ watch(
   justify-content: center;
   align-items: center;
   gap: 7px;
-  min-height: 44px;
+  min-height: var(--touch-target);
   width: auto;
   height: auto;
   padding: 8px 16px;

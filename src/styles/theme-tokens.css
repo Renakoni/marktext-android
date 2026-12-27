@@ -20,6 +20,7 @@
 
 :root {
   /* App chrome stays independent of the document's font and measure. */
+  --touch-target: 48px;
   --ui-title-size: 1rem;
   --ui-status-size: 0.75rem;
   --ui-status-color: var(--text-muted);

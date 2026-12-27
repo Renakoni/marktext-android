@@ -282,8 +282,9 @@ describe('selection toolbar placement', () => {
 
 describe('custom command paging', () => {
   it('derives page capacity from the viewport width budget', () => {
-    // 393dp phone: budget = min(393*0.85, 393-16) = 334.05 -> (334.05-10)/47
+    // 393dp phone: budget = min(393*0.85, 393-16) = 334.05 -> (334.05-10)/51
     expect(computeSelectionToolbarPageCapacity(393)).toBe(6)
+    expect(computeSelectionToolbarPageCapacity(360)).toBe(5)
     // Tablet width fits far more per page.
     expect(computeSelectionToolbarPageCapacity(800)).toBeGreaterThanOrEqual(13)
     // Absurdly narrow viewports still render at least one slot.

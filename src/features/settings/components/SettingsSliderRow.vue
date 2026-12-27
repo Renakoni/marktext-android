@@ -40,11 +40,11 @@ function updateValue(value: string) {
 .settings-slider-row {
   position: relative;
   display: grid;
-  gap: 14px;
+  gap: 2px;
   width: 100%;
   min-width: 0;
   min-height: 76px;
-  padding: 12px 20px 16px;
+  padding: 12px 20px 4px;
   border: 0;
   color: var(--text);
 }
@@ -74,6 +74,8 @@ function updateValue(value: string) {
 
 .settings-slider {
   width: 100%;
+  min-height: var(--touch-target);
+  margin: 0;
   accent-color: var(--accent);
 }
 

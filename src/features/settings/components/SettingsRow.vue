@@ -140,7 +140,8 @@ const actionTestId = computed(() =>
 
 .settings-row-action-button {
   min-width: 68px;
-  min-height: 40px;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
   padding: 0 16px;
   border: var(--hairline) solid var(--border-strong);
   border-radius: 999px;
@@ -150,14 +151,11 @@ const actionTestId = computed(() =>
   font-size: 0.875rem;
   font-weight: 500;
   touch-action: manipulation;
-  transition:
-    background-color var(--dur-standard) var(--ease-out),
-    transform var(--dur-standard) var(--ease-out);
+  transition: background-color var(--dur-standard) var(--ease-out);
 }
 
 .settings-row-action-button:active {
   background: var(--press);
-  transform: scale(0.97);
   transition-duration: 0ms;
 }
 
