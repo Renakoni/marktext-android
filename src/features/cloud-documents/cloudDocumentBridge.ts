@@ -18,13 +18,16 @@ import { buildCloudSourceUri, parseCloudSourceUri } from '../../lib/cloudDocumen
 
 // Reading (including share/cleanup reads) never establishes a write baseline.
 // Each accepted open or save-as owns a fresh object, even for the same URI.
-type RoutedDocument = OpenedAndroidDocument & { cloudETag?: string }
-let activeVersion: { sourceUri: string; eTag: string } | null = null
+type RoutedDocument = OpenedAndroidDocument & { cloudETag?: string; cloudAccountSession?: string }
+let activeVersion: Pick<RoutedDocument, 'sourceUri' | 'cloudETag' | 'cloudAccountSession' | 'canWrite'> | null = null
 
 export function adoptCloudDocument(document: RoutedDocument | null) {
-  activeVersion = document?.cloudETag
-    ? { sourceUri: document.sourceUri, eTag: document.cloudETag }
-    : null
+  if (!document || !parseCloudSourceUri(document.sourceUri)) {
+    activeVersion = null
+    return
+  }
+  const { sourceUri, cloudETag, cloudAccountSession, canWrite } = document
+  activeVersion = { sourceUri, cloudETag, cloudAccountSession, canWrite }
 }
 
 const CLOUD_PROVIDER_LABELS: Record<CloudProviderId, string> = {
@@ -40,6 +43,7 @@ export function toOpenedDocumentFromCloud(
   const sourceUri = buildCloudSourceUri(provider, content.fileId)
   return {
     cloudETag: content.eTag,
+    cloudAccountSession: content.accountSession,
     canceled: false,
     sourceUri,
     displayName: content.displayName,
@@ -62,18 +66,23 @@ export async function createRoutedCloudDocument(
   parentId: string | null,
   name: string,
   markdown: string,
-  options: { encoding: OpenedAndroidDocument['encoding']; writeBom: boolean },
+  options: { encoding: OpenedAndroidDocument['encoding']; writeBom: boolean; accountSession: string },
 ): Promise<RoutedDocument> {
   const created = await createCloudDocument(provider, {
+    accountSession: options.accountSession,
     parentId: parentId ?? undefined,
     name,
     markdown,
     encoding: options.encoding,
     writeBom: options.writeBom,
   })
+  if (!created.accountSession || created.accountSession !== options.accountSession) {
+    throw new AndroidDocumentError('CLOUD_ACCOUNT_CHANGED', 'The cloud account changed')
+  }
   const sourceUri = buildCloudSourceUri(provider, created.fileId)
   return {
     cloudETag: created.eTag,
+    cloudAccountSession: created.accountSession,
     canceled: false,
     sourceUri,
     displayName: created.displayName,
@@ -123,19 +132,29 @@ export async function writeRoutedMarkdownDocument(
   // path keeps the content in a recovery draft; reopening re-reads the
   // document and re-establishes the ETag.
   const version = activeVersion
-  if (!version || version.sourceUri !== sourceUri) {
+  if (!version || version.sourceUri !== sourceUri || !version.cloudETag?.trim()) {
     throw new AndroidDocumentError(
-      'CLOUD_DOCUMENT_CONFLICT',
+      'CLOUD_VERSION_MISSING',
       'This document must be reopened before it can be saved to the cloud',
     )
+  }
+  if (!version.canWrite) {
+    throw new AndroidDocumentError('CLOUD_PERMISSION_DENIED', 'This cloud file is read-only')
+  }
+  if (!version.cloudAccountSession) {
+    throw new AndroidDocumentError('CLOUD_ACCOUNT_CHANGED', 'Reopen this file using its cloud account')
   }
 
   const written = await writeCloudDocument(cloud.provider, cloud.fileId, markdown, {
     encoding: options.encoding,
     writeBom: options.writeBom,
-    eTag: version.eTag,
+    eTag: version.cloudETag,
+    accountSession: version.cloudAccountSession,
   })
-  version.eTag = written.eTag
+  if (written.accountSession !== version.cloudAccountSession || written.fileId !== cloud.fileId) {
+    throw new AndroidDocumentError('CLOUD_ACCOUNT_CHANGED', 'The cloud target changed')
+  }
+  version.cloudETag = written.eTag
   return {
     sourceUri,
     displayName: written.displayName,
