@@ -136,6 +136,7 @@ async function testUpgrade() {
     }
     const chrome = checkStorage('seed')
     if (chrome < 111) {
+      assert.equal(checkStorage('reopen'), chrome)
       stage = 'replace APK on factory WebView'
       adb('install', '-r', apk)
       assert.equal(checkStorage('verify'), chrome)
@@ -177,9 +178,11 @@ async function testUpgrade() {
     assert.deepEqual(JSON.parse(await readDraftsKey(old)), originals)
     await stop()
 
-    stage = 'replace APK and verify all old records'
+    stage = 'replace APK'
     adb('install', '-r', apk)
+    stage = 'launch upgraded APK'
     const upgraded = await launch()
+    stage = 'verify all old records'
     await verifyHome(upgraded)
     assert.deepEqual(await readActiveDrafts(upgraded), originals)
     console.log('In-place upgrade preserved', originals.length, 'drafts and metadata')
@@ -267,6 +270,7 @@ async function testUpgrade() {
 
 // Playwright errors and assertion diffs may contain document text. No dumps or traces.
 testUpgrade().catch(error => {
-  console.error('Android upgrade failed during', stage, error.name)
+  const installCode = error.stderr?.match(/\bINSTALL_(?:FAILED|PARSE_FAILED)_[A-Z_]+\b/)?.[0]
+  console.error('Android upgrade failed during', stage, installCode ?? error.name)
   process.exitCode = 1
 })
