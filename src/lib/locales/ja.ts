@@ -160,6 +160,8 @@ export const ja = {
   'editor.link.open': 'リンクを開く',
   'editor.link.copy': 'リンクをコピー',
   'editor.link.copied': 'コピーしました',
+  'editor.link.openFailed': 'リンクを開けません',
+  'editor.link.copyFailed': 'コピーできませんでした',
   'editor.failure.title': 'エディターを読み込めませんでした',
   'editor.failure.retry': '再試行',
   'editor.failure.back': 'ファイル一覧に戻る',

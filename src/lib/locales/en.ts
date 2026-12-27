@@ -156,6 +156,8 @@ export const en = {
   'editor.link.open': 'Open link',
   'editor.link.copy': 'Copy link',
   'editor.link.copied': 'Copied',
+  'editor.link.openFailed': 'Couldn’t open link',
+  'editor.link.copyFailed': 'Copy failed',
   'editor.failure.title': 'The editor didn’t load',
   'editor.failure.retry': 'Retry',
   'editor.failure.back': 'Back to files',

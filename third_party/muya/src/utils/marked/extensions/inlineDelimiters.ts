@@ -1,6 +1,7 @@
 import type { Lexer, MarkedExtension, Token, Tokens } from 'marked';
 import type { IDelimiterRun, IDelimiterSpan } from '../../delimiters';
 import { Tokenizer } from 'marked';
+import { bareUrlSource } from '../../bareUrl';
 import { codePointBefore, codePointCharAt, delimiterFlanking, delimiterType, isCjkLabelCloser, pairDelimiters } from '../../delimiters';
 import { endListItemsAtFancyMarkers } from './fancyLists';
 import { createLexer } from './longLines';
@@ -173,6 +174,9 @@ export default function inlineDelimitersExtension(cjkEmphasis = true, highlightS
             },
         }] : [],
         tokenizer: {
+            url(src) {
+                return Tokenizer.prototype.url.call(this, bareUrlSource(src));
+            },
             link(src) {
                 if (src[0] !== '[' && !src.startsWith('!['))
                     return undefined;

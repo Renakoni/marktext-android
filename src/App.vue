@@ -46,7 +46,6 @@ import {
   isAndroidSelectionControlAvailable,
   readAndroidClipboardText,
 } from './lib/androidSelection'
-import { openExternalUrl } from './lib/externalLinks'
 import { createDocumentOutline, OUTLINE_TARGET_INSET, waitForViewportSettle } from './features/editor/documentOutline'
 import { createDocumentSearch } from './features/editor/documentSearch'
 import {
@@ -248,6 +247,7 @@ const fileSaveIssue = shallowRef<FileSaveIssue | null>(null)
 const recoveryReloadBlocked = ref(false)
 const homeNotice = ref<string | null>(null)
 const currentScreen = ref<AppScreen>('home')
+const editorScreen = ref<InstanceType<typeof EditorScreen> | null>(null)
 const homeTab = ref<HomeTab>(DEFAULT_HOME_TAB)
 const settingsPage = ref<SettingsPage>(DEFAULT_SETTINGS_PAGE)
 const draftExitPromptOpen = ref(false)
@@ -329,13 +329,8 @@ const homeDocumentText = computed<HomeDocumentText>(() => ({
 
 let lastContentLogAt = 0
 let appLifecycleListeners: AppLifecycleListeners | null = null
-let pendingInlineInsertRange: Range | null = null
-let pendingTableInsertRange: Range | null = null
-// The editor instance each sheet was opened for: a warm open-with or share
-// intent can replace the editor under an open sheet, and a confirm must
-// never act on the successor document.
-let pendingLinkInsertEditor: unknown = null
-let pendingTableInsertEditor: unknown = null
+let pendingLinkInsertEditor: ReturnType<typeof captureInsertTarget> = null
+let pendingTableInsertEditor: ReturnType<typeof captureInsertTarget> = null
 let startupActionTimer: number | null = null
 let systemColorSchemeCleanup: (() => void) | null = null
 
@@ -613,7 +608,11 @@ const {
   appearanceTextSettings,
   editingSettings,
   androidInputDiagnosticsEnabled,
-  createMuyaEditor: options => createMuyaEditor({ ...options, appTheme: resolvedAppTheme.value }),
+  createMuyaEditor: options => createMuyaEditor({
+    ...options,
+    appTheme: resolvedAppTheme.value,
+    onReadingLink: element => editorScreen.value?.followReadingLink(element),
+  }),
   destroyMuyaEditor,
   syncMarkdown: nextStatus => syncMarkdown(nextStatus),
   getMarkdownOverride: () => sourceModeController?.activeText() ?? null,
@@ -924,17 +923,6 @@ async function runEditorSelectionCommand(
   if (editor === getEditor()) notifySelectionToolbarCommandRun()
 }
 
-// Follow a link from the floating link overlay. The scheme is re-validated
-// inside openExternalUrl, so an unsafe target never reaches AppLauncher. A
-// failure to open (no handler for a mailto/tel) is logged rather than surfaced:
-// the http case effectively always has a browser, and the overlay stays put.
-async function openEditorLink(href: string) {
-  const opened = await openExternalUrl(href)
-  if (!opened) {
-    editorLog.warn('could not open external link', { href })
-  }
-}
-
 function openEditorOutline() {
   if (!hasEditor()) {
     return
@@ -1231,9 +1219,28 @@ const {
   },
   logger: editorLog,
 })
-function insertMarkdownAtPendingSelection(markdown: string) {
-  getEditor()?.focus()
-  return insertTextAtRestoredSelection(markdown, pendingInlineInsertRange)
+// A warm intent can replace the editor, and an IME may finish a pending
+// edit while the sheet is open. In either case the old range is obsolete.
+function captureInsertTarget(range: Range | null) {
+  const editor = getEditor()
+  if (!editor) return null
+  editor.flush()
+  return { editor, range, revision: editor.editor.jsonState.revision }
+}
+
+function currentInsertTarget(target: ReturnType<typeof captureInsertTarget>) {
+  if (!target || !editorReady.value || target.editor !== getEditor() ||
+    target.editor.isReadOnly || sourceModeActive.value || currentScreen.value !== 'editor') {
+    return null
+  }
+
+  const { editor, range, revision } = target
+  editor.flush()
+  if (editor.editor.jsonState.revision !== revision ||
+    (range && !editor.domNode.contains(range.commonAncestorContainer))) {
+    return null
+  }
+  return target
 }
 
 function openLinkSheet(restoreRange: Range | null = null) {
@@ -1254,8 +1261,7 @@ function openLinkSheet(restoreRange: Range | null = null) {
   // Same policy as the outline and table sheets: never stack on the search
   // overlay; no cursor restore — that would reopen the keyboard.
   closeEditorSearch({ restoreCursor: false })
-  pendingInlineInsertRange = capturedRange
-  pendingLinkInsertEditor = getEditor()
+  pendingLinkInsertEditor = captureInsertTarget(capturedRange)
   closeEditorOutline()
   standDownResume('link sheet opened')
   endSelectionCaretSession('link sheet opened')
@@ -1267,25 +1273,29 @@ function openLinkSheet(restoreRange: Range | null = null) {
 
 function closeLinkSheet() {
   resetEditorLinkSheet()
-  pendingInlineInsertRange = null
   pendingLinkInsertEditor = null
 }
 
 function insertLinkFromSheet() {
-  const activeEditor = getEditor()
-  if (!activeEditor || activeEditor !== pendingLinkInsertEditor) {
-    editorLog.warn('mobile link insert dropped: the editor was replaced under the sheet')
+  const target = currentInsertTarget(pendingLinkInsertEditor)
+  if (!target || !linkSheetOpen.value) {
+    editorLog.warn('mobile link insert dropped: the document changed under the sheet')
     closeLinkSheet()
     return
   }
 
-  const beforeMarkdown = activeEditor.getMarkdown() ?? ''
+  const beforeMarkdown = target.editor.getMarkdown() ?? ''
   const result = insertLinkFromSheetWorkflow({
     hasEditor: hasEditor(),
     linkText: linkText.value,
     linkUrl: linkUrl.value,
     beforeMarkdown,
-    insertMarkdown: insertMarkdownAtPendingSelection,
+    insertMarkdown: markdown => {
+      // Muya.focus() re-renders the block and can move a live Range to offset zero.
+      // Restoring a native range already focuses its editable in the WebView.
+      if (!target.range) target.editor.focus()
+      return insertTextAtRestoredSelection(markdown, target.range)
+    },
     logger: editorLog,
   })
 
@@ -1309,8 +1319,7 @@ function openTableSheet(restoreRange: Range | null = null) {
   // Same policy as the outline: never let the sheet stack on the search
   // overlay; no cursor restore — that would reopen the keyboard.
   closeEditorSearch({ restoreCursor: false })
-  pendingTableInsertRange = restoreRange?.cloneRange() ?? captureEditorSelection()
-  pendingTableInsertEditor = getEditor()
+  pendingTableInsertEditor = captureInsertTarget(restoreRange?.cloneRange() ?? captureEditorSelection())
   closeEditorOutline()
   standDownResume('table sheet opened')
   endSelectionCaretSession('table sheet opened')
@@ -1322,14 +1331,13 @@ function openTableSheet(restoreRange: Range | null = null) {
 
 function closeTableSheet() {
   resetEditorTableSheet()
-  pendingTableInsertRange = null
   pendingTableInsertEditor = null
 }
 
 function insertTableFromSheet() {
-  const activeEditor = getEditor()
-  if (!activeEditor || activeEditor !== pendingTableInsertEditor) {
-    editorLog.warn('mobile table insert dropped: the editor was replaced under the sheet')
+  const target = currentInsertTarget(pendingTableInsertEditor)
+  if (!target || !tableSheetOpen.value) {
+    editorLog.warn('mobile table insert dropped: the document changed under the sheet')
     closeTableSheet()
     return
   }
@@ -1338,12 +1346,9 @@ function insertTableFromSheet() {
     hasEditor: hasEditor(),
     rows: tableRows.value,
     columns: tableColumns.value,
-    beforeMarkdown: activeEditor?.getMarkdown() ?? '',
-    restoreInsertionPoint: () =>
-      activeEditor
-        ? restoreEditorInsertionCaret(activeEditor, pendingTableInsertRange)
-        : false,
-    createTable: dimensions => activeEditor?.createTable(dimensions),
+    beforeMarkdown: target.editor.getMarkdown() ?? '',
+    restoreInsertionPoint: () => restoreEditorInsertionCaret(target.editor, target.range),
+    createTable: dimensions => target.editor.createTable(dimensions),
     logger: editorLog,
   })
 
@@ -1506,8 +1511,9 @@ function runEditorTableCommand(commandId: TableCommandId) {
 }
 
 function runEditorToolbarCommand(commandId: MobileCommandId, restoreRange: Range | null = null) {
-  if (readingMode.value) return
+  if (readingMode.value || sourceModeActive.value || linkSheetOpen.value || tableSheetOpen.value) return
   const activeEditor = editorReady.value ? getEditor() : null
+  if (restoreRange && (!activeEditor || !activeEditor.domNode.contains(restoreRange.commonAncestorContainer))) return
   const commandRange =
     activeEditor && isSelectionDependentMobileCommand(commandId)
       ? restoreRange?.cloneRange() ?? captureEditorSelection()
@@ -2582,6 +2588,7 @@ onBeforeUnmount(() => {
 
   <EditorScreen
     v-else-if="draftsReady"
+    ref="editorScreen"
     v-model:link-text="linkText"
     v-model:link-url="linkUrl"
     v-model:table-rows="tableRows"
@@ -2669,7 +2676,6 @@ onBeforeUnmount(() => {
     @run-table-command="runEditorTableCommand"
     @run-selection-command="runEditorSelectionCommand"
     @dismiss-selection="finishSelectionToolbarOutsideTap"
-    @open-link="openEditorLink"
     @toggle-toolbar="toggleEditorToolbarExclusive"
     @set-toolbar-panel="setEditorToolbarPanel"
     @close-link-sheet="closeLinkSheet"

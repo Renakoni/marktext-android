@@ -1485,3 +1485,101 @@ test('counts content lines only and appends the selection word count (#199)', as
   })
   await expect(stats).not.toContainText('selected')
 })
+
+test('moving with the keyboard clears the old selection before opening the link sheet', async ({ page }) => {
+  await newBlankDocument(page)
+  await page.getByTestId('editor-host').click()
+  await page.keyboard.type('one two')
+  await selectTextInFirstParagraph(page, 'one')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('End')
+  await selectToolbarPanel(page, 'insert')
+  await page.getByTestId('toolbar-command-format.hyperlink').click()
+  await expect(page.getByTestId('link-text-input')).toHaveValue('')
+  await page.getByTestId('link-text-input').fill('three')
+  await page.getByTestId('link-url-input').fill('https://example.org')
+  await page.getByTestId('link-insert-button').tap()
+  await expect.poll(() => getStoredDraftMarkdown(page)).toContain('one two[three](https://example.org)')
+})
+
+test('a detached link confirmation cannot edit an incoming Android document', async ({ page }) => {
+  await installAndroidAppMock(page)
+  await newBlankDocument(page)
+  const editor = page.getByTestId('editor-host')
+  await editor.click()
+  await page.keyboard.insertText('First draft')
+  await selectToolbarPanel(page, 'insert')
+  await page.getByTestId('toolbar-command-format.hyperlink').click()
+  await page.getByTestId('link-text-input').fill('Old link')
+  await page.getByTestId('link-url-input').fill('https://old.test')
+  const oldConfirm = await page.getByTestId('link-insert-button').elementHandle()
+  await page.evaluate(() => {
+    const win = window as MockCapacitorWindow
+    win.__emitAndroidOpenWithDocument!({
+      document: {
+        sourceUri: 'content://test/incoming', displayName: 'Incoming.md',
+        markdown: 'Second document', canWrite: true, persisted: true,
+      },
+    })
+  })
+  await expect(editor).toContainText('Second document')
+  await expect(page.getByTestId('link-insert-sheet')).toBeHidden()
+  await oldConfirm!.evaluate(button => button.click())
+  await expect(editor.locator('.mu-link')).toHaveCount(0)
+  await expect(editor).toContainText('Second document')
+})
+
+for (const kind of ['link', 'table']) {
+  test('a same-frame edit invalidates a pending ' + kind + ' insertion', async ({ page }) => {
+    await newBlankDocument(page)
+    const host = page.getByTestId('editor-host')
+    await host.click()
+    await page.keyboard.type('Unchanged')
+    await host.locator('.mu-editor p').dispatchEvent('compositionstart', { bubbles: true })
+    await selectToolbarPanel(page, 'insert')
+    const command = kind === 'link' ? 'format.hyperlink' : 'paragraph.table'
+    await page.getByTestId('toolbar-command-' + command).click()
+    const sheet = page.getByTestId(kind + '-insert-sheet')
+    await expect(sheet).toBeVisible()
+    if (kind === 'link') {
+      await page.getByTestId('link-text-input').fill('old')
+      await page.getByTestId('link-url-input').fill('https://example.org')
+    }
+    // Android can deliver the final composition after focus moves to the sheet.
+    await page.getByTestId(kind + '-insert-button').evaluate(button => {
+      const paragraph = document.querySelector<HTMLElement>('.mu-editor p')!
+      const text = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT).nextNode() as Text
+      text.appendData(' updated')
+      paragraph.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: ' updated' }))
+      button.click()
+    })
+    await expect(sheet).toBeHidden()
+    await expect.poll(() => getStoredDraftMarkdown(page)).toMatch(/^Unchanged updated\s*$/)
+    await expect(host.locator('.mu-link, figure.mu-table')).toHaveCount(0)
+  })
+}
+
+test('an open group menu fits the resized editor and takes precedence over a link', async ({ page }) => {
+  await openLocalDraft(page, {
+    id: 'group-link', title: /Menu probe/,
+    markdown: '# Menu probe\n\n[Guide](https://example.org)\n',
+  })
+  const host = page.getByTestId('editor-host')
+  await host.locator('.mu-link').click()
+  const overlay = page.getByTestId('link-action-overlay')
+  await expect(overlay).toBeVisible()
+  await page.getByTestId('toolbar-expand-button').click()
+  await page.getByTestId('toolbar-group-switcher').click()
+  const menu = page.getByTestId('mobile-editor-toolbar-panel')
+  await expect(menu).toBeVisible()
+  await expect(overlay).toBeHidden()
+  await page.setViewportSize({ width: 620, height: 320 })
+  await expect.poll(() => menu.evaluate(element => {
+    const shell = document.querySelector('[data-testid="editor-host"]')!.getBoundingClientRect()
+    const menu = element.getBoundingClientRect()
+    return menu.top >= shell.top && menu.bottom <= shell.bottom
+  })).toBe(true)
+  await page.getByTestId('toolbar-section-option-markdown').tap()
+  await expect(menu).toBeHidden()
+  await expect(page.getByTestId('toolbar-group-switcher')).toHaveText(/Markdown/)
+})

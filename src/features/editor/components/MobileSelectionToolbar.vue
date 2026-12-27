@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { getEditorViewport } from '../editorViewport'
+import { getEditorViewport, intersectsEditorViewport, observeEditorViewport } from '../editorViewport'
 import {
   caretRangeAtPoint,
   captureNonCollapsedSelectionRange,
@@ -218,12 +218,10 @@ function updateFromSelection() {
   const image = props.selectedImage
   const snapshot = image ? null : getDomSelectionSnapshot(props.host)
   const rect = image ? (image.querySelector('img') ?? image).getBoundingClientRect() : snapshot?.rect
-  const imageViewport = image ? props.host?.getBoundingClientRect() : undefined
+  const viewport = props.host && getEditorViewport(props.host)
   const nextVisible = image
     ? props.editorReady && !props.suspended && props.host?.contains(image) && rect &&
-      rect.width > 0 && rect.height > 0 && imageViewport &&
-      rect.bottom > imageViewport.top && rect.top < imageViewport.bottom &&
-      rect.right > imageViewport.left && rect.left < imageViewport.right
+      rect.width > 0 && rect.height > 0
     : shouldShowSelectionToolbar({
         editorReady: props.editorReady,
         suspended: props.suspended,
@@ -231,14 +229,13 @@ function updateFromSelection() {
         caretSession: props.caretSession,
       })
 
-  if (!nextVisible || !rect || !props.host) {
+  if (!nextVisible || !rect || !viewport || !intersectsEditorViewport(rect, viewport)) {
     visible.value = false
     return
   }
 
   hasSelection.value = Boolean(image) || !snapshot?.collapsed
   canWrite.value = readEditorEditability()
-  const viewport = getEditorViewport(props.host)
   pageCapacity.value = computeSelectionToolbarPageCapacity(viewport.width)
 
   const box = toolbarElement.value
@@ -247,14 +244,14 @@ function updateFromSelection() {
         height: toolbarElement.value.offsetHeight,
       }
     : FALLBACK_TOOLBAR_SIZE
+  const imageViewport = image ? { top: viewport.top, bottom: viewport.top + viewport.height } : undefined
   const placed = computeSelectionToolbarPlacement(rect, box, viewport, imageViewport)
 
   left.value = placed.left
   top.value = placed.top
   placement.value = placed.placement
 
-  if (image) lastEditorSelectionRange = null
-  else lastEditorSelectionRange = captureNonCollapsedSelectionRange(props.host) ?? lastEditorSelectionRange
+  lastEditorSelectionRange = image ? null : captureNonCollapsedSelectionRange(props.host)
 
   if (!visible.value) {
     visible.value = true
@@ -262,14 +259,19 @@ function updateFromSelection() {
   }
 }
 
+function canRunCommand() {
+  if (!visible.value || !props.editorReady || props.suspended || !props.host) return false
+  if (props.selectedImage) return props.host.contains(props.selectedImage)
+  if (!hasSelection.value) return props.caretSession
+  return lastEditorSelectionRange && !lastEditorSelectionRange.collapsed &&
+    props.host.contains(lastEditorSelectionRange.commonAncestorContainer)
+}
+
 function runCommand(commandId: SelectionToolbarCommandId) {
-  if (!props.editorReady) {
-    return
-  }
+  if (!canRunCommand()) return
 
   // Caret rows must not resurrect a stale earlier selection: paste lands at
   // the long-pressed caret, not at whatever was selected minutes ago.
-  if (props.selectedImage && !props.host?.contains(props.selectedImage)) return
   emit('runCommand', commandId, hasSelection.value && !props.selectedImage ? lastEditorSelectionRange : null)
 }
 
@@ -278,9 +280,7 @@ function runCommand(commandId: SelectionToolbarCommandId) {
 // differs. They exist solely on selection rows, so the captured range
 // always accompanies them.
 function runCustomCommand(commandId: MobileCommandId) {
-  if (!props.editorReady) {
-    return
-  }
+  if (!canRunCommand() || !lastEditorSelectionRange) return
 
   emit('runCustomCommand', commandId, lastEditorSelectionRange)
 }
@@ -438,6 +438,10 @@ function onImageShortcut(event: KeyboardEvent) {
   runCommand(key === 'c' ? 'copy' : 'cut')
 }
 
+watch(() => props.host, (host, _, onCleanup) => {
+  if (host) onCleanup(observeEditorViewport(host, scheduleUpdate))
+}, { immediate: true })
+
 onMounted(() => {
   document.addEventListener('keydown', onImageShortcut)
   document.addEventListener('contextmenu', onEditorContextMenu)
@@ -446,9 +450,6 @@ onMounted(() => {
   document.addEventListener('mousedown', onDocumentMouseDown, true)
   document.addEventListener('selectionchange', scheduleUpdate)
   document.addEventListener('scroll', scheduleUpdate, { capture: true, passive: true })
-  window.addEventListener('resize', scheduleUpdate)
-  window.visualViewport?.addEventListener('resize', scheduleUpdate)
-  window.visualViewport?.addEventListener('scroll', scheduleUpdate)
   scheduleUpdate()
 })
 
@@ -460,9 +461,6 @@ onBeforeUnmount(() => {
   document.removeEventListener('mousedown', onDocumentMouseDown, true)
   document.removeEventListener('selectionchange', scheduleUpdate)
   document.removeEventListener('scroll', scheduleUpdate, { capture: true })
-  window.removeEventListener('resize', scheduleUpdate)
-  window.visualViewport?.removeEventListener('resize', scheduleUpdate)
-  window.visualViewport?.removeEventListener('scroll', scheduleUpdate)
   if (frameId !== null) {
     window.cancelAnimationFrame(frameId)
     frameId = null

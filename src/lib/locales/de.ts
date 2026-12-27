@@ -161,6 +161,8 @@ export const de = {
   'editor.link.open': 'Link öffnen',
   'editor.link.copy': 'Link kopieren',
   'editor.link.copied': 'Kopiert',
+  'editor.link.openFailed': 'Link lässt sich nicht öffnen',
+  'editor.link.copyFailed': 'Kopieren fehlgeschlagen',
   'editor.failure.title': 'Der Editor konnte nicht geladen werden',
   'editor.failure.retry': 'Erneut versuchen',
   'editor.failure.back': 'Zurück zu den Dateien',

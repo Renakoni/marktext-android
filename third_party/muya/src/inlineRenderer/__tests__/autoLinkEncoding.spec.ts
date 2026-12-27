@@ -43,6 +43,14 @@ function bootMuya(markdown: string): MuyaType {
 }
 
 describe('#3548: autolink hrefs are not double percent-encoded', () => {
+    it('keeps existing escapes and Unicode intact on bare links', () => {
+        const url = 'https://example.org/指南?q=foo%20bar&next=%2Fhome';
+        const muya = bootMuya(url + '\n');
+        const anchor = muya.domNode.querySelector<HTMLAnchorElement>('a.mu-auto-link-extension')!;
+        expect(anchor.getAttribute('href')).toBe(url);
+        expect(muya.getMarkdown().trim()).toBe(url);
+    });
+
     it('keeps an already-encoded `%20` intact instead of turning it into `%2520`', () => {
         const muya = bootMuya('<https://www.google.com/search?q=marktext%20foo%20bar>\n');
         const anchor = muya.domNode.querySelector<HTMLAnchorElement>('a.mu-auto-link')!;

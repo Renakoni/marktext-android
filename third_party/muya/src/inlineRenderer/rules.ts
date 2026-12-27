@@ -45,9 +45,10 @@ export const gfmRules = {
     emoji: /^(:)([a-z_\d+-]+)\1/,
     auto_link:
     /^<(?:([a-z][a-z\d+.\-]{1,31}:[^ <>]*)|([\w.!#$%&'*+/=?^`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*))>/i,
-    // (extended www autolink|extended url autolink|extended email autolink) the email regexp is the same as auto_link.
+    // Bare addresses need a dotted mail domain. Web URLs can start a query
+    // or fragment right after the host, without a slash.
     auto_link_extension:
-    /^(?:(www\.[a-z_-]+\.[a-z]{2,}(?::\d{1,5})?(?:\/\S+)?)|(https?:\/\/(?:[a-z0-9\-._~]+\.[a-z]{2,}|[0-9.]+|localhost|\[[a-f0-9.:]+\])(?::\d{1,5})?(?:\/\S+)?)|([\w.!#$%&'*+/=?^`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*))(?=\s|$)/,
+    /^(?:(?:(www\.[\w.-]+\.[a-z]{2,})|(https?:\/\/(?:[a-z0-9\-._~]+\.[a-z]{2,}|[0-9.]+|localhost|\[[a-f0-9.:]+\])))(?::\d{1,5})?(?:[/?#]\S*|[?!.,:*_~)]*)(?=\s|$)|([\w.+-]+@[\w-]+(?:\.[\w-]*[a-z0-9])+)(?=[\s.,!?;:)。，！？；）]|$))/i,
 };
 
 export type GfmRules = typeof gfmRules;

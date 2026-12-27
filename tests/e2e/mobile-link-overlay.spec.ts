@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { openLocalDraft } from './helpers/drafts'
+import { recordOpenedLinks } from './helpers/linkLauncher'
 
 test.describe.configure({ timeout: 60000 })
 
@@ -118,9 +119,7 @@ test('does not confirm when every copy channel fails', async ({ page }) => {
   await expect(copyButton).toBeVisible()
   await copyButton.click()
 
-  // Let the async copy settle, then assert no confirmation was shown: a failed
-  // write must never surface the "Copied" checkmark.
-  await page.waitForTimeout(300)
+  await expect(page.getByTestId('link-action-status')).toBeVisible()
   await expect(copyButton.locator('.link-action-icon-check')).toHaveCount(0)
   await expect(copyButton).toBeVisible()
 })
@@ -162,4 +161,71 @@ test('modifier click follows the enclosing link once and keeps ordinary image ta
   await expect(page.locator('body')).not.toHaveAttribute('data-opened')
   await icon.click({ modifiers: ['Control'] })
   await expect(page.locator('body')).toHaveAttribute('data-opened', 'https://example.org/docs')
+})
+
+test('a toolbar tap launches exactly once and a stale button cannot launch another target', async ({ page }) => {
+  await openLocalDraft(page, {
+    id: 'link-overlay-retarget', title: /Link overlay probe/,
+    markdown: OPENABLE_MARKDOWN + '\n[Other](https://other.test)\n',
+  })
+  const opened = await recordOpenedLinks(page)
+  const links = page.getByTestId('editor-host').locator('.mu-link')
+  await links.first().click()
+  const open = page.getByTestId('link-action-open')
+  await open.tap()
+  await expect.poll(opened).toEqual(['https://www.baidu.com/'])
+  // Change the native selection just before the deferred selectionchange render.
+  await links.last().evaluate(link => {
+    document.addEventListener('click', () => document.getSelection()?.collapse(link, 0), {
+      capture: true, once: true,
+    })
+  })
+  await open.click()
+  await links.last().click()
+  await open.tap()
+  await expect.poll(opened).toEqual(['https://www.baidu.com/', 'https://other.test'])
+})
+
+test('clipboard completion belongs to one link even if another has the same address', async ({ page }) => {
+  await openLocalDraft(page, {
+    id: 'link-overlay-slow-copy', title: /Link overlay probe/,
+    markdown: OPENABLE_MARKDOWN + '\n[Again](https://www.baidu.com/)\n',
+  })
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () => new Promise<void>(resolve => {
+      document.body.dataset.copyStarted = 'yes'
+      document.addEventListener('finish-copy', () => resolve(), { once: true })
+    })
+  })
+  const links = page.getByTestId('editor-host').locator('.mu-link')
+  await links.first().click()
+  const copy = page.getByTestId('link-action-copy')
+  await copy.tap()
+  await expect(page.locator('body')).toHaveAttribute('data-copy-started', 'yes')
+  await links.last().evaluate(link => {
+    document.getSelection()?.collapse(link, 0)
+    document.dispatchEvent(new Event('selectionchange'))
+  })
+  await expect(copy).toBeVisible()
+  await page.evaluate(async () => {
+    await new Promise(requestAnimationFrame)
+    document.dispatchEvent(new Event('finish-copy'))
+    await new Promise(requestAnimationFrame)
+  })
+  await expect(copy.locator('.link-action-icon-check')).toHaveCount(0)
+})
+
+test('a scrolled-out caret leaves no link actions pinned over other text', async ({ page }) => {
+  await openLocalDraft(page, {
+    id: 'link-overlay-scroll', title: /Link overlay probe/,
+    markdown: OPENABLE_MARKDOWN + '\nother\n\n'.repeat(40),
+  })
+  const host = page.getByTestId('editor-host')
+  await host.locator('.mu-link').click()
+  const overlay = page.getByTestId('link-action-overlay')
+  await expect(overlay).toBeVisible()
+  await host.evaluate(node => node.scrollTo(0, node.scrollHeight))
+  await expect(overlay).toBeHidden()
+  await host.evaluate(node => node.scrollTo(0, 0))
+  await expect(overlay).toBeVisible()
 })

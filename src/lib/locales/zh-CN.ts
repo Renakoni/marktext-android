@@ -157,6 +157,8 @@ export const zhCN = {
   'editor.link.open': '打开链接',
   'editor.link.copy': '复制链接',
   'editor.link.copied': '已复制',
+  'editor.link.openFailed': '无法打开链接',
+  'editor.link.copyFailed': '复制失败',
   'editor.failure.title': '编辑器未能加载',
   'editor.failure.retry': '重试',
   'editor.failure.back': '返回文件列表',

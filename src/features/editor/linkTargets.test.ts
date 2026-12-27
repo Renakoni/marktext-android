@@ -45,6 +45,22 @@ describe('getOpenableLinkTarget', () => {
     expect(getOpenableLinkTarget('java\tscript:alert(1)')).toBeNull()
   })
 
+  it.each([
+    'http:notes.md',
+    'https://',
+    'https:///relative',
+    'https://#anchor',
+    'https://bad host.test',
+    'https://example.org:70000',
+    'https://exa\nmple.org',
+    'https://example.org/\u0000test',
+    'mailto:',
+    'tel:  ',
+    '//example.org',
+  ])('rejects an incomplete or malformed target %j', href => {
+    expect(getOpenableLinkTarget(href)).toBeNull()
+  })
+
   it('rejects empty and missing hrefs', () => {
     expect(getOpenableLinkTarget('')).toBeNull()
     expect(getOpenableLinkTarget('   ')).toBeNull()

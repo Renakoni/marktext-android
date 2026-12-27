@@ -160,6 +160,8 @@ export const tr = {
   'editor.link.open': 'Bağlantıyı aç',
   'editor.link.copy': 'Bağlantıyı kopyala',
   'editor.link.copied': 'Kopyalandı',
+  'editor.link.openFailed': 'Bağlantı açılamadı',
+  'editor.link.copyFailed': 'Kopyalanamadı',
   'editor.failure.title': 'Düzenleyici yüklenemedi',
   'editor.failure.retry': 'Yeniden dene',
   'editor.failure.back': 'Dosyalara dön',

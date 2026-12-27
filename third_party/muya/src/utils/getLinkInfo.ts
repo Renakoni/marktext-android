@@ -19,8 +19,8 @@ function readHref(el: HTMLElement): string | null {
     // Real attribute on a rendered <a> (reference link with resolved href,
     // or html_tag <a href=...>).
     const attr = el.getAttribute('href');
-    if (attr)
-        return attr;
+    if (attr !== null)
+        return attr || null;
 
     // snabbdom `props.href` on the markdown `<span class="mu-link">` wrapper
     // sets `elm.href` as a custom DOM property (no attribute). HTMLElement
