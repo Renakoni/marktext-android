@@ -2,6 +2,7 @@ package io.github.renakoni.marktextandroid;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -352,6 +353,47 @@ public class GoogleDriveClientTest {
     }
 
     @Test
+    public void writeRefusesMissingLocalRevisionBeforeNetworkAccess() {
+        for (String revision : new String[] {null, "", "  "}) {
+            FakeTransport transport = new FakeTransport();
+            transport.enqueue(200, "{\"headRevisionId\":\"rev-1\"}");
+            transport.enqueue(200, "{\"headRevisionId\":\"rev-2\"}");
+            CloudProviderException error = assertThrows(CloudProviderException.class, () ->
+                new GoogleDriveClient(transport).writeFile("AT", "file-1", new byte[] {65}, revision));
+            assertEquals("CLOUD_VERSION_MISSING", error.code);
+            assertTrue(transport.requests.isEmpty());
+        }
+    }
+
+    @Test
+    public void writeRefusesUnverifiableRemoteRevisionWithoutUploading() {
+        for (String metadata : new String[] {
+            "{}", "{\"headRevisionId\":\"\"}", "{\"headRevisionId\":null}", "{\"headRevisionId\":1}"
+        }) {
+            FakeTransport transport = new FakeTransport();
+            transport.enqueue(200, metadata);
+            transport.enqueue(200, "{\"headRevisionId\":\"rev-2\"}");
+            CloudProviderException error = assertThrows(CloudProviderException.class, () ->
+                new GoogleDriveClient(transport).writeFile("AT", "file-1", new byte[] {65}, "rev-1"));
+            assertEquals("CLOUD_VERSION_MISSING", error.code);
+            assertEquals(1, transport.requests.size());
+            assertEquals("GET", transport.requests.get(0).method);
+        }
+    }
+
+    @Test
+    public void writeStopsWhenAnOpenedDocumentBecomesReadOnly() {
+        FakeTransport transport = new FakeTransport();
+        transport.enqueue(200, "{\"headRevisionId\":\"rev-1\",\"capabilities\":{\"canModifyContent\":false}}");
+        transport.enqueue(200, "{\"headRevisionId\":\"rev-2\"}");
+        CloudProviderException error = assertThrows(CloudProviderException.class, () ->
+            new GoogleDriveClient(transport).writeFile("AT", "file-1", new byte[] {65}, "rev-1"));
+        assertEquals("CLOUD_PERMISSION_DENIED", error.code);
+        assertEquals(1, transport.requests.size());
+        assertTrue(transport.requests.get(0).url.contains("capabilities/canModifyContent"));
+    }
+
+    @Test
     public void writeComparesTheHeadRevisionBeforeUploading() {
         // Drive v3 has no If-Match; the compare-then-write gate is the
         // conflict protection and a mismatch must stop before any upload.
@@ -373,7 +415,8 @@ public class GoogleDriveClientTest {
     @Test
     public void writeUploadsMediaWithTheMethodOverrideAndEchoedMimeType() throws Exception {
         FakeTransport transport = new FakeTransport();
-        transport.enqueue(200, "{\"name\":\"notes.md\",\"mimeType\":\"text/plain\",\"headRevisionId\":\"rev-1\"}");
+        transport.enqueue(200, "{\"name\":\"notes.md\",\"mimeType\":\"text/plain\",\"headRevisionId\":\"rev-1\","
+            + "\"capabilities\":{\"canModifyContent\":true}}");
         transport.enqueue(200, "{\"name\":\"notes.md\",\"headRevisionId\":\"rev-2\","
             + "\"modifiedTime\":\"2026-08-07T01:00:00.000Z\"}");
 
@@ -466,7 +509,7 @@ public class GoogleDriveClientTest {
             new GoogleDriveClient(transport).readFile("AT", "file-1");
             fail("expected CloudProviderException");
         } catch (CloudProviderException ex) {
-            assertEquals("CLOUD_REQUEST_FAILED", ex.code);
+            assertEquals("CLOUD_PERMISSION_DENIED", ex.code);
         } catch (Exception ex) {
             fail("unexpected " + ex);
         }
