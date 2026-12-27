@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { shareRecentDocumentsWorkflow } from './shareRecentDocumentsWorkflow'
 import { AndroidDocumentError, getAndroidDocumentUserMessage } from '../../lib/androidDocuments'
 import type { RecentDocumentRecord } from '../../lib/recentDocuments'
+import { DEFAULT_MARKDOWN_SAVE_SETTINGS, type MarkdownSaveSettings } from '../settings/advancedSettings'
 
 const draftRecord: RecentDocumentRecord = {
   id: 'draft-1',
@@ -55,14 +56,20 @@ function createWorkflowOptions() {
 describe('shareRecentDocumentsWorkflow', () => {
   it('freezes the attachment and encoding choices before the first provider read', async () => {
     const options = createWorkflowOptions()
+    const draft = { ...draftRecord }
+    const markdownSaveSettings: MarkdownSaveSettings = { ...DEFAULT_MARKDOWN_SAVE_SETTINGS }
     const pending = shareRecentDocumentsWorkflow({
-      documents: [androidRecord, draftRecord],
+      documents: [androidRecord, draft],
+      markdownSaveSettings,
       ...options,
     })
     options.imageSharingSettings.shareLinkedImages = true
+    markdownSaveSettings.encoding = 'ascii'
+    draft.markdownPreview = 'later edit'
     await pending
     expect(options.shareAndroidMarkdownDocuments).toHaveBeenCalledWith(
-      expect.any(Array), expect.objectContaining({ attachLinkedImages: false }),
+      [expect.anything(), expect.objectContaining({ markdown: draftRecord.markdownPreview })],
+      expect.objectContaining({ attachLinkedImages: false, encoding: 'utf8' }),
     )
   })
 

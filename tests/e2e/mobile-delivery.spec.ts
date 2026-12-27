@@ -80,6 +80,18 @@ test('opening a new document cancels printing without a late share notice', asyn
   await expect(page.getByText(/PDF (created|export cancelled|share sheet opened)|Exporting PDF/)).toHaveCount(0)
 })
 
+test('choosing ZIP persists without opting in to linked images', async ({ page }) => {
+  await installAndroidAppMock(page)
+  await page.goto('/')
+  await page.getByTestId('bottom-nav-settings').click()
+  await page.getByTestId('settings-entry-images-sharing').click()
+  await page.getByTestId('settings-images-share-option-archive').click()
+  await expect(page.getByTestId('settings-images-include-linked')).toHaveAttribute('aria-checked', 'false')
+  await expect.poll(() => page.evaluate(() =>
+    JSON.parse(localStorage.getItem('marktext-for-android:settings-ui') ?? '{}').shareImages,
+  )).toBe('archive')
+})
+
 test('ZIP delivery marks unmanaged targets and sends only real image locations', async ({ page }) => {
   await installAndroidAppMock(page)
   const src = 'marktext-image://local/photo%20(1).png'
