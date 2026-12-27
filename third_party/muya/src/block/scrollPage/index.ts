@@ -37,7 +37,10 @@ function takeByWeight(state: TState[], from: number, budget: number): number {
     let end = from;
     let used = 0;
     while (end < state.length) {
-        used += stateWeight(state[end]);
+        const weight = stateWeight(state[end]);
+        if (end > from && weight > budget)
+            break;
+        used += weight;
         end += 1;
         if (used >= budget)
             break;
@@ -89,21 +92,22 @@ export class ScrollPage extends Parent {
 
     // Chunked-mount tuning. The synchronous prefix is budgeted in STATE
     // WEIGHT (the recursive node count of a top-level block, not block
-    // count — one list with thousands of items would blow a count budget)
-    // and comfortably overfills any viewport. Background chunks are budgeted
-    // by ELAPSED TIME so a scheduled task stays under half a frame on the
-    // machine actually running it. A single top-level block larger than
-    // either budget still mounts as one unit — blocks are atomic — which is
-    // the documented bound of this scheme.
-    // The chunk budget bounds the JS append work only — the browser still
-    // styles/lays out each appended chunk after the task, so the observed
-    // event-loop gap is larger than the budget. 4 ms keeps that total gap
-    // small on typical content; the perf smoke guards it end to end.
+    // count) and checked for elapsed time every screenful. Inline formulas
+    // can be expensive even inside a single paragraph. The budgets bound
+    // construction only: a top-level block is atomic and layout costs extra.
     private static readonly _initialMountWeight = 512;
+    private static readonly _screenBlocks = 32;
+    private static readonly _initialBudgetMs = 16;
     private static readonly _chunkBudgetMs = 4;
+    // Detached text preparation does not trigger a layout on each slice.
+    private static readonly _prepareBudgetMs = 8;
+    private static readonly _batchSize = 1024;
 
     private _pendingMount: {
         handle: ReturnType<typeof setTimeout> | null;
+        revision: number;
+        readOnly: boolean;
+        prepared: Parent[];
     } | null = null;
 
     // See suspendOnDemandMount().
@@ -191,11 +195,21 @@ export class ScrollPage extends Parent {
     // `lastContentInDescendant`, search) mount what they need through
     // `ensureMountedThrough` / `flushPendingMount`.
     private _mountBlocks(state: TState[]) {
-        const initial = takeByWeight(state, 0, ScrollPage._initialMountWeight);
-        this._appendFromState(state, 0, initial);
+        const limit = takeByWeight(state, 0, ScrollPage._initialMountWeight);
+        const started = performance.now();
+        for (let from = 0; from < limit; from += ScrollPage._screenBlocks) {
+            this._appendFromState(state, from, Math.min(limit, from + ScrollPage._screenBlocks));
+            if (performance.now() - started >= ScrollPage._initialBudgetMs)
+                break;
+        }
 
-        if (state.length > initial) {
-            this._pendingMount = { handle: null };
+        if (state.length > this.children.length) {
+            this._pendingMount = {
+                handle: null,
+                revision: this.muya.editor.jsonState.revision,
+                readOnly: this.muya.isReadOnly,
+                prepared: [],
+            };
             this._scheduleNextChunk();
         }
     }
@@ -207,11 +221,14 @@ export class ScrollPage extends Parent {
         // metadata would silently rewrite the JSON state ahead of its op.
         // Background chunks and on-demand reads also mount after init() returns.
         this.muya.runDocumentUpdate(() => {
-            this.append(
-                ...cloneStateTree(state.slice(from, to)).map((block) => {
+            // On-demand mounts can span the entire document. Bound the
+            // spread argument list even for a six-figure block count.
+            for (let start = from; start < to; start += ScrollPage._batchSize) {
+                const batch = state.slice(start, Math.min(to, start + ScrollPage._batchSize));
+                this.append(...cloneStateTree(batch).map((block) => {
                     return ScrollPage.loadBlock(block.name).create(this.muya, block);
-                }),
-            );
+                }));
+            }
         });
     }
 
@@ -233,31 +250,51 @@ export class ScrollPage extends Parent {
         // Edits mutate the live tree immediately but their ops reach the
         // state on the next frame; drain them first so the live child count
         // is a valid cursor into `rawState`.
-        this.muya.editor.jsonState.flush();
+        const { jsonState } = this.muya.editor;
+        jsonState.flush();
+        if (pending !== this._pendingMount)
+            return;
 
-        // Mount block by block until the task budget is spent — actual
-        // elapsed time, not a fixed weight, so one chunk never grows into a
-        // frame-blowing task on heavy content.
-        const states = this.muya.editor.jsonState.rawState;
-        const started = performance.now();
-        let next = this.children.length;
-        while (
-            next < states.length
-            && performance.now() - started < ScrollPage._chunkBudgetMs
-        ) {
-            this._appendFromState(states, next, next + 1);
-            next += 1;
+        // Keep the construction time slice small, but avoid a document-wide
+        // layout after every few headings. Only text blocks can wait off DOM.
+        // Discard prepared nodes on edits (including reference changes) and
+        // publish this slice immediately so continuous typing cannot starve it.
+        const { prepared } = pending;
+        const invalidated = pending.revision !== jsonState.revision || pending.readOnly !== this.muya.isReadOnly;
+        if (invalidated) {
+            prepared.length = 0;
+            pending.revision = jsonState.revision;
+            pending.readOnly = this.muya.isReadOnly;
         }
+        const states = jsonState.rawState;
+        const mounted = this.children.length;
+        const budget = prepared.length ? ScrollPage._prepareBudgetMs : ScrollPage._chunkBudgetMs;
+        const started = performance.now();
+        this.muya.runDocumentUpdate(() => {
+            let next = mounted + prepared.length;
+            while (next < states.length && performance.now() - started < budget) {
+                const [block] = cloneStateTree([states[next++]]);
+                prepared.push(ScrollPage.loadBlock(block.name).create(this.muya, block));
+                if (prepared.length >= ScrollPage._batchSize
+                    || (block.name !== 'paragraph' && block.name !== 'atx-heading' && block.name !== 'setext-heading')) {
+                    this.append(...prepared.splice(0));
+                }
+            }
+            if (prepared.length && (invalidated || next === states.length))
+                this.append(...prepared.splice(0));
+        });
 
-        if (next >= states.length) {
+        if (this.children.length >= states.length) {
             this._pendingMount = null;
             this.muya.eventCenter.emit('muya-mount-complete', { total: states.length });
         }
         else {
-            this.muya.eventCenter.emit('muya-mount-progress', {
-                mounted: next,
-                total: states.length,
-            });
+            if (this.children.length > mounted) {
+                this.muya.eventCenter.emit('muya-mount-progress', {
+                    mounted: this.children.length,
+                    total: states.length,
+                });
+            }
             this._scheduleNextChunk();
         }
     }
@@ -330,6 +367,9 @@ export class ScrollPage extends Parent {
         // See _mountNextChunk: pending edit ops must land in the state
         // before the live child count is used as a cursor into it.
         this.muya.editor.jsonState.flush();
+        if (pending !== this._pendingMount)
+            return;
+        pending.prepared.length = 0;
 
         const states = this.muya.editor.jsonState.rawState;
         if (index >= states.length - 1) {
@@ -367,13 +407,12 @@ export class ScrollPage extends Parent {
         if (!pending)
             return;
 
-        if (pending.handle !== null)
-            clearTimeout(pending.handle);
-        this._pendingMount = null;
-
         // See _mountNextChunk: pending edit ops must land in the state
         // before the live child count is used as a cursor into it.
         this.muya.editor.jsonState.flush();
+        if (pending !== this._pendingMount)
+            return;
+        this.cancelPendingMount();
 
         const states = this.muya.editor.jsonState.rawState;
         this._appendFromState(states, this.children.length, states.length);

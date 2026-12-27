@@ -44,13 +44,19 @@ afterEach(() => {
     document.getSelection()?.removeAllRanges();
 });
 
-function bootMuya(): Muya {
+function bootMuya(markdown = buildDoc()): Muya {
     const host = document.createElement('div');
     document.body.appendChild(host);
-    const muya = new Muya(host, { markdown: buildDoc() } as ConstructorParameters<typeof Muya>[1]);
+    const muya = new Muya(host, { markdown } as ConstructorParameters<typeof Muya>[1]);
     muya.init();
     bootedHosts.push(muya.domNode);
     return muya;
+}
+
+function prepareOneBlock() {
+    const clock = vi.spyOn(performance, 'now').mockReturnValueOnce(0).mockReturnValueOnce(0).mockReturnValue(20);
+    vi.advanceTimersByTime(0);
+    clock.mockRestore();
 }
 
 describe('scrollPage chunked mount', () => {
@@ -73,6 +79,72 @@ describe('scrollPage chunked mount', () => {
 
         expect(mountedParagraphs(muya)).toBe(SECTIONS);
         expect(last?.text).toBe(`Paragraph ${SECTIONS - 1}`);
+        muya.destroy();
+    });
+
+    it('yields after a slow first screen even when the document fits the state weight budget', () => {
+        const clock = vi.spyOn(performance, 'now').mockReturnValueOnce(0).mockReturnValue(100);
+        const muya = bootMuya('Equation\n\n'.repeat(300));
+        clock.mockRestore();
+        expect(mountedParagraphs(muya)).toBeGreaterThan(0);
+        expect(mountedParagraphs(muya)).toBeLessThan(300);
+        vi.runAllTimers();
+        expect(mountedParagraphs(muya)).toBe(300);
+        muya.destroy();
+    });
+
+    it('leaves an oversized list after the first screen for the next task', () => {
+        const markdown = 'Intro\n\n' + '- item\n'.repeat(600) + '\n# Tail\n';
+        const muya = bootMuya(markdown);
+        expect(muya.domNode.querySelector('li')).toBeNull();
+        expect(muya.getMarkdown()).toContain('# Tail');
+        vi.runAllTimers();
+        expect(muya.domNode.querySelectorAll('li')).toHaveLength(600);
+        expect(muya.domNode.querySelector('h1')?.textContent).toContain('Tail');
+        muya.destroy();
+    });
+
+    it('does not expose partial batches or append stale blocks after a first-screen edit', () => {
+        const muya = bootMuya();
+        const page = muya.editor.scrollPage!;
+        // One block fits this task. Its DOM is prepared but not attached yet.
+        prepareOneBlock();
+        expect(mountedParagraphs(muya)).toBe(512);
+        const first = page.firstContentInDescendant()!;
+        first.text = 'Revised';
+        first.update();
+        muya.flush();
+        expect(muya.getMarkdown()).toBe(buildDoc().replace('Paragraph 0', 'Revised'));
+        muya.ensureMountedThrough(540);
+        vi.runAllTimers();
+        expectDomMatchesState(muya);
+        expect(mountedParagraphs(muya)).toBe(SECTIONS);
+        muya.destroy();
+    });
+
+    it('selects the real end of the document and never attaches the old tail after a switch', () => {
+        const muya = bootMuya();
+        // The first command selects the paragraph, the second the document.
+        muya.selectAll();
+        muya.selectAll();
+        expect(mountedParagraphs(muya)).toBe(SECTIONS);
+        expect(muya.editor.selection.focusBlock?.text).toBe('Paragraph 599');
+        muya.setContent(buildDoc());
+        prepareOneBlock();
+        muya.setContent('Next draft\n');
+        vi.runAllTimers();
+        expect(mountedParagraphs(muya)).toBe(1);
+        expect(muya.getMarkdown()).toBe('Next draft\n');
+        muya.destroy();
+    });
+
+    it('does not attach prepared editable text after switching to reading mode', () => {
+        const muya = bootMuya();
+        prepareOneBlock();
+        muya.setReadOnly(true);
+        vi.runAllTimers();
+        expect(mountedParagraphs(muya)).toBe(SECTIONS);
+        expect(muya.domNode.querySelector('.mu-content[contenteditable="true"]')).toBeNull();
         muya.destroy();
     });
 
