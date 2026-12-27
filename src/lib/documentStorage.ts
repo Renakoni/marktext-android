@@ -1,5 +1,7 @@
 import { indexedDraftSnapshot } from './indexedDrafts'
 import {
+  assignUntitledDraftNames,
+  parseLocalDraftIndex,
   parseLocalDrafts,
   serializeLocalDrafts,
   type LocalDraftRecord,
@@ -14,6 +16,7 @@ import {
   serializeRecentDocuments,
   type RecentDocumentRecord,
 } from './recentDocuments'
+import type { StoredIndex } from './storedIndex'
 
 export const LEGACY_DRAFT_STORAGE_KEY = 'marktext-for-android:draft'
 export const LOCAL_DRAFTS_STORAGE_KEY = 'marktext-for-android:drafts'
@@ -29,11 +32,53 @@ interface DocumentStorage {
   removeItem(key: string): void
 }
 
-export function readStoredLocalDrafts(storage: DocumentStorage = localStorage) {
+function readDraftSnapshot(storage: DocumentStorage) {
   const value = storage.getItem(LOCAL_DRAFTS_STORAGE_KEY)
-  return value === INDEXED_DRAFTS
-    ? indexedDraftSnapshot().then(parseLocalDrafts)
-    : parseLocalDrafts(value)
+  return value === INDEXED_DRAFTS ? indexedDraftSnapshot() : value
+}
+
+export function readStoredLocalDrafts(storage: DocumentStorage = localStorage) {
+  const snapshot = readDraftSnapshot(storage)
+  return snapshot instanceof Promise ? snapshot.then(parseLocalDrafts) : parseLocalDrafts(snapshot)
+}
+
+// Run before enabling edits. A crash between committing the list and retiring
+// the single-draft key must not import the same draft a second time.
+export async function restoreStoredLocalDrafts(
+  storage?: DocumentStorage,
+): Promise<StoredIndex<LocalDraftRecord>> {
+  let records: LocalDraftRecord[] = []
+  try {
+    storage ??= localStorage
+    const index = parseLocalDraftIndex(await readDraftSnapshot(storage))
+    if (index.status !== 'complete') return index
+    records = index.records
+    const legacy = readLegacyDraft(storage)
+    if (legacy !== null) {
+      const id = 'legacy-draft'
+      const imported = records.find(record => record.id === id)
+      if (imported && imported.markdown !== legacy) return { status: 'partial', records }
+      if (!imported) {
+        const now = new Date().toISOString()
+        records = [{ id, markdown: legacy, createdAt: now, updatedAt: now, lastSavedAt: now }, ...records]
+      }
+    }
+
+    records = assignUntitledDraftNames(records)
+    if (records !== index.records) {
+      await writeStoredLocalDrafts(records, storage)
+      if (legacy !== null && (await readDraftSnapshot(storage)) !== serializeLocalDrafts(records)) {
+        return { status: 'partial', records }
+      }
+    }
+    if (legacy !== null) {
+      if (readLegacyDraft(storage) !== legacy) return { status: 'partial', records }
+      storage.removeItem(LEGACY_DRAFT_STORAGE_KEY)
+    }
+    return { status: 'complete', records }
+  } catch {
+    return { status: records.length ? 'partial' : 'unavailable', records }
+  }
 }
 
 export function writeStoredLocalDrafts(
@@ -55,9 +100,9 @@ export function writeStoredLocalDrafts(
 
 function writeDraftSnapshot(value: string | null, storage: DocumentStorage) {
   if (storage.getItem(LOCAL_DRAFTS_STORAGE_KEY) === INDEXED_DRAFTS) {
-    return indexedDraftSnapshot(value).then(() => {
-      if (value === null) storage.removeItem(LOCAL_DRAFTS_STORAGE_KEY)
-    })
+    // Clearing is one transaction too. A crash after deleting the snapshot
+    // would otherwise leave a marker pointing at a nonexistent record.
+    return indexedDraftSnapshot(value ?? '[]').then(() => undefined)
   }
   if (value === null) {
     storage.removeItem(LOCAL_DRAFTS_STORAGE_KEY)
@@ -74,12 +119,9 @@ function writeDraftSnapshot(value: string | null, storage: DocumentStorage) {
           await indexedDraftSnapshot(null)
           throw error
         }
-        storage.removeItem(LEGACY_DRAFT_STORAGE_KEY)
       })
     }
   }
-
-  storage.removeItem(LEGACY_DRAFT_STORAGE_KEY)
 }
 
 export function readLegacyDraft(storage: DocumentStorage = localStorage) {

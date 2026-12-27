@@ -186,18 +186,29 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
       } catch (error) {
         options.logger.warn('Android image resolver unavailable during editor init', error)
       }
+      if (token !== editorInitToken) return 'superseded'
       const nextEditor = await options.createMuyaEditor({
         element,
         markdown: initialMarkdown,
         focus,
-        onContentChange: options.syncMarkdown,
-        onJsonChange: options.syncMarkdown,
-        onSelectionChange: options.onEditorSelectionChange,
+        onContentChange: status => {
+          if (token === editorInitToken) options.syncMarkdown(status)
+        },
+        onJsonChange: status => {
+          if (token === editorInitToken) options.syncMarkdown(status)
+        },
+        onSelectionChange: (...args) => {
+          if (token === editorInitToken) options.onEditorSelectionChange?.(...args)
+        },
         onImageSelectionChange: element => {
           if (token === editorInitToken) selectedImage.value = element
         },
-        onFocus: options.onEditorFocus,
-        onBlur: options.onEditorBlur,
+        onFocus: () => {
+          if (token === editorInitToken) options.onEditorFocus()
+        },
+        onBlur: () => {
+          if (token === editorInitToken) options.onEditorBlur()
+        },
         appLocale: options.locale.value,
         appearanceTextSettings: options.appearanceTextSettings.value,
         editingSettings: options.editingSettings.value,
@@ -205,6 +216,10 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
         isStale: () => token !== editorInitToken || !editorElement.value,
         logger: options.logger,
       })
+      if (token !== editorInitToken) {
+        if (nextEditor) options.destroyMuyaEditor(nextEditor)
+        return 'superseded'
+      }
       if (!nextEditor) {
         await options.setEditorSelectionMenuSuppression(false, 'editor-init-stale')
         return 'superseded'
@@ -253,13 +268,14 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
   // init against a newly mounted host, never the detached leftover of a failed
   // attempt. The home bounce forces EditorScreen to remount its host; the two
   // screen writes are batched within a frame, so no home flash is painted.
-  async function remountEditorHost() {
+  async function remountEditorHost(generation: number) {
     const wasEditorOpen = options.currentScreen.value === 'editor'
     // The remount between attempts must NOT cancel its own open loop.
     destroyEditor({ updateSelectionMenuSuppression: !wasEditorOpen, preserveOpenGeneration: true })
     if (wasEditorOpen) {
       options.currentScreen.value = 'home'
       await nextTick()
+      if (generation !== openGeneration) return
     }
     options.currentScreen.value = 'editor'
     await nextTick()
@@ -273,7 +289,7 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
     options.closeEditorToolbar()
 
     for (let attempt = 1; attempt <= MAX_INIT_ATTEMPTS; attempt++) {
-      await remountEditorHost()
+      await remountEditorHost(generation)
       if (generation !== openGeneration) {
         return
       }

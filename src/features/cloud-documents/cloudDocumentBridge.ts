@@ -16,13 +16,16 @@ import {
 } from '../../lib/cloudDocuments'
 import { buildCloudSourceUri, parseCloudSourceUri } from '../../lib/cloudDocumentUris'
 
-/**
- * Last-seen version tag (OneDrive ETag / Drive headRevisionId) per cloud
- * source URI, for conflict-checked writes. Process-lifetime is enough: a
- * document is always read before it can be saved, and a fresh read
- * refreshes the entry.
- */
-const cloudDocumentETags = new Map<string, string>()
+// Reading (including share/cleanup reads) never establishes a write baseline.
+// Each accepted open or save-as owns a fresh object, even for the same URI.
+type RoutedDocument = OpenedAndroidDocument & { cloudETag?: string }
+let activeVersion: { sourceUri: string; eTag: string } | null = null
+
+export function adoptCloudDocument(document: RoutedDocument | null) {
+  activeVersion = document?.cloudETag
+    ? { sourceUri: document.sourceUri, eTag: document.cloudETag }
+    : null
+}
 
 const CLOUD_PROVIDER_LABELS: Record<CloudProviderId, string> = {
   onedrive: 'OneDrive',
@@ -33,10 +36,10 @@ const CLOUD_PROVIDER_LABELS: Record<CloudProviderId, string> = {
 export function toOpenedDocumentFromCloud(
   provider: CloudProviderId,
   content: CloudDocumentContent,
-): OpenedAndroidDocument {
+): RoutedDocument {
   const sourceUri = buildCloudSourceUri(provider, content.fileId)
-  cloudDocumentETags.set(sourceUri, content.eTag)
   return {
+    cloudETag: content.eTag,
     canceled: false,
     sourceUri,
     displayName: content.displayName,
@@ -53,19 +56,14 @@ export function toOpenedDocumentFromCloud(
   }
 }
 
-/**
- * Save-as: creates a new provider document and adopts it into the
- * opened-document shape. The returned document's version tag is seeded
- * into this module's map, so the very first autosave writes with the
- * created ETag instead of failing closed.
- */
+/** Save-as returns a candidate. Adopt its initial version only after the target switches. */
 export async function createRoutedCloudDocument(
   provider: CloudProviderId,
   parentId: string | null,
   name: string,
   markdown: string,
   options: { encoding: OpenedAndroidDocument['encoding']; writeBom: boolean },
-): Promise<OpenedAndroidDocument> {
+): Promise<RoutedDocument> {
   const created = await createCloudDocument(provider, {
     parentId: parentId ?? undefined,
     name,
@@ -74,8 +72,8 @@ export async function createRoutedCloudDocument(
     writeBom: options.writeBom,
   })
   const sourceUri = buildCloudSourceUri(provider, created.fileId)
-  cloudDocumentETags.set(sourceUri, created.eTag)
   return {
+    cloudETag: created.eTag,
     canceled: false,
     sourceUri,
     displayName: created.displayName,
@@ -99,7 +97,7 @@ export async function createRoutedCloudDocument(
 export async function readRoutedMarkdownDocument(
   sourceUri: string,
   options: AndroidReadOptions = {},
-): Promise<OpenedAndroidDocument> {
+): Promise<RoutedDocument> {
   const cloud = parseCloudSourceUri(sourceUri)
   if (!cloud) {
     return readAndroidMarkdownDocument(sourceUri, options)
@@ -124,8 +122,8 @@ export async function writeRoutedMarkdownDocument(
   // overwrite whatever changed remotely in the meantime. The save-failed
   // path keeps the content in a recovery draft; reopening re-reads the
   // document and re-establishes the ETag.
-  const eTag = cloudDocumentETags.get(sourceUri)
-  if (!eTag) {
+  const version = activeVersion
+  if (!version || version.sourceUri !== sourceUri) {
     throw new AndroidDocumentError(
       'CLOUD_DOCUMENT_CONFLICT',
       'This document must be reopened before it can be saved to the cloud',
@@ -135,9 +133,9 @@ export async function writeRoutedMarkdownDocument(
   const written = await writeCloudDocument(cloud.provider, cloud.fileId, markdown, {
     encoding: options.encoding,
     writeBom: options.writeBom,
-    eTag,
+    eTag: version.eTag,
   })
-  cloudDocumentETags.set(sourceUri, written.eTag)
+  version.eTag = written.eTag
   return {
     sourceUri,
     displayName: written.displayName,

@@ -94,6 +94,7 @@ function createPersistence(overrides: {
     sharingCurrentDocument: ref(false),
     exportingPdfDocument: ref(false),
     hasEditor: () => overrides.hasEditor ?? true,
+    getSessionId: vi.fn<() => symbol | null>().mockReturnValue(Symbol()),
     getEditorMarkdownSnapshot: vi.fn(
       () => overrides.markdownSnapshot ?? documentState.value.markdown,
     ),
@@ -288,6 +289,47 @@ describe('currentDocumentPersistence', () => {
     expect(await persistence.saveAndroidDocument()).toBe(false)
     expect(options.documentState.value).toEqual(next)
     expect(options.persistLocalDrafts).not.toHaveBeenCalled()
+  })
+
+  it.each(['saved', 'rejected'])('ignores a late %s write on an identical reopened URI', async outcome => {
+    const { options, persistence } = createPersistence({
+      documentState: dirtyAndroidDocumentState(), androidDocuments: [androidRecentRecord()],
+    })
+    options.writeAndroidMarkdownDocument.mockImplementation(async () => {
+      options.getSessionId.mockReturnValue(Symbol())
+      options.documentState.value = dirtyAndroidDocumentState()
+      options.status.value = 'Editing'
+      if (outcome === 'rejected') throw new Error('old write failed')
+    })
+
+    expect(await persistence.saveAndroidDocument()).toBe(false)
+    expect(options.documentState.value.isDirty).toBe(true)
+    expect(options.status.value).toBe('Editing')
+    expect(options.persistAndroidRecentDocuments).not.toHaveBeenCalled()
+    expect(options.persistLocalDrafts).not.toHaveBeenCalled()
+    expect(options.scheduleAndroidDocumentSave).not.toHaveBeenCalled()
+  })
+
+  it('does not close a new session when the old copy picker completes', async () => {
+    const { options, persistence } = createPersistence({ documentState: dirtyAndroidDocumentState() })
+    options.createAndroidMarkdownDocument.mockImplementation(async () => {
+      options.getSessionId.mockReturnValue(Symbol())
+      options.documentState.value = dirtyAndroidDocumentState()
+      return createdDocument
+    })
+    expect(await persistence.saveAndroidDocumentCopy({ returnHomeAfterSave: true })).toBe(false)
+    expect(options.closeEditorToHome).not.toHaveBeenCalled()
+    expect(options.rememberAndroidDocument).not.toHaveBeenCalled()
+  })
+
+  it('protects an in-memory temporary file after editor initialization failed', async () => {
+    const documentState = createUntitledDocument({ markdown: 'temporary', autosaveTarget: 'local-draft' })
+    const disabled = createPersistence({ documentState, hasEditor: false, canPersistLocalDrafts: false })
+    expect(await disabled.persistence.saveDraft()).toBe(false)
+    const enabled = createPersistence({ documentState, hasEditor: false })
+    expect(await enabled.persistence.saveDraft()).toBe(true)
+    expect(enabled.options.localDrafts.value[0].markdown).toBe('temporary')
+    expect(enabled.options.getEditorMarkdownSnapshot).not.toHaveBeenCalled()
   })
 
   it('keeps a recovery draft and the recovery status when the Android save fails', async () => {
