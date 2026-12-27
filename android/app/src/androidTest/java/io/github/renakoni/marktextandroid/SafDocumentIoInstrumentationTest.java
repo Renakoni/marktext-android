@@ -242,6 +242,15 @@ public final class SafDocumentIoInstrumentationTest {
     }
 
     @Test
+    public void temporaryImageAccessCannotCreateAPermanentLink() throws Exception {
+        Uri uri = seedDocument("temporary.png", "image");
+        SaveAsCall call = new SaveAsCall(new JSObject().put("copyImage", false));
+        Intent data = new Intent().setDataAndType(uri, "image/png").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        new SaveAsPlugin().pickImageDocumentResult(call, new ActivityResult(Activity.RESULT_OK, data));
+        assertEquals("IMAGE_PERMISSION_LOST", call.error);
+    }
+
+    @Test
     public void invalidImageReferenceDoesNotBecomeAnEmptyProtectionList() throws Exception {
         SaveAsCall call = new SaveAsCall(new JSObject()
             .put("referencedFileNames", new JSArray("[null]"))

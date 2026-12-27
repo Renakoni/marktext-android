@@ -453,7 +453,12 @@ public class AndroidDocumentsPlugin extends Plugin {
             }
 
             // A rename may migrate only a read grant to the new URI.
-            persistGrantedPermissions(renamedUri, grantedModes(renamedUri), DocumentGrantPolicy.Kind.DOCUMENT);
+            int modes = hasUriPermission(renamedUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                ? Intent.FLAG_GRANT_READ_URI_PERMISSION : 0;
+            if (hasUriPermission(renamedUri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)) {
+                modes |= Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+            }
+            persistDocumentPermissions(renamedUri, modes);
             JSObject result = documentMetadata(renamedUri, getDisplayName(renamedUri));
             putDocumentAccess(result, renamedUri, true);
             Log.i(TAG, "Renamed Android document to: " + safeForLog(result.getString("displayName")));
@@ -888,7 +893,7 @@ public class AndroidDocumentsPlugin extends Plugin {
     }
 
     @ActivityCallback
-    private void pickImageDocumentResult(PluginCall call, ActivityResult result) {
+    void pickImageDocumentResult(PluginCall call, ActivityResult result) {
         if (call == null) {
             Log.w(TAG, "Missing plugin call for Android image picker result");
             return;
@@ -959,38 +964,36 @@ public class AndroidDocumentsPlugin extends Plugin {
     }
 
     private void acceptDocumentGrant(JSObject result, Uri uri, Intent data) {
-        persistUriPermission(uri, data, DocumentGrantPolicy.Kind.DOCUMENT);
+        if ((data.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0) {
+            persistDocumentPermissions(uri, data.getFlags());
+        }
         putDocumentAccess(result, uri, true);
     }
 
     private void putDocumentAccess(JSObject result, Uri uri, boolean incoming) {
         // A transient write grant and durable read access are independent.
         boolean persisted = false;
-        boolean writable = (grantedModes(uri) & Intent.FLAG_GRANT_WRITE_URI_PERMISSION) != 0;
+        boolean writable = false;
         synchronized (this) {
             for (UriPermission permission : getContext().getContentResolver().getPersistedUriPermissions()) {
                 if (uri.equals(permission.getUri())) {
                     persisted = permission.isReadPermission();
-                    writable |= permission.isWritePermission();
+                    writable = permission.isWritePermission();
                     break;
                 }
             }
             if (incoming && persisted) pendingDocumentUris.add(uri.toString());
         }
         result.put("persisted", persisted);
-        result.put("canWrite", writable && supportsWrite(uri));
+        result.put("canWrite", (writable || hasUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION))
+            && supportsWrite(uri));
     }
 
-    private int grantedModes(Uri uri) {
-        int modes = 0;
-        for (int mode : new int[] { Intent.FLAG_GRANT_READ_URI_PERMISSION, Intent.FLAG_GRANT_WRITE_URI_PERMISSION }) {
-            if (getContext().checkUriPermission(uri, android.os.Process.myPid(), android.os.Process.myUid(), mode)
-                == PackageManager.PERMISSION_GRANTED) {
-                modes |= mode;
-            }
-        }
-        return modes;
+    private boolean hasUriPermission(Uri uri, int mode) {
+        return getContext().checkUriPermission(uri, android.os.Process.myPid(), android.os.Process.myUid(), mode)
+            == PackageManager.PERMISSION_GRANTED;
     }
+
     private JSObject importImageResult(Uri uri, Intent grantIntent) throws IOException, DocumentReadException {
         String mimeType = getMimeType(uri, grantIntent);
         String displayName = normalizeImageDisplayName(getDisplayName(uri), mimeType);
@@ -1029,7 +1032,12 @@ public class AndroidDocumentsPlugin extends Plugin {
             );
         }
 
-        persistUriPermission(uri, grantIntent, DocumentGrantPolicy.Kind.IMAGE);
+        // A linked image has no private copy. Do not insert a link that
+        // will stop working as soon as the picker's temporary grant expires.
+        synchronized (this) {
+            getContext().getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            recordGrantTaken(uri, DocumentGrantPolicy.Kind.IMAGE);
+        }
 
         JSObject result = new JSObject();
         result.put("canceled", false);
@@ -1190,12 +1198,7 @@ public class AndroidDocumentsPlugin extends Plugin {
         }
     }
 
-    private void persistUriPermission(Uri uri, Intent data, DocumentGrantPolicy.Kind grantKind) {
-        if (data == null || (data.getFlags() & Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) == 0) return;
-        persistGrantedPermissions(uri, data.getFlags(), grantKind);
-    }
-
-    private synchronized void persistGrantedPermissions(Uri uri, int intentFlags, DocumentGrantPolicy.Kind grantKind) {
+    private synchronized void persistDocumentPermissions(Uri uri, int intentFlags) {
         // Rebuild the mask from the two allowed constants instead of masking the
         // raw Intent flags; lint's WrongConstant check cannot narrow a bitwise-and
         // of the broader @Intent.Flags value down to the persistable grant set.
@@ -1212,10 +1215,10 @@ public class AndroidDocumentsPlugin extends Plugin {
 
         try {
             getContext().getContentResolver().takePersistableUriPermission(uri, grantFlags);
-            recordGrantTaken(uri, grantKind);
+            recordGrantTaken(uri, DocumentGrantPolicy.Kind.DOCUMENT);
         } catch (SecurityException ex) {
             if (grantFlags == (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION)) {
-                persistGrantedPermissions(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION, grantKind);
+                persistDocumentPermissions(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
             } else {
                 Log.w(TAG, "Could not persist Android document URI permission", ex);
             }
