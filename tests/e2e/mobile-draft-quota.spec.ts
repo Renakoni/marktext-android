@@ -92,6 +92,47 @@ test('a save and a clear queued during migration cannot resurrect old drafts', a
   await expect(page.getByText(/Could not load drafts/)).toBeHidden()
 })
 
+for (const source of ['old array', 'missing key', 'conflicting array']) {
+  test('recovers an interrupted storage marker with ' + source, async ({ page }) => {
+    await page.goto('/')
+    const [original] = makeDrafts(1, 100)
+    const committed = { ...original, markdown: '# Confirmed edit\n\n正文  \r\n' }
+    const earlier = source === 'missing key' ? null : JSON.stringify([original])
+    const onDisk = source === 'conflicting array'
+      ? JSON.stringify([{ ...original, markdown: '# Changed separately' }])
+      : earlier
+    await page.evaluate(async ({ key, earlier, onDisk, committed }) => {
+      const module = '/src/lib/documentStorage.ts'
+      const { writeStoredLocalDrafts } = await import(module)
+      if (earlier !== null) localStorage.setItem(key, earlier)
+      const set = Storage.prototype.setItem
+      Storage.prototype.setItem = function (name, value) {
+        if (name === key && value.startsWith('[')) throw new DOMException('full', 'QuotaExceededError')
+        set.call(this, name, value)
+      }
+      await writeStoredLocalDrafts([committed])
+      Storage.prototype.setItem = set
+      // WebView acknowledged setItem, but the process died before it reached disk.
+      if (onDisk === null) localStorage.removeItem(key)
+      else localStorage.setItem(key, onDisk)
+    }, { key: DRAFTS_KEY, earlier, onDisk, committed })
+    await page.reload()
+    if (source === 'conflicting array') {
+      await expect(page.getByText(/Could not load drafts/)).toBeVisible()
+      await expect(page.getByRole('button', { name: /Changed separately/ }).first()).toBeVisible()
+      expect(await page.evaluate(key => localStorage.getItem(key), DRAFTS_KEY)).toBe(onDisk)
+    } else {
+      await expect(page.getByRole('button', { name: /Confirmed edit/ }).first()).toBeVisible()
+      expect(await page.evaluate(key => localStorage.getItem(key), DRAFTS_KEY)).toBe('indexeddb:v1')
+    }
+    expect(await page.evaluate(async () => {
+      const module = '/src/lib/indexedDrafts.ts'
+      const { indexedDraftSnapshot } = await import(module)
+      return JSON.parse(await indexedDraftSnapshot())
+    })).toEqual([committed])
+  })
+}
+
 test('an aborted legacy import keeps both the old key and the IndexedDB snapshot for retry', async ({ page }) => {
   await page.goto('/')
   const [existing] = makeDrafts(1, 100)

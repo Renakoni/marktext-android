@@ -1,4 +1,4 @@
-import { indexedDraftSnapshot } from './indexedDrafts'
+import { indexedDraftMigrationSource, indexedDraftSnapshot } from './indexedDrafts'
 import {
   assignUntitledDraftNames,
   parseLocalDraftIndex,
@@ -16,6 +16,7 @@ import {
   serializeRecentDocuments,
   type RecentDocumentRecord,
 } from './recentDocuments'
+import { sha256Hex } from './resumePositions'
 import type { StoredIndex } from './storedIndex'
 
 export const LEGACY_DRAFT_STORAGE_KEY = 'marktext-for-android:draft'
@@ -42,6 +43,10 @@ export function readStoredLocalDrafts(storage: DocumentStorage = localStorage) {
   return snapshot instanceof Promise ? snapshot.then(parseLocalDrafts) : parseLocalDrafts(snapshot)
 }
 
+function migrationSource(snapshot: string | null) {
+  return snapshot === null ? 'missing' : sha256Hex(snapshot)
+}
+
 // Run before enabling edits. A crash between committing the list and retiring
 // the single-draft key must not import the same draft a second time.
 export async function restoreStoredLocalDrafts(
@@ -50,9 +55,25 @@ export async function restoreStoredLocalDrafts(
   let records: LocalDraftRecord[] = []
   try {
     storage ??= localStorage
-    const index = parseLocalDraftIndex(await readDraftSnapshot(storage))
+    const source = storage.getItem(LOCAL_DRAFTS_STORAGE_KEY)
+    let index = parseLocalDraftIndex(source === INDEXED_DRAFTS ? await indexedDraftSnapshot() : source)
     if (index.status !== 'complete') return index
     records = index.records
+    if (source !== INDEXED_DRAFTS) {
+      // Android may kill the process after IndexedDB commits but before the
+      // localStorage marker reaches disk. Never overwrite an independent edit.
+      const previous = await indexedDraftMigrationSource()
+      if (previous !== undefined) {
+        if (!previous || previous !== await migrationSource(source)) return { status: 'partial', records }
+        const recovered = parseLocalDraftIndex(await indexedDraftSnapshot())
+        if (recovered.status !== 'complete' || storage.getItem(LOCAL_DRAFTS_STORAGE_KEY) !== source) {
+          return { status: 'partial', records }
+        }
+        storage.setItem(LOCAL_DRAFTS_STORAGE_KEY, INDEXED_DRAFTS)
+        index = recovered
+        records = index.records
+      }
+    }
     const legacy = readLegacyDraft(storage)
     if (legacy !== null) {
       const id = 'legacy-draft'
@@ -99,7 +120,8 @@ export function writeStoredLocalDrafts(
 }
 
 function writeDraftSnapshot(value: string | null, storage: DocumentStorage) {
-  if (storage.getItem(LOCAL_DRAFTS_STORAGE_KEY) === INDEXED_DRAFTS) {
+  const source = storage.getItem(LOCAL_DRAFTS_STORAGE_KEY)
+  if (source === INDEXED_DRAFTS) {
     // Clearing is one transaction too. A crash after deleting the snapshot
     // would otherwise leave a marker pointing at a nonexistent record.
     return indexedDraftSnapshot(value ?? '[]').then(() => undefined)
@@ -112,15 +134,19 @@ function writeDraftSnapshot(value: string | null, storage: DocumentStorage) {
     } catch (error) {
       if (!(error instanceof DOMException && error.name === 'QuotaExceededError')) throw error
       // Replace the old array only after the full snapshot is durable.
-      return indexedDraftSnapshot(value).then(async () => {
-        try {
-          storage.setItem(LOCAL_DRAFTS_STORAGE_KEY, INDEXED_DRAFTS)
-        } catch (error) {
-          await indexedDraftSnapshot(null)
-          throw error
-        }
-      })
+      return migrateDraftSnapshot(value, source, storage)
     }
+  }
+}
+
+async function migrateDraftSnapshot(value: string, source: string | null, storage: DocumentStorage) {
+  await indexedDraftSnapshot(value, await migrationSource(source))
+  try {
+    if (storage.getItem(LOCAL_DRAFTS_STORAGE_KEY) !== source) throw new Error('Draft source changed')
+    storage.setItem(LOCAL_DRAFTS_STORAGE_KEY, INDEXED_DRAFTS)
+  } catch (error) {
+    await indexedDraftSnapshot(null)
+    throw error
   }
 }
 
