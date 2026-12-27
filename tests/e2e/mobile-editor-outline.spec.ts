@@ -167,6 +167,12 @@ test('a long outline keeps all headings reachable across pages, folding and reop
   await openOutline(page)
   await expect(rows.nth(3)).toHaveAttribute('aria-current', 'location')
   await expect(rows.nth(3)).toBeInViewport()
+
+  await page.setViewportSize({ width: 240, height: 520 })
+  await expect(page.getByTestId('outline-sheet')).toBeInViewport({ ratio: 1 })
+  await expect(ranges).toBeInViewport({ ratio: 1 })
+  const close = await page.getByTestId('outline-close-button').boundingBox()
+  expect((await ranges.boundingBox())!.y).toBeGreaterThanOrEqual(close!.y + close!.height)
 })
 
 test('outline does not modify the document markdown', async ({ page }) => {

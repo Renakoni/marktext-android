@@ -225,4 +225,23 @@ const { onModalKeydown } = useModalFocus({
 .outline-range {
   width: 100%;
 }
+
+@media (max-width: 300px) {
+  .outline-header-row {
+    flex-wrap: wrap;
+  }
+
+  .outline-heading {
+    display: contents;
+  }
+
+  .outline-title {
+    flex-basis: 0;
+  }
+
+  .outline-pages {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
 </style>
