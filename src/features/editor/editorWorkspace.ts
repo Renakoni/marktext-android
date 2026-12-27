@@ -13,6 +13,7 @@ const routineStatuses = new Set([
 interface WorkspaceInput {
   mode: EditorContentSnapshot['surface']
   document: MarkdownDocumentState
+  pendingComposition: boolean
   status: string
   fileIssue: FileSaveIssue | null
   canWriteOriginal: boolean
@@ -42,16 +43,18 @@ export function getEditorWorkspace(input: WorkspaceInput) {
   const unprotected = document.isDirty && (readOnly || (local && !canKeep))
   const protection = fileIssue?.recovered ? t('editor.workspace.protected')
     : fileIssue || failed || unprotected ? t('editor.workspace.unsaved') : ''
+  // Android may save a committed prefix while the IME still owns the next word.
+  const saved = input.status === 'Saved' || input.status === 'Autosaved locally'
+  const routine = routineStatuses.has(input.status)
   let status = translateKnownText(input.status)
   if (fileIssue?.kind === 'conflict') status = t('editor.workspace.conflict')
   else if (failed) status = t(local ? 'app.status.autosaveFailed' : 'app.status.saveFailed')
   else if (readOnly && document.isDirty) status = t('app.status.readOnly')
-  const saved = input.status === 'Saved' || input.status === 'Autosaved locally'
-  const routine = routineStatuses.has(input.status)
+  else if (saved && input.pendingComposition) status = t('app.status.editing')
   return {
     mode, location, status, protection, canKeep, canDeliver,
     wrapStatus: failed || !!fileIssue || !routine,
-    announcement: protection ? 'off' : saved ? 'idle' : routine ? 'off' : 'now',
+    announcement: protection ? 'off' : saved && !input.pendingComposition ? 'idle' : routine ? 'off' : 'now',
     fileName: getCustomDisplayName(document.displayName),
     reason: fileIssue ? translateKnownText(fileIssue.reason) : '',
     saveAction: canDeliver ? saveAction : null,

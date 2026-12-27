@@ -603,7 +603,7 @@ onBeforeUnmount(() => {
           <span :class="{ 'mode-label': readingMode || sourceModeActive }">
             {{ readingMode ? t('editor.workspace.reading') : sourceModeActive ? t('editor.workspace.source') : workspace.location }}
           </span>
-          <p>
+          <p id="document-status">
             <span role="status">{{ announceStatus ? workspace.status : '' }}</span>
             <template v-if="!announceStatus">{{ workspace.status }}</template>
           </p>
@@ -679,7 +679,13 @@ onBeforeUnmount(() => {
         :class="{ 'save-issue': workspace.protection }"
       >
         <div>
-          <div v-if="workspace.protection" id="save-protection" role="alert" data-testid="save-issue">
+          <div
+            v-if="workspace.protection"
+            id="save-protection"
+            role="alert"
+            aria-labelledby="document-status save-protection"
+            data-testid="save-issue"
+          >
             {{ workspace.protection }}
           </div>
           <div v-if="deliveryNotice" role="status">{{ deliveryNotice }}</div>

@@ -167,6 +167,25 @@ test('exposes only the settled autosave to a live region', async ({ page }) => {
   await expect(spoken).toHaveAttribute('data-spoken', 'Autosaved locally')
 })
 
+test('never announces a saved prefix while the IME still holds the rest', async ({ page }) => {
+  await openLocalDraft(page, { id: 'ime-save', title: /Walk/, markdown: '# Walk\n\nAlong' })
+  const line = page.getByTestId('editor-host').getByText('Along', { exact: true })
+  await line.click()
+  await page.keyboard.press('End')
+  await page.keyboard.insertText(' a')
+  const paragraph = page.locator('.mu-editor p').last()
+  await paragraph.dispatchEvent('compositionstart', { bubbles: true })
+  await page.keyboard.insertText(' path')
+  const status = page.locator('.document-meta p')
+  const spoken = status.getByRole('status')
+  await expect.poll(() => getStoredDraftMarkdown(page)).toMatch(/Along a\s*$/)
+  await expect(status).toHaveText('Editing')
+  await expect(spoken).toBeEmpty()
+  await paragraph.dispatchEvent('compositionend', { bubbles: true, data: ' path' })
+  await expect.poll(() => getStoredDraftMarkdown(page)).toContain('Along a path')
+  await expect(spoken).toHaveText('Autosaved locally', { timeout: 8000 })
+})
+
 test('keeps a reading link under the finger when a draft finishes saving', async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 740 })
   await openLocalDraft(page, {
@@ -176,7 +195,7 @@ test('keeps a reading link under the finger when a draft finishes saving', async
     settings: { autoSaveDelay: 10 },
   })
   const host = page.getByTestId('editor-host')
-  const status = page.locator('.document-meta').getByRole('status')
+  const status = page.locator('.document-meta p')
   const paragraph = host.locator('p').filter({ hasText: 'Guide' }).first()
   const position = () => paragraph.evaluate(el => el.getBoundingClientRect().top)
   const start = await position()
@@ -184,6 +203,7 @@ test('keeps a reading link under the finger when a draft finishes saving', async
   await page.keyboard.press('End')
   await page.keyboard.insertText(' outside')
   await expect(status).toHaveText('Waiting to save')
+  await expect(status.getByRole('status')).toBeEmpty()
   await page.getByTestId('editor-menu-button').click()
   await page.getByTestId('reading-mode-toggle-button').click()
   await expect(page.getByTestId('editor-action-sheet')).toBeHidden()
@@ -385,6 +405,7 @@ for (const recovered of [true, false]) {
     const issue = page.getByTestId('save-issue')
     const protection = recovered ? 'Recovery draft saved' : 'Changes only in this window'
     await expect(issue).toContainText(protection)
+    await expect(issue).toHaveAccessibleName('Save failed ' + protection)
     await expect(issue).not.toContainText('private detail')
     await page.getByTestId('editor-menu-button').click()
     await page.getByTestId('share-document-button').click()

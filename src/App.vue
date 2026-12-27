@@ -669,6 +669,7 @@ const readingMode = ref(false)
 const workspace = computed(() => getEditorWorkspace({
   mode: sourceModeActive.value ? 'source' : readingMode.value ? 'reading' : 'editing',
   document: documentState.value,
+  pendingComposition: getEditor()?.isComposing ?? false,
   status: status.value,
   fileIssue: fileSaveIssue.value,
   canWriteOriginal: currentAndroidDocumentCanWrite.value,

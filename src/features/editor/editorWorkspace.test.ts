@@ -8,7 +8,7 @@ const file = createUntitledDocument({
   sourceUri: 'content://test/routes', displayName: 'Routes.md', autosaveTarget: 'android-document',
 })
 const base = {
-  mode: 'editing', document: draft, status: 'Ready', fileIssue: null,
+  mode: 'editing', document: draft, pendingComposition: false, status: 'Ready', fileIssue: null,
   canWriteOriginal: true, canKeepDraft: true, canKeepRecovery: true, canDeliver: true,
 } as const
 
@@ -19,6 +19,9 @@ describe('editor workspace', () => {
     }
     for (const status of ['Saved', 'Autosaved locally']) {
       expect(getEditorWorkspace({ ...base, status }).announcement, status).toBe('idle')
+      expect(getEditorWorkspace({ ...base, status, pendingComposition: true })).toMatchObject({
+        status: 'Editing', announcement: 'off',
+      })
     }
     expect(getEditorWorkspace({ ...base, status: 'Opened temporarily' }).announcement).toBe('now')
   })
