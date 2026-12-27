@@ -17,21 +17,39 @@ const source = typeof props.media.source === 'string'
   : URL.createObjectURL(diagramBlob(props.media.source))
 const failed = ref(false)
 const sharing = ref(false)
-const shareFailed = ref(false)
+const originalAvailable = ref(false)
+const shareFailed = ref<'original' | 'png' | null>(null)
 // Image elements provide absolute URLs. A broken source should still show
 // the preview error and a close button without throwing in the setup hook.
 const canShare = isAndroidDocumentAccessAvailable() &&
   (/^(data:|blob:)/i.test(source) || source.startsWith(location.origin + '/'))
 
-async function share() {
-  if (!image.value || sharing.value) return
-  sharing.value = true
-  shareFailed.value = false
+async function checkOriginal() {
+  const original = props.media.original
+  if (!canShare || !original) return
   try {
-    const base64 = await exportMediaPng(props.media, image.value, props.dark)
-    if (modal.value?.isConnected) await AndroidDocuments.sharePng({ base64 })
+    const { mimeType } = await AndroidDocuments.getOriginalImageType({ source: original.source })
+    originalAvailable.value = !!mimeType
   } catch {
-    shareFailed.value = true
+    // A preview may outlive the original or its grant. PNG is still explicit.
+    originalAvailable.value = false
+  }
+}
+
+async function share(format: 'original' | 'png') {
+  if (!image.value || sharing.value || failed.value) return
+  sharing.value = true
+  shareFailed.value = null
+  try {
+    if (format === 'original') {
+      if (!props.media.original || !originalAvailable.value) return
+      await AndroidDocuments.shareOriginalImage({ source: props.media.original.source })
+    } else {
+      const base64 = await exportMediaPng(props.media, image.value, props.dark)
+      if (modal.value?.isConnected) await AndroidDocuments.sharePng({ base64 })
+    }
+  } catch {
+    shareFailed.value = format
   } finally {
     sharing.value = false
   }
@@ -112,12 +130,12 @@ onBeforeUnmount(() => {
       <strong>{{ media.label }}</strong>
       <button
         v-if="canShare"
-        class="icon-button"
+        class="icon-button share-png"
         type="button"
         :disabled="sharing || failed"
-        :aria-label="t('editor.actions.share')"
+        :aria-label="t('editor.viewer.sharePng')"
         data-testid="viewer-share-png"
-        @click="share"
+        @click="share('png')"
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="6" cy="12" r="2.5" />
@@ -125,6 +143,7 @@ onBeforeUnmount(() => {
           <circle cx="18" cy="18" r="2.5" />
           <path d="M8 11l8-4M8 13l8 4" />
         </svg>
+        PNG
       </button>
     </header>
     <div
@@ -146,11 +165,29 @@ onBeforeUnmount(() => {
         :alt="media.label"
         draggable="false"
         :style="{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }"
+        @load="checkOriginal"
         @error="failed = true"
       >
     </div>
     <footer>
-      <p v-if="shareFailed" role="alert">{{ t('editor.viewer.shareFailed') }}</p>
+      <p v-if="shareFailed" role="alert">
+        {{ t(shareFailed === 'original' ? 'editor.viewer.originalFailed' : 'editor.viewer.shareFailed') }}
+      </p>
+      <div v-if="media.original && originalAvailable && !failed" class="original-image">
+        <span id="viewer-original-note">
+          {{ t(media.original.linked ? 'editor.viewer.linked' : 'editor.viewer.imported') }}
+          · {{ t('editor.viewer.metadata') }}
+        </span>
+        <button
+          type="button"
+          data-testid="viewer-share-original"
+          aria-describedby="viewer-original-note"
+          :disabled="sharing"
+          @click="share('original')"
+        >
+          {{ t('editor.viewer.shareOriginal') }}
+        </button>
+      </div>
       <button
         class="icon-button"
         type="button"
@@ -202,8 +239,38 @@ strong {
   white-space: nowrap;
   font-size: 15px;
 }
-footer { justify-content: center; flex-wrap: wrap; }
-footer p { width: 100%; text-align: center; }
+.share-png {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  gap: 6px;
+  padding-inline: 8px;
+  font-size: 0.875rem;
+}
+footer { justify-content: center; flex-wrap: wrap; max-height: 45vh; overflow: auto; }
+footer p { width: 100%; margin: 0; text-align: center; color: var(--danger); }
+.original-image {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(100%, 30rem);
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+.original-image span { flex: 1; overflow-wrap: anywhere; }
+.original-image button {
+  max-width: 52%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 0.875rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
 .viewer-fit {
   min-width: 72px;
   height: 40px;

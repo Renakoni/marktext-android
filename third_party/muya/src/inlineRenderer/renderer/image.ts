@@ -228,6 +228,9 @@ export default function image(
                 },
             };
 
+            if (imageSrc.originalSrc)
+                Object.assign(data, { attrs: { 'data-original-src': imageSrc.originalSrc } });
+
             if (typeof width === 'string' && width)
                 Object.assign(data.props, { width });
 
