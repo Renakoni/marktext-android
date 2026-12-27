@@ -9,6 +9,7 @@ import type { CurrentDocumentPersistence } from './currentDocumentPersistence'
 interface DocumentDeliveryOptions {
   captureCurrentDocument: CurrentDocumentPersistence['captureCurrentDocument']
   saveSnapshot: CurrentDocumentPersistence['saveSnapshot']
+  hasSaveFailure: () => boolean
   isCurrent: (snapshot: DocumentSnapshot) => boolean
   getSessionId: () => symbol | null
   status: Ref<string>
@@ -53,16 +54,13 @@ export function createDocumentDelivery(options: DocumentDeliveryOptions) {
 
     busy.value = true
     try {
-      const save = snapshot.document.autosaveTarget === 'local-draft'
-        ? await options.saveSnapshot(snapshot)
-        : null
+      if (snapshot.document.autosaveTarget === 'local-draft') await options.saveSnapshot(snapshot)
       if (!options.isCurrent(snapshot)) return null
-      const failed = save ? save.kind === 'failed' : snapshot.document.autosaveState === 'save-failed'
-      if (!failed) options.status.value = pdf ? 'Exporting PDF' : 'Sharing'
+      if (!options.hasSaveFailure()) options.status.value = pdf ? 'Exporting PDF' : 'Sharing'
       const result = settings.renderPdfExportHtml
         ? await exportAndroidPdfWorkflow({ ...common, ...settings })
         : await shareAndroidMarkdownDocumentWorkflow({ ...common, ...settings })
-      if (options.isCurrent(snapshot) && (!failed || result.kind === 'failed')) {
+      if (options.isCurrent(snapshot) && (!options.hasSaveFailure() || result.kind === 'failed')) {
         options.status.value = result.status
       }
       return result
