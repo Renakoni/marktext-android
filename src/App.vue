@@ -1700,6 +1700,7 @@ const {
 const { shareCurrentMarkdownDocument, exportCurrentDocumentPdf } = createDocumentDelivery({
   captureCurrentDocument,
   saveSnapshot,
+  hasSaveFailure: () => documentState.value.autosaveState === 'save-failed',
   isCurrent: isCurrentRevision,
   getSessionId: () => documentSession.id,
   status,
