@@ -182,14 +182,10 @@ describe('recentDocuments', () => {
     expect(record.createdAt).toBe(androidDocument.lastOpenedAt)
   })
 
-  it('filters empty local draft previews', () => {
-    const emptyDraft = {
-      ...createRecentDocumentFromLocalDraft(olderDraft),
-      markdownPreview: '   ',
-      updatedAt: '2026-06-29T00:05:00.000Z',
-    }
-
-    expect(normalizeRecentDocuments([emptyDraft])).toEqual([])
+  it.each(['', '   '])('keeps a stored draft with body %j accessible', markdown => {
+    const record = createRecentDocumentFromLocalDraft({ ...olderDraft, markdown })
+    expect(normalizeRecentDocuments([record])).toEqual([record])
+    expect(normalizeRecentDocuments([{ ...record, markdownPreview: null }])).toEqual([])
   })
 
   it('serializes normalized recent documents for storage', () => {

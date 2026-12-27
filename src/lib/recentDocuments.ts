@@ -180,7 +180,7 @@ export function normalizeRecentDocuments(records: StoredRecentDocumentRecord[]) 
       continue
     }
 
-    if (record.kind === 'local-draft' && !record.markdownPreview?.trim()) {
+    if (record.kind === 'local-draft' && record.markdownPreview == null) {
       continue
     }
 
