@@ -56,7 +56,7 @@
   --theme-color: #409eff;
   --highlight-color: rgba(102, 177, 255, 0.45);
   --selection-color: rgba(102, 177, 255, 0.3);
-  --editor-color: rgba(255, 255, 255, 0.78);
+  --editor-color: #d2d4d6;
   --editor-color-80: rgba(255, 255, 255, 0.85);
   --editor-color-50: rgba(255, 255, 255, 0.5);
   --editor-color-30: rgba(255, 255, 255, 0.3);
@@ -83,12 +83,12 @@
   --float-border-color: rgba(255, 255, 255, 0.06);
   --float-shadow: var(--shadow-float);
   --link-color: #409eff;
-  --h1-color: var(--editor-color-80);
-  --h2-color: var(--editor-color-80);
-  --h3-color: var(--editor-color-80);
-  --h4-color: var(--editor-color-80);
-  --h5-color: var(--editor-color-80);
-  --h6-color: var(--editor-color-80);
+  --h1-color: var(--text);
+  --h2-color: var(--text);
+  --h3-color: var(--text);
+  --h4-color: var(--text);
+  --h5-color: var(--text);
+  --h6-color: var(--text);
   --blockquote-text-color: rgba(255, 255, 255, 0.55);
   --blockquote-border-color: #409eff;
   /* Emphasis keeps the ink color — see graphite-light.css. */

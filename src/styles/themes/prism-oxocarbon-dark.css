@@ -11,7 +11,7 @@
 [data-theme='oxocarbon-dark'] .token.prolog,
 [data-theme='oxocarbon-dark'] .token.doctype,
 [data-theme='oxocarbon-dark'] .token.cdata {
-  color: #525252;
+  color: var(--editor-note-color);
 }
 
 [data-theme='oxocarbon-dark'] .token.punctuation {
@@ -44,7 +44,7 @@
 }
 
 [data-theme='oxocarbon-dark'] .token.deleted {
-  color: #ee5396;
+  color: #f16da6;
   background: rgba(238, 83, 150, 0.12);
 }
 

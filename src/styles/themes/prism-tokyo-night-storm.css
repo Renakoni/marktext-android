@@ -12,7 +12,7 @@
 [data-theme='tokyo-night-storm'] .token.prolog,
 [data-theme='tokyo-night-storm'] .token.doctype,
 [data-theme='tokyo-night-storm'] .token.cdata {
-  color: #565f89;
+  color: var(--editor-note-color);
 }
 
 [data-theme='tokyo-night-storm'] .token.punctuation {

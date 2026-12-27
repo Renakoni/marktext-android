@@ -7,6 +7,7 @@
 @import './styles/themes/everforest-light.css';
 @import './styles/themes/gruvbox-light.css';
 @import './styles/themes/rose-pine-dawn.css';
+@import './styles/themes/sea-glass.css';
 @import './styles/themes/solarized-light.css';
 @import './styles/themes/tokyo-night-light.css';
 @import './styles/themes/ulysses.css';
@@ -32,6 +33,7 @@
 @import './styles/themes/synthwave-84.css';
 @import './styles/themes/tokyo-night.css';
 @import './styles/themes/tokyo-night-storm.css';
+@import './styles/themes/prism-base.css';
 @import './styles/themes/prism-cadmium.css';
 @import './styles/themes/prism-ayu-light.css';
 @import './styles/themes/prism-catppuccin-latte.css';
@@ -63,6 +65,7 @@
 @import './styles/themes/prism-synthwave-84.css';
 @import './styles/themes/prism-tokyo-night.css';
 @import './styles/themes/prism-tokyo-night-storm.css';
+@import './styles/editor-typography.css';
 
 /*
  * Graphite Ink layout + shared chrome.
@@ -990,33 +993,23 @@ textarea {
   min-width: 0;
 }
 
-.document-heading span {
-  display: block;
-  color: var(--text-faint);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.2;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-
 .document-heading h1 {
   overflow: hidden;
-  margin: 3px 0 0;
+  margin: 0;
   color: var(--text);
-  font-size: 16px;
-  line-height: 1.25;
+  font-size: var(--ui-title-size);
+  line-height: 1.35;
   font-weight: 600;
-  letter-spacing: -0.01em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .document-heading p {
   margin: 2px 0 0;
-  color: var(--text-muted);
-  font-size: 12px;
-  line-height: 1.2;
+  color: var(--ui-status-color);
+  font-size: var(--ui-status-size);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
   font-weight: 400;
 }
 
@@ -1118,23 +1111,6 @@ textarea {
   -webkit-overflow-scrolling: touch;
 }
 
-/* MIUI WebViews pin CJK glyphs to one weight: 400 and 700 rasterize to
-   identical pixels at every size and family (device-measured), while Latin
-   bolds fine. Real and synthetic bold are both unavailable, so bold-bearing
-   editor content gets stroke compensation instead; 0.035em matches the ink
-   gain of a real CJK bold face. The flag is set per manufacturer at startup
-   (cjkBoldCompensation.ts). */
-:root[data-cjk-bold-compensation] .mu-editor strong,
-:root[data-cjk-bold-compensation] .mu-editor th,
-:root[data-cjk-bold-compensation] .mu-editor h1,
-:root[data-cjk-bold-compensation] .mu-editor h2,
-:root[data-cjk-bold-compensation] .mu-editor h3,
-:root[data-cjk-bold-compensation] .mu-editor h4,
-:root[data-cjk-bold-compensation] .mu-editor h5,
-:root[data-cjk-bold-compensation] .mu-editor h6 {
-  -webkit-text-stroke: 0.035em currentColor;
-}
-
 /* An active fenced code block draws literal ``` fence markers above and below
    it (Muya's `pre.mu-active.mu-fenced-code::before/::after`). Their positions
    are fixed px, but Android WebView applies the user's system font scale as
@@ -1161,10 +1137,10 @@ textarea {
   min-height: 38px;
   padding: 8px 16px calc(env(safe-area-inset-bottom, 0px) + 8px);
   border-top: var(--hairline) solid var(--separator);
-  color: var(--text-muted);
+  color: var(--ui-status-color);
   background: var(--surface);
-  font-size: 12px;
-  line-height: 1.2;
+  font-size: var(--ui-status-size);
+  line-height: 1.4;
   font-weight: 400;
 }
 

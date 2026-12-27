@@ -11,7 +11,7 @@
 [data-theme='dracula'] .token.prolog,
 [data-theme='dracula'] .token.doctype,
 [data-theme='dracula'] .token.cdata {
-  color: #6272a4;
+  color: var(--editor-note-color);
 }
 
 [data-theme='dracula'] .token.punctuation {
@@ -22,12 +22,12 @@
 [data-theme='dracula'] .token.tag,
 [data-theme='dracula'] .token.constant,
 [data-theme='dracula'] .token.symbol {
-  color: #ff79c6;
+  color: #ff98d3;
 }
 
 [data-theme='dracula'] .token.boolean,
 [data-theme='dracula'] .token.number {
-  color: #bd93f9;
+  color: #ccabfa;
 }
 
 [data-theme='dracula'] .token.selector,
@@ -44,7 +44,7 @@
 }
 
 [data-theme='dracula'] .token.deleted {
-  color: #ff79c6;
+  color: #ffb1de;
   background: rgba(255, 121, 198, 0.12);
 }
 
@@ -64,7 +64,7 @@
 }
 
 [data-theme='dracula'] .token.keyword {
-  color: #ff79c6;
+  color: #ff98d3;
 }
 
 [data-theme='dracula'] .token.regex,

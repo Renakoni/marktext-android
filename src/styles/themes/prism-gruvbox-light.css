@@ -11,7 +11,7 @@
 [data-theme='gruvbox-light'] .token.prolog,
 [data-theme='gruvbox-light'] .token.doctype,
 [data-theme='gruvbox-light'] .token.cdata {
-  color: #928374;
+  color: var(--editor-note-color);
 }
 
 [data-theme='gruvbox-light'] .token.punctuation {
@@ -35,11 +35,11 @@
 [data-theme='gruvbox-light'] .token.string,
 [data-theme='gruvbox-light'] .token.char,
 [data-theme='gruvbox-light'] .token.builtin {
-  color: #79740e;
+  color: #66610c;
 }
 
 [data-theme='gruvbox-light'] .token.inserted {
-  color: #79740e;
+  color: #5d590b;
   background: rgba(121, 116, 14, 0.12);
 }
 
@@ -53,14 +53,14 @@
 [data-theme='gruvbox-light'] .token.url,
 [data-theme='gruvbox-light'] .language-css .token.string,
 [data-theme='gruvbox-light'] .style .token.string {
-  color: #427b58;
+  color: #38694b;
 }
 
 [data-theme='gruvbox-light'] .token.atrule,
 [data-theme='gruvbox-light'] .token.attr-value,
 [data-theme='gruvbox-light'] .token.function,
 [data-theme='gruvbox-light'] .token.class-name {
-  color: #b57614;
+  color: #82550e;
 }
 
 [data-theme='gruvbox-light'] .token.keyword {
@@ -70,5 +70,5 @@
 [data-theme='gruvbox-light'] .token.regex,
 [data-theme='gruvbox-light'] .token.important,
 [data-theme='gruvbox-light'] .token.variable {
-  color: #af3a03;
+  color: #aa3803;
 }
