@@ -54,7 +54,13 @@ test('keeps search results and all document actions reachable above a landscape 
   await page.getByTestId('search-replace-toggle').click()
   await expect(page.getByTestId('mobile-editor-toolbar')).toBeHidden()
   expect(await page.locator('.editor-pane').evaluate(el => el.clientHeight)).toBeGreaterThan(150)
+  await page.evaluate(() => (window as MockCapacitorWindow).__emitAndroidImeVisibility!(true))
+  await page.setViewportSize({ width: 712, height: 97 })
+  await expect(page.getByTestId('search-replace-input')).toBeInViewport({ ratio: 1 })
+  expect(await page.locator('.editor-pane').evaluate(el => el.clientHeight)).toBeGreaterThanOrEqual(40)
   await page.getByTestId('search-close-button').click()
+  await page.evaluate(() => (window as MockCapacitorWindow).__emitAndroidImeVisibility!(false))
+  await page.setViewportSize({ width: 740, height: 234 })
   await page.getByTestId('editor-menu-button').click()
   const panel = page.locator('.editor-action-panel')
   expect(await panel.evaluate(el => el.getBoundingClientRect().height)).toBeLessThanOrEqual(234)
@@ -129,6 +135,30 @@ test('announces a failed copy inside the keyboard dialog without losing the orig
   await expect(prompt).toBeHidden()
   await expect(host).toContainText('latest')
   await expect(page.getByTestId('back-button')).toBeFocused()
+})
+
+test('does not replace the exit warning with a late share result', async ({ page }) => {
+  await openFile(page, { writeError: { code: 'DOCUMENT_PERMISSION_LOST', message: 'internal' } })
+  await page.evaluate(() => {
+    const bridge = (window as MockCapacitorWindow).Capacitor!
+    const send = bridge.nativePromise!
+    bridge.nativePromise = async (plugin, method, options) => {
+      if (method === 'shareMarkdownDocument') {
+        await new Promise(resolve => window.addEventListener('finish-share', resolve, { once: true }))
+      }
+      return send(plugin, method, options)
+    }
+  })
+  await page.getByTestId('editor-host').click()
+  await page.keyboard.insertText('latest')
+  await page.getByTestId('editor-menu-button').click()
+  await page.getByTestId('share-document-button').click()
+  await page.getByTestId('back-button').click()
+  const prompt = page.getByTestId('android-exit-prompt')
+  await expect(prompt).toContainText('Reopen this file from Android')
+  await page.evaluate(() => window.dispatchEvent(new Event('finish-share')))
+  await expect(page.getByText('Share sheet opened', { exact: true }).first()).toBeAttached()
+  await expect(prompt).toContainText('Reopen this file from Android')
 })
 
 test('keeps the selection and visible paragraph on menu dismissal in both rendered modes', async ({ page }) => {
