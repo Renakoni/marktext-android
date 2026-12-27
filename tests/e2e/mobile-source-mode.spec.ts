@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { getDraftStorage, openLocalDraft } from './helpers/drafts'
+import { editorMarkdown } from '../fixtures/editorMarkdown'
+import { getDraftStorage, getStoredDraftMarkdown, openLocalDraft } from './helpers/drafts'
 
 test.describe.configure({ timeout: 60000 })
 
@@ -50,6 +51,46 @@ test('round-trips edits through source mode with one undo step back', async ({ p
   await page.getByTestId('toolbar-command-edit.undo').click()
   await expect(host).not.toContainText('added item')
   await expect(host).toContainText('first paragraph')
+})
+
+test('keeps the same document across source undo, reading links and reopen', async ({ page }) => {
+  const title = /山地城市/
+  await openLocalDraft(page, { ...DRAFT, markdown: editorMarkdown, title, settings: { footnote: true } })
+  const host = page.getByTestId('editor-host')
+  const strong = host.locator('strong').filter({ hasText: '记录时间：' })
+  await expect(strong).toBeVisible()
+  await page.evaluate(() => {
+    window.open = url => {
+      document.body.dataset.opened = (document.body.dataset.opened ?? '') + String(url)
+      return null
+    }
+  })
+  const area = page.getByTestId('source-mode-editor')
+  await toggleSourceMode(page)
+  const original = await area.inputValue()
+  await toggleSourceMode(page)
+  await toggleSourceMode(page)
+  await expect(area).toHaveValue(original)
+  await area.fill(original.replace('2026', '2027'))
+  await toggleSourceMode(page)
+  await expect(host).toContainText('2027')
+  await page.getByTestId('toolbar-command-edit.undo').click()
+  await expect(host).toContainText('2026')
+
+  await page.getByTestId('editor-menu-button').click()
+  await page.getByTestId('reading-mode-toggle-button').click()
+  await expect(strong).toBeVisible()
+  await expect(host.locator('.mu-diagram-preview svg').first()).toBeVisible({ timeout: 30000 })
+  await host.getByText('https://example.org/plain', { exact: true }).first().click()
+  await expect(page.locator('body')).not.toHaveAttribute('data-opened')
+  await host.getByRole('link', { name: 'https://example.org/notes' }).click()
+  await expect(page.locator('body')).toHaveAttribute('data-opened', 'https://example.org/notes')
+  await expect.poll(() => getStoredDraftMarkdown(page), { timeout: 15000 }).toBe(original)
+  await page.reload()
+  await page.getByRole('button', { name: title }).click()
+  await expect(strong).toBeVisible({ timeout: 30000 })
+  await toggleSourceMode(page)
+  await expect(area).toHaveValue(original)
 })
 
 test('autosaves the textarea content while the mode is active', async ({ page }) => {
