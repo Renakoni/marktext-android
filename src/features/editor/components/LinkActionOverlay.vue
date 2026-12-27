@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { getEditorViewport } from '../editorViewport'
 import { computeSelectionToolbarPlacement } from '../selectionToolbar'
 import { LINK_WRAPPER_SELECTOR, getOpenableLinkTarget, readLinkWrapperHref } from '../linkTargets'
 import { copyTextToClipboard } from '../../../lib/clipboard'
@@ -94,7 +95,7 @@ function updateFromSelection() {
   }
 
   const resolved = resolveCaretLinkTarget()
-  if (!resolved) {
+  if (!resolved || !props.host) {
     hide()
     return
   }
@@ -124,7 +125,7 @@ function updateFromSelection() {
       height: rect.height,
     },
     box,
-    { width: window.innerWidth, height: window.innerHeight },
+    getEditorViewport(props.host),
   )
   left.value = placed.left
   top.value = placed.top

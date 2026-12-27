@@ -9,6 +9,7 @@ import android.net.Uri;
 import android.os.Binder;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
+import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import java.io.File;
 import java.io.FileNotFoundException;
@@ -26,6 +27,7 @@ import java.io.FileNotFoundException;
 public final class TestDocumentProvider extends ContentProvider {
 
     static final String AUTHORITY = "io.github.renakoni.marktextandroid.test.documents";
+    static final String PICKED_READ_ONLY = "picked-readonly.md";
 
     /** A content URI whose last path segment is the backing file name. */
     static Uri uriFor(String fileName) {
@@ -45,6 +47,10 @@ public final class TestDocumentProvider extends ContentProvider {
 
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+        String name = uri.getLastPathSegment();
+        if ("revoked.md".equals(name) && "r".equals(mode)) throw new SecurityException("Access revoked");
+        if ("stream.md".equals(name) && "rwt".equals(mode)) throw new UnsupportedOperationException();
+        if ("no-truncate.md".equals(name) && mode.contains("t")) mode = "rw";
         // Honor the exact mode the caller asked for ("r", "rwt", "wt", ...) so
         // ContentResolverDocumentIo's real truncate/read-write handling runs.
         return ParcelFileDescriptor.open(fileFor(uri), ParcelFileDescriptor.parseMode(mode));
@@ -52,6 +58,14 @@ public final class TestDocumentProvider extends ContentProvider {
 
     @Override
     public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
+        String name = uri.getLastPathSegment();
+        if ("readonly.md".equals(name) || PICKED_READ_ONLY.equals(name)) {
+            MatrixCursor cursor = new MatrixCursor(new String[] {
+                OpenableColumns.DISPLAY_NAME, DocumentsContract.Document.COLUMN_FLAGS
+            });
+            cursor.addRow(new Object[] { name, DocumentsContract.Document.FLAG_SUPPORTS_DELETE });
+            return cursor;
+        }
         MatrixCursor cursor = new MatrixCursor(new String[] {OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE});
         cursor.addRow(new Object[] {uri.getLastPathSegment(), fileFor(uri).length()});
         return cursor;
@@ -60,14 +74,16 @@ public final class TestDocumentProvider extends ContentProvider {
     // Simulate the persistable read grant returned by the Android file picker.
     @Override
     public Bundle call(String method, String arg, Bundle extras) {
-        if (!"grantLinkedImage".equals(method)) {
+        boolean document = "grantDocument".equals(method);
+        if (!document && !"grantLinkedImage".equals(method)) {
             return super.call(method, arg, extras);
         }
         String caller = getCallingPackage();
         long identity = Binder.clearCallingIdentity();
         try {
-            getContext().grantUriPermission(caller, uriFor("linked.png"),
-                Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            int flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION;
+            if (document) flags |= Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+            getContext().grantUriPermission(caller, uriFor(document ? PICKED_READ_ONLY : "linked.png"), flags);
             return Bundle.EMPTY;
         } finally {
             Binder.restoreCallingIdentity(identity);
@@ -76,7 +92,7 @@ public final class TestDocumentProvider extends ContentProvider {
 
     @Override
     public String getType(Uri uri) {
-        return "linked.png".equals(uri.getLastPathSegment()) ? "image/png" : "text/markdown";
+        return uri.getLastPathSegment().endsWith(".png") ? "image/png" : "text/markdown";
     }
 
     @Override

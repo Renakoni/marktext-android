@@ -114,13 +114,12 @@ export function createIncomingDocumentOrchestration(
     })
   }
 
-  async function preserveCurrentDocument(request: DocumentOpenRequest): Promise<boolean> {
-    if (!options.hasDocument()) return true
-    const result = await saveBeforeLeaving(request.isCurrent, options.readExitSnapshot, async snapshot => {
+  async function preserveCurrentDocument(request: DocumentOpenRequest) {
+    if (!options.hasDocument()) return { saved: true, snapshot: null }
+    return saveBeforeLeaving(request.isCurrent, options.readExitSnapshot, async snapshot => {
       const outcome = await options.saveSnapshot(snapshot)
       return isSaved(outcome) || ('recovered' in outcome && outcome.recovered)
     })
-    return result?.saved ?? false
   }
 
   // Incoming opens are serialized so two intents can never race or replace the
@@ -178,19 +177,21 @@ export function createIncomingDocumentOrchestration(
   // Runs one incoming open: replace the editor now when the current document is
   // preserved, or keep it mounted and ask (freezing the queue) when it is not.
   async function runIncomingTransaction(request: DocumentOpenRequest, action: IncomingOpen) {
+    const preserved = await preserveCurrentDocument(request)
+    if (!request.isCurrent()) return
     const incomingName = action.document.displayName
     const proceed = async () => {
       if (!request.isCurrent()) return
       const candidate = prepareCandidate(action)
       if ('localDraft' in candidate && candidate.localDraft && options.canPersistLocalDrafts()) {
-        const before = options.readExitSnapshot()
+        const before = preserved?.saved ? preserved.snapshot : options.readExitSnapshot()
         const draft = candidate.localDraft
         await options.persistLocalDrafts(records => upsertLocalDraft(records, draft))
         if (!request.isCurrent()) return
         // The outgoing editor is still live during the import's IndexedDB write.
         const after = options.readExitSnapshot()
         if (after && (!before || !sameRevision(before, after) || after.pendingComposition)
-          && !await preserveCurrentDocument(request)) {
+          && !(await preserveCurrentDocument(request))?.saved) {
           if (request.isCurrent()) {
             awaitingDecision = true
             options.confirmIncomingOpenAfterBlockedPreserve({
@@ -203,13 +204,15 @@ export function createIncomingDocumentOrchestration(
       await request.accept(candidate)
     }
 
-    const preserved = await preserveCurrentDocument(request)
-    if (!request.isCurrent()) return
-    if (!preserved) {
+    if (!preserved?.saved) {
       awaitingDecision = true
       options.confirmIncomingOpenAfterBlockedPreserve({ incomingName, proceed })
       return
     }
+    // Android read this URI before the outgoing edits were saved or recovered.
+    const outgoing = preserved.snapshot?.document
+    if (action.kind === 'open-document' && action.remember && outgoing?.isDirty
+      && outgoing.sourceUri === action.document.sourceUri) return
     await proceed()
   }
 

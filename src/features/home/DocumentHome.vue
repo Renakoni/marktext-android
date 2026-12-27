@@ -17,6 +17,8 @@ interface Props {
   earlierDocuments: HomeDocumentItem[]
   /** Documents beyond the resting recency cap; 0 hides the expander (#151). */
   hiddenDocumentCount: number
+  emptyState: 'empty' | 'hidden' | 'unavailable'
+  canManageSelection: boolean
   notice: string | null
   selectionActive: boolean
   selectionCount: number
@@ -72,6 +74,11 @@ const selectedDocuments = computed(() =>
 const selectedDraftCount = computed(
   () => selectedDocuments.value.filter(item => item.kind === 'local-draft').length,
 )
+const selectedFileCount = computed(() => props.selectionCount - selectedDraftCount.value)
+const removalLabel = computed(() => {
+  if (!selectedDraftCount.value) return t('home.selection.remove')
+  return selectedFileCount.value ? t('home.delete.mixed') : t('home.selection.delete')
+})
 
 const renameTarget = computed(() =>
   selectedDocuments.value.length === 1 ? selectedDocuments.value[0] : null,
@@ -80,9 +87,11 @@ const renameTarget = computed(() =>
 const menuOpen = ref(false)
 const cloudTarget = ref<CloudRenameTarget | null>(null)
 const renameNotice = ref<string | null>(null)
-const canRename = computed(() =>
-  !!renameTarget.value && (!isCloudSourceUri(renameTarget.value.sourceUri) || !!cloudTarget.value),
-)
+const canRename = computed(() => {
+  const target = renameTarget.value
+  if (!target || target.canWrite === false || !props.canManageSelection) return false
+  return !isCloudSourceUri(target.sourceUri) || !!cloudTarget.value
+})
 
 // Check permissions only on demand. Keep the verified version while the
 // rename sheet is open, and discard late answers from a previous menu.
@@ -91,7 +100,7 @@ watch([menuOpen, renameTarget], async ([open, target], _, onCleanup) => {
   if (!open) return
   cloudTarget.value = null
   const cloud = parseCloudSourceUri(target?.sourceUri)
-  if (!cloud || !target?.canWrite) return
+  if (!cloud || !target?.canWrite || !props.canManageSelection) return
 
   let current = true
   onCleanup(() => { current = false })
@@ -108,8 +117,8 @@ watch([menuOpen, renameTarget], async ([open, target], _, onCleanup) => {
 
 // Renaming edits the document's own name — for device files that is the file
 // name, which can differ from a heading-derived list title.
-const renameInitialName = computed(() =>
-  stripMarkdownExtension(cloudTarget.value?.displayName ?? renameTarget.value?.displayName ?? ''),
+const renameFileName = computed(() =>
+  cloudTarget.value?.displayName ?? renameTarget.value?.displayName ?? '',
 )
 
 function isSelected(id: string) {
@@ -211,12 +220,15 @@ watch(
     :aria-label="t('home.documents.aria')"
     data-testid="documents-screen"
   >
-    <header class="home-top">
+    <header class="home-top" :class="{ 'is-selecting': selectionActive }">
       <Transition name="home-top-swap" mode="out-in">
         <DocumentSelectionBar
           v-if="selectionActive"
           key="selection"
           v-model:menu-open="menuOpen"
+          :can-manage="canManageSelection"
+          :removal-label="removalLabel"
+          :removes-only="!selectedDraftCount"
           :can-rename="canRename"
           :rename-notice="renameNotice && translateKnownText(renameNotice)"
           :count="selectionCount"
@@ -256,6 +268,7 @@ watch(
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                 <path d="M12 5v14M5 12h14" />
               </svg>
+              {{ t('home.newDocument') }}
             </button>
           </div>
         </div>
@@ -293,8 +306,11 @@ watch(
               <path d="M5.5 12.5l4.2 4.2 8.8-9.4" />
             </svg>
           </span>
-          <span class="continue-card-title">{{ continueDocument.title }}</span>
-          <span class="continue-card-meta">{{ continueDocument.details }}</span>
+          <span class="continue-card-title" dir="auto">{{ continueDocument.title }}</span>
+          <span class="continue-card-meta">
+            <bdi v-if="continueDocument.fileLabel" class="file-label">{{ continueDocument.fileLabel }}</bdi>
+            {{ continueDocument.details }}
+          </span>
         </button>
       </section>
 
@@ -343,7 +359,8 @@ watch(
               </svg>
             </span>
             <span class="document-text">
-              <strong>{{ document.title }}</strong>
+              <strong dir="auto">{{ document.title }}</strong>
+              <bdi v-if="document.fileLabel" class="file-label">{{ document.fileLabel }}</bdi>
               <span>{{ document.details }}</span>
             </span>
             <span
@@ -383,7 +400,7 @@ watch(
       </p>
 
       <section
-        v-if="!continueDocument && pinnedDocuments.length === 0 && earlierDocuments.length === 0"
+        v-if="!allDocuments.length && emptyState !== 'unavailable'"
         class="document-group"
         aria-labelledby="recent-title"
       >
@@ -395,8 +412,8 @@ watch(
               <path d="M9.5 13h5" />
             </svg>
           </span>
-          <h2 id="recent-title">{{ t('home.emptyTitle') }}</h2>
-          <p>{{ t('home.emptyBody') }}</p>
+          <h2 id="recent-title">{{ t(emptyState === 'hidden' ? 'home.hiddenTitle' : 'home.emptyTitle') }}</h2>
+          <p>{{ t(emptyState === 'hidden' ? 'home.hiddenBody' : 'home.emptyBody') }}</p>
         </div>
       </section>
     </div>
@@ -406,7 +423,8 @@ watch(
         v-if="deleteSheetOpen"
         :count="selectionCount"
         :draft-count="selectedDraftCount"
-        :android-document-count="selectionCount - selectedDraftCount"
+        :android-document-count="selectedFileCount"
+        :removal-label="removalLabel"
         @cancel="emit('update:deleteSheetOpen', false)"
         @confirm="confirmDelete"
       />
@@ -415,10 +433,124 @@ watch(
     <Transition name="editor-sheet">
       <DocumentRenameSheet
         v-if="renameSheetOpen && renameTarget"
-        :initial-name="renameInitialName"
+        :initial-name="stripMarkdownExtension(renameFileName)"
+        :file-name="renameTarget.kind === 'android-document' ? renameFileName : null"
         @cancel="emit('update:renameSheetOpen', false)"
         @rename="submitRename"
       />
     </Transition>
   </section>
 </template>
+
+<style scoped>
+.home-top-default,
+.home-actions {
+  flex-wrap: wrap;
+}
+
+.home-top h1 {
+  font-size: 1.4375rem;
+  overflow-wrap: anywhere;
+}
+
+.home-actions {
+  flex: 1 1 max-content;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.home-actions button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  width: auto;
+  height: auto;
+  padding: 8px 16px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.home-actions svg {
+  flex: none;
+}
+
+@media (max-width: 480px) {
+  .home-actions {
+    flex-basis: 100%;
+  }
+
+  .home-actions button {
+    flex: 1 1 auto;
+  }
+}
+
+.home-top.is-selecting {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-block: calc(env(safe-area-inset-top, 0px) + 6px) 6px;
+  background: var(--app-bg);
+  border-bottom: var(--hairline) solid var(--separator);
+}
+
+.document-row,
+.continue-card {
+  scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 58px);
+}
+
+.continue-card-title,
+.document-text strong {
+  font-size: var(--ui-title-size);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+
+.continue-card-title {
+  font-size: 1.3125rem;
+}
+
+.home-section-label {
+  font-size: var(--ui-status-size);
+  color: var(--text-muted);
+}
+
+.home-notice,
+.empty-recent,
+.home-section-label {
+  overflow-wrap: anywhere;
+}
+
+.empty-recent h2 {
+  font-size: 1.125rem;
+}
+
+.empty-recent p,
+.home-notice,
+.home-show-all {
+  font-size: 0.875rem;
+}
+
+.file-label {
+  display: block;
+  color: var(--text);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.continue-card-meta .file-label {
+  margin-bottom: 3px;
+}
+
+.continue-card-meta,
+.document-text span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+</style>

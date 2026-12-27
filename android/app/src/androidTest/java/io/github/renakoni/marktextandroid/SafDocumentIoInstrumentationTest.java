@@ -10,17 +10,23 @@ import static org.junit.Assert.fail;
 import android.app.Activity;
 import android.content.ContentResolver;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
+import android.util.Log;
 import androidx.activity.result.ActivityResult;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PluginCall;
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import org.junit.Before;
@@ -46,7 +52,12 @@ public final class SafDocumentIoInstrumentationTest {
 
         @Override
         public Context getContext() {
-            return InstrumentationRegistry.getInstrumentation().getTargetContext();
+            return new ContextWrapper(InstrumentationRegistry.getInstrumentation().getTargetContext()) {
+                @Override
+                public SharedPreferences getSharedPreferences(String name, int mode) {
+                    return super.getSharedPreferences("saf-test-" + name, mode);
+                }
+            };
         }
 
         @Override
@@ -59,6 +70,7 @@ public final class SafDocumentIoInstrumentationTest {
     private static final class SaveAsCall extends PluginCall {
         JSObject result;
         String error;
+        Exception loggedException;
 
         SaveAsCall(JSObject data) {
             super(null, "AndroidDocuments", "1", "createMarkdownDocument", data);
@@ -72,6 +84,7 @@ public final class SafDocumentIoInstrumentationTest {
         @Override
         public void reject(String message, String code, Exception ex, JSObject data) {
             error = code;
+            loggedException = ex;
         }
     }
 
@@ -98,6 +111,44 @@ public final class SafDocumentIoInstrumentationTest {
         } catch (IOException other) {
             throw new AssertionError("unexpected error probing " + uri, other);
         }
+    }
+
+    @Test
+    public void documentReadKeepsPrivateDataOutOfLogcatAndPreservesFailureCode() throws Exception {
+        String secret = "synthetic-private-" + System.nanoTime();
+        Uri uri = seedDocument(secret + ".md", "# " + secret);
+        SaveAsPlugin plugin = new SaveAsPlugin();
+        SaveAsCall read = new SaveAsCall(new JSObject().put("sourceUri", uri.toString()));
+        try {
+            plugin.readMarkdownDocument(read);
+            assertEquals(secret + ".md", read.result.getString("displayName"));
+            assertEquals("# " + secret, read.result.getString("markdown"));
+        } finally {
+            resolver.delete(uri, null, null);
+        }
+        SaveAsCall missing = new SaveAsCall(new JSObject().put("sourceUri", uri.toString()));
+        plugin.readMarkdownDocument(missing);
+        assertEquals("DOCUMENT_NOT_FOUND", missing.error);
+        // Capacitor logs any exception passed to reject(), including provider paths.
+        assertNull(missing.loggedException);
+
+        // Restrict the capture to this process and tag. Never attach the raw stream.
+        String marker = "diagnostic check " + System.nanoTime();
+        Log.i("MarkTextAndroid", marker);
+        Process capture = new ProcessBuilder("logcat", "-d", "-v", "raw",
+            "--pid=" + android.os.Process.myPid(), "-s", "MarkTextAndroid:V").start();
+        boolean observed = false;
+        try (BufferedReader lines = new BufferedReader(
+            new InputStreamReader(capture.getInputStream(), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = lines.readLine()) != null) {
+                assertFalse(line.contains(secret));
+                if (line.contains(marker)) observed = true;
+            }
+        } finally {
+            capture.destroy();
+        }
+        assertTrue("Expected a nonempty log capture from the test process", observed);
     }
 
     @Test
@@ -207,7 +258,7 @@ public final class SafDocumentIoInstrumentationTest {
     }
 
     @Test
-    public void overwritesExistingDocumentAtomicallyAndReadsItBack() throws Exception {
+    public void overwritesExistingDocumentAndReadsItBack() throws Exception {
         Uri uri = seedDocument("write.md", "# Old body");
         byte[] next = "# New body\n\nRewritten through the real truncating descriptor."
             .getBytes(StandardCharsets.UTF_8);
@@ -219,6 +270,115 @@ public final class SafDocumentIoInstrumentationTest {
         SafeDocumentWriter.write(io, next, true);
 
         assertArrayEquals(next, io.readBytes());
+    }
+
+    @Test
+    public void readOnlySaveAsResultCannotTruncateAnExistingName() throws Exception {
+        Uri uri = seedDocument("readonly.md", "Original");
+        SaveAsPlugin plugin = new SaveAsPlugin();
+        SaveAsCall call = new SaveAsCall(new JSObject().put("markdown", "New"));
+        plugin.createMarkdownDocument(call);
+        plugin.createMarkdownDocumentResult(call, new ActivityResult(Activity.RESULT_OK, new Intent().setData(uri)));
+        assertEquals("DOCUMENT_WRITE_PERMISSION_MISSING", call.error);
+        assertArrayEquals("Original".getBytes(StandardCharsets.UTF_8),
+            new ContentResolverDocumentIo(resolver, uri).readBytes());
+    }
+
+    @Test
+    public void temporaryImageAccessCannotCreateAPermanentLink() throws Exception {
+        Uri uri = seedDocument("temporary.png", "image");
+        SaveAsCall call = new SaveAsCall(new JSObject().put("copyImage", false));
+        Intent data = new Intent().setDataAndType(uri, "image/png").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        new SaveAsPlugin().pickImageDocumentResult(call, new ActivityResult(Activity.RESULT_OK, data));
+        assertEquals("IMAGE_PERMISSION_LOST", call.error);
+    }
+
+    @Test
+    public void invalidImageReferenceDoesNotBecomeAnEmptyProtectionList() throws Exception {
+        SaveAsCall call = new SaveAsCall(new JSObject()
+            .put("referencedFileNames", new JSArray("[null]"))
+            .put("managedFileNames", new JSArray("[\"kept.png\"]")));
+        new SaveAsPlugin().cleanupImportedImages(call);
+        assertEquals("INVALID_IMAGE_REFERENCES", call.error);
+    }
+
+    @Test
+    public void providerRefusingTruncateDoesNotLeaveATrailingSuffix() throws Exception {
+        Uri uri = seedDocument("no-truncate.md", "# Original");
+        ContentResolverDocumentIo io = new ContentResolverDocumentIo(resolver, uri);
+        byte[] original = io.readBytes();
+        try {
+            SafeDocumentWriter.write(io, new byte[] { 1 }, true);
+            fail("expected length mismatch");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("verification failed"));
+        }
+        assertArrayEquals(original, io.readBytes());
+    }
+
+    @Test
+    public void fallsBackToWriteOnlyTruncateAndReportsRevocation() throws Exception {
+        Uri uri = seedDocument("stream.md", "# Existing");
+        ContentResolverDocumentIo io = new ContentResolverDocumentIo(resolver, uri);
+        SafeDocumentWriter.write(io, new byte[] { 1 }, true);
+        assertArrayEquals(new byte[] { 1 }, io.readBytes());
+
+        Uri revoked = seedDocument("revoked.md", "Old");
+        SaveAsCall call = new SaveAsCall(new JSObject().put("sourceUri", revoked.toString()).put("markdown", "New"));
+        new SaveAsPlugin().writeMarkdownDocument(call);
+        assertEquals("DOCUMENT_PERMISSION_LOST", call.error);
+    }
+
+    private SaveAsCall cleanupGrants(SaveAsPlugin plugin, JSArray references) {
+        SaveAsCall call = new SaveAsCall(new JSObject().put("referencedUris", references));
+        plugin.cleanupDocumentGrants(call);
+        return call;
+    }
+
+    @Test
+    public void readOnlyDocumentSurvivesStaleAndDamagedCleanupUntilRemoved() throws Exception {
+        Uri uri = seedDocument(TestDocumentProvider.PICKED_READ_ONLY, "Original");
+        SaveAsPlugin plugin = new SaveAsPlugin();
+        SharedPreferences prefs = plugin.getContext().getSharedPreferences("document_grants", Context.MODE_PRIVATE);
+        int modes = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+        try {
+            resolver.call(uri, "grantDocument", null, null);
+            Intent data = new Intent().setData(uri).addFlags(modes | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            SaveAsCall open = new SaveAsCall(new JSObject());
+            plugin.openMarkdownDocumentResult(open, new ActivityResult(Activity.RESULT_OK, data));
+            assertNull(open.error);
+            assertTrue(open.result.getBoolean("persisted"));
+            assertFalse(open.result.getBoolean("canWrite"));
+            SaveAsCall save = new SaveAsCall(new JSObject().put("sourceUri", uri.toString()).put("markdown", "New"));
+            plugin.writeMarkdownDocument(save);
+            assertEquals("DOCUMENT_WRITE_PERMISSION_MISSING", save.error);
+
+            // Simulate a grant older than the settle window and a cold-start
+            // cleanup sent before the picker result reached the WebView.
+            String entry = "document|1|" + uri;
+            prefs.edit().putString("ledger", entry).apply();
+            assertEquals(0, cleanupGrants(plugin, new JSArray()).result.getInt("releasedGrantCount"));
+            JSArray current = new JSArray();
+            current.put(uri.toString());
+            assertEquals(0, cleanupGrants(plugin, current).result.getInt("releasedGrantCount"));
+            assertEquals("INVALID_GRANT_REFERENCES", cleanupGrants(plugin, new JSArray("[null]")).error);
+            prefs.edit().putString("ledger", entry + "\nbroken").apply();
+            assertEquals("INVALID_GRANT_LEDGER", cleanupGrants(plugin, new JSArray()).error);
+            assertEquals(entry + "\nbroken", prefs.getString("ledger", ""));
+            SaveAsCall reopen = new SaveAsCall(new JSObject().put("sourceUri", uri.toString()));
+            plugin.readMarkdownDocument(reopen);
+            assertTrue(reopen.result.getBoolean("persisted"));
+            assertEquals("Original", reopen.result.getString("markdown"));
+
+            prefs.edit().putString("ledger", entry).apply();
+            assertEquals(1, cleanupGrants(plugin, new JSArray()).result.getInt("releasedGrantCount"));
+        } finally {
+            prefs.edit().clear().apply();
+            for (android.content.UriPermission permission : resolver.getPersistedUriPermissions()) {
+                if (uri.equals(permission.getUri())) resolver.releasePersistableUriPermission(uri, modes);
+            }
+            resolver.delete(uri, null, null);
+        }
     }
 
     @Test
