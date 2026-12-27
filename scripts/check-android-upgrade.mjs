@@ -47,10 +47,13 @@ function run(command, ...args) {
 }
 
 async function verifyHome(page) {
+  const phase = stage
+  stage = phase + ' / visible and hidden documents'
   await page.getByRole('button', { name: /Route notes/ }).first().waitFor()
   await page.getByRole('button', { name: /山路/ }).first().waitFor()
   assert.equal(await page.getByRole('button', { name: /Recovery/ }).count(), 0)
   for (const [key, value] of Object.entries(metadata)) {
+    stage = phase + ' / ' + key
     const actual = await page.evaluate(key => globalThis.localStorage.getItem(key), prefix + key)
     if (key === 'resume-positions') {
       // The edited document can acquire its own position.
@@ -59,6 +62,7 @@ async function verifyHome(page) {
       assert.equal(actual, value)
     }
   }
+  stage = phase
 }
 
 async function readDraftsKey(page) {
@@ -151,28 +155,42 @@ async function testUpgrade() {
     assert.equal(await readDraftsKey(page), 'indexeddb:v1')
     await stop()
 
-    stage = 'cold start and verify committed snapshot'
+    stage = 'cold start'
     const reopened = await launch()
     await verifyHome(reopened)
-    assert.equal(await readDraftsKey(reopened), 'indexeddb:v1')
+    stage = 'read committed IndexedDB snapshot'
+    const marker = await readDraftsKey(reopened)
+    console.log('Cold start storage selector', marker === 'indexeddb:v1' ? 'indexeddb'
+      : marker === JSON.stringify(originals) ? 'original array' : marker === null ? 'missing' : 'other')
     const records = await reopened.evaluate(key => new Promise((resolve, reject) => {
       const open = globalThis.indexedDB.open(key)
       open.onerror = reject
       open.onsuccess = () => {
         const db = open.result
-        const request = db.transaction('snapshots').objectStore('snapshots').get('drafts')
-        request.onerror = reject
-        request.onsuccess = () => resolve(request.result)
-        db.close()
+        try {
+          const request = db.transaction('snapshots').objectStore('snapshots').get('drafts')
+          request.onerror = reject
+          request.onsuccess = () => resolve(request.result)
+        } catch (error) {
+          reject(error)
+        } finally {
+          db.close()
+        }
       }
     }), draftsKey)
     const saved = JSON.parse(records)
+    stage = 'compare untouched records'
     assert.equal(saved.length, originals.length)
     for (const record of originals.slice(1)) assert.deepEqual(saved.find(d => d.id === record.id), record)
+    stage = 'compare acknowledged edit in IndexedDB'
     const edited = saved.find(d => d.id === draft.id)
     assert.equal(edited.markdown.trimEnd(), committed)
     assert.equal(edited.createdAt, draft.createdAt)
     assert.equal(edited.displayName, draft.displayName)
+    console.log('IndexedDB retained the acknowledged edit and', saved.length - 1, 'untouched records')
+    stage = 'compare active storage selector'
+    assert.equal(marker, 'indexeddb:v1')
+    stage = 'open restored draft in the editor'
     await reopened.getByRole('button', { name: /Route notes/ }).first().click()
     assert.equal((await reopened.getByTestId('source-mode-editor').inputValue()).trimEnd(), committed)
     console.log('Cold start restored the acknowledged edit and retained the untouched records')
