@@ -62,11 +62,8 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      # Old stock WebViews can only render the static update page.
       - name: Run instrumentation smoke
         uses: reactivecircus/android-emulator-runner@v2
-        env:
-          TEST_FILTER: ${{ (inputs.api-level || 35) < 35 && '-Pandroid.testInstrumentationRunnerArguments.class=io.github.renakoni.marktextandroid.AndroidHostInstrumentationTest' || '' }}
         with:
           api-level: ${{ inputs.api-level || 35 }}
           # google_apis carries a System WebView, which the PDF export test
@@ -82,7 +79,7 @@ jobs:
             adb shell settings get system font_scale
             adb shell settings get secure default_input_method
             chmod +x android/gradlew
-            ./android/gradlew -p android :app:connectedDebugAndroidTest --no-daemon $TEST_FILTER
+            ./android/gradlew -p android :app:connectedDebugAndroidTest --no-daemon
 
       - name: Upload test report
         if: ${{ always() }}
