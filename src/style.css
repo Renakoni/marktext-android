@@ -93,6 +93,11 @@ body {
   -webkit-user-select: none;
 }
 
+/* Mermaid appends an empty padded tooltip below the viewport on first render. */
+body > .mermaidTooltip:empty {
+  display: none;
+}
+
 /* The two places text selection IS the product: the Muya writing surface
    (whole surface, not just the contenteditable blocks — dragging across
    paragraphs passes through non-editable wrappers; Muya's own styles
