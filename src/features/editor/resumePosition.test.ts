@@ -180,14 +180,16 @@ function createControllerHarness({
   const { shell, editorRoot } = buildEditorDom()
   const store = new Map<string, ResumePositionRecord>()
   const ensureMountedThrough = vi.fn()
+  const editor = {
+    domNode: editorRoot,
+    ensureMountedThrough,
+    revealElement: vi.fn(),
+    flush: vi.fn(),
+    editor: { jsonState: { revision: 0, rawState: new Array(logicalBlockCount) } },
+  }
 
   const controller = createResumePosition({
-    getEditor: () =>
-      ({
-        domNode: editorRoot,
-        ensureMountedThrough,
-        editor: { jsonState: { rawState: new Array(logicalBlockCount) } },
-      }) as unknown as MuyaEditor,
+    getEditor: () => editor as unknown as MuyaEditor,
     isEditorReady: () => true,
     getDocumentKey,
     getMarkdown,
@@ -197,7 +199,7 @@ function createControllerHarness({
     createRecord,
   })
 
-  return { controller, shell, editorRoot, store, ensureMountedThrough }
+  return { controller, shell, editorRoot, store, editor, ensureMountedThrough }
 }
 
 afterEach(() => {
@@ -716,6 +718,71 @@ describe('restore offer during a progressive mount', () => {
     },
   )
 
+  it('skips even fingerprinting after the user scrolls before layout settles', async () => {
+    const record = await makeMatchingRecord(5)
+    const getMarkdown = vi.fn(() => 'markdown')
+    const { controller, shell } = createControllerHarness({
+      createRecord: () => Promise.resolve(null),
+      readPosition: () => record,
+      getMarkdown,
+      logicalBlockCount: 10,
+    })
+    const opening = controller.startForOpenedDocument()
+    shell.dispatchEvent(new Event('scroll'))
+    await opening
+    expect(getMarkdown).not.toHaveBeenCalled()
+    expect(controller.resumeCardVisible.value).toBe(false)
+    controller.resetForNewDocument()
+  })
+
+  it('does not offer the old position if the Markdown changes during hashing', async () => {
+    const record = await makeMatchingRecord(5)
+    const { controller } = createControllerHarness({
+      createRecord: () => Promise.resolve(null),
+      readPosition: () => record,
+      getMarkdown: vi.fn().mockReturnValueOnce('markdown').mockReturnValue('changed'),
+      logicalBlockCount: 10,
+    })
+    await controller.startForOpenedDocument()
+    expect(controller.resumeCardVisible.value).toBe(false)
+    controller.resetForNewDocument()
+  })
+
+  it('never mounts a stale target after flushing a queued edit on activation', async () => {
+    const record = await makeMatchingRecord(5)
+    const { controller, editor } = createControllerHarness({
+      createRecord: () => Promise.resolve(null),
+      readPosition: () => record,
+      logicalBlockCount: 10,
+    })
+    await controller.startForOpenedDocument()
+    expect(controller.resumeCardVisible.value).toBe(true)
+    editor.flush.mockImplementation(() => { editor.editor.jsonState.revision++ })
+    controller.activateResume()
+    expect(editor.ensureMountedThrough).not.toHaveBeenCalled()
+    expect(controller.resumeCardVisible.value).toBe(false)
+    controller.resetForNewDocument()
+  })
+
+  it('reveals a folded destination only after the user accepts the offer', async () => {
+    const record = await makeMatchingRecord(1)
+    const { controller, editor, shell, editorRoot } = createControllerHarness({
+      createRecord: () => Promise.resolve(null),
+      readPosition: () => record,
+      logicalBlockCount: 2,
+    })
+    Object.defineProperty(shell, 'clientHeight', { value: 600 })
+    const hidden = document.createElement('p')
+    hidden.className = 'mu-folded-content'
+    editorRoot.querySelector('.mu-container')!.append(hidden)
+    await controller.startForOpenedDocument()
+    expect(controller.resumeCardVisible.value).toBe(true)
+    expect(editor.revealElement).not.toHaveBeenCalled()
+    controller.activateResume()
+    expect(editor.revealElement).toHaveBeenCalledWith(hidden)
+    controller.resetForNewDocument()
+  })
+
   it('offers a pending-tail target without materializing anything', async () => {
     const record = await makeMatchingRecord(5)
     const { controller, ensureMountedThrough } = createControllerHarness({
@@ -751,7 +818,7 @@ describe('restore offer during a progressive mount', () => {
 
   it('materializes through the target only when the user activates the card', async () => {
     const record = await makeMatchingRecord(5)
-    const { controller, editorRoot, ensureMountedThrough } = createControllerHarness({
+    const { controller, editorRoot, editor, ensureMountedThrough } = createControllerHarness({
       createRecord: () => Promise.resolve(null),
       readPosition: () => record,
       logicalBlockCount: 10,
@@ -771,6 +838,7 @@ describe('restore offer during a progressive mount', () => {
     controller.activateResume()
 
     expect(ensureMountedThrough).toHaveBeenCalledWith(5)
+    expect(editor.revealElement).toHaveBeenCalledWith(editorRoot.querySelector('.mu-container')!.children[5])
     expect(controller.resumeCardVisible.value).toBe(false)
     controller.resetForNewDocument()
   })
