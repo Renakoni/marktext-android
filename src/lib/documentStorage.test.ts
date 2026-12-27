@@ -6,10 +6,8 @@ import {
   PINNED_DOCUMENTS_STORAGE_KEY,
   readLegacyDraft,
   readStoredAndroidRecentDocumentIndex,
-  readStoredAndroidRecentDocuments,
   readStoredLocalDrafts,
   readStoredPinnedDocumentIndex,
-  readStoredPinnedDocuments,
   writeStoredAndroidRecentDocuments,
   writeStoredLocalDrafts,
   writeStoredPinnedDocuments,
@@ -108,10 +106,10 @@ describe('documentStorage', () => {
     const storage = new MemoryStorage()
     storage.setItem(ANDROID_RECENT_DOCUMENTS_STORAGE_KEY, partialRecents)
     expect(readStoredAndroidRecentDocumentIndex(storage).status).toBe('partial')
-    const visible = readStoredAndroidRecentDocuments(storage)
+    const visible = readStoredAndroidRecentDocumentIndex(storage).records
     expect(visible).toEqual([{ ...storedRecent, createdAt: storedRecent.lastOpenedAt }])
 
-    writeStoredAndroidRecentDocuments([...visible, androidDocument], storage)
+    expect(writeStoredAndroidRecentDocuments([...visible, androidDocument], storage)).toBeNull()
     expect(storage.getItem(ANDROID_RECENT_DOCUMENTS_STORAGE_KEY)).toBe(partialRecents)
     writeStoredAndroidRecentDocuments([], storage)
     expect(storage.getItem(ANDROID_RECENT_DOCUMENTS_STORAGE_KEY)).toBe(partialRecents)
@@ -123,8 +121,8 @@ describe('documentStorage', () => {
     const raw = JSON.stringify([pin, { id: 'unreadable' }])
     storage.setItem(PINNED_DOCUMENTS_STORAGE_KEY, raw)
     expect(readStoredPinnedDocumentIndex(storage).status).toBe('partial')
-    expect(readStoredPinnedDocuments(storage)).toEqual([pin])
-    writeStoredPinnedDocuments([], storage)
+    expect(readStoredPinnedDocumentIndex(storage).records).toEqual([pin])
+    expect(writeStoredPinnedDocuments([], storage)).toBe(false)
     expect(storage.getItem(PINNED_DOCUMENTS_STORAGE_KEY)).toBe(raw)
   })
 
@@ -163,7 +161,7 @@ describe('documentStorage', () => {
       JSON.stringify([createRecentDocumentFromLocalDraft(localDraft), androidDocument]),
     )
 
-    expect(readStoredAndroidRecentDocuments(storage)).toEqual([androidDocument])
+    expect(readStoredAndroidRecentDocumentIndex(storage).records).toEqual([androidDocument])
   })
 
   it('writes only Android recent documents and returns the stored records', () => {
@@ -176,7 +174,7 @@ describe('documentStorage', () => {
     )
 
     expect(storedRecords).toEqual([androidDocument])
-    expect(readStoredAndroidRecentDocuments(storage)).toEqual([androidDocument])
+    expect(readStoredAndroidRecentDocumentIndex(storage).records).toEqual([androidDocument])
   })
 
   it('removes the Android recent documents key when no Android records remain', () => {
@@ -204,7 +202,7 @@ describe('documentStorage', () => {
 
     writeStoredAndroidRecentDocuments(records, storage)
 
-    expect(readStoredAndroidRecentDocuments(storage)).toEqual(records.reverse())
+    expect(readStoredAndroidRecentDocumentIndex(storage).records).toEqual(records.reverse())
   })
 
   it('round-trips pinned documents through their own storage key', () => {
@@ -213,7 +211,7 @@ describe('documentStorage', () => {
 
     writeStoredPinnedDocuments(pins, storage)
 
-    expect(readStoredPinnedDocuments(storage)).toEqual(pins)
+    expect(readStoredPinnedDocumentIndex(storage).records).toEqual(pins)
   })
 
   it('removes the pinned documents key when the last pin is cleared', () => {

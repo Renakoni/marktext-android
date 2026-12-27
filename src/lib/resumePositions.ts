@@ -92,7 +92,7 @@ function isStoredResumePositionRecord(value: unknown): value is ResumePositionRe
   )
 }
 
-export function readStoredResumePositions(storage?: ResumePositionStorage) {
+function readStoredResumePositions(storage?: ResumePositionStorage) {
   const records: Record<string, ResumePositionRecord> = Object.create(null)
   const unavailable = { status: 'unavailable', records } as const
   try {
@@ -122,16 +122,18 @@ export function readStoredResumePositions(storage?: ResumePositionStorage) {
 // open flow; a lost position only costs one resume opportunity.
 function writeResumePositionsSafely(
   records: Record<string, ResumePositionRecord>,
-  storage: ResumePositionStorage,
+  storage?: ResumePositionStorage,
 ) {
   try {
+    const target = storage ?? localStorage
     if (Object.keys(records).length > 0) {
-      storage.setItem(RESUME_POSITIONS_STORAGE_KEY, JSON.stringify(records))
+      target.setItem(RESUME_POSITIONS_STORAGE_KEY, JSON.stringify(records))
     } else {
-      storage.removeItem(RESUME_POSITIONS_STORAGE_KEY)
+      target.removeItem(RESUME_POSITIONS_STORAGE_KEY)
     }
+    return true
   } catch {
-    // Fail safe: keep whatever was stored before.
+    return false
   }
 }
 
@@ -150,7 +152,7 @@ export function writeStoredResumePosition(
   const { status, records } = readStoredResumePositions(storage)
   if (status !== 'complete') return
   records[docKey] = record
-  writeResumePositionsSafely(records, storage ?? localStorage)
+  writeResumePositionsSafely(records, storage)
 }
 
 export function pruneStoredResumePositions(
@@ -158,11 +160,11 @@ export function pruneStoredResumePositions(
   storage?: ResumePositionStorage,
 ) {
   const { status, records } = readStoredResumePositions(storage)
-  if (status !== 'complete') return
+  if (status !== 'complete') return false
   const removed = Object.keys(records).filter(key => !documentKeys.has(key))
-  if (removed.length === 0) return
+  if (removed.length === 0) return true
   for (const key of removed) delete records[key]
-  writeResumePositionsSafely(records, storage ?? localStorage)
+  return writeResumePositionsSafely(records, storage)
 }
 
 export function removeStoredResumePosition(
@@ -172,7 +174,7 @@ export function removeStoredResumePosition(
   const { status, records } = readStoredResumePositions(storage)
   if (status !== 'complete' || !(docKey in records)) return
   delete records[docKey]
-  writeResumePositionsSafely(records, storage ?? localStorage)
+  writeResumePositionsSafely(records, storage)
 }
 
 export interface CreateResumePositionRecordOptions {

@@ -72,6 +72,7 @@ export const zhCN = {
   'app.notice.sharedTextImported': '已将分享文本导入为本地草稿。',
   'app.notice.incomingFileImported': '已将此文件导入为本地草稿。',
   'app.notice.draftLoadFailed': '无法加载草稿。请重新打开应用再试。',
+  'app.notice.documentIndexFailed': '部分文档记录读写失败，已暂停更新这些记录。请重新打开应用再试。',
   'app.notice.draftRemoveFailed': '无法删除本地草稿。',
   'app.notice.androidSaveRecovery': '保存失败。已保留本地恢复草稿。',
   'app.notice.androidExitRecovery': '未保存的更改已保留为恢复草稿。',

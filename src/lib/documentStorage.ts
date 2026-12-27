@@ -98,10 +98,6 @@ export function readStoredPinnedDocumentIndex(storage?: Pick<DocumentStorage, 'g
   return parsePinnedDocumentIndex(readIndexValue(PINNED_DOCUMENTS_STORAGE_KEY, storage))
 }
 
-export function readStoredPinnedDocuments(storage?: DocumentStorage) {
-  return readStoredPinnedDocumentIndex(storage).records
-}
-
 export function writeStoredPinnedDocuments(
   records: PinnedDocumentRecord[],
   storage: DocumentStorage = localStorage,
@@ -119,16 +115,12 @@ export function readStoredAndroidRecentDocumentIndex(storage?: Pick<DocumentStor
   return parseAndroidRecentDocumentIndex(readIndexValue(ANDROID_RECENT_DOCUMENTS_STORAGE_KEY, storage))
 }
 
-export function readStoredAndroidRecentDocuments(storage?: DocumentStorage) {
-  return readStoredAndroidRecentDocumentIndex(storage).records
-}
-
 export function writeStoredAndroidRecentDocuments(
   records: RecentDocumentRecord[],
   storage: DocumentStorage = localStorage,
 ) {
   const current = readStoredAndroidRecentDocumentIndex(storage)
-  if (current.status !== 'complete') return current.records
+  if (current.status !== 'complete') return null
   const androidDocuments = records.filter(record => record.kind === 'android-document')
 
   if (androidDocuments.length > 0) {

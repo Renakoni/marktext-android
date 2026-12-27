@@ -74,6 +74,7 @@ export const ko = {
   'app.notice.sharedTextImported': '공유된 텍스트를 로컬 초안으로 가져왔습니다.',
   'app.notice.incomingFileImported': '이 파일을 로컬 초안으로 가져왔습니다.',
   'app.notice.draftLoadFailed': '초안을 불러올 수 없습니다. 앱을 다시 열어 시도해 주세요.',
+  'app.notice.documentIndexFailed': '일부 문서 기록을 불러오거나 저장할 수 없어 업데이트를 중지했습니다. 앱을 다시 열어 시도하세요.',
   'app.notice.draftRemoveFailed': '로컬 초안을 삭제할 수 없습니다.',
   'app.notice.androidSaveRecovery': '저장에 실패했습니다. 로컬 복구 초안을 유지했습니다.',
   'app.notice.androidExitRecovery': '저장하지 않은 변경 사항을 복구 초안으로 유지했습니다.',

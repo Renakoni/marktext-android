@@ -74,6 +74,7 @@ export const zhTW = {
   'app.notice.sharedTextImported': '已將分享的文字匯入為本機草稿。',
   'app.notice.incomingFileImported': '已將此檔案匯入為本機草稿。',
   'app.notice.draftLoadFailed': '無法載入草稿。請重新開啟應用程式再試。',
+  'app.notice.documentIndexFailed': '部分文件記錄讀寫失敗，已暫停更新這些記錄。請重新開啟應用程式再試。',
   'app.notice.draftRemoveFailed': '無法刪除本機草稿。',
   'app.notice.androidSaveRecovery': '儲存失敗。已保留本機修復草稿。',
   'app.notice.androidExitRecovery': '未儲存的變更已保留為修復草稿。',
