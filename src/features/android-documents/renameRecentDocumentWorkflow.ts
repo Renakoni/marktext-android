@@ -1,6 +1,9 @@
 import { getDocumentTitle } from '../../lib/documentState'
-import type { RenamedAndroidDocument } from '../../lib/androidDocuments'
+import { AndroidDocumentError, type RenamedAndroidDocument } from '../../lib/androidDocuments'
+import { buildCloudSourceUri, isCloudSourceUri } from '../../lib/cloudDocumentUris'
+import type { CloudRenameTarget } from '../../lib/cloudDocuments'
 import type { RecentDocumentRecord } from '../../lib/recentDocuments'
+import { renameRoutedCloudDocument, type RoutedDocument } from '../cloud-documents/cloudDocumentBridge'
 
 interface WorkflowLogger {
   info(message: string, data?: unknown): void
@@ -8,6 +11,7 @@ interface WorkflowLogger {
 }
 
 export type RenameAndroidRecentDocumentResult =
+  | { kind: 'superseded' }
   | {
       kind: 'renamed'
       previousId: string
@@ -25,10 +29,14 @@ export type RenameAndroidRecentDocumentResult =
       error: unknown
     }
 
+export type ReadDocumentForRename = (sourceUri: string, accountSession?: string) => Promise<RoutedDocument>
+
 interface RenameAndroidRecentDocumentWorkflowOptions {
   record: RecentDocumentRecord
   newName: string
-  readAndroidMarkdownDocument: (sourceUri: string) => Promise<{ markdown: string }>
+  cloudTarget?: CloudRenameTarget | null
+  isCurrent?: () => boolean
+  readAndroidMarkdownDocument: ReadDocumentForRename
   renameAndroidMarkdownDocument: (
     sourceUri: string,
     newName: string,
@@ -40,6 +48,8 @@ interface RenameAndroidRecentDocumentWorkflowOptions {
 export async function renameAndroidRecentDocumentWorkflow({
   record,
   newName,
+  cloudTarget,
+  isCurrent,
   readAndroidMarkdownDocument,
   renameAndroidMarkdownDocument,
   getAndroidDocumentUserMessage,
@@ -51,11 +61,23 @@ export async function renameAndroidRecentDocumentWorkflow({
   }
 
   try {
+    if (isCloudSourceUri(record.sourceUri) || cloudTarget) {
+      if (!cloudTarget || !record.canWrite
+        || buildCloudSourceUri(cloudTarget.provider, cloudTarget.fileId) !== record.sourceUri) {
+        throw new AndroidDocumentError('CLOUD_PERMISSION_DENIED', 'Cloud rename is unavailable')
+      }
+    }
+
     // Read before the irreversible provider operation. The recent record does
     // not store Android document content, and title/display-name equality is
     // not enough to tell a same-named heading from a filename-derived title.
-    const document = await readAndroidMarkdownDocument(record.sourceUri)
-    const renamed = await renameAndroidMarkdownDocument(record.sourceUri, newName)
+    const document = cloudTarget
+      ? await readAndroidMarkdownDocument(record.sourceUri, cloudTarget.accountSession)
+      : await readAndroidMarkdownDocument(record.sourceUri)
+    if (isCurrent && !isCurrent()) return { kind: 'superseded' }
+    const renamed = cloudTarget
+      ? await renameRoutedCloudDocument(cloudTarget, newName, document)
+      : await renameAndroidMarkdownDocument(record.sourceUri, newName)
 
     const updatedRecord: RecentDocumentRecord = {
       ...record,
@@ -70,7 +92,6 @@ export async function renameAndroidRecentDocumentWorkflow({
     }
 
     logger?.info('Renamed Android document', {
-      displayName: renamed.displayName,
       persisted: renamed.persisted,
       uriChanged: renamed.sourceUri !== record.sourceUri,
     })

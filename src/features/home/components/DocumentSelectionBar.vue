@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { watch } from 'vue'
 import { useI18n } from '../../../lib/i18n'
 
 const props = defineProps<{
   count: number
   allPinned: boolean
+  canRename: boolean
 }>()
 
 const emit = defineEmits<{
@@ -16,7 +17,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const menuOpen = ref(false)
+const menuOpen = defineModel<boolean>('menuOpen', { required: true })
 
 watch(
   () => props.count,
@@ -134,7 +135,7 @@ function renameSelected() {
               {{ t('home.selection.share') }}
             </button>
             <button
-              v-if="count === 1"
+              v-if="canRename"
               class="selection-menu-item"
               type="button"
               role="menuitem"

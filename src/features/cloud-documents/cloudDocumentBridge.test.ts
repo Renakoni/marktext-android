@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const readCloudDocument = vi.fn()
+const renameCloudDocument = vi.fn()
 const writeCloudDocument = vi.fn()
 const createCloudDocument = vi.fn()
 const readAndroidMarkdownDocument = vi.fn()
@@ -8,6 +9,7 @@ const writeAndroidMarkdownDocument = vi.fn()
 
 vi.mock('../../lib/cloudDocuments', () => ({
   readCloudDocument: (...args: unknown[]) => readCloudDocument(...args),
+  renameCloudDocument: (...args: unknown[]) => renameCloudDocument(...args),
   writeCloudDocument: (...args: unknown[]) => writeCloudDocument(...args),
   createCloudDocument: (...args: unknown[]) => createCloudDocument(...args),
 }))
@@ -28,6 +30,7 @@ import {
   adoptCloudDocument,
   createRoutedCloudDocument,
   readRoutedMarkdownDocument,
+  renameRoutedCloudDocument,
   toOpenedDocumentFromCloud,
   writeRoutedMarkdownDocument,
 } from './cloudDocumentBridge'
@@ -42,6 +45,11 @@ const CLOUD_CONTENT = {
   eTag: 'etag-1',
   providerName: 'OneDrive',
   canWrite: true,
+}
+
+const renameTarget = {
+  provider: 'onedrive' as const, fileId: 'item-1', accountSession: 'login-a',
+  displayName: 'notes.md', eTag: 'etag-1',
 }
 
 beforeEach(() => {
@@ -80,7 +88,7 @@ describe('cloudDocumentBridge', () => {
 
     expect(readCloudDocument).toHaveBeenCalledWith('onedrive', 'item-1', {
       defaultEncoding: 'utf8',
-    })
+    }, undefined)
     expect(readAndroidMarkdownDocument).not.toHaveBeenCalled()
     expect(opened.sourceUri).toBe('cloud:onedrive:item-1')
   })
@@ -90,7 +98,7 @@ describe('cloudDocumentBridge', () => {
 
     const opened = await readRoutedMarkdownDocument('cloud:googledrive:item-1', {})
 
-    expect(readCloudDocument).toHaveBeenCalledWith('googledrive', 'item-1', {})
+    expect(readCloudDocument).toHaveBeenCalledWith('googledrive', 'item-1', {}, undefined)
     expect(opened.sourceUri).toBe('cloud:googledrive:item-1')
     expect(opened.providerName).toBe('Google Drive')
   })
@@ -102,6 +110,66 @@ describe('cloudDocumentBridge', () => {
 
     expect(readAndroidMarkdownDocument).toHaveBeenCalledWith('content://doc/1', {})
     expect(readCloudDocument).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['onedrive', 'etag-2'],
+    ['googledrive', 'etag-1'],
+  ] as const)('keeps the safe write version after a %s rename', async (provider, expected) => {
+    const opened = toOpenedDocumentFromCloud(provider, CLOUD_CONTENT)
+    adoptCloudDocument(opened)
+    renameCloudDocument.mockResolvedValueOnce({ ...renameTarget, displayName: 'trip.md', eTag: 'etag-2' })
+    const result = await renameRoutedCloudDocument({ ...renameTarget, provider }, 'trip', opened)
+    expect(result).toMatchObject({
+      sourceUri: opened.sourceUri, displayName: 'trip.md', pathHint: 'trip.md', persisted: true,
+    })
+    writeCloudDocument.mockResolvedValueOnce(CLOUD_CONTENT)
+    await writeRoutedMarkdownDocument(opened.sourceUri, 'changed', { encoding: 'utf8' })
+    expect(writeCloudDocument).toHaveBeenCalledWith(provider, 'item-1', 'changed',
+      expect.objectContaining({ eTag: expected, accountSession: 'login-a' }))
+  })
+
+  it('does not let a rename read authorize a write over an unseen version', async () => {
+    const opened = toOpenedDocumentFromCloud('onedrive', CLOUD_CONTENT)
+    adoptCloudDocument({ ...opened, cloudETag: 'older' })
+    await expect(renameRoutedCloudDocument(renameTarget, 'trip', opened))
+      .rejects.toMatchObject({ code: 'CLOUD_DOCUMENT_CONFLICT' })
+    expect(renameCloudDocument).not.toHaveBeenCalled()
+  })
+
+  it('stops writes after a successful OneDrive rename with no replacement ETag', async () => {
+    const opened = toOpenedDocumentFromCloud('onedrive', CLOUD_CONTENT)
+    adoptCloudDocument(opened)
+    renameCloudDocument.mockResolvedValueOnce({ ...renameTarget, displayName: 'trip.md', eTag: '' })
+    await renameRoutedCloudDocument(renameTarget, 'trip', opened)
+    await expect(writeRoutedMarkdownDocument(opened.sourceUri, 'edit', { encoding: 'utf8' }))
+      .rejects.toMatchObject({ code: 'CLOUD_VERSION_MISSING' })
+    expect(writeCloudDocument).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [{ canWrite: false }, 'CLOUD_PERMISSION_DENIED'],
+    [{ cloudAccountSession: 'other' }, 'CLOUD_ACCOUNT_CHANGED'],
+    [{ cloudETag: 'newer' }, 'CLOUD_DOCUMENT_CONFLICT'],
+    [{ sourceUri: 'cloud:onedrive:other' }, 'DOCUMENT_RENAME_FAILED'],
+  ] as const)('rejects mismatched metadata before rename (%s)', async (change, code) => {
+    const opened = toOpenedDocumentFromCloud('onedrive', CLOUD_CONTENT)
+    await expect(renameRoutedCloudDocument(renameTarget, 'trip', { ...opened, ...change }))
+      .rejects.toMatchObject({ code })
+    expect(renameCloudDocument).not.toHaveBeenCalled()
+  })
+
+  it('does not update a reopened file when an old rename returns', async () => {
+    const opened = toOpenedDocumentFromCloud('onedrive', CLOUD_CONTENT)
+    adoptCloudDocument(opened)
+    renameCloudDocument.mockResolvedValueOnce({ ...renameTarget, eTag: 'late' })
+    const pending = renameRoutedCloudDocument(renameTarget, 'trip', opened)
+    adoptCloudDocument({ ...opened, cloudETag: 'reopened' })
+    await pending
+    writeCloudDocument.mockResolvedValueOnce(CLOUD_CONTENT)
+    await writeRoutedMarkdownDocument(opened.sourceUri, 'changed', { encoding: 'utf8' })
+    expect(writeCloudDocument).toHaveBeenCalledWith('onedrive', 'item-1', 'changed',
+      expect.objectContaining({ eTag: 'reopened' }))
   })
 
   it('writes with the accepted version even after a background read of the same file', async () => {

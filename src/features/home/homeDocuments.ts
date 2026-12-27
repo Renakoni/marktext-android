@@ -6,6 +6,8 @@ export interface HomeDocumentItem {
   title: string
   /** The document's own name (file name for device documents); titles can be heading-derived. */
   displayName: string
+  sourceUri: string | null
+  canWrite: boolean | null
   details: string
 }
 
@@ -87,6 +89,8 @@ export function toHomeDocumentItem(
     kind: item.kind,
     title: item.title,
     displayName: item.displayName,
+    sourceUri: item.sourceUri,
+    canWrite: item.canWrite,
     details: [source, savedAt, count].filter(Boolean).join(text.detailsSeparator),
   }
 }

@@ -262,6 +262,8 @@ export async function installAndroidAppMock(
                   { name: 'disconnectCloudAccount', rtype: 'promise' },
                   { name: 'listCloudFolder', rtype: 'promise' },
                   { name: 'readCloudDocument', rtype: 'promise' },
+                  { name: 'getCloudRenameTarget', rtype: 'promise' },
+                  { name: 'renameCloudDocument', rtype: 'promise' },
                   { name: 'writeCloudDocument', rtype: 'promise' },
                   { name: 'createCloudDocument', rtype: 'promise' },
                 ],
