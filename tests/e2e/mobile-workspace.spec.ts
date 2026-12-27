@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { installAndroidAppMock, type MockAndroidDocument, type MockCapacitorWindow } from './helpers/androidAppMock'
 import { chooseThisPhoneSaveDestination } from './helpers/saveAs'
-import { openLocalDraft } from './helpers/drafts'
+import { getStoredDraftMarkdown, openLocalDraft } from './helpers/drafts'
 
 const file = {
   sourceUri: 'content://test/workspace',
@@ -119,21 +119,30 @@ test('leaves room for both inputs with a long translated no-match count', async 
   }
 })
 
-test('keeps enlarged Chinese mode and status labels intact at 320px', async ({ page }) => {
+test('keeps enlarged Chinese mode and status labels intact across the outline breakpoint', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 609 })
   await page.addInitScript(() => localStorage.setItem('marktext-for-android:locale', 'zh-CN'))
   await openLocalDraft(page, { id: 'large-labels', title: /山地城市/, markdown: '# 山地城市\n\n路线' })
   await page.addStyleTag({ content: '.document-meta { font-size: 24px } .mode-action { font-size: 30px }' })
   const labels = page.locator('.document-meta > *')
-  const clipped = () => labels.evaluateAll(items => items.filter(el => el.scrollWidth > el.clientWidth).length)
+  const checkWidths = async () => {
+    for (const width of [360, 320]) {
+      await page.setViewportSize({ width, height: 609 })
+      await expect(page.getByTestId('outline-open-button')).toHaveCount(width === 360 ? 1 : 0)
+      const clipped = await labels.evaluateAll(items =>
+        items.filter(el => el.scrollWidth > el.clientWidth).map(el => el.textContent),
+      )
+      expect(clipped, `clipped labels at ${width}px`).toEqual([])
+    }
+  }
   await expect(labels).toHaveText(['本地草稿', '就绪'])
-  expect(await clipped()).toBe(0)
+  await checkWidths()
   await page.getByTestId('document-info-button').click()
   const source = page.getByTestId('source-mode-toggle-button').locator('.editor-action-label')
   expect(await source.evaluate(el => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))).toBeLessThan(1.1)
   await page.getByTestId('reading-mode-toggle-button').click()
   await expect(labels).toHaveText(['阅读', '就绪'])
-  expect(await clipped()).toBe(0)
+  await checkWidths()
 })
 
 test('keeps a reading link under the finger when a draft finishes saving', async ({ page }) => {
@@ -141,19 +150,24 @@ test('keeps a reading link under the finger when a draft finishes saving', async
   await openLocalDraft(page, {
     id: 'workspace-reading', title: /Walk/,
     markdown: '# Walk\n\nA path\n\n[Guide](https://example.org/guide)',
+    // Keep the idle timer out of the way while the menu triggers a blur save.
+    settings: { autoSaveDelay: 10 },
   })
   const host = page.getByTestId('editor-host')
+  const status = page.locator('.document-meta').getByRole('status')
   const paragraph = host.locator('p').filter({ hasText: 'Guide' }).first()
   const position = () => paragraph.evaluate(el => el.getBoundingClientRect().top)
   const start = await position()
   await host.getByText('A path', { exact: true }).click()
   await page.keyboard.press('End')
   await page.keyboard.insertText(' outside')
-  await expect(host).toContainText('outside')
+  await expect(status).toHaveText('Waiting to save')
   await page.getByTestId('editor-menu-button').click()
   await page.getByTestId('reading-mode-toggle-button').click()
   await expect(page.getByTestId('editor-action-sheet')).toBeHidden()
-  await expect(page.getByText('Autosaved locally', { exact: true })).toBeVisible()
+  await expect.poll(() => getStoredDraftMarkdown(page)).toContain('A path outside')
+  await expect(status).toHaveText('Autosaved locally')
+  await expect(status).toBeVisible()
   await expect(host.getByRole('link', { name: 'Guide' })).toBeInViewport()
   expect(Math.abs(await position() - start)).toBeLessThan(2)
 })

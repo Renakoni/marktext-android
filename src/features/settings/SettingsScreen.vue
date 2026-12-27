@@ -170,9 +170,7 @@ watch(() => props.activePage, async (page, previous) => {
   font-weight: 500;
   letter-spacing: -0.006em;
   touch-action: manipulation;
-  transition:
-    background-color var(--dur-standard) var(--ease-out),
-    transform var(--dur-standard) var(--ease-out);
+  transition: background-color var(--dur-standard) var(--ease-out);
 }
 
 .settings-back-button svg {
@@ -187,7 +185,6 @@ watch(() => props.activePage, async (page, previous) => {
 
 .settings-back-button:active {
   background: var(--press);
-  transform: scale(0.94);
   transition-duration: 0ms;
 }
 
