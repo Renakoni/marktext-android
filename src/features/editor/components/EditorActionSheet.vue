@@ -1,23 +1,22 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from '../../../lib/i18n'
 import { useModalFocus } from '../../../lib/modalFocus'
+import type { EditorWorkspace } from '../editorWorkspace'
 
-defineProps<{
-  canShare: boolean
-  canExportPdf: boolean
-  canSaveToDevice: boolean
-  canSaveCopy: boolean
+const props = defineProps<{
+  documentTitle: string
+  workspace: EditorWorkspace
+  compact: boolean
   sharing: boolean
   exportingPdf: boolean
   savingToDevice: boolean
   savingCopy: boolean
-  sourceModeActive: boolean
-  readingMode: boolean
 }>()
 
 const emit = defineEmits<{
   close: []
+  'open-outline': []
   share: []
   'export-pdf': []
   'save-to-device': []
@@ -27,6 +26,8 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const readingMode = computed(() => props.workspace.mode === 'reading')
+const sourceModeActive = computed(() => props.workspace.mode === 'source')
 const modalRoot = ref<HTMLElement | null>(null)
 const { onModalKeydown } = useModalFocus({
   root: modalRoot,
@@ -41,6 +42,7 @@ const { onModalKeydown } = useModalFocus({
     role="dialog"
     aria-modal="true"
     :aria-label="t('editor.actions.documentActions')"
+    aria-describedby="editor-action-info"
     tabindex="-1"
     data-testid="editor-action-sheet"
     @click="emit('close')"
@@ -48,11 +50,18 @@ const { onModalKeydown } = useModalFocus({
   >
     <div class="editor-action-panel" @click.stop>
       <div class="editor-action-grabber" aria-hidden="true" />
-      <h2 class="editor-action-title">{{ t('editor.actions.document') }}</h2>
+      <div id="editor-action-info" class="editor-action-info">
+        <h2 dir="auto">{{ documentTitle }}</h2>
+        <p>
+          {{ workspace.location }}
+          <template v-if="workspace.fileName && workspace.fileName !== documentTitle"> · <bdi>{{ workspace.fileName }}</bdi></template>
+        </p>
+        <p v-if="workspace.reason" class="editor-action-reason">{{ workspace.reason }}</p>
+      </div>
       <div class="editor-action-list" role="menu">
         <button
           v-if="!sourceModeActive"
-          class="editor-action-row"
+          class="editor-action-row mode-action"
           type="button"
           role="menuitemcheckbox"
           :aria-checked="readingMode"
@@ -70,7 +79,7 @@ const { onModalKeydown } = useModalFocus({
         </button>
         <button
           v-if="!readingMode"
-          class="editor-action-row"
+          class="editor-action-row mode-action"
           type="button"
           role="menuitemcheckbox"
           :aria-checked="sourceModeActive"
@@ -88,7 +97,20 @@ const { onModalKeydown } = useModalFocus({
           </span>
         </button>
         <button
-          v-if="canShare"
+          v-if="compact && !sourceModeActive"
+          class="editor-action-row"
+          type="button"
+          role="menuitem"
+          data-testid="menu-outline-button"
+          @click="emit('open-outline')"
+        >
+          <span class="editor-action-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M4 6h1m4 0h11M7 12h1m4 0h8m-10 6h1m4 0h5" /></svg>
+          </span>
+          <span class="editor-action-label">{{ t('editor.outline.title') }}</span>
+        </button>
+        <button
+          v-if="workspace.canDeliver"
           class="editor-action-row"
           type="button"
           role="menuitem"
@@ -107,7 +129,7 @@ const { onModalKeydown } = useModalFocus({
           <span class="editor-action-label">{{ t('editor.actions.share') }}</span>
         </button>
         <button
-          v-if="canExportPdf"
+          v-if="workspace.canDeliver"
           class="editor-action-row"
           type="button"
           role="menuitem"
@@ -127,8 +149,8 @@ const { onModalKeydown } = useModalFocus({
           <span class="editor-action-label">{{ t('editor.actions.exportPdf') }}</span>
         </button>
         <button
-          v-if="canSaveToDevice"
-          class="editor-action-row"
+          v-if="workspace.saveAction === 'save-to-device'"
+          class="editor-action-row save-action"
           type="button"
           role="menuitem"
           data-testid="save-to-device-button"
@@ -145,8 +167,8 @@ const { onModalKeydown } = useModalFocus({
           <span class="editor-action-label">{{ t('editor.actions.saveToDevice') }}</span>
         </button>
         <button
-          v-if="canSaveCopy"
-          class="editor-action-row"
+          v-if="workspace.saveAction === 'save-copy'"
+          class="editor-action-row save-action"
           type="button"
           role="menuitem"
           data-testid="save-copy-button"
