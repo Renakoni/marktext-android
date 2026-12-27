@@ -20,7 +20,10 @@ test('copies raw code and distinct heading anchors on a phone', async ({ page })
   const button = editor.locator('button.mu-code-copy')
   await expect(button).toBeInViewport()
   await button.tap()
-  await expect.poll(clipboard).toBe(code)
+  // Windows Chromium converts LF to CRLF on the clipboard. The source
+  // in the document is still checked byte-for-byte below.
+  const clipboardCode = process.platform === 'win32' ? code.replace(/\n/g, '\r\n') : code
+  await expect.poll(clipboard).toBe(clipboardCode)
   await expect(button).toHaveClass(/mu-copy-success/)
 
   await editor.locator('h2 .mu-copy-header-link').first().tap()
@@ -33,7 +36,7 @@ test('copies raw code and distinct heading anchors on a phone', async ({ page })
   await expect(link).toHaveClass(/mu-copy-success/)
 
   await button.press('Enter')
-  await expect.poll(clipboard).toBe(code)
+  await expect.poll(clipboard).toBe(clipboardCode)
   await expect(editor.locator('.mu-code-block .mu-language-input')).toHaveText('js')
   expect(await editor.locator('.mu-code-block .mu-codeblock-content').textContent()).toBe(code)
 })

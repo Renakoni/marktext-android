@@ -1,0 +1,208 @@
+/* Android writing surface. Muya's stylesheet arrives with the lazy editor
+   import, so use the host boundary for overrides shared by read and edit. */
+.mu-editor .mu-container p.mu-paragraph {
+  text-wrap: pretty;
+}
+
+.mu-editor .mu-container h1 {
+  font-size: calc(1em + var(--heading-step));
+}
+
+.mu-editor .mu-container h2 {
+  font-size: calc(1em + 0.6 * var(--heading-step));
+}
+
+.mu-editor .mu-container h3 {
+  font-size: calc(1em + 0.3 * var(--heading-step));
+}
+
+.mu-editor .mu-container h4 {
+  font-size: calc(1em + 0.2 * var(--heading-step));
+}
+
+.mu-editor .mu-container h5 {
+  font-size: calc(1em + 0.1 * var(--heading-step));
+}
+
+.mu-editor .mu-container h6 {
+  font-size: 1em;
+}
+
+/* Muya inserts copy, optional fold, then editable text. Keep a single
+   start edge on every line, with both actions at the logical end. */
+.mu-container :is(.mu-atx-heading, .mu-setext-heading):not(.mu-folded-content) {
+  --first-line-center: max(16px, var(--heading-half-line));
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: flex-start;
+  margin-block: var(--heading-before) var(--heading-after);
+  line-height: var(--heading-leading);
+  font-synthesis: weight style;
+}
+
+.mu-container > :is(.mu-atx-heading, .mu-setext-heading):first-child {
+  margin-top: 0;
+}
+
+.mu-container :is(.mu-atx-heading, .mu-setext-heading) > .mu-content {
+  flex: 1;
+  min-width: 0;
+  padding-block: calc(var(--first-line-center) - var(--heading-half-line));
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+/* Only the space after a hidden #. Muya restores its normal width when
+   editing the marker. The desktop negative margin shifts CJK text left. */
+.mu-editor .mu-header-tight-space {
+  margin: 0;
+  font-size: 0;
+}
+
+.mu-container :is(.mu-atx-heading, .mu-setext-heading) > .mu-icon {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin-inline: 0;
+  margin-block: calc(var(--first-line-center) - 22px);
+  color: var(--text-muted);
+  -webkit-text-stroke-width: 0;
+  border-radius: 50%;
+  transform: none;
+  opacity: 1;
+}
+
+.mu-container > :is(.mu-atx-heading, .mu-setext-heading) > .mu-copy-header-link {
+  margin-inline-end: -16px;
+}
+
+/* Reuse Muya's link silhouette in the same ink as the fold chevron.
+   Leave the success check and the image fallback to Muya. */
+@supports (mask: none) {
+  .mu-editor .mu-copy-header-link > .mu-icon-inner {
+    display: none;
+  }
+
+  .mu-editor .mu-copy-header-link:not(.mu-copy-success)::before {
+    content: '';
+    width: 16px;
+    height: 16px;
+    background: currentColor;
+    mask: url('@muyajs/core/assets/icons/format_link/2.png') center / contain no-repeat;
+  }
+}
+
+.mu-editor .mu-code-copy {
+  --icon-color: var(--text-muted);
+  opacity: 1;
+}
+
+.mu-container :is(.mu-fold-toggle, .mu-copy-header-link):active {
+  background-color: var(--press);
+}
+
+.mu-container :is(.mu-fold-toggle, .mu-copy-header-link):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+
+.mu-editor li.mu-task-list-item {
+  min-height: 22px;
+}
+
+/* WebView text zoom scales the actual line box but not lengths in em or
+   px. The checkbox has its own UA font, so set its line height directly. */
+@supports (height: 1lh) {
+  .mu-editor .mu-task-list-item > :is(input[type='checkbox'], .mu-task-list-checkbox) {
+    line-height: calc(var(--mu-font-size, 16px) * var(--mu-line-height, 1.6));
+    top: calc(0.5lh - 7px);
+  }
+}
+
+.mu-editor .mu-container ol.mu-order-list {
+  padding-inline-start: max(30px, 1.8em);
+}
+
+.mu-editor .mu-container :is(a.mu-inline-rule, .mu-link) {
+  text-decoration: underline;
+  text-decoration-thickness: 0.06em;
+  text-underline-offset: 0.16em;
+}
+
+.mu-editor .mu-container .mu-block-quote {
+  padding-inline: 1rem 0;
+}
+
+.mu-editor .mu-block-quote::before {
+  left: auto;
+  inset-inline-start: 0;
+}
+
+/* Preserve the Ulysses centered headings, filled quotes and short rules. */
+[data-theme='ulysses'] .mu-container :is(.mu-atx-heading, .mu-setext-heading) {
+  text-align: center;
+}
+
+[data-theme='ulysses'] .mu-container > .mu-atx-heading > .mu-fold-toggle {
+  order: 1;
+  margin-inline-start: -16px;
+}
+
+[data-theme='ulysses'] .mu-container > .mu-setext-heading {
+  padding-inline-start: 28px;
+}
+
+[data-theme='ulysses'] .mu-container blockquote {
+  background: var(--surface-muted);
+}
+
+[data-theme='ulysses'] .mu-thematic-break:not(.mu-active)::before {
+  width: 50%;
+  left: 50%;
+  border-top: 2px dashed var(--editor-color-50);
+  transform: translate(-50%, -50%);
+}
+
+.mu-editor .mu-container :is(.mu-gray, .mu-link-in-bracket),
+.mu-editor .mu-code .token.comment {
+  color: var(--editor-note-color);
+}
+
+.mu-editor .mu-container :is(code.mu-inline-rule, .mu-code-block) {
+  color: var(--editor-code-color);
+}
+
+.mu-editor code.mu-inline-rule {
+  padding: 0.1em 0.3em;
+  font-size: 0.9em;
+}
+
+/* The scrollable figure already separates the table from adjacent blocks. */
+.mu-editor .mu-container .mu-table-inner {
+  margin-block: 0;
+}
+
+.mu-editor .mu-container :not(.mu-hide)::selection,
+.mu-editor .mu-container .mu-selection {
+  color: var(--editor-selection-ink);
+  background: var(--editor-selection-fill);
+}
+
+.mu-editor .mu-table-inner tr:first-child td {
+  font-synthesis: weight style;
+}
+
+/* Only clamped WebViews need ink reinforcement. Keep the smaller heading
+   stroke through nested strong spans. Muya uses td even in the header row. */
+[data-cjk-bold-compensation] .mu-editor :is(strong, th),
+[data-cjk-bold-compensation] .mu-table-inner tr:first-child td {
+  -webkit-text-stroke-width: min(0.035em, 0.9px);
+}
+
+[data-cjk-bold-compensation] .mu-editor :is(.mu-atx-heading, .mu-setext-heading) {
+  -webkit-text-stroke-width: min(0.018em, 0.65px);
+}
+
+[data-cjk-bold-compensation] .mu-editor :is(.mu-atx-heading, .mu-setext-heading) strong {
+  -webkit-text-stroke-width: inherit;
+}

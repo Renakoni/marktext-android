@@ -27,7 +27,12 @@ const themePaths = readdirSync(themesRoot)
   .map(name => join(themesRoot, name))
 
 // Tokens set from JS at runtime (inline style vars) rather than in a stylesheet.
-const RUNTIME_DEFINED_TOKENS = new Set(['--editor-area-width', '--outline-indent'])
+const RUNTIME_DEFINED_TOKENS = new Set([
+  '--editor-area-width',
+  '--outline-indent',
+  '--mu-font-size',
+  '--mu-line-height',
+])
 
 // The semantic contract every theme must satisfy (documented in theme-tokens.css).
 const REQUIRED_SEMANTIC_TOKENS = [
@@ -61,6 +66,15 @@ const REQUIRED_SEMANTIC_TOKENS = [
   '--theme-color',
   '--selection-color',
   '--link-color',
+  '--h1-color',
+  '--h2-color',
+  '--h3-color',
+  '--h4-color',
+  '--h5-color',
+  '--h6-color',
+  '--blockquote-text-color',
+  '--list-marker-color',
+  '--code-block-bg-color',
 ]
 
 function collectStyleFiles(directory: string): string[] {
@@ -91,6 +105,7 @@ function collectTokenValues(css: string): Map<string, string> {
 function resolveHexToken(
   tokens: Map<string, string>,
   token: string,
+  background?: [number, number, number],
   visited = new Set<string>(),
 ): [number, number, number] {
   if (visited.has(token)) {
@@ -105,7 +120,11 @@ function resolveHexToken(
 
   const reference = value.match(/^var\(\s*(--[\w-]+)\s*\)$/)
   if (reference) {
-    return resolveHexToken(tokens, reference[1], visited)
+    return resolveHexToken(tokens, reference[1], background, visited)
+  }
+
+  if (background && value.startsWith('rgb')) {
+    return compositeOver(resolveOverlayToken(tokens, token), background)
   }
 
   const hex = value.match(/^#([\da-f]{6})$/i)
@@ -227,6 +246,34 @@ describe('theme token architecture', () => {
       const name = relative(process.cwd(), path)
 
       expect(ratio, `${name}: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('keeps document ink, headings, syntax, links and selection legible in every theme', () => {
+    const structure = readFileSync(structuralTokensPath, 'utf8')
+    for (const path of themePaths) {
+      const tokens = collectTokenValues(structure + readFileSync(path, 'utf8'))
+      const paper = resolveHexToken(tokens, '--editor-bg-color')
+      const code = resolveHexToken(tokens, '--code-block-bg-color', paper)
+      const selection = resolveHexToken(tokens, '--editor-selection-fill')
+      const check = (role: string, background = paper) => {
+        const ratio = contrastRatio(resolveHexToken(tokens, role, background), background)
+        expect.soft(ratio, `${basename(path)} ${role}: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5)
+      }
+      for (const role of [
+        '--editor-color', '--editor-note-color', '--link-color', '--blockquote-text-color',
+        '--list-marker-color', '--ui-status-color', '--h1-color', '--h2-color', '--h3-color',
+        '--h4-color', '--h5-color', '--h6-color',
+      ]) {
+        check(role)
+      }
+      check('--editor-code-color', code)
+      check('--editor-note-color', code)
+      check('--editor-selection-ink', selection)
+      for (const background of [paper, code]) {
+        expect.soft(contrastRatio(selection, background), `${basename(path)} selection`)
+          .toBeGreaterThanOrEqual(3)
+      }
     }
   })
 
