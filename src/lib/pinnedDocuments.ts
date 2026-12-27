@@ -1,3 +1,5 @@
+import { parseStoredIndex } from './storedIndex'
+
 export interface PinnedDocumentRecord {
   id: string
   pinnedAt: string
@@ -32,21 +34,12 @@ export function normalizePinnedDocuments(records: PinnedDocumentRecord[]) {
   return normalized
 }
 
+export function parsePinnedDocumentIndex(value: string | null | undefined) {
+  return parseStoredIndex(value, rows => normalizePinnedDocuments(rows.filter(isPinnedDocumentRecord)))
+}
+
 export function parsePinnedDocuments(value: string | null) {
-  if (!value) {
-    return []
-  }
-
-  try {
-    const parsed: unknown = JSON.parse(value)
-    if (!Array.isArray(parsed)) {
-      return []
-    }
-
-    return normalizePinnedDocuments(parsed.filter(isPinnedDocumentRecord))
-  } catch {
-    return []
-  }
+  return parsePinnedDocumentIndex(value).records
 }
 
 export function serializePinnedDocuments(records: PinnedDocumentRecord[]) {

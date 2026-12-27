@@ -102,7 +102,7 @@ const { t } = useI18n()
           <button
             type="button"
             class="cloud-browser-entry"
-            :disabled="openingFileId !== null || (saveMode && !entry.isFolder)"
+            :disabled="openingFileId === entry.id || (saveMode && !entry.isFolder)"
             @click="emit('openEntry', entry)"
           >
             <span class="cloud-browser-entry-icon" aria-hidden="true">

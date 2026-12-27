@@ -218,14 +218,34 @@ describe('editorSession', () => {
     await firstOpen
 
     // The first init resolved after being superseded: it must not replace the
-    // live editor, and it resets suppression for the stale attempt.
+    // live editor or disable suppression on its behalf.
     expect(editors).toHaveLength(1)
     expect(harness.session.getEditorMarkdownSnapshot()).toBe('second')
     expect(harness.session.editorReady.value).toBe(true)
-    expect(harness.setEditorSelectionMenuSuppression).toHaveBeenCalledWith(
-      false,
-      'editor-init-stale',
-    )
+    expect(harness.setEditorSelectionMenuSuppression).toHaveBeenLastCalledWith(true, 'editor-init')
+  })
+
+  it('ignores callbacks from an earlier mount of the same file', async () => {
+    const harness = createHarness()
+    await harness.session.openEditor('same')
+    const previous = harness.createCalls[0]
+    await harness.session.openEditor('same')
+    harness.syncMarkdown.mockClear()
+
+    previous.onBlur()
+    previous.onContentChange()
+    previous.onJsonChange()
+    expect(harness.onEditorBlur).not.toHaveBeenCalled()
+    expect(harness.syncMarkdown).not.toHaveBeenCalled()
+  })
+
+  it('does not return from home after destruction during a remount', async () => {
+    const harness = createHarness({ screen: 'editor' })
+    const pending = harness.session.openEditor('retry')
+    harness.session.destroyEditor()
+    await pending
+    expect(harness.currentScreen.value).toBe('home')
+    expect(harness.createMuyaEditor).not.toHaveBeenCalled()
   })
 
   it('remounts through home when the editor screen is already open', async () => {

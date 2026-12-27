@@ -25,6 +25,7 @@ vi.mock('../../lib/androidDocuments', () => ({
 }))
 
 import {
+  adoptCloudDocument,
   createRoutedCloudDocument,
   readRoutedMarkdownDocument,
   toOpenedDocumentFromCloud,
@@ -44,6 +45,7 @@ const CLOUD_CONTENT = {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  adoptCloudDocument(null)
 })
 
 describe('cloudDocumentBridge', () => {
@@ -101,7 +103,7 @@ describe('cloudDocumentBridge', () => {
     expect(readCloudDocument).not.toHaveBeenCalled()
   })
 
-  it('writes with the ETag from the last read and stores the new one', async () => {
+  it('writes with the accepted version even after a background read of the same file', async () => {
     readCloudDocument.mockResolvedValue(CLOUD_CONTENT)
     writeCloudDocument.mockResolvedValue({
       fileId: 'item-1',
@@ -110,6 +112,9 @@ describe('cloudDocumentBridge', () => {
       lastModified: '2026-08-07T02:00:00Z',
     })
 
+    const opened = await readRoutedMarkdownDocument('cloud:onedrive:item-1', {})
+    adoptCloudDocument(opened)
+    readCloudDocument.mockResolvedValue({ ...CLOUD_CONTENT, eTag: 'background' })
     await readRoutedMarkdownDocument('cloud:onedrive:item-1', {})
     const saved = await writeRoutedMarkdownDocument('cloud:onedrive:item-1', '# hi!', {
       encoding: 'utf8',
@@ -133,9 +138,22 @@ describe('cloudDocumentBridge', () => {
     expect(writeAndroidMarkdownDocument).not.toHaveBeenCalled()
   })
 
+  it('ignores a write completing after the same URI was reopened', async () => {
+    const opened = toOpenedDocumentFromCloud('onedrive', CLOUD_CONTENT)
+    const options = { encoding: 'utf8' as const }
+    await expect(writeRoutedMarkdownDocument(opened.sourceUri, 'x', options))
+      .rejects.toMatchObject({ code: 'CLOUD_DOCUMENT_CONFLICT' })
+    adoptCloudDocument(opened)
+    writeCloudDocument.mockResolvedValue({ eTag: 'late' })
+    const oldWrite = writeRoutedMarkdownDocument(opened.sourceUri, 'old', options)
+    adoptCloudDocument(toOpenedDocumentFromCloud('onedrive', { ...CLOUD_CONTENT, eTag: 'reopened' }))
+    await oldWrite
+    await writeRoutedMarkdownDocument(opened.sourceUri, 'new', options)
+    expect(writeCloudDocument).toHaveBeenLastCalledWith('onedrive', 'item-1', 'new',
+      expect.objectContaining({ eTag: 'reopened' }))
+  })
+
   it('fails closed when no baseline ETag is known for a cloud write', async () => {
-    // Codex round 1 P1: after a recovery reload this module's ETag map is
-    // empty; an ETag-less PUT would silently overwrite remote changes.
     await expect(
       writeRoutedMarkdownDocument('cloud:onedrive:item-orphan', 'text', { encoding: 'utf8' }),
     ).rejects.toMatchObject({ code: 'CLOUD_DOCUMENT_CONFLICT' })
@@ -172,6 +190,7 @@ describe('cloudDocumentBridge', () => {
     expect(created.providerName).toBe('Google Drive')
     expect(created.persisted).toBe(true)
 
+    adoptCloudDocument(created)
     // The very first autosave must carry the created ETag — without the
     // seed it would fail closed and demand a reopen of a brand-new file.
     await writeRoutedMarkdownDocument('cloud:googledrive:new-1', '# new!', { encoding: 'utf8' })

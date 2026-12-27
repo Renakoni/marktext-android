@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { longPress } from './helpers/androidAppMock'
 import { expectEditorReady } from './helpers/editor'
+import { legacyMarkdown } from '../../src/lib/documentStorage.fixtures'
 
 // A failed migration must leave both the previous draft store and the live
 // edit intact. A successful migration must survive a full page reload.
@@ -81,10 +82,53 @@ test('a save and a clear queued during migration cannot resurrect old drafts', a
     const pending = writeStoredLocalDrafts(drafts)
     const clear = writeStoredLocalDrafts([])
     await Promise.all([pending, clear])
-    return { saved, remaining: await readStoredLocalDrafts() }
+    return { saved, remaining: await readStoredLocalDrafts(), marker: localStorage.getItem(key) }
   }, { key: DRAFTS_KEY, drafts })
   expect(persisted.saved).toEqual([drafts[1], { ...drafts[0], markdown: '# Renamed' }])
   expect(persisted.remaining).toEqual([])
+  expect(persisted.marker).toBe('indexeddb:v1')
+  await page.reload()
+  await expect(page.getByTestId('new-document-button')).toBeVisible()
+  await expect(page.getByText(/Could not load drafts/)).toBeHidden()
+})
+
+test('an aborted legacy import keeps both the old key and the IndexedDB snapshot for retry', async ({ page }) => {
+  await page.goto('/')
+  const [existing] = makeDrafts(1, 100)
+  const failed = await page.evaluate(async ({ legacyMarkdown, existing }) => {
+    const module = '/src/lib/documentStorage.ts'
+    const { restoreStoredLocalDrafts, readStoredLocalDrafts } = await import(module)
+    const indexedModule = '/src/lib/indexedDrafts.ts'
+    const { indexedDraftSnapshot } = await import(indexedModule)
+    await indexedDraftSnapshot(JSON.stringify([existing]))
+    localStorage.setItem('marktext-for-android:drafts', 'indexeddb:v1')
+    localStorage.setItem('marktext-for-android:draft', legacyMarkdown)
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (...args) {
+      const request = put.apply(this, args)
+      if (this.name === 'snapshots') this.transaction.abort()
+      return request
+    }
+    const { status } = await restoreStoredLocalDrafts()
+    return {
+      status,
+      legacy: localStorage.getItem('marktext-for-android:draft'),
+      snapshot: await readStoredLocalDrafts(),
+    }
+  }, { legacyMarkdown, existing })
+  expect(failed).toEqual({ status: 'partial', legacy: legacyMarkdown, snapshot: [existing] })
+  await page.reload()
+  await expect(page.getByTestId('new-document-button')).toBeVisible()
+  const restored = await page.evaluate(async () => {
+    const module = '/src/lib/documentStorage.ts'
+    const { readStoredLocalDrafts } = await import(module)
+    return {
+      legacy: localStorage.getItem('marktext-for-android:draft'),
+      snapshot: await readStoredLocalDrafts(),
+    }
+  })
+  expect(restored.legacy).toBeNull()
+  expect(restored.snapshot).toMatchObject([{ markdown: legacyMarkdown }, existing])
 })
 
 test('an aborted IndexedDB save leaves the last committed draft intact', async ({ page }) => {

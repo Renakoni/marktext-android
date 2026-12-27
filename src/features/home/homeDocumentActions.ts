@@ -30,6 +30,7 @@ export interface HomeDocumentActionsOptions {
   documentItems: Ref<RecentDocumentListItem[]>
   selection: DocumentSelection
   homeNotice: Ref<string | null>
+  canChangeDocumentIndexes: (includesAndroid: boolean) => boolean
   // Document stores and their persistence, owned by App.
   localDrafts: Ref<LocalDraftRecord[]>
   persistLocalDrafts: (drafts: LocalDraftRecord[]) => void | Promise<void>
@@ -98,6 +99,8 @@ export function createHomeDocumentActions(options: HomeDocumentActionsOptions): 
       return
     }
 
+    const includesAndroid = getSelectedDocumentRecords().some(record => record.kind === 'android-document')
+    if (!options.canChangeDocumentIndexes(includesAndroid)) return
     options.persistPinnedDocuments(
       togglePinnedDocuments(options.pinnedDocuments.value, selectedIds, new Date().toISOString()),
     )
@@ -115,6 +118,7 @@ export function createHomeDocumentActions(options: HomeDocumentActionsOptions): 
       selectedRecords.filter(record => record.kind === 'local-draft').map(record => record.id),
     )
     const androidRecords = selectedRecords.filter(record => record.kind === 'android-document')
+    if (!options.canChangeDocumentIndexes(androidRecords.length > 0)) return
 
     if (draftIds.size > 0) {
       const remaining = options.localDrafts.value.filter(draft => !draftIds.has(draft.id))
@@ -190,6 +194,7 @@ export function createHomeDocumentActions(options: HomeDocumentActionsOptions): 
       return
     }
 
+    if (!options.canChangeDocumentIndexes(true)) return
     const result = await renameAndroidRecentDocumentWorkflow({
       record,
       newName: name,
