@@ -82,27 +82,27 @@ function selectTab(tab: HomeTab) {
 
 .bottom-nav-indicator::before {
   position: absolute;
-  inset: 0 16px;
+  inset: 0 min(16px, 3vw);
   border-radius: 999px;
   background: var(--accent-soft);
   content: '';
 }
 
 .bottom-nav-button {
-  display: grid;
-  grid-template-columns: auto auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 2px 7px;
   min-width: 0;
   min-height: 44px;
-  padding: 0 8px;
+  padding: 8px 4px;
   border: 0;
   border-radius: 999px;
   background: transparent;
-  color: var(--text-faint);
+  color: var(--text-muted);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--ui-status-size);
   font-weight: 600;
   letter-spacing: -0.006em;
   touch-action: manipulation;
@@ -132,8 +132,8 @@ function selectTab(tab: HomeTab) {
 }
 
 .bottom-nav-label {
-  line-height: 1;
-  white-space: nowrap;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 @media (min-width: 720px) {

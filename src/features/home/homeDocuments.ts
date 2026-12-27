@@ -1,4 +1,5 @@
-import type { RecentDocumentKind, RecentDocumentListItem } from '../../lib/recentDocuments'
+import type { RecentDocumentKind, RecentDocumentListItem, RecentDocumentRecord } from '../../lib/recentDocuments'
+import { getAndroidRecoverySourceUri } from '../android-documents/androidRecoveryDrafts'
 
 export interface HomeDocumentItem {
   id: string
@@ -6,6 +7,7 @@ export interface HomeDocumentItem {
   title: string
   /** The document's own name (file name for device documents); titles can be heading-derived. */
   displayName: string
+  fileLabel: string | null
   sourceUri: string | null
   canWrite: boolean | null
   details: string
@@ -39,6 +41,8 @@ export function partitionHomeDocumentItems<Item extends { id: string }>(
 
 export interface HomeDocumentText {
   localDraftSource: string
+  recoveryCopy: string
+  readOnly: string
   markdownDocumentSource: string
   detailsSeparator: string
   formatWordCount: (count: number) => string
@@ -46,6 +50,8 @@ export interface HomeDocumentText {
 
 const DEFAULT_HOME_DOCUMENT_TEXT: HomeDocumentText = {
   localDraftSource: 'Local draft',
+  recoveryCopy: 'Local recovery copy',
+  readOnly: 'Read only',
   markdownDocumentSource: 'Markdown document',
   detailsSeparator: ' - ',
   formatWordCount: count => `${count} ${count === 1 ? 'word' : 'words'}`,
@@ -62,35 +68,48 @@ export function formatHomeDocumentSavedTime(value: string | null, locale?: strin
   }
 
   return new Intl.DateTimeFormat(locale, {
+    year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+    month: 'short',
+    day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
   }).format(date)
 }
 
-function getHomeDocumentSource(item: RecentDocumentListItem, text: HomeDocumentText) {
-  if (item.providerName === DEFAULT_HOME_DOCUMENT_TEXT.localDraftSource) {
-    return text.localDraftSource
+// A content URI identifies the file internally. Only display the location
+// supplied for people by the provider, never derive folders from an ID.
+function fileLabel(file: RecentDocumentRecord, title: string) {
+  const name = file.displayName
+  const hint = file.pathHint?.trim()
+  if (!hint || hint === name || hint === file.sourceUri || /^[a-z][\w+.-]*:/i.test(hint)) {
+    return name === title ? null : name
   }
-
-  return item.providerName ?? text.markdownDocumentSource
+  return hint.endsWith('/' + name) ? hint : [hint, name].join(' / ')
 }
 
 export function toHomeDocumentItem(
   item: RecentDocumentListItem,
   text: HomeDocumentText = DEFAULT_HOME_DOCUMENT_TEXT,
   locale?: string,
+  originals?: ReadonlyMap<string, RecentDocumentRecord>,
 ): HomeDocumentItem {
-  const savedAt = formatHomeDocumentSavedTime(item.lastSavedAt ?? item.updatedAt, locale)
+  const updatedAt = formatHomeDocumentSavedTime(item.updatedAt, locale)
   const count = item.stats ? text.formatWordCount(item.stats.words) : ''
-  const source = getHomeDocumentSource(item, text)
+  const recoveryUri = getAndroidRecoverySourceUri(item.id)
+  const file = item.kind === 'android-document' ? item : recoveryUri && originals?.get(recoveryUri)
+  const source = item.kind === 'android-document'
+    ? item.providerName ?? text.markdownDocumentSource
+    : recoveryUri ? text.recoveryCopy : text.localDraftSource
+  const readOnly = item.canWrite === false ? text.readOnly : ''
 
   return {
     id: item.id,
     kind: item.kind,
     title: item.title,
     displayName: item.displayName,
+    fileLabel: file ? fileLabel(file, recoveryUri ? '' : item.title) : null,
     sourceUri: item.sourceUri,
     canWrite: item.canWrite,
-    details: [source, savedAt, count].filter(Boolean).join(text.detailsSeparator),
+    details: [source, readOnly, updatedAt, count].filter(Boolean).join(text.detailsSeparator),
   }
 }

@@ -200,7 +200,9 @@ test('keeps recovery content when removing an Android document from Recents', as
   }, { sourceUri, now })
   await page.reload()
 
-  const row = page.getByRole('button', { name: /Device note/ })
+  const row = page.getByRole('button', { name: /^Device note/ })
+  const recovery = page.getByRole('button', { name: /^Unsaved recovery/ })
+  await expect(recovery).toContainText('Device note.md')
   await longPress(page, row)
 
   const deleteButton = page.getByTestId('home-selection-delete')
@@ -222,4 +224,6 @@ test('keeps recovery content when removing an Android document from Recents', as
   expect(storage.recents).not.toContain(sourceUri)
   expect(storage.drafts).toContain(`android-recovery:${sourceUri}`)
   expect(storage.drafts).toContain('Only local copy.')
+  await expect(recovery).toContainText('Local recovery copy')
+  await expect(recovery).not.toContainText(sourceUri)
 })

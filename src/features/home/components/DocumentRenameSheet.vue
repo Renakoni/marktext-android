@@ -5,6 +5,7 @@ import { useModalFocus } from '../../../lib/modalFocus'
 
 const props = defineProps<{
   initialName: string
+  fileName: string | null
 }>()
 
 const emit = defineEmits<{
@@ -53,6 +54,7 @@ const { onModalKeydown } = useModalFocus({
   >
     <form class="draft-save-panel link-insert-panel" @submit.prevent="submit">
       <h2 id="home-rename-title">{{ t('home.rename.title') }}</h2>
+      <p v-if="fileName" dir="auto">{{ fileName }}</p>
       <label class="link-field">
         <span>{{ t('home.rename.label') }}</span>
         <input
@@ -81,3 +83,11 @@ const { onModalKeydown } = useModalFocus({
     </form>
   </section>
 </template>
+
+<style scoped>
+.draft-save-panel {
+  max-height: 100%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+</style>

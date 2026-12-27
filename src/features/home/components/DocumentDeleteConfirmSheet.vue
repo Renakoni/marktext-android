@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import { useI18n } from '../../../lib/i18n'
 import { useModalFocus } from '../../../lib/modalFocus'
 
-const props = defineProps<{
+defineProps<{
   count: number
   draftCount: number
   androidDocumentCount: number
+  removalLabel: string
 }>()
 
 const emit = defineEmits<{
@@ -17,14 +18,6 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const sheet = ref<HTMLElement | null>(null)
 const cancelButton = ref<HTMLButtonElement | null>(null)
-
-const bodyText = computed(() => {
-  if (props.draftCount > 0 && props.androidDocumentCount > 0) {
-    return t('home.delete.mixed')
-  }
-
-  return props.draftCount > 0 ? t('home.delete.drafts') : t('home.delete.androidDocuments')
-})
 
 function cancel() {
   emit('cancel')
@@ -44,6 +37,7 @@ const { onModalKeydown } = useModalFocus({
     role="dialog"
     aria-modal="true"
     aria-labelledby="home-delete-title"
+    aria-describedby="home-delete-effects"
     tabindex="-1"
     data-testid="home-delete-sheet"
     @click.self="cancel"
@@ -52,20 +46,29 @@ const { onModalKeydown } = useModalFocus({
     <div class="draft-save-panel">
       <h2 id="home-delete-title">
         {{
-          count === 1
-            ? t('home.delete.title.one')
-            : t('home.delete.title.other', { count })
+          androidDocumentCount
+            ? t('home.selection.selected', { count })
+            : count === 1 ? t('home.delete.title.one') : t('home.delete.title.other', { count })
         }}
       </h2>
-      <p>{{ bodyText }}</p>
+      <div id="home-delete-effects">
+        <p v-if="draftCount">
+          <strong>{{ t('settings.documents.localDrafts') }} · {{ draftCount }}</strong>
+          {{ t('home.delete.drafts') }}
+        </p>
+        <p v-if="androidDocumentCount">
+          <strong>{{ t('home.selection.remove') }} · {{ androidDocumentCount }}</strong>
+          {{ t('home.delete.androidDocuments') }}
+        </p>
+      </div>
       <div class="draft-save-actions">
         <button
-          class="danger-action"
+          :class="draftCount ? 'danger-action' : 'primary-action'"
           type="button"
           data-testid="home-delete-confirm"
           @click="emit('confirm')"
         >
-          {{ t('home.delete.confirm') }}
+          {{ androidDocumentCount ? removalLabel : t('home.delete.confirm') }}
         </button>
         <button
           ref="cancelButton"
@@ -79,3 +82,17 @@ const { onModalKeydown } = useModalFocus({
     </div>
   </section>
 </template>
+
+<style scoped>
+.draft-save-panel {
+  max-height: 100%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+strong {
+  display: block;
+  margin-top: 1em;
+  color: var(--text);
+}
+</style>
