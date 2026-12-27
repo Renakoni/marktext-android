@@ -285,7 +285,7 @@ public final class SafDocumentIoInstrumentationTest {
 
     @Test
     public void readOnlyDocumentSurvivesStaleAndDamagedCleanupUntilRemoved() throws Exception {
-        Uri uri = seedDocument("readonly.md", "Original");
+        Uri uri = seedDocument(TestDocumentProvider.PICKED_READ_ONLY, "Original");
         SaveAsPlugin plugin = new SaveAsPlugin();
         SharedPreferences prefs = plugin.getContext().getSharedPreferences("document_grants", Context.MODE_PRIVATE);
         int modes = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
