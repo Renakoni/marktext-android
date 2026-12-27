@@ -39,7 +39,9 @@ public final class ImageShareReceiver extends Activity {
         } catch (IOException | SecurityException ex) {
             result.putString("error", ex.getClass().getSimpleName());
         }
-        reply.send(RESULT_OK, result);
+        // The test may immediately launch another SEND with the same MIME type.
+        // Finish first so Android 7 cannot bring this task back for that request.
         finish();
+        reply.send(RESULT_OK, result);
     }
 }
