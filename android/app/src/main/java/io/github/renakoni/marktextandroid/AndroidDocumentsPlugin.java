@@ -206,11 +206,7 @@ public class AndroidDocumentsPlugin extends Plugin {
             boolean attachImages = call.getBoolean("attachImages", true);
             SharePreparation share = new SharePreparation(shareDirectory, getImportedImageDirectoryFile());
             if (attachImages && call.getBoolean("attachLinkedImages", false)) {
-                SharedPreferences prefs = getContext().getSharedPreferences(DOCUMENT_GRANTS_PREFS, Context.MODE_PRIVATE);
-                share.includeLinkedImages(
-                    getContext().getContentResolver(),
-                    DocumentGrantPolicy.parseLedger(prefs.getString(PREF_GRANT_LEDGER, ""))
-                );
+                share.includeLinkedImages(getContext().getContentResolver(), imageGrantLedger());
             }
             ArrayList<Uri> streamUris = new ArrayList<>();
             Set<String> usedNames = new java.util.HashSet<>();
@@ -333,6 +329,42 @@ public class AndroidDocumentsPlugin extends Plugin {
         );
     }
 
+    private Map<String, DocumentGrantPolicy.Entry> imageGrantLedger() {
+        SharedPreferences prefs = getContext().getSharedPreferences(DOCUMENT_GRANTS_PREFS, Context.MODE_PRIVATE);
+        return DocumentGrantPolicy.parseLedger(prefs.getString(PREF_GRANT_LEDGER, ""));
+    }
+
+    private Uri originalImageUri(PluginCall call) {
+        return SharePreparation.originalImageUri(getContext(), call.getString("source", ""), imageGrantLedger());
+    }
+
+    @PluginMethod
+    public void getOriginalImageType(PluginCall call) {
+        try {
+            JSObject result = new JSObject();
+            result.put("mimeType", ImageShare.rasterType(getContext().getContentResolver(), originalImageUri(call)));
+            call.resolve(result);
+        } catch (IOException | RuntimeException ex) {
+            call.reject("Could not inspect the original image", "IMAGE_NOT_FOUND");
+        }
+    }
+
+    @PluginMethod
+    public void shareOriginalImage(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity == null) {
+            call.reject("No Android activity is available for sharing", "SHARE_TARGET_UNAVAILABLE");
+            return;
+        }
+
+        try {
+            ImageShare image = ImageShare.prepare(getContext(), originalImageUri(call));
+            shareExport(call, activity, image.file, image.mimeType, "Share image", "SHARE_WRITE_FAILED");
+        } catch (IOException | RuntimeException ex) {
+            call.reject("Could not share the original image", "SHARE_WRITE_FAILED");
+        }
+    }
+
     @PluginMethod
     public void sharePng(PluginCall call) {
         Activity activity = getActivity();
@@ -360,21 +392,7 @@ public class AndroidDocumentsPlugin extends Plugin {
     ) {
         String displayName = file.getName();
         try {
-            Uri uri = FileProvider.getUriForFile(
-                getContext(),
-                getContext().getPackageName() + ".fileprovider",
-                file
-            );
-            Intent shareIntent = new Intent(Intent.ACTION_SEND);
-            shareIntent.setType(mimeType);
-            shareIntent.putExtra(Intent.EXTRA_STREAM, uri);
-            shareIntent.putExtra(Intent.EXTRA_TITLE, displayName);
-            shareIntent.putExtra(Intent.EXTRA_SUBJECT, displayName);
-            shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            ArrayList<Uri> streamUris = new ArrayList<>();
-            streamUris.add(uri);
-            shareIntent.setClipData(SharePreparation.buildShareClipData(getContext(), displayName, streamUris));
-
+            Intent shareIntent = SharePreparation.buildExportIntent(getContext(), file, mimeType);
             Intent chooser = Intent.createChooser(shareIntent, title);
             chooser.putExtra(
                 Intent.EXTRA_EXCLUDE_COMPONENTS,

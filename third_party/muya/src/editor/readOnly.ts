@@ -48,8 +48,14 @@ export function attachReadingEvents(muya: Muya): () => void {
         const link = event.target.closest<HTMLElement>(`${LINK_SELECTOR}, a[href]`);
         if (!link) {
             const image = getReadingImage(event.target);
-            if (event instanceof MouseEvent && image)
-                eventCenter.emit('preview-image', { data: image.currentSrc || image.src, label: image.alt });
+            if (event instanceof MouseEvent && image) {
+                const { originalSrc } = image.dataset;
+                eventCenter.emit('preview-image', {
+                    data: image.currentSrc || image.src,
+                    label: image.alt,
+                    ...(originalSrc && { originalSrc }),
+                });
+            }
             return;
         }
         event.preventDefault();

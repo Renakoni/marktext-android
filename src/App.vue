@@ -5,7 +5,7 @@ import { App } from '@capacitor/app'
 import HomeScreen from './features/home/HomeScreen.vue'
 import EditorScreen from './features/editor/EditorScreen.vue'
 import MediaViewer from './features/editor/components/MediaViewer.vue'
-import type { EditorMedia } from './features/editor/mediaViewer'
+import { findPreviewOriginal, type EditorMedia } from './features/editor/mediaViewer'
 import {
   configureAndroidMarkdownSettings,
   exportAndroidMarkdownPdf,
@@ -1477,16 +1477,17 @@ watch(editorReady, ready => {
   editor?.on('preview-diagram', payload => {
     const diagram = payload as IPreviewDiagramPayload
     const image = diagram.preview.querySelector('svg, img')
-    if (!editor.domNode.contains(diagram.preview) || !image) return
+    if (getEditor() !== editor || !editor.domNode.contains(diagram.preview) || !image) return
     const source = image instanceof HTMLImageElement ? image.src : image
     if (source instanceof SVGSVGElement || typeof source === 'string') {
       openMediaViewer({ source, diagram, label: diagram.label || t('editor.viewer.diagram') })
     }
   })
   editor?.on('preview-image', payload => {
-    const { data, label } = payload as { data: string; label?: string }
-    if (!editor.isReadOnly || !data) return
-    openMediaViewer({ source: data, label: label || t('toolbar.command.image') })
+    const { data, label, originalSrc } = payload as { data: string; label?: string; originalSrc?: string }
+    if (getEditor() !== editor || !editor.isReadOnly || !data) return
+    const original = findPreviewOriginal(data, originalSrc, imageSharingSettings.value)
+    openMediaViewer({ source: data, label: label || t('toolbar.command.image'), original })
   })
 
   if (currentScreen.value === 'editor' && editingSettings.value.sourceCodeModeEnabled) {
