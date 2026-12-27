@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { getStoredDraftMarkdown, newBlankDocument } from './helpers/drafts'
+import { getStoredDraftMarkdown, newBlankDocument, openLocalDraft } from './helpers/drafts'
 
 // Android IME clipboard chips insert text via InputConnection.commitText,
 // which reaches the page as an insertText beforeinput (the same path
@@ -89,6 +89,33 @@ test('a Chinese IME can compose after a soft break without losing the newline', 
 
   await expect.poll(() => getDraftMarkdown(page)).toContain('第一行\n第二行。')
   expect(await paragraph.textContent()).toBe('第一行\n第二行。')
+  await cdp.detach()
+})
+
+test('repeated IME commits in an empty cell preserve the text and leave no placeholder', async ({ page }) => {
+  await openLocalDraft(page, {
+    id: 'ime-table',
+    title: /IME table/,
+    markdown: '# IME table\n\n| A | B |\n| --- | --- |\n| a |  |\n',
+  })
+  const cell = page.locator('.mu-editor td').last()
+  expect(await cell.textContent()).toBe('')
+  await cell.click()
+  const cdp = await page.context().newCDPSession(page)
+  for (const [pinyin, text] of [['zhong', '中'], ['wen', '文']]) {
+    await cdp.send('Input.imeSetComposition', {
+      text: pinyin,
+      selectionStart: pinyin.length,
+      selectionEnd: pinyin.length,
+    })
+    await cdp.send('Input.insertText', { text })
+  }
+  expect(await cell.textContent()).toBe('中文')
+  await page.keyboard.press('Backspace')
+  await page.keyboard.insertText('国')
+  expect(await cell.textContent()).toBe('中国')
+  await expect.poll(() => getDraftMarkdown(page)).toContain('中国')
+  expect(await getDraftMarkdown(page)).not.toContain('\u200B')
   await cdp.detach()
 })
 
