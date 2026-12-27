@@ -1,4 +1,4 @@
-import { nextTick, onBeforeUnmount, ref, useTemplateRef, watch, type Ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch, type Ref } from 'vue'
 import {
   createAndroidMarkdownDocument,
   getAndroidDocumentErrorCode,
@@ -18,6 +18,7 @@ import {
 } from '../../lib/cloudDocuments'
 import { createCloudAuthFlow } from '../cloud-documents/cloudAuthFlow'
 import type { AppScreen } from '../../lib/appExitDecisions'
+import { translateKnownText } from '../../lib/i18n'
 import { createLogger } from '../../lib/logger'
 import { useModalFocus } from '../../lib/modalFocus'
 import { openAndroidMarkdownDocumentWorkflow } from '../android-documents/androidDocumentOpenWorkflow'
@@ -523,13 +524,13 @@ export function useDocumentLocations({
     oneDriveAccountState,
     cloudConnecting,
     cloudBrowserLoading,
-    cloudBrowserError,
+    cloudBrowserError: computed(() => cloudBrowserError.value && translateKnownText(cloudBrowserError.value)),
     cloudBrowserEntries,
     cloudBrowserPath,
     cloudOpeningFileId,
     googleDriveAccountState,
     googleDriveBusy,
-    openLocationsNotice,
+    openLocationsNotice: computed(() => openLocationsNotice.value && translateKnownText(openLocationsNotice.value)),
     showOpenLocations,
     openFileFromLocations,
     showCloudBrowser,

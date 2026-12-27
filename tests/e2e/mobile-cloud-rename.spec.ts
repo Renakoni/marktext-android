@@ -8,7 +8,7 @@ interface RenameWindow extends MockCapacitorWindow {
   calls: { method: string; options: Record<string, unknown> }[]
 }
 
-async function selectCloudItem(page: Page, provider: Provider, failure?: string) {
+async function selectCloudItem(page: Page, provider: Provider, failure?: string, locale = 'en') {
   await installAndroidAppMock(page, undefined, {
     oneDriveCloud: { accountName: 'Test', folders: {} },
     googleDriveCloud: { connected: true },
@@ -17,9 +17,10 @@ async function selectCloudItem(page: Page, provider: Provider, failure?: string)
   const id = `android-document:${sourceUri}`
   const providerName = provider === 'onedrive' ? 'OneDrive' : 'Google Drive'
   await page.goto('/')
-  await page.evaluate(({ sourceUri, id, providerName }) => {
+  await page.evaluate(({ sourceUri, id, providerName, locale }) => {
     const now = '2026-07-01T08:00:00.000Z'
     localStorage.clear()
+    localStorage.setItem('marktext-for-android:locale', locale)
     localStorage.setItem('marktext-for-android:recent-documents', JSON.stringify([{
       id, sourceUri, providerName, kind: 'android-document', displayName: 'notes.md', title: 'notes',
       pathHint: 'notes.md', canWrite: true, markdownPreview: null, autosaveState: 'clean',
@@ -29,7 +30,7 @@ async function selectCloudItem(page: Page, provider: Provider, failure?: string)
     localStorage.setItem('marktext-for-android:drafts', JSON.stringify([{
       id: `android-recovery:${sourceUri}`, markdown: 'Unsaved local edit', createdAt: now, updatedAt: now, lastSavedAt: null,
     }]))
-  }, { sourceUri, id, providerName })
+  }, { sourceUri, id, providerName, locale })
   await page.reload()
   await page.evaluate(({ providerName, failure }) => {
     const win = window as unknown as RenameWindow
@@ -115,9 +116,9 @@ for (const provider of ['onedrive', 'googledrive'] as const) {
   })
 }
 
-test('hides cloud rename when the provider denies the capability check', async ({ page }) => {
-  await selectCloudItem(page, 'googledrive', 'CLOUD_PERMISSION_DENIED')
-  await expect(page.getByText('Check access')).toBeVisible()
+test('hides cloud rename and explains lost permission in the selected language', async ({ page }) => {
+  await selectCloudItem(page, 'googledrive', 'CLOUD_PERMISSION_DENIED', 'zh-CN')
+  await expect(page.getByText('检查权限')).toBeVisible()
   await expect(page.getByTestId('home-selection-rename')).toHaveCount(0)
   await expect(page.getByTestId('home-selection-share')).toBeVisible()
   expect((await readStorage(page)).calls.map(call => call.method)).toEqual(['getCloudRenameTarget'])

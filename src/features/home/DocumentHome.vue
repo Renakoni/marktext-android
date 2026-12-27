@@ -9,7 +9,7 @@ import { getAndroidDocumentUserMessage } from '../../lib/androidDocuments'
 import { isCloudSourceUri, parseCloudSourceUri } from '../../lib/cloudDocumentUris'
 import { getCloudRenameTarget, type CloudRenameTarget } from '../../lib/cloudDocuments'
 import { stripMarkdownExtension } from '../../lib/documentState'
-import { useI18n } from '../../lib/i18n'
+import { translateKnownText, useI18n } from '../../lib/i18n'
 
 interface Props {
   continueDocument: HomeDocumentItem | null
@@ -258,7 +258,9 @@ watch(
       </Transition>
     </header>
 
-    <p v-if="renameNotice || notice" class="home-notice" role="status">{{ renameNotice || notice }}</p>
+    <p v-if="renameNotice || notice" class="home-notice" role="status">
+      {{ renameNotice ? translateKnownText(renameNotice) : notice }}
+    </p>
 
     <div class="home-content">
       <section v-if="continueDocument" class="document-group" aria-labelledby="continue-title">
