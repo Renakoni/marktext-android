@@ -116,7 +116,9 @@ function createPersistence(overrides: {
     isLocalDraftDocument: () => documentState.value.autosaveTarget === 'local-draft',
     canSaveAndroidDocumentCopy: () => true,
     canShareCurrentDocument: () => true,
-    hasSaveFailure: () => documentState.value.autosaveState === 'save-failed',
+    onFileSaveIssue: vi.fn(),
+    onSaveAsStatus: vi.fn(),
+    deliveryStatus: ref(''),
     canPersistLocalDrafts: () => overrides.canPersistLocalDrafts ?? true,
     canPersistAndroidRecoveryDrafts: () => overrides.canPersistRecoveryDrafts ?? true,
     getTransientAndroidSaveMessage: (kept: boolean) => kept ? 'saved with draft' : 'transient only',
@@ -473,6 +475,9 @@ describe('currentDocumentPersistence', () => {
       options.localDrafts.value.some(draft => draft.id === `android-recovery:${ANDROID_URI}`),
     ).toBe(true)
     // The recovery note is added only after the transaction succeeds.
+    expect(options.onFileSaveIssue).toHaveBeenCalledWith({
+      kind: 'failed', recovered: true, reason: 'user message: disk full',
+    })
     expect(options.status.value).toBe(
       'user message: disk full Save failed. A local recovery draft was kept.',
     )
@@ -490,6 +495,7 @@ describe('currentDocumentPersistence', () => {
 
     expect(options.localDrafts.value).toEqual([])
     expect(options.status.value).toBe('user message: disk full')
+    expect(options.onFileSaveIssue).toHaveBeenCalledWith(expect.objectContaining({ recovered: false }))
   })
 
   it('does not recover or announce a stale failure after new input', async () => {
@@ -505,6 +511,7 @@ describe('currentDocumentPersistence', () => {
 
     expect(await saving).toBe(false)
     expect(options.persistLocalDrafts).not.toHaveBeenCalled()
+    expect(options.onFileSaveIssue).not.toHaveBeenCalled()
     expect(options.status.value).toBe('Edited')
   })
 
@@ -634,6 +641,7 @@ describe('currentDocumentPersistence', () => {
     options.currentAndroidDocumentCanWrite.value = false
     const result = await persistence.saveSnapshot(persistence.captureCurrentDocument()!)
     expect(result).toMatchObject({ kind: 'read-only', recovered: true })
+    expect(options.onFileSaveIssue).toHaveBeenCalledWith(expect.objectContaining({ kind: 'read-only', recovered: true }))
     expect(options.localDrafts.value[0]?.markdown).toBe(markdown)
     expect(options.documentState.value.isDirty).toBe(true)
     expect(options.writeAndroidMarkdownDocument).not.toHaveBeenCalled()
@@ -806,6 +814,7 @@ describe('currentDocumentPersistence', () => {
     options.createAndroidMarkdownDocument.mockRejectedValueOnce(new Error('permission'))
     expect(await persistence.saveAndroidDocumentCopy()).toBe(false)
     expect(options.documentState.value).toEqual(documentState)
+    expect(options.onSaveAsStatus).toHaveBeenLastCalledWith('user message: permission')
     expect(await persistence.saveAndroidDocument()).toBe(true)
     expect(options.writeAndroidMarkdownDocument).not.toHaveBeenCalled()
   })
@@ -818,6 +827,7 @@ describe('currentDocumentPersistence', () => {
     const { options, persistence } = createPersistence({ documentState })
     options.markdownSaveSettings.value = { ...DEFAULT_MARKDOWN_SAVE_SETTINGS, encoding: 'utf16le' }
     expect(await persistence.saveAndroidDocumentCopy()).toBe(true)
+    expect(options.onSaveAsStatus).toHaveBeenLastCalledWith('Editing the saved copy')
     expect(options.createAndroidMarkdownDocument).toHaveBeenCalledWith(
       'original\r\n', expect.any(String), { encoding: 'utf16le', writeBom: true },
     )
@@ -966,6 +976,7 @@ describe('currentDocumentPersistence', () => {
       options.persistLocalDrafts.mockImplementationOnce(() => { throw new Error('quota') })
       const delivered = await delivery[action]()
       expect(delivered).toMatchObject({ status: 'Share sheet opened' })
+      expect(options.deliveryStatus.value).toBe(action === 'exportCurrentDocumentPdf' ? 'PDF share sheet opened' : 'Share sheet opened')
       expect(options.status.value).toBe('Autosave failed')
       expect(options.documentState.value.isDirty).toBe(true)
     },
@@ -990,7 +1001,7 @@ describe('currentDocumentPersistence', () => {
     const shared = await delivery.shareCurrentMarkdownDocument()
 
     expect(shared?.kind).toBe('shared')
-    expect(options.status.value).toBe('Share sheet opened')
+    expect(options.deliveryStatus.value).toBe('Share sheet opened')
     expect(options.sharingCurrentDocument.value).toBe(false)
   })
 
@@ -1020,7 +1031,7 @@ describe('currentDocumentPersistence', () => {
       expect.objectContaining({ textDirection: 'ltr' }),
     )
     expect(options.exportAndroidMarkdownPdf).toHaveBeenCalled()
-    expect(options.status.value).toBe('Share sheet opened')
+    expect(options.deliveryStatus.value).toBe('PDF share sheet opened')
     expect(options.exportingPdfDocument.value).toBe(false)
   })
 
@@ -1049,7 +1060,7 @@ describe('currentDocumentPersistence', () => {
     const exported = await delivery.exportCurrentDocumentPdf()
 
     expect(exported?.kind).toBe('failed')
-    expect(options.status.value).toBe('user message: print failed')
+    expect(options.deliveryStatus.value).toBe('user message: print failed')
     expect(options.exportingPdfDocument.value).toBe(false)
   })
 

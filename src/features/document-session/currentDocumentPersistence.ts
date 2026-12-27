@@ -47,6 +47,7 @@ export interface CurrentDocumentPersistenceOptions extends DocumentSnapshotSourc
   // App-owned state the persistence flows read and write.
   currentScreen: Ref<AppScreen>
   status: Ref<string>
+  onSaveAsStatus: (message: string) => void
   homeNotice: Ref<string | null>
   localDrafts: Ref<LocalDraftRecord[]>
   androidRecentDocuments: Ref<RecentDocumentRecord[]>
@@ -82,14 +83,18 @@ export interface CurrentDocumentPersistenceOptions extends DocumentSnapshotSourc
   // Settings and messages.
   markdownSaveSettings: Ref<MarkdownSaveSettings>
   getAndroidSaveFailureMessage: (error: unknown, recovered: boolean) => string
+  onFileSaveIssue: (issue: FileSaveIssue) => void
   appLogger: PersistenceLogger
   documentLogger: PersistenceLogger
   draftLogger: PersistenceLogger
 }
 
+type SaveFailure = { kind: 'failed' | 'conflict' | 'read-only', recovered: boolean }
+export type FileSaveIssue = SaveFailure & { reason: string }
+
 export type DocumentSaveResult = { snapshot: DocumentSnapshot } & (
   | { kind: 'saved' | 'empty' | 'disabled' | 'superseded' }
-  | { kind: 'failed' | 'conflict' | 'read-only', recovered: boolean }
+  | SaveFailure
 )
 
 export function isSaved(result: DocumentSaveResult) {
@@ -232,7 +237,9 @@ export function createCurrentDocumentPersistence(
       options.status.value = start.saved ? 'Read only' : 'This file is read-only.'
       if (start.saved) return { snapshot, kind: 'saved' }
       const recovered = await persistAndroidRecoveryDraft(start.sourceUri, document.markdown)
-      return isCurrent(snapshot) ? { snapshot, kind: 'read-only', recovered } : { snapshot, kind: 'superseded' }
+      if (!isCurrent(snapshot)) return { snapshot, kind: 'superseded' }
+      options.onFileSaveIssue({ kind: 'read-only', recovered, reason: 'This file is read-only.' })
+      return { snapshot, kind: 'read-only', recovered }
     }
 
     const { sourceUri } = start.request
@@ -254,6 +261,7 @@ export function createCurrentDocumentPersistence(
         && await persistAndroidRecoveryDraft(sourceUri, document.markdown)
       if (!isCurrent(snapshot)) return { snapshot, kind: 'superseded' }
       options.status.value = options.getAndroidSaveFailureMessage(result.error, recovered)
+      options.onFileSaveIssue({ kind: result.kind, recovered, reason: options.getAndroidDocumentUserMessage(result.error) })
       return { snapshot, kind: result.kind, recovered }
     }
 
@@ -326,6 +334,7 @@ export function createCurrentDocumentPersistence(
     }
 
     options.savingLocalDraftToAndroid.value = true
+    options.onSaveAsStatus('')
     try {
       const save = await saveSnapshot(snapshot)
       if (!canAdopt(snapshot)) return false
@@ -366,6 +375,7 @@ export function createCurrentDocumentPersistence(
 
       if (result.kind === 'transient') {
         options.status.value = result.status
+        if (!savedLocally) options.onSaveAsStatus(result.status)
         options.homeNotice.value = result.homeNotice
         options.currentAndroidDocumentCanWrite.value = false
         if (result.closeEditorToHome && savedLocally) {
@@ -391,6 +401,7 @@ export function createCurrentDocumentPersistence(
       }
 
       options.status.value = result.status
+      if (!savedLocally || result.reopenPrompt) options.onSaveAsStatus(result.status)
       if (result.reopenPrompt) {
         options.draftExitPromptOpen.value = true
       }
@@ -416,6 +427,7 @@ export function createCurrentDocumentPersistence(
     const originalSourceUri = copySourceDocument.sourceUri
     const previousRecovery = originalSourceUri && currentDraft(getAndroidRecoveryDraftId(originalSourceUri))
     options.savingAndroidDocumentCopy.value = true
+    options.onSaveAsStatus('')
     options.status.value = 'Choose a location'
 
     try {
@@ -446,6 +458,7 @@ export function createCurrentDocumentPersistence(
         options.documentState.value = result.savedDocument
         options.status.value = options.getAndroidEditorStatus()
         options.androidExitPromptOpen.value = false
+        if (!result.closeEditorToHome) options.onSaveAsStatus('Editing the saved copy')
         if (result.closeEditorToHome) {
           options.closeEditorToHome()
         }
@@ -460,6 +473,7 @@ export function createCurrentDocumentPersistence(
       }
       options.status.value = result.kind === 'transient'
         ? options.getTransientAndroidSaveMessage(recovered) : result.status
+      options.onSaveAsStatus(options.status.value)
       return false
     } finally {
       options.savingAndroidDocumentCopy.value = false
