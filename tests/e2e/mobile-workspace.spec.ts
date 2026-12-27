@@ -154,7 +154,7 @@ test('keeps a reading link under the finger when a draft finishes saving', async
     settings: { autoSaveDelay: 10 },
   })
   const host = page.getByTestId('editor-host')
-  const status = page.locator('.document-meta').getByRole('status')
+  const status = page.locator('.document-meta p')
   const paragraph = host.locator('p').filter({ hasText: 'Guide' }).first()
   const position = () => paragraph.evaluate(el => el.getBoundingClientRect().top)
   const start = await position()
