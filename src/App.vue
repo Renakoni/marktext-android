@@ -2781,9 +2781,13 @@ async function keepLocalDraftAndShowHome() {
 }
 
 async function discardLocalDraftAndShowHome() {
-  appLog.info('discard local draft and show recent home', { id: documentState.value.id })
   // When storage is read-only, discard only this session's unsaved edits.
-  if (!draftReadFailed && !await removeStoredDraft(documentState.value.id)) return
+  if (draftReadFailed) {
+    promptLocalDraftSaveOnExit.value = false
+    return closeEditorToHome()
+  }
+  appLog.info('discard local draft and show recent home', { id: documentState.value.id })
+  if (!await removeStoredDraft(documentState.value.id)) return
   promptLocalDraftSaveOnExit.value = false
   closeEditorToHome()
 }
