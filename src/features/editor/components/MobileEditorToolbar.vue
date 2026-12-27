@@ -15,6 +15,7 @@ import {
 import type { TableCommandId } from '../tableCommands'
 import { useI18n, type I18nKey } from '../../../lib/i18n'
 import { captureNonCollapsedSelectionRange } from '../selectionToolbar'
+import { getEditorViewport, observeEditorViewport } from '../editorViewport'
 import { countWords } from '../../../lib/documentState'
 import { getSelectionTextForStats } from '../selectionStats'
 import { createImeVisibilityEstimator, type ImeVisibility } from '../imeVisibility'
@@ -44,6 +45,7 @@ const emit = defineEmits<{
   runTableCommand: [commandId: TableCommandId]
   toggleExpanded: []
   setPanel: [panel: MobileEditorToolbarPanel]
+  groupMenuChange: [open: boolean]
 }>()
 
 const panels = MOBILE_TOOLBAR_PANELS
@@ -52,6 +54,8 @@ const editCommands = MOBILE_TOOLBAR_EDIT_COMMANDS
 // and one-step undos are the panel's natural rhythm.
 const quickUndoCommand = MOBILE_TOOLBAR_EDIT_COMMANDS[0]
 const groupMenuOpen = ref(false)
+const menuHeight = ref(0)
+let pressedEditor: Element | null = null
 const { t } = useI18n()
 let lastEditorSelectionRange: Range | null = null
 
@@ -120,6 +124,15 @@ function scheduleSelectionWordCount() {
   })
 }
 
+watch([groupMenuOpen, () => props.host], ([open, host], _, onCleanup) => {
+  if (!open || !host) return
+  const measure = () => {
+    menuHeight.value = Math.max(0, getEditorViewport(host).height - 12)
+  }
+  measure()
+  onCleanup(observeEditorViewport(host, measure))
+})
+
 watch(
   () => props.expanded,
   expanded => {
@@ -138,6 +151,7 @@ watch(
 // editable selection the IME dismisses.) The remove+add pair runs in one
 // synchronous task, so no observable empty-selection state exists.
 watch(groupMenuOpen, open => {
+  emit('groupMenuChange', open)
   if (!open) {
     return
   }
@@ -188,7 +202,9 @@ function dismissGroupMenuFromOutsidePointer(event: PointerEvent) {
 onMounted(() => {
   document.addEventListener('selectionchange', rememberCurrentEditorSelection)
   document.addEventListener('selectionchange', scheduleSelectionWordCount)
-  document.addEventListener('pointerdown', clearEditorSelectionRangeFromEditorPointer, true)
+  document.addEventListener('pointerdown', clearEditorSelectionRange, true)
+  document.addEventListener('beforeinput', clearEditorSelectionRange, true)
+  document.addEventListener('keydown', onKeydown, true)
   document.addEventListener('pointerdown', dismissGroupMenuFromOutsidePointer, true)
   if (nativeImeVisibilityAvailable) {
     void installNativeImeVisibility()
@@ -201,7 +217,10 @@ onMounted(() => {
 onBeforeUnmount(() => {
   document.removeEventListener('selectionchange', rememberCurrentEditorSelection)
   document.removeEventListener('selectionchange', scheduleSelectionWordCount)
-  document.removeEventListener('pointerdown', clearEditorSelectionRangeFromEditorPointer, true)
+  document.removeEventListener('pointerdown', clearEditorSelectionRange, true)
+  document.removeEventListener('beforeinput', clearEditorSelectionRange, true)
+  document.removeEventListener('keydown', onKeydown, true)
+  if (groupMenuOpen.value) emit('groupMenuChange', false)
   document.removeEventListener('pointerdown', dismissGroupMenuFromOutsidePointer, true)
   window.removeEventListener('resize', sampleFallbackImeVisibility)
   imeListenerGeneration += 1
@@ -217,11 +236,10 @@ onBeforeUnmount(() => {
 })
 
 watch(
-  () => props.host,
-  // Host swaps and editor teardown re-derive the count (a null host
-  // clears it), so a stale selection tally never outlives its editor.
+  () => [props.host, props.editorReady],
   () => {
-    rememberCurrentEditorSelection()
+    lastEditorSelectionRange = null
+    if (props.editorReady) rememberCurrentEditorSelection()
     scheduleSelectionWordCount()
   },
 )
@@ -233,7 +251,12 @@ function rememberCurrentEditorSelection() {
   }
 }
 
-function clearEditorSelectionRangeFromEditorPointer(event: PointerEvent) {
+function onKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') groupMenuOpen.value = false
+  if (/^(Arrow|Home|End|PageUp|PageDown)/.test(event.key)) clearEditorSelectionRange(event)
+}
+
+function clearEditorSelectionRange(event: Event) {
   if (event.target instanceof Node && props.host?.contains(event.target)) {
     lastEditorSelectionRange = null
   }
@@ -244,7 +267,9 @@ function runCommand(commandId: MobileCommandId) {
     return
   }
 
-  emit('runCommand', commandId, lastEditorSelectionRange?.cloneRange() ?? null)
+  const range = captureNonCollapsedSelectionRange(props.host) ?? lastEditorSelectionRange
+  if (range && (range.collapsed || !props.host?.contains(range.commonAncestorContainer))) return
+  emit('runCommand', commandId, range?.cloneRange() ?? null)
 }
 
 function toggleGroupMenu() {
@@ -310,6 +335,7 @@ async function installNativeImeVisibility() {
 }
 
 function onToolbarPointerDownCapture() {
+  pressedEditor = props.host?.querySelector('.mu-editor') ?? null
   // Unknown is deliberately non-intervention: native insets have not arrived,
   // or the viewport fallback has not observed a trustworthy full-height base.
   if (imeVisibility.value !== 'hidden') {
@@ -320,6 +346,14 @@ function onToolbarPointerDownCapture() {
   if (active instanceof HTMLElement && props.host?.contains(active)) {
     active.blur()
   }
+}
+
+// A document can be replaced between pressing and releasing a command.
+function checkCommandOwner(event: MouseEvent) {
+  if (event.detail && pressedEditor && !props.host?.contains(pressedEditor)) {
+    event.stopPropagation()
+  }
+  pressedEditor = null
 }
 </script>
 
@@ -334,6 +368,7 @@ function onToolbarPointerDownCapture() {
     :aria-label="t('toolbar.markdownTools')"
     data-testid="mobile-editor-toolbar"
     @pointerdown.capture="onToolbarPointerDownCapture"
+    @click.capture="checkCommandOwner"
   >
     <!-- collapsed: quick actions + fixed expand handle. While the caret is
          in a table, the strip mirrors the expanded TABLE panel — undo plus
@@ -524,6 +559,7 @@ function onToolbarPointerDownCapture() {
         v-if="groupMenuOpen"
         id="mobile-editor-toolbar-panel"
         class="toolbar-group-menu"
+        :style="{ maxHeight: Math.min(menuHeight, 388) + 'px' }"
         role="menu"
         :aria-label="t('toolbar.groups')"
         data-testid="mobile-editor-toolbar-panel"
@@ -791,7 +827,6 @@ function onToolbarPointerDownCapture() {
   display: grid;
   gap: 2px;
   width: min(268px, calc(100vw - 12px));
-  max-height: min(70vh, 388px);
   overflow-y: auto;
   overscroll-behavior-y: contain;
   padding: 6px;
@@ -899,6 +934,13 @@ function onToolbarPointerDownCapture() {
 
   .toolbar-quick-strip .toolbar-button {
     padding-inline: 10px;
+  }
+}
+
+@media (min-width: 560px) and (max-height: 420px) {
+  .toolbar-group-menu {
+    width: min(540px, calc(100vw - 12px));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
