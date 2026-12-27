@@ -688,6 +688,8 @@ export const fr = {
   'cloudBrowser.completing': 'Finalisation de la connexion…',
   'cloudBrowser.saveHere': 'Enregistrer ici',
   'saveAs.title': 'Enregistrer sous',
+  'saveAs.thisPhone': 'Choisir un dossier et un nom de fichier',
+  'saveAs.cloudSignIn': 'Connectez-vous pour enregistrer un document',
   'saveAs.nameTitle': 'Nom du document',
   'saveAs.nameConfirm': 'Enregistrer',
   'saveAs.cancel': 'Annuler',
@@ -698,5 +700,6 @@ export const fr = {
   'cloudBrowser.disconnect': 'Se déconnecter',
   'cloudBrowser.loading': 'Chargement…',
   'cloudBrowser.empty': 'Aucun document Markdown ici',
+  'cloudBrowser.emptySave': 'Aucun sous-dossier. Vous pouvez enregistrer ici.',
   'cloudBrowser.retry': 'Réessayer',
 } satisfies Record<I18nKey, string>

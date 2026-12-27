@@ -46,7 +46,7 @@ public class AndroidHostInstrumentationTest {
     }
 
     @Test
-    public void debugPackageRoutesBothCallbacksAndReceivesGoogleCancellationOnLaunch() {
+    public void debugPackageRoutesBothCallbacksAndReceivesGoogleCancellationOnLaunch() throws Exception {
         String pkg = context.getPackageName();
         assertTrue(pkg.endsWith(".debug"));
         var provider = context.getPackageManager().resolveContentProvider(pkg + ".fileprovider", 0);
@@ -59,7 +59,11 @@ public class AndroidHostInstrumentationTest {
         var prefs = context.getSharedPreferences("cloud_documents", Context.MODE_PRIVATE);
         String key = "googledrive_pending_auth";
         assertFalse(prefs.contains(key));
-        prefs.edit().putString(key, "{\"state\":\"host-test\"}").apply();
+        var flow = new CloudAuthFlow(
+            () -> prefs.getString(key, ""),
+            value -> prefs.edit().putString(key, value).apply()
+        );
+        assertTrue(flow.start("host-request", "host-test", "test-verifier", true));
         try (ActivityScenario<MainActivity> ignored = ActivityScenario.launch(canceled)) {
             assertFalse("Cold callback did not consume the pending request", prefs.contains(key));
         } finally {

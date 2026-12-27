@@ -682,6 +682,8 @@ export const ko = {
   'cloudBrowser.completing': '로그인을 완료하는 중…',
   'cloudBrowser.saveHere': '여기에 저장',
   'saveAs.title': '다른 이름으로 저장',
+  'saveAs.thisPhone': '폴더와 파일 이름 선택',
+  'saveAs.cloudSignIn': '문서를 저장하려면 로그인하세요',
   'saveAs.nameTitle': '문서 이름',
   'saveAs.nameConfirm': '저장',
   'saveAs.cancel': '취소',
@@ -692,5 +694,6 @@ export const ko = {
   'cloudBrowser.disconnect': '로그아웃',
   'cloudBrowser.loading': '불러오는 중…',
   'cloudBrowser.empty': '여기에는 Markdown 문서가 없습니다',
+  'cloudBrowser.emptySave': '하위 폴더가 없습니다. 여기에 저장할 수 있습니다.',
   'cloudBrowser.retry': '다시 시도',
 } satisfies Record<I18nKey, string>

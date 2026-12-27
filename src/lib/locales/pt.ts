@@ -687,6 +687,8 @@ export const pt = {
   'cloudBrowser.completing': 'Concluindo o login…',
   'cloudBrowser.saveHere': 'Salvar aqui',
   'saveAs.title': 'Salvar como',
+  'saveAs.thisPhone': 'Escolha a pasta e o nome do arquivo',
+  'saveAs.cloudSignIn': 'Entre para salvar um documento',
   'saveAs.nameTitle': 'Nome do documento',
   'saveAs.nameConfirm': 'Salvar',
   'saveAs.cancel': 'Cancelar',
@@ -697,5 +699,6 @@ export const pt = {
   'cloudBrowser.disconnect': 'Sair',
   'cloudBrowser.loading': 'Carregando…',
   'cloudBrowser.empty': 'Nenhum documento Markdown aqui',
+  'cloudBrowser.emptySave': 'Não há subpastas. Você pode salvar aqui.',
   'cloudBrowser.retry': 'Tentar novamente',
 } satisfies Record<I18nKey, string>

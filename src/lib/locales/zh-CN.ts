@@ -676,6 +676,8 @@ export const zhCN = {
   'cloudBrowser.completing': '正在完成登录…',
   'cloudBrowser.saveHere': '保存到此处',
   'saveAs.title': '另存为',
+  'saveAs.thisPhone': '选择文件夹和文件名',
+  'saveAs.cloudSignIn': '登录后保存文档',
   'saveAs.nameTitle': '文件名',
   'saveAs.nameConfirm': '保存',
   'saveAs.cancel': '取消',
@@ -686,5 +688,6 @@ export const zhCN = {
   'cloudBrowser.disconnect': '退出登录',
   'cloudBrowser.loading': '正在加载…',
   'cloudBrowser.empty': '这里没有 Markdown 文档',
+  'cloudBrowser.emptySave': '没有子文件夹，可以保存在这里。',
   'cloudBrowser.retry': '重试',
 } satisfies Record<I18nKey, string>

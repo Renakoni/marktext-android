@@ -691,6 +691,8 @@ export const de = {
   'cloudBrowser.completing': 'Anmeldung wird abgeschlossen …',
   'cloudBrowser.saveHere': 'Hier speichern',
   'saveAs.title': 'Speichern unter',
+  'saveAs.thisPhone': 'Ordner und Dateinamen wählen',
+  'saveAs.cloudSignIn': 'Zum Speichern anmelden',
   'saveAs.nameTitle': 'Dokumentname',
   'saveAs.nameConfirm': 'Speichern',
   'saveAs.cancel': 'Abbrechen',
@@ -701,5 +703,6 @@ export const de = {
   'cloudBrowser.disconnect': 'Abmelden',
   'cloudBrowser.loading': 'Wird geladen …',
   'cloudBrowser.empty': 'Keine Markdown-Dokumente hier',
+  'cloudBrowser.emptySave': 'Keine Unterordner. Du kannst hier speichern.',
   'cloudBrowser.retry': 'Erneut versuchen',
 } satisfies Record<I18nKey, string>
