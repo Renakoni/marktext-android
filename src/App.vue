@@ -679,7 +679,8 @@ const workspace = computed(() => getEditorWorkspace({
 // A confirmed recovery only protects the exact contents sent to storage.
 watch([() => documentState.value.markdown, () => documentState.value.sourceUri], () => {
   fileSaveIssue.value = null
-  setSaveAsStatus('')
+  saveAsStatus.value = ''
+  if (!exportingPdfDocument.value) deliveryStatus.value = ''
 }, { flush: 'sync' })
 const viewerMedia = shallowRef<EditorMedia | null>(null)
 
@@ -1040,6 +1041,7 @@ watch([currentScreen, homeTab, settingsPage, homeSelection.isActive], () => {
 }, { flush: 'sync' })
 
 function resetWorkspace() {
+  cancelCurrentPdfExport()
   recoveryReloadBlocked.value = false
   fileSaveIssue.value = null
   setSaveAsStatus('')
@@ -1057,7 +1059,6 @@ function resetWorkspace() {
   androidExitPromptOpen.value = false
   importingAndroidImage.value = false
   sharingCurrentDocument.value = false
-  exportingPdfDocument.value = false
   readingMode.value = false
   viewerMedia.value = null
   sourceMode.reset()
@@ -1732,7 +1733,7 @@ const {
   draftLogger: draftLog,
 })
 
-const { shareCurrentMarkdownDocument, exportCurrentDocumentPdf } = createDocumentDelivery({
+const { shareCurrentMarkdownDocument, exportCurrentDocumentPdf, cancelCurrentPdfExport } = createDocumentDelivery({
   captureCurrentDocument,
   saveSnapshot,
   isCurrent: isCurrentRevision,
@@ -2643,6 +2644,7 @@ onBeforeUnmount(() => {
     @cancel-exit="handleAppBackButton"
     @retry-save="flushCurrentDocument('retry save')"
     @dismiss-delivery="setSaveAsStatus('')"
+    @cancel-pdf="cancelCurrentPdfExport"
     @retry-editor="retryEditorFromRecovery"
     @search="openEditorSearch"
     @close-search="closeEditorSearch()"

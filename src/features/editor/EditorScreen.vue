@@ -87,6 +87,7 @@ const emit = defineEmits<{
   'cancel-exit': []
   'retry-save': []
   'dismiss-delivery': []
+  'cancel-pdf': []
   'retry-editor': []
   search: []
   'close-search': []
@@ -686,7 +687,10 @@ onBeforeUnmount(() => {
             {{ t('editor.actions.saveToDevice') }}
           </button>
         </template>
-        <button v-if="deliveryNotice" type="button" :aria-label="t('editor.workspace.dismiss')" @click="emit('dismiss-delivery')">
+        <button v-if="exportingPdf" type="button" @click="emit('cancel-pdf')">
+          {{ t('editor.actions.cancelPdf') }}
+        </button>
+        <button v-else-if="deliveryNotice" type="button" :aria-label="t('editor.workspace.dismiss')" @click="emit('dismiss-delivery')">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6" /></svg>
         </button>
       </div>
