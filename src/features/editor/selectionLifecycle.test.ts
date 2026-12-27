@@ -64,6 +64,7 @@ function createHarness(overrides: { editorReady?: boolean, screen?: string, diag
   document.body.appendChild(root)
   const fakeEditor = createFakeEditor(root)
   const onSelectionContextRequest = vi.fn()
+  const onCopyResult = vi.fn()
 
   const lifecycle = createEditorSelectionLifecycle({
     currentScreen: ref(overrides.screen ?? 'editor'),
@@ -71,12 +72,13 @@ function createHarness(overrides: { editorReady?: boolean, screen?: string, diag
     androidInputDiagnosticsEnabled: ref(overrides.diagnostics ?? false),
     getEditor: () => fakeEditor,
     getEditorElement: () => root,
+    onCopyResult,
     describeEditorInputState: () => ({}),
     onSelectionContextRequest,
     logger,
   })
 
-  return { lifecycle, root, fakeEditor, onSelectionContextRequest }
+  return { lifecycle, root, fakeEditor, onSelectionContextRequest, onCopyResult }
 }
 
 function selectAllOf(root: HTMLElement) {
@@ -150,14 +152,24 @@ describe('selectionLifecycle', () => {
   })
 
   it('copies through execCommand on the web path and dismisses the action mode', async () => {
-    const { lifecycle, root } = createHarness()
+    const { lifecycle, root, onCopyResult } = createHarness()
     const range = selectAllOf(root)
 
     await lifecycle.runSelectionToolbarCommand('copy', range)
 
     expect(document.execCommand).toHaveBeenCalledWith('copy')
+    expect(onCopyResult).toHaveBeenCalledWith(true)
     expect(finishAndroidEditorSelectionActionMode).toHaveBeenCalledWith('selection-toolbar-copy')
     expect(document.getSelection()!.isCollapsed).toBe(true)
+  })
+
+  it('reports a denied native copy without clearing the selection', async () => {
+    vi.mocked(isAndroidSelectionControlAvailable).mockReturnValue(true)
+    vi.mocked(writeAndroidClipboardText).mockResolvedValueOnce(false)
+    const { lifecycle, root, onCopyResult } = createHarness()
+    await lifecycle.runSelectionToolbarCommand('copy', selectAllOf(root))
+    expect(onCopyResult).toHaveBeenCalledWith(false)
+    expect(document.getSelection()?.toString()).toBe('selected words here')
   })
 
   function selectImage() {

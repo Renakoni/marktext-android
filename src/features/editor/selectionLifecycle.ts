@@ -32,6 +32,7 @@ export interface EditorSelectionLifecycleOptions {
    * double-tap word select, insertion-caret menu).
    */
   onSelectionContextRequest?: () => void
+  onCopyResult?: (written: boolean) => void
   logger: SelectionLogger
 }
 
@@ -367,6 +368,9 @@ export function createEditorSelectionLifecycle(
         })
       }
       if (commandId === 'copy' || commandId === 'cut') {
+        const reportCopy = (written: boolean) => {
+          if (commandId === 'copy' && isCurrent()) options.onCopyResult?.(written)
+        }
         // Image selection lives in Muya, without a corresponding DOM text range.
         // Restoring the old caret first would clear the selected image.
         const { selection, clipboard } = activeEditor.editor
@@ -383,7 +387,9 @@ export function createEditorSelectionLifecycle(
           const written = isAndroidSelectionControlAvailable()
             ? await writeAndroidClipboardText(payload.text, token.attrs.src)
             : await copyTextToClipboard(payload.text)
-          if (written && isCurrent() && imageIsCurrent()) {
+          if (!isCurrent() || !imageIsCurrent()) return
+          reportCopy(written)
+          if (written) {
             if (commandId === 'cut') clipboard.cutSelectionToClipboardData(payload)
             else selection.clearImage()
           }
@@ -404,6 +410,7 @@ export function createEditorSelectionLifecycle(
           const payload = activeEditor.editor.clipboard.getClipboardData()
           const clipboardText = payload.text || fallbackSelectionText
           if (!clipboardText) {
+            reportCopy(false)
             options.logger.warn('selection clipboard payload empty, command skipped', {
               commandId,
               hadRestoreRange: Boolean(rangeBeforeCommand),
@@ -412,6 +419,7 @@ export function createEditorSelectionLifecycle(
           }
 
           const written = await writeAndroidClipboardText(clipboardText)
+          reportCopy(written)
           if (!written) {
             options.logger.warn('android clipboard write failed', { commandId })
             return
@@ -433,11 +441,14 @@ export function createEditorSelectionLifecycle(
           // Web path: execCommand routes through Muya's document-level copy/cut
           // handlers, which own Markdown serialization and history-safe deletion.
           const executed = document.execCommand(commandId)
-          if (!executed) {
+          if (executed) {
+            reportCopy(true)
+          } else {
             const selectionText = document.getSelection()?.toString() ?? ''
             const written
               = selectionText.length > 0 && (await writeAndroidClipboardText(selectionText))
             if (!isCurrent() || !rangeBeforeCommand || !liveSelectionMatchesRange(rangeBeforeCommand)) return
+            reportCopy(written)
             if (commandId === 'cut' && written) {
               activeEditor.editor.clipboard.cutHandler()
             }
