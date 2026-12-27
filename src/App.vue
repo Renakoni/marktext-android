@@ -350,11 +350,12 @@ watch(appearanceTextSettings, settings => {
 })
 
 // Runs synchronously during setup so the stored theme lands before first paint.
+watch(resolvedAppTheme, theme => applyAppTheme(theme), { immediate: true })
+
 watch(
-  resolvedAppTheme,
-  theme => {
-    applyAppTheme(theme)
-    void applySystemBarsForTheme(isDarkAppTheme(theme))
+  systemPrefersDark,
+  dark => {
+    void applySystemBarsForTheme(dark)
   },
   { immediate: true },
 )
