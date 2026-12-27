@@ -81,11 +81,8 @@ export function resolveMarkTextImageSource(
   return Capacitor.convertFileSrc(`${directory.fileUri.replace(/\/+$/, '')}/${encodeURIComponent(fileName)}`)
 }
 
-// Resolves a MarkText image source to a URI loadable outside the Capacitor
-// WebView (the native PDF print WebView reads plain file:// URIs; the
-// convertFileSrc form only resolves inside the app's own WebView). Android
-// content URIs are returned as-is. Returns null when the source cannot be
-// mapped.
+// Muya's export resolver accepts file and content URIs. PDF delivery maps
+// these back to managed sources before handing the HTML to the native printer.
 export function getMarkTextImageExportFileSource(
   source: string,
   directory: ImportedAndroidImageDirectory | null,

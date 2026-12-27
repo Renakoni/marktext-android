@@ -28,10 +28,11 @@ test('PDF export resolves only app image sources and keeps code examples literal
       unsafe: doc.querySelectorAll('[onload], a[href]').length,
     }
   })
+  const printImage = (source: string) => 'https://print.marktext.invalid/image/' + encodeURIComponent(source)
   expect(output.images).toEqual([
-    ['copied', 'file:///data/user/0/io.github.renakoni.marktextandroid/files/images/photo%201.png'],
-    ['linked', uri],
-    ['html', uri],
+    ['copied', printImage(local)],
+    ['linked', printImage(linked)],
+    ['html', printImage(linked)],
     ['other', null],
   ])
   expect(output.example).toBe(local)

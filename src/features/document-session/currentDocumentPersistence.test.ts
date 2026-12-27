@@ -1075,4 +1075,52 @@ describe('currentDocumentPersistence', () => {
     expect(exported).toBeNull()
     expect(options.capturePdfRenderer).not.toHaveBeenCalled()
   })
+
+  it('cancels a rendering PDF before it can open the native share sheet', async () => {
+    const { delivery, options, renderPdfExportHtml } = createPersistence({ documentState: dirtyAndroidDocumentState() })
+    renderPdfExportHtml.mockImplementationOnce(async () => {
+      delivery.cancelCurrentPdfExport()
+      return '<p>cancelled</p>'
+    })
+    expect(await delivery.exportCurrentDocumentPdf()).toMatchObject({ kind: 'cancelled' })
+    expect(options.exportAndroidMarkdownPdf).not.toHaveBeenCalled()
+    expect(options.exportingPdfDocument.value).toBe(false)
+    expect(options.deliveryStatus.value).toBe('PDF export cancelled')
+    expect(options.documentState.value.isDirty).toBe(true)
+  })
+
+  it('keeps printing the chosen revision while edits continue without leaving a stale busy message', async () => {
+    const { delivery, options, renderPdfExportHtml } = createPersistence({ documentState: dirtyAndroidDocumentState('first') })
+    renderPdfExportHtml.mockImplementationOnce(async ({ markdown }: { markdown: string }) => {
+      options.documentState.value = dirtyAndroidDocumentState('next')
+      return '<p>' + markdown + '</p>'
+    })
+    await delivery.exportCurrentDocumentPdf()
+    expect(options.exportAndroidMarkdownPdf.mock.calls[0]?.[0]).toBe('<p>first</p>')
+    expect(options.deliveryStatus.value).toBe('PDF share sheet opened')
+    expect(options.documentState.value.markdown).toBe('next')
+  })
+
+  it('ignores a late print failure after switching documents and starting a new export', async () => {
+    const { delivery, options } = createPersistence({ documentState: dirtyAndroidDocumentState() })
+    let fail!: () => void
+    options.exportAndroidMarkdownPdf.mockImplementationOnce((_html, _name, signal) =>
+      new Promise((_, reject) => {
+        fail = () => {
+          expect(signal.aborted).toBe(true)
+          reject(new Error('old adapter closed'))
+        }
+      }))
+    const old = delivery.exportCurrentDocumentPdf()
+    await vi.waitFor(() => expect(options.exportAndroidMarkdownPdf).toHaveBeenCalledOnce())
+    delivery.cancelCurrentPdfExport()
+    options.getSessionId.mockReturnValue(Symbol())
+    options.documentState.value = dirtyAndroidDocumentState('new file')
+    options.exportAndroidMarkdownPdf.mockResolvedValueOnce({ hasMissingImages: true })
+    await delivery.exportCurrentDocumentPdf()
+    fail()
+    expect(await old).toMatchObject({ kind: 'cancelled' })
+    expect(options.deliveryStatus.value).toBe('PDF created with missing images')
+    expect(options.exportingPdfDocument.value).toBe(false)
+  })
 })

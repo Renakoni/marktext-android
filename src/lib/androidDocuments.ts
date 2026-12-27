@@ -86,6 +86,7 @@ export interface AndroidPdfExportResult {
   displayName: string
   mimeType: string
   bytes: number
+  hasMissingImages?: boolean
 }
 
 export interface AndroidShareDocumentPayload {
@@ -158,7 +159,9 @@ interface AndroidDocumentsPlugin {
   exportMarkdownPdf(options: {
     html: string
     suggestedName: string
+    requestId: string
   }): Promise<AndroidPdfExportResult>
+  cancelMarkdownPdf(options: { requestId: string }): Promise<void>
   renameMarkdownDocument(options: {
     sourceUri: string
     newName: string
@@ -314,11 +317,25 @@ export async function shareAndroidMarkdownDocuments(
   )
 }
 
-export async function exportAndroidMarkdownPdf(html: string, suggestedName: string) {
+let pdfRequest = 0
+
+export async function exportAndroidMarkdownPdf(html: string, suggestedName: string, signal?: AbortSignal) {
   ensureAndroidDocumentsAvailable()
-  return normalizePdfExportResult(
-    await AndroidDocuments.exportMarkdownPdf({ html, suggestedName }),
-  )
+  if (signal?.aborted) throw new AndroidDocumentError('PDF_EXPORT_CANCELLED', 'PDF export cancelled')
+  const requestId = String(++pdfRequest)
+  const cancel = () => {
+    void AndroidDocuments.cancelMarkdownPdf({ requestId }).catch(() => {
+      // The export promise still owns the terminal result.
+    })
+  }
+  signal?.addEventListener('abort', cancel, { once: true })
+  try {
+    return normalizePdfExportResult(
+      await AndroidDocuments.exportMarkdownPdf({ html, suggestedName, requestId }),
+    )
+  } finally {
+    signal?.removeEventListener('abort', cancel)
+  }
 }
 
 export async function renameAndroidMarkdownDocument(sourceUri: string, newName: string) {
@@ -655,6 +672,7 @@ function normalizePdfExportResult(value: AndroidPdfExportResult): AndroidPdfExpo
     displayName: value.displayName,
     mimeType: value.mimeType,
     bytes: value.bytes,
+    ...(value.hasMissingImages && { hasMissingImages: true }),
   }
 }
 

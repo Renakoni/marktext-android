@@ -67,6 +67,8 @@ public class AndroidDocumentsPlugin extends Plugin {
     private String defaultMarkdownEncoding = "utf8";
     private boolean autoDetectMarkdownEncoding = true;
     private final CharsetSniffer markdownCharsetSniffer = new IcuCharsetSniffer();
+    private PdfExporter activePdf;
+    private String activePdfId;
 
     @Override
     public void load() {
@@ -266,20 +268,48 @@ public class AndroidDocumentsPlugin extends Plugin {
             return;
         }
 
-        final File pdfFile = outputFile;
-        activity.runOnUiThread(() ->
-            PdfExporter.export(activity, html, suggestedName, pdfFile, new PdfExporter.Callback() {
+        String requestId = call.getString("requestId", "");
+        Map<String, DocumentGrantPolicy.Entry> grants = imageGrantLedger();
+        activity.runOnUiThread(() -> {
+            if (activity.isFinishing() || activity.isDestroyed()) {
+                call.reject("PDF export cancelled", "PDF_EXPORT_CANCELLED");
+                return;
+            }
+            if (activePdf != null) activePdf.cancel();
+            activePdfId = requestId;
+            activePdf = new PdfExporter(activity, outputFile, grants, new PdfExporter.Callback() {
                 @Override
-                public void onSuccess() {
-                    shareExport(call, activity, pdfFile, "application/pdf", "Share PDF", "PDF_WRITE_FAILED");
+                public void onSuccess(boolean hasMissingImages) {
+                    activePdf = null;
+                    shareExport(call, activity, outputFile, "application/pdf", "Share PDF", "PDF_WRITE_FAILED", hasMissingImages);
                 }
 
                 @Override
                 public void onFailure(String code, String message) {
+                    activePdf = null;
                     call.reject(message, code);
                 }
-            })
-        );
+            });
+            activePdf.start(html);
+        });
+    }
+
+    @PluginMethod
+    public void cancelMarkdownPdf(PluginCall call) {
+        String requestId = call.getString("requestId", "");
+        Activity activity = getActivity();
+        if (activity != null) {
+            activity.runOnUiThread(() -> {
+                if (activePdf != null && requestId.equals(activePdfId)) activePdf.cancel();
+            });
+        }
+        call.resolve();
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        if (activePdf != null) activePdf.cancel();
+        super.handleOnDestroy();
     }
 
     private Map<String, DocumentGrantPolicy.Entry> imageGrantLedger() {
@@ -312,7 +342,7 @@ public class AndroidDocumentsPlugin extends Plugin {
 
         try {
             ImageShare image = ImageShare.prepare(getContext(), originalImageUri(call));
-            shareExport(call, activity, image.file, image.mimeType, "Share image", "SHARE_WRITE_FAILED");
+            shareExport(call, activity, image.file, image.mimeType, "Share image", "SHARE_WRITE_FAILED", false);
         } catch (IOException | RuntimeException ex) {
             call.reject("Could not share the original image", "SHARE_WRITE_FAILED");
         }
@@ -329,7 +359,7 @@ public class AndroidDocumentsPlugin extends Plugin {
         try {
             byte[] png = Base64.decode(call.getString("base64", ""), Base64.DEFAULT);
             File image = SharePreparation.writeSharePng(getContext(), png);
-            shareExport(call, activity, image, "image/png", "Share image", "SHARE_WRITE_FAILED");
+            shareExport(call, activity, image, "image/png", "Share image", "SHARE_WRITE_FAILED", false);
         } catch (IOException | IllegalArgumentException | SecurityException ex) {
             call.reject("Could not prepare the image for sharing", "SHARE_WRITE_FAILED", ex);
         }
@@ -341,7 +371,8 @@ public class AndroidDocumentsPlugin extends Plugin {
         File file,
         String mimeType,
         String title,
-        String failureCode
+        String failureCode,
+        boolean hasMissingImages
     ) {
         String displayName = file.getName();
         try {
@@ -358,6 +389,7 @@ public class AndroidDocumentsPlugin extends Plugin {
             result.put("displayName", displayName);
             result.put("mimeType", mimeType);
             result.put("bytes", file.length());
+            if (hasMissingImages) result.put("hasMissingImages", true);
             Log.i(
                 TAG,
                 "Opened Android share sheet for export: " +

@@ -13,93 +13,106 @@ import android.os.ParcelFileDescriptor;
  * the common WebView-to-PDF converters). Runs on whichever thread the adapter
  * expects — for WebView adapters that is the main thread.
  *
- * The caller owns the CancellationSignal: cancelling it aborts an in-flight
- * layout or write, and the cancelled callbacks below still close the adapter
- * lifecycle and report through the listener (the caller's completion guard
- * drops duplicate deliveries). Synchronous adapter failures are reported the
- * same way instead of escaping as uncaught exceptions.
+ * Every terminal path finishes the adapter once, even if a cancelled
+ * layout reports success later or a write never calls back.
  */
 public final class PdfPrintAdapterDriver {
 
     public interface Listener {
         void onSuccess();
+        void onCancelled();
         void onFailure(String message);
     }
 
-    private PdfPrintAdapterDriver() {}
+    private final PrintDocumentAdapter adapter;
+    private final Listener listener;
+    private final CancellationSignal signal = new CancellationSignal();
+    private boolean writing;
+    private boolean finished;
 
-    public static void print(
-        final PrintDocumentAdapter adapter,
-        PrintAttributes attributes,
-        final ParcelFileDescriptor destination,
-        final CancellationSignal cancellationSignal,
-        final Listener listener
-    ) {
+    public PdfPrintAdapterDriver(PrintDocumentAdapter adapter, Listener listener) {
+        this.adapter = adapter;
+        this.listener = listener;
+    }
+
+    public void print(PrintAttributes attributes, ParcelFileDescriptor destination) {
         try {
             adapter.onStart();
-            adapter.onLayout(
-                null,
-                attributes,
-                cancellationSignal,
-                new PrintDocumentAdapter.LayoutResultCallback() {
-                    @Override
-                    public void onLayoutFinished(PrintDocumentInfo info, boolean changed) {
-                        try {
-                            adapter.onWrite(
-                                new PageRange[] { PageRange.ALL_PAGES },
-                                destination,
-                                cancellationSignal,
-                                new PrintDocumentAdapter.WriteResultCallback() {
-                                    @Override
-                                    public void onWriteFinished(PageRange[] pages) {
-                                        finish(adapter);
-                                        listener.onSuccess();
-                                    }
+            adapter.onLayout(null, attributes, signal, new PrintDocumentAdapter.LayoutResultCallback() {
+                @Override
+                public void onLayoutFinished(PrintDocumentInfo info, boolean changed) {
+                    if (finished || writing) return;
+                    writing = true;
+                    write(destination);
+                }
 
-                                    @Override
-                                    public void onWriteFailed(CharSequence error) {
-                                        finish(adapter);
-                                        listener.onFailure(error == null ? "PDF write failed" : error.toString());
-                                    }
+                @Override
+                public void onLayoutFailed(CharSequence error) {
+                    if (!writing) fail(error == null ? "PDF layout failed" : error.toString());
+                }
 
-                                    @Override
-                                    public void onWriteCancelled() {
-                                        finish(adapter);
-                                        listener.onFailure("PDF write cancelled");
-                                    }
-                                }
-                            );
-                        } catch (RuntimeException ex) {
-                            finish(adapter);
-                            listener.onFailure("PDF write could not start: " + ex);
-                        }
-                    }
-
-                    @Override
-                    public void onLayoutFailed(CharSequence error) {
-                        finish(adapter);
-                        listener.onFailure(error == null ? "PDF layout failed" : error.toString());
-                    }
-
-                    @Override
-                    public void onLayoutCancelled() {
-                        finish(adapter);
-                        listener.onFailure("PDF layout cancelled");
-                    }
-                },
-                new Bundle()
-            );
+                @Override
+                public void onLayoutCancelled() {
+                    if (!writing && finish()) listener.onCancelled();
+                }
+            }, new Bundle());
         } catch (RuntimeException ex) {
-            finish(adapter);
-            listener.onFailure("PDF print could not start: " + ex);
+            fail("PDF print could not start: " + ex);
         }
     }
 
-    private static void finish(PrintDocumentAdapter adapter) {
+    private void write(ParcelFileDescriptor destination) {
+        try {
+            adapter.onWrite(new PageRange[] { PageRange.ALL_PAGES }, destination, signal,
+                new PrintDocumentAdapter.WriteResultCallback() {
+                    @Override
+                    public void onWriteFinished(PageRange[] pages) {
+                        if (finish()) listener.onSuccess();
+                    }
+
+                    @Override
+                    public void onWriteFailed(CharSequence error) {
+                        fail(error == null ? "PDF write failed" : error.toString());
+                    }
+
+                    @Override
+                    public void onWriteCancelled() {
+                        if (finish()) listener.onCancelled();
+                    }
+                });
+        } catch (RuntimeException ex) {
+            fail("PDF write could not start: " + ex);
+        }
+    }
+
+    public void cancel() {
+        if (finish(true)) listener.onCancelled();
+    }
+
+    private void fail(String message) {
+        if (finish()) listener.onFailure(message);
+    }
+
+    private boolean finish() {
+        return finish(false);
+    }
+
+    private boolean finish(boolean cancel) {
+        if (finished) return false;
+        finished = true;
+        // Some adapters synchronously deliver a late result from cancel().
+        if (cancel) {
+            try {
+                signal.cancel();
+            } catch (RuntimeException ignored) {
+                // Still close the adapter and release the caller's resources.
+            }
+        }
         try {
             adapter.onFinish();
         } catch (RuntimeException ignored) {
             // The adapter may already be torn down with its WebView.
         }
+        return true;
     }
 }

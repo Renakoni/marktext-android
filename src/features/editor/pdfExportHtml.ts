@@ -50,7 +50,20 @@ pre.front-matter {
     overflow: visible;
   }
 
-  pre, blockquote, table, img {
+  .markdown-body table {
+    display: table;
+    width: 100%;
+    table-layout: fixed;
+    overflow-wrap: anywhere;
+  }
+
+  .markdown-body img, .markdown-body svg {
+    max-width: 100%;
+    max-height: 255mm;
+    object-fit: contain;
+  }
+
+  pre, blockquote, tr, img {
     break-inside: avoid;
   }
 }
@@ -74,8 +87,7 @@ export function capturePdfRenderer(editor: MuyaEditor | null) {
 // Builds the self-contained export document the native PDF printer renders:
 // Muya's desktop export pipeline (inlined GitHub styles, KaTeX with embedded
 // fonts, Prism highlighting, diagrams pre-rendered to SVG in this WebView)
-// plus the print CSS above. Images resolve to file or content URIs the
-// offscreen native WebView can load directly.
+// plus the print CSS above. Only the native print client can open managed images.
 export async function renderMarkdownToPdfExportHtml({
   markdown,
   title,
@@ -85,10 +97,29 @@ export async function renderMarkdownToPdfExportHtml({
   await ensureAndroidImageResolver()
   const imageDirectory = getImportedAndroidImageDirectory()
   const { MarkdownToHtml } = await import('@muyajs/core')
-  return new MarkdownToHtml(markdown, muya ?? undefined).generate({
+  const sources = new Map<string, string>()
+  const html = await new MarkdownToHtml(markdown, muya ?? undefined).generate({
     title,
-    resolveImageSource: source => getMarkTextImageExportFileSource(source, imageDirectory),
+    resolveImageSource: source => {
+      const resolved = getMarkTextImageExportFileSource(source, imageDirectory)
+      if (resolved) sources.set(resolved, source)
+      return resolved
+    },
     extraCSS: PDF_EXPORT_PRINT_CSS,
     dir: textDirection === 'rtl' ? 'rtl' : undefined,
+  })
+  if (!sources.size) return html
+
+  // Keep the original source identity for the native grant check. Rewriting
+  // only resolved img attributes in an inert body leaves links, examples,
+  // diagrams and the inlined font styles alone.
+  return html.replace(/<body>([\s\S]*)<\/body>/, (_, body: string) => {
+    const template = document.createElement('template')
+    template.innerHTML = body
+    for (const image of template.content.querySelectorAll('img[src]')) {
+      const source = sources.get(image.getAttribute('src')!)
+      if (source) image.setAttribute('src', 'https://print.marktext.invalid/image/' + encodeURIComponent(source))
+    }
+    return `<body>${template.innerHTML}</body>`
   })
 }
