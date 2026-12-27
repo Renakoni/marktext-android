@@ -8,6 +8,11 @@ name: Android Connected Tests
 
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      api-level:
+        type: number
+        required: true
   pull_request:
     types: [opened, synchronize, reopened]
     paths:
@@ -21,7 +26,7 @@ on:
       - ".github/workflows/android-connected.yml"
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.api-level || 35 }}
   cancel-in-progress: true
 
 jobs:
@@ -57,10 +62,13 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # Old stock WebViews can only render the static update page.
       - name: Run instrumentation smoke
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          TEST_FILTER: ${{ (inputs.api-level || 35) < 35 && '-Pandroid.testInstrumentationRunnerArguments.class=io.github.renakoni.marktextandroid.AndroidHostInstrumentationTest' || '' }}
         with:
-          api-level: 35
+          api-level: ${{ inputs.api-level || 35 }}
           # google_apis carries a System WebView, which the PDF export test
           # needs; the bare "default" target does not ship one.
           target: google_apis
@@ -74,13 +82,13 @@ jobs:
             # builds the androidTest variant of capacitor-cordova-android-plugins,
             # whose kotlin-stdlib graph has a duplicate-classes conflict we do
             # not need to touch — only app carries our instrumentation tests.
-            ./android/gradlew -p android :app:connectedDebugAndroidTest --no-daemon
+            ./android/gradlew -p android :app:connectedDebugAndroidTest --no-daemon $TEST_FILTER
 
       - name: Upload test report
         if: ${{ always() }}
         uses: actions/upload-artifact@v7
         with:
-          name: instrumentation-test-report
+          name: ${{ inputs.api-level && format('host-api-{0}', inputs.api-level) || 'instrumentation-test-report' }}
           path: android/app/build/reports/androidTests/connected/
           retention-days: 14
           if-no-files-found: warn
