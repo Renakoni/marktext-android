@@ -1,4 +1,4 @@
-import { ref, type Ref } from 'vue'
+import { ref, shallowRef, type Ref } from 'vue'
 import type { MuyaEditor } from './editorRuntime'
 
 interface DocumentOutlineLogger {
@@ -203,7 +203,8 @@ export function createDocumentOutline({
   logger,
 }: CreateDocumentOutlineOptions): DocumentOutline {
   const outlineOpen = ref(false)
-  const outlineItems = ref<OutlineItem[]>([])
+  // The modal owns a snapshot. Only disclosure changes replace its rows.
+  const outlineItems = shallowRef<OutlineItem[]>([])
 
   let tocSnapshot: MuyaTocItem[] = []
   let owner: MuyaEditor | null = null
@@ -246,6 +247,9 @@ export function createDocumentOutline({
         return
       }
 
+      // Commit any queued change before pairing indices with this revision.
+      liveEditor.flush()
+      if (generation !== openGeneration || liveEditor !== getEditor()) return
       owner = liveEditor
       revision = liveEditor.editor.jsonState.revision
       tocSnapshot = liveEditor.getTOC()
@@ -265,11 +269,11 @@ export function createDocumentOutline({
   }
 
   function setCollapsed(slug: string | null, collapsed: boolean) {
-    for (const item of outlineItems.value) {
-      if (item.collapsed !== undefined && (slug === null || item.slug === slug)) {
-        item.collapsed = collapsed
-      }
-    }
+    outlineItems.value = outlineItems.value.map(item =>
+      item.collapsed !== undefined && (slug === null || item.slug === slug)
+        ? { ...item, collapsed }
+        : item,
+    )
   }
 
   function closeOutline() {
@@ -296,7 +300,8 @@ export function createDocumentOutline({
     }
 
     const editor = getEditor()
-    if (!editor || editor !== owner || editor.editor.jsonState.revision !== revision) {
+    if (editor && editor === owner) editor.flush()
+    if (!editor || editor !== owner || editor !== getEditor() || editor.editor.jsonState.revision !== revision) {
       closeOutline()
       return
     }

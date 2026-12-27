@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { visibleOutlineItems, type OutlineItem } from '../documentOutline'
 import { useI18n } from '../../../lib/i18n'
 import { useModalFocus } from '../../../lib/modalFocus'
@@ -21,6 +21,33 @@ const canCollapse = computed(() => rows.value.some(row => row.collapsed === fals
 
 const panel = ref<HTMLElement | null>(null)
 const list = ref<HTMLElement | null>(null)
+
+// Headings can wrap across several lines. Keep their native heights and
+// tab order, with direct access to every range even on a very long outline.
+const pageSize = 100
+const pageCount = computed(() => Math.ceil(rows.value.length / pageSize))
+const page = ref(Math.floor(Math.max(0, rows.value.findIndex(item => item.current)) / pageSize))
+const offset = computed(() => page.value * pageSize)
+const pageRows = computed(() => rows.value.slice(offset.value, offset.value + pageSize))
+
+function rangeLabel(index: number) {
+  return `${index * pageSize + 1}–${Math.min((index + 1) * pageSize, rows.value.length)}`
+}
+
+watch(pageCount, count => {
+  page.value = Math.max(0, Math.min(page.value, count - 1))
+})
+
+async function goToPage(index: number, focus?: 'first' | 'last') {
+  page.value = index
+  await nextTick()
+  if (!list.value) return
+  list.value.scrollTop = focus === 'last' ? list.value.scrollHeight : 0
+  if (focus) {
+    const buttons = list.value.querySelectorAll<HTMLElement>('.outline-row')
+    buttons[focus === 'first' ? 0 : buttons.length - 1]?.focus()
+  }
+}
 
 onMounted(() => {
   const row = list.value?.querySelector<HTMLElement>('[aria-current="location"]')
@@ -60,6 +87,18 @@ const { onModalKeydown } = useModalFocus({
         <div class="editor-action-grabber" aria-hidden="true" />
         <div class="outline-header-row">
           <h2 class="editor-action-title outline-title">{{ t('editor.outline.title') }}</h2>
+          <select
+            v-if="pageCount > 1"
+            class="outline-pages"
+            data-testid="outline-pages"
+            :aria-label="t('editor.outline.title')"
+            :value="page"
+            @change="goToPage(($event.target as HTMLSelectElement).selectedIndex)"
+          >
+            <option v-for="n in pageCount" :key="n" :value="n - 1">
+              {{ rangeLabel(n - 1) }} / {{ rows.length }}
+            </option>
+          </select>
           <button
             v-if="hasSections"
             class="icon-button"
@@ -90,11 +129,25 @@ const { onModalKeydown } = useModalFocus({
         {{ t('editor.outline.empty') }}
       </p>
 
-      <ul v-else ref="list" class="outline-list" data-testid="outline-list">
+      <ul
+        v-else
+        ref="list"
+        class="outline-list"
+        data-testid="outline-list"
+        @keydown.home.prevent="goToPage(0, 'first')"
+        @keydown.end.prevent="goToPage(pageCount - 1, 'last')"
+      >
+        <li v-if="page > 0" role="none">
+          <button class="outline-range" type="button" data-testid="outline-previous" @click="goToPage(page - 1, 'last')">
+            ↑ {{ rangeLabel(page - 1) }}
+          </button>
+        </li>
         <li
-          v-for="item in rows"
+          v-for="(item, index) in pageRows"
           :key="item.slug"
           class="outline-entry"
+          :aria-posinset="offset + index + 1"
+          :aria-setsize="rows.length"
           :style="{ '--outline-indent': item.indent }"
         >
           <button
@@ -127,7 +180,29 @@ const { onModalKeydown } = useModalFocus({
             </span>
           </button>
         </li>
+        <li v-if="page + 1 < pageCount" role="none">
+          <button class="outline-range" type="button" data-testid="outline-next" @click="goToPage(page + 1, 'first')">
+            ↓ {{ rangeLabel(page + 1) }}
+          </button>
+        </li>
       </ul>
     </div>
   </section>
 </template>
+
+<style scoped>
+.outline-pages,
+.outline-range {
+  min-height: 44px;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-strong);
+  font: inherit;
+  font-size: 14px;
+}
+
+.outline-range {
+  width: 100%;
+}
+</style>

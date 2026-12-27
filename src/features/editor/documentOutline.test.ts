@@ -199,7 +199,7 @@ function createFakeEditor({ toc = [], headingsHtml = '' }: FakeEditorOptions = {
   const ensureMountedThrough = vi.fn()
 
   const editor = { jsonState: { revision: 0 }, selection: { focusBlock: null } }
-  return { domNode, getTOC, ensureMountedThrough, editor } as unknown as MuyaEditor & {
+  return { domNode, getTOC, ensureMountedThrough, editor, flush: vi.fn() } as unknown as MuyaEditor & {
     domNode: HTMLElement
     getTOC: typeof getTOC
     ensureMountedThrough: typeof ensureMountedThrough
@@ -296,6 +296,22 @@ describe('createDocumentOutline', () => {
     expect(editor.ensureMountedThrough).toHaveBeenCalledWith(2)
     expect(scrollToHeading).toHaveBeenCalledTimes(1)
     expect((scrollToHeading.mock.calls[0][0] as Element).tagName).toBe('H2')
+  })
+
+  it('flushes the opening edit and refuses a queued structural edit before navigation', async () => {
+    const { documentOutline, editor, scrollToHeading } = createOutlineHarness({
+      toc: TOC_FIXTURE,
+      headingsHtml: HEADINGS_FIXTURE,
+    })
+    vi.mocked(editor.flush).mockImplementation(() => {
+      Object.assign(editor.editor.jsonState, { revision: editor.editor.jsonState.revision + 1 })
+    })
+    await documentOutline.openOutline()
+    expect(editor.flush).toHaveBeenCalledBefore(vi.mocked(editor.getTOC))
+    documentOutline.selectHeading('beta')
+    expect(editor.ensureMountedThrough).not.toHaveBeenCalled()
+    expect(scrollToHeading).not.toHaveBeenCalled()
+    expect(documentOutline.outlineOpen.value).toBe(false)
   })
 
   it('fails safe when the target heading is stale: closes without scrolling', async () => {
