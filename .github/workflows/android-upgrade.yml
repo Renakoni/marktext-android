@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/android-upgrade.yml"
       - "scripts/check-android-upgrade.mjs"
+      - "android/app/src/androidTest/**/WebViewUpgradeInstrumentationTest.java"
       - "android/app/build.gradle"
       - "android/variables.gradle"
       - "android/app/src/main/AndroidManifest.xml"
@@ -44,7 +45,7 @@ jobs:
           # Until the next release bump, exercise a strictly increasing code in this CI checkout.
           sed -i 's/^        versionCode 3$/        versionCode 4/' android/app/build.gradle
           chmod +x android/gradlew
-          ./android/gradlew -p android :app:assembleDebug --no-daemon
+          ./android/gradlew -p android :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
 
       - name: Check out v0.2.1
         uses: actions/checkout@v7
@@ -70,6 +71,7 @@ jobs:
           name: upgrade-apks
           path: |
             android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             refs/previous/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 1

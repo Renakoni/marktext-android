@@ -1,6 +1,7 @@
 // Destructive process tests are confined to an empty, disposable CI emulator.
 /* global localStorage */
 import assert from 'node:assert/strict'
+import { Buffer } from 'node:buffer'
 import { execFileSync } from 'node:child_process'
 import console from 'node:console'
 import { createHash } from 'node:crypto'
@@ -11,6 +12,7 @@ import { _android as android } from '@playwright/test'
 const pkg = 'io.github.renakoni.marktextandroid.debug'
 const apk = 'android/app/build/outputs/apk/debug/app-debug.apk'
 const previous = 'refs/previous/' + apk
+const instrumentation = 'android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk'
 const prefix = 'marktext-for-android:'
 const draftsKey = prefix + 'drafts'
 const savedAt = '2026-06-20T12:00:00.000Z'
@@ -47,16 +49,12 @@ function run(command, ...args) {
   return execFileSync(command, args, { encoding: 'utf8', stdio: 'pipe', timeout: 90000 }).trim()
 }
 
-async function verifyHome(page, oldEngine = false) {
+async function verifyHome(page) {
   const phase = stage
   stage = phase + ' / visible and hidden documents'
-  if (oldEngine) {
-    await page.getByText('Requires a WebView based on Chrome 111 or newer.').waitFor()
-  } else {
-    await page.getByRole('button', { name: /Route notes/ }).first().waitFor()
-    await page.getByRole('button', { name: /山路/ }).first().waitFor()
-    assert.equal(await page.getByRole('button', { name: /Recovery/ }).count(), 0)
-  }
+  await page.getByRole('button', { name: /Route notes/ }).first().waitFor()
+  await page.getByRole('button', { name: /山路/ }).first().waitFor()
+  assert.equal(await page.getByRole('button', { name: /Recovery/ }).count(), 0)
   for (const [key, value] of Object.entries(metadata)) {
     stage = phase + ' / ' + key
     const actual = await page.evaluate(key => localStorage.getItem(key), prefix + key)
@@ -116,11 +114,39 @@ async function testUpgrade() {
     'font scale', shell('settings', 'get', 'system', 'font_scale'),
     'IME', shell('settings', 'get', 'secure', 'default_input_method').split('/')[0])
   const api = Number(shell('getprop', 'ro.build.version.sdk'))
+  const fixtures = { ...metadata, drafts: JSON.stringify(originals) }
+  stage = 'install v0.2.1'
+  adb('install', previous)
+  if (api < 35) {
+    stage = 'install WebView test runner'
+    assert.equal(run('apkanalyzer', 'manifest', 'application-id', instrumentation), pkg + '.test')
+    adb('install', '-t', instrumentation)
+    const payload = Buffer.from(JSON.stringify(fixtures)).toString('base64')
+    function checkStorage(phase) {
+      stage = phase + ' factory WebView storage'
+      const result = shell('am', 'instrument', '-w',
+        '-e', 'class', 'io.github.renakoni.marktextandroid.WebViewUpgradeInstrumentationTest',
+        '-e', 'upgradeFixture', payload, '-e', 'phase', phase,
+        pkg + '.test/androidx.test.runner.AndroidJUnitRunner')
+      const version = result.match(/WebView Chromium (\d+)/)
+      assert.ok(version)
+      console.log('API', api, phase, 'WebView Chromium', version[1])
+      assert.ok(result.includes('OK (1 test)'))
+      return Number(version[1])
+    }
+    const chrome = checkStorage('seed')
+    if (chrome < 111) {
+      stage = 'replace APK on factory WebView'
+      adb('install', '-r', apk)
+      assert.equal(checkStorage('verify'), chrome)
+      console.log('Both static update pages retained', originals.length, 'drafts and metadata. Editor requires a newer WebView.')
+      return
+    }
+  }
 
   const devices = await android.devices({ omitDriverInstall: true })
   try {
     const device = devices.find(d => d.serial() === serial)
-    let oldEngine
     async function launch() {
       shell('am', 'start', '-W', '-n', pkg + '/io.github.renakoni.marktextandroid.MainActivity')
       const view = await device.webView({ pkg, timeout: 30000 })
@@ -128,18 +154,10 @@ async function testUpgrade() {
       page.setDefaultTimeout(30000)
       const ua = await page.evaluate('navigator.userAgent')
       const version = ua.match(/Chrome\/([\d.]+)/)[1]
-      const unsupported = parseInt(version, 10) < 111
-      if (oldEngine === undefined) {
-        console.log('API', api, 'WebView Chromium', version)
-        oldEngine = unsupported
-      }
-      assert.equal(unsupported, oldEngine)
-      if (oldEngine) {
-        assert.ok(api < 35)
-        await page.waitForURL('https://localhost/webview-error.html')
-      } else {
-        await page.getByTestId('new-document-button').waitFor()
-      }
+      console.log('API', api, 'WebView Chromium', version)
+      assert.ok(parseInt(version, 10) >= 111)
+      await page.getByTestId('new-document-button').waitFor()
+      assert.equal(await page.evaluate('location.origin'), 'https://localhost')
       return page
     }
     async function stop() {
@@ -149,27 +167,22 @@ async function testUpgrade() {
       await closed
     }
 
-    stage = 'install and seed v0.2.1'
-    adb('install', previous)
+    stage = 'seed v0.2.1'
     const old = await launch()
     await old.evaluate(({ prefix, fixtures }) => {
       for (const [key, value] of Object.entries(fixtures)) localStorage.setItem(prefix + key, value)
-    }, { prefix, fixtures: { ...metadata, drafts: JSON.stringify(originals) } })
+    }, { prefix, fixtures })
     await old.reload()
-    await verifyHome(old, oldEngine)
+    await verifyHome(old)
     assert.deepEqual(JSON.parse(await readDraftsKey(old)), originals)
     await stop()
 
     stage = 'replace APK and verify all old records'
     adb('install', '-r', apk)
     const upgraded = await launch()
-    await verifyHome(upgraded, oldEngine)
+    await verifyHome(upgraded)
     assert.deepEqual(await readActiveDrafts(upgraded), originals)
     console.log('In-place upgrade preserved', originals.length, 'drafts and metadata')
-    if (oldEngine) {
-      console.log('Both static update pages retained the original storage. Editor requires a newer WebView.')
-      return
-    }
 
     stage = 'ordinary save without quota pressure'
     await upgraded.getByRole('button', { name: /Route notes/ }).first().click()
