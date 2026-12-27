@@ -6,6 +6,7 @@ import static org.junit.Assert.assertTrue;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.zip.ZipFile;
 import org.junit.Rule;
@@ -20,10 +21,10 @@ public class NativeLoggerPluginTest {
     public void sameDayUpgradeExportsOnlyCurrentDiagnostics() throws IOException {
         File logs = temporaryFolder.newFolder("logs");
         File legacy = new File(logs, "marktext-android-2026-06-20.log");
-        Files.writeString(legacy.toPath(), "content://test/previous");
-        Files.writeString(new File(logs, "marktext-android-v3-private.log").toPath(), "unrelated");
+        Files.write(legacy.toPath(), "content://test/previous".getBytes(StandardCharsets.UTF_8));
+        Files.write(new File(logs, "marktext-android-v3-private.log").toPath(), "unrelated".getBytes(StandardCharsets.UTF_8));
         String current = "marktext-android-v3-2026-06-20.log";
-        Files.writeString(new File(logs, current).toPath(), "draft save failed");
+        Files.write(new File(logs, current).toPath(), "draft save failed".getBytes(StandardCharsets.UTF_8));
 
         File archive = temporaryFolder.newFile("diagnostics.zip");
         assertEquals(3, NativeLoggerPlugin.writeLogZip(archive, logs, "androidApi=35", "{}"));
