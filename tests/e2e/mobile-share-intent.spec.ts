@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { getDocumentStorage, getDraftStorage } from './helpers/drafts'
 import { installAndroidAppMock, longPress, type MockCapacitorWindow } from './helpers/androidAppMock'
 import { expectEditorReady } from './helpers/editor'
 
@@ -27,10 +28,7 @@ test('imports shared Android text as a local draft on app launch', async ({ page
   await expect(page.getByTestId('editor-host')).toContainText('Shared From QQ')
   await expect(page.getByText('Imported shared text as a local draft.')).toBeVisible()
 
-  const storage = await page.evaluate(() => ({
-    drafts: localStorage.getItem('marktext-for-android:drafts') ?? '',
-    recentDocuments: localStorage.getItem('marktext-for-android:recent-documents') ?? '',
-  }))
+  const storage = await getDocumentStorage(page)
   expect(storage.drafts).toContain('received as plain text')
   expect(storage.recentDocuments).not.toContain('Shared From QQ')
 })
@@ -58,10 +56,7 @@ test('imports a shared Markdown file without durable access as a local draft', a
   await expect(page.getByTestId('editor-host')).toContainText('Shared Stream')
   await expect(page.getByText('Imported this file as a local draft.')).toBeVisible()
 
-  const storage = await page.evaluate(() => ({
-    drafts: localStorage.getItem('marktext-for-android:drafts') ?? '',
-    recentDocuments: localStorage.getItem('marktext-for-android:recent-documents') ?? '',
-  }))
+  const storage = await getDocumentStorage(page)
   expect(storage.drafts).toContain('Shared Stream.md')
   expect(storage.drafts).toContain('received as a content URI')
   expect(storage.recentDocuments).not.toContain('content://test/share-stream')
@@ -85,7 +80,7 @@ test('shares the current draft as a Markdown file through Android', async ({ pag
   await page.keyboard.type('send to QQ or another Android target')
   await expect(page.getByTestId('editor-host')).toContainText('send to QQ')
   await expect
-    .poll(async () => page.evaluate(() => localStorage.getItem('marktext-for-android:drafts') ?? ''))
+    .poll(() => getDraftStorage(page))
     .toContain('Share Out Note')
 
   await page.getByTestId('editor-menu-button').click()
@@ -187,7 +182,7 @@ test('preserves an active local draft before opening a warm Android share', asyn
   await page.keyboard.type('preserve this draft')
   await expect(page.getByTestId('editor-host')).toContainText('preserve this draft')
   await expect
-    .poll(async () => page.evaluate(() => localStorage.getItem('marktext-for-android:drafts') ?? ''))
+    .poll(() => getDraftStorage(page))
     .toContain('Draft Before Share')
 
   await page.evaluate(() => {
@@ -208,7 +203,7 @@ test('preserves an active local draft before opening a warm Android share', asyn
   })
 
   await expect(page.getByTestId('editor-host')).toContainText('Warm Share')
-  const drafts = await page.evaluate(() => localStorage.getItem('marktext-for-android:drafts') ?? '')
+  const drafts = await getDraftStorage(page)
   expect(drafts).toContain('Draft Before Share')
   expect(drafts).toContain('Warm Share')
 })

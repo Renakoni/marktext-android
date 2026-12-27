@@ -12,9 +12,12 @@ export const de = {
   'home.earlier': 'Älter',
   'home.emptyTitle': 'Keine zuletzt verwendeten Markdown-Dateien',
   'home.emptyBody': 'Lege einen lokalen Entwurf an oder öffne eine Markdown-Datei von deinem Gerät.',
+  'home.hiddenTitle': 'Durch Dokumenteinstellungen ausgeblendet',
+  'home.hiddenBody': 'Aktiviere Entwürfe unter Einstellungen → Dokumente, um sie hier zu sehen.',
   'home.showAllDocuments': '{count} weitere anzeigen',
   'home.documentsRevealed': '{count} weitere Dokumente werden angezeigt',
   'home.source.localDraft': 'Lokaler Entwurf',
+  'home.source.recoveryCopy': 'Lokale Wiederherstellungskopie',
   'home.source.markdownDocument': 'Markdown-Dokument',
   'home.wordCount.one': '{count} Wort',
   'home.wordCount.other': '{count} Wörter',
@@ -26,16 +29,15 @@ export const de = {
   'home.selection.pin': 'Anheften',
   'home.selection.unpin': 'Lösen',
   'home.selection.delete': 'Löschen',
+  'home.selection.remove': 'Aus „Zuletzt verwendet“ entfernen',
   'home.selection.menu': 'Weitere Aktionen',
   'home.selection.share': 'Teilen',
   'home.selection.rename': 'Umbenennen',
   'home.delete.title.one': 'Dieses Dokument löschen?',
   'home.delete.title.other': '{count} Dokumente löschen?',
   'home.delete.drafts': 'Lokale Entwürfe werden endgültig gelöscht.',
-  'home.delete.androidDocuments':
-    'Nur aus dieser Liste entfernt. Die Dateien auf deinem Gerät bleiben erhalten.',
-  'home.delete.mixed':
-    'Lokale Entwürfe werden endgültig gelöscht. Dateien auf deinem Gerät werden nur aus dieser Liste entfernt.',
+  'home.delete.androidDocuments': 'Originaldateien auf dem Gerät oder in der Cloud bleiben erhalten.',
+  'home.delete.mixed': 'Entwürfe löschen und Einträge entfernen',
   'home.delete.confirm': 'Löschen',
   'home.rename.title': 'Umbenennen',
   'home.rename.label': 'Name',
@@ -134,6 +136,12 @@ export const de = {
   'editor.viewer.zoomIn': 'Vergrößern',
   'editor.viewer.zoomOut': 'Verkleinern',
   'editor.viewer.fit': 'An Bildschirm anpassen',
+  'editor.viewer.sharePng': 'Als PNG teilen',
+  'editor.viewer.shareOriginal': 'Original teilen',
+  'editor.viewer.imported': 'Importierte Kopie',
+  'editor.viewer.linked': 'Verknüpftes Bild',
+  'editor.viewer.metadata': 'Kann Standortdaten enthalten',
+  'editor.viewer.originalFailed': 'Das Original konnte nicht geteilt werden. Versuche es als PNG oder wähle das Bild erneut aus.',
   'editor.viewer.shareFailed': 'Dieses Bild konnte nicht geteilt werden',
   'editor.viewer.failed': 'Bild kann nicht angezeigt werden',
   'editor.actions.readingMode': 'Lesemodus',
@@ -277,6 +285,22 @@ export const de = {
   'android.message.renameUnsupported':
     'Der Speicherort dieser Datei unterstützt kein Umbenennen.',
   'android.message.renameFailed': 'Diese Markdown-Datei konnte nicht umbenannt werden.',
+  'cloud.message.signIn':
+    'Melde dich erneut bei deinem Cloud-Konto an. Speichere bei ungesicherten Änderungen zuerst eine Kopie.',
+  'cloud.message.accountChanged':
+    'Das Cloud-Konto hat sich geändert. Speichere eine Kopie oder öffne die Datei erneut mit dem ursprünglichen Konto.',
+  'cloud.message.permission':
+    'Du hast keinen Zugriff mehr auf diese Datei. Prüfe die Berechtigungen oder speichere eine Kopie an einem anderen Ort.',
+  'cloud.message.conflict':
+    'Das Dokument wurde in der Cloud geändert. Speichere eine Kopie, bevor du die aktuelle Version erneut öffnest.',
+  'cloud.message.versionMissing':
+    'Die Cloud-Version ließ sich nicht prüfen. Speichere eine Kopie, bevor du das Dokument erneut öffnest.',
+  'cloud.message.notFound':
+    'Das Dokument wurde verschoben oder gelöscht. Suche es in der Cloud oder stelle es dort wieder her.',
+  'cloud.message.network':
+    'Der Cloud-Speicher ist nicht erreichbar. Prüfe die Verbindung und versuche es erneut.',
+  'cloud.message.nameExists':
+    'Ein Dokument mit diesem Namen ist bereits vorhanden. Wähle einen anderen Namen.',
   'android.message.readFailed': 'Diese Markdown-Datei konnte nicht gelesen werden.',
   'android.message.readOnly': 'Diese Datei ist schreibgeschützt.',
   'android.message.saveFailed': 'Diese Markdown-Datei konnte nicht gespeichert werden.',
@@ -690,6 +714,8 @@ export const de = {
   'cloudBrowser.completing': 'Anmeldung wird abgeschlossen …',
   'cloudBrowser.saveHere': 'Hier speichern',
   'saveAs.title': 'Speichern unter',
+  'saveAs.thisPhone': 'Ordner und Dateinamen wählen',
+  'saveAs.cloudSignIn': 'Zum Speichern anmelden',
   'saveAs.nameTitle': 'Dokumentname',
   'saveAs.nameConfirm': 'Speichern',
   'saveAs.cancel': 'Abbrechen',
@@ -700,5 +726,6 @@ export const de = {
   'cloudBrowser.disconnect': 'Abmelden',
   'cloudBrowser.loading': 'Wird geladen …',
   'cloudBrowser.empty': 'Keine Markdown-Dokumente hier',
+  'cloudBrowser.emptySave': 'Keine Unterordner. Du kannst hier speichern.',
   'cloudBrowser.retry': 'Erneut versuchen',
 } satisfies Record<I18nKey, string>

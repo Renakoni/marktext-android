@@ -12,9 +12,12 @@ export const fr = {
   'home.earlier': 'Plus anciens',
   'home.emptyTitle': 'Aucun fichier Markdown récent',
   'home.emptyBody': 'Créez un brouillon local ou ouvrez un fichier Markdown depuis cet appareil.',
+  'home.hiddenTitle': 'Masqués par les réglages des documents',
+  'home.hiddenBody': 'Activez les brouillons dans Réglages → Documents pour les voir ici.',
   'home.showAllDocuments': 'Afficher {count} de plus',
   'home.documentsRevealed': '{count} documents supplémentaires affichés',
   'home.source.localDraft': 'Brouillon local',
+  'home.source.recoveryCopy': 'Copie de récupération locale',
   'home.source.markdownDocument': 'Document Markdown',
   'home.wordCount.one': '{count} mot',
   'home.wordCount.other': '{count} mots',
@@ -26,16 +29,15 @@ export const fr = {
   'home.selection.pin': 'Épingler',
   'home.selection.unpin': 'Désépingler',
   'home.selection.delete': 'Supprimer',
+  'home.selection.remove': 'Retirer des fichiers récents',
   'home.selection.menu': 'Plus d’actions',
   'home.selection.share': 'Partager',
   'home.selection.rename': 'Renommer',
   'home.delete.title.one': 'Supprimer ce document ?',
   'home.delete.title.other': 'Supprimer {count} documents ?',
   'home.delete.drafts': 'Les brouillons locaux sont supprimés définitivement.',
-  'home.delete.androidDocuments':
-    'Retirés de cette liste uniquement. Vos fichiers sur l’appareil sont conservés.',
-  'home.delete.mixed':
-    'Les brouillons locaux sont supprimés définitivement. Les fichiers de l’appareil sont retirés de cette liste uniquement.',
+  'home.delete.androidDocuments': 'Les fichiers d’origine restent sur votre appareil ou dans le cloud.',
+  'home.delete.mixed': 'Supprimer les brouillons et retirer des récents',
   'home.delete.confirm': 'Supprimer',
   'home.rename.title': 'Renommer',
   'home.rename.label': 'Nom',
@@ -133,6 +135,12 @@ export const fr = {
   'editor.viewer.zoomIn': 'Agrandir',
   'editor.viewer.zoomOut': 'Réduire',
   'editor.viewer.fit': 'Ajuster à l’écran',
+  'editor.viewer.sharePng': 'Partager au format PNG',
+  'editor.viewer.shareOriginal': 'Partager l’original',
+  'editor.viewer.imported': 'Copie importée',
+  'editor.viewer.linked': 'Image liée',
+  'editor.viewer.metadata': 'Peut contenir des données de localisation',
+  'editor.viewer.originalFailed': 'Impossible de partager l’original. Essayez le format PNG ou sélectionnez à nouveau l’image.',
   'editor.viewer.shareFailed': 'Impossible de partager cette image',
   'editor.viewer.failed': 'Impossible d’afficher l’image',
   'editor.actions.readingMode': 'Mode lecture',
@@ -276,6 +284,20 @@ export const fr = {
   'android.message.renameUnsupported':
     'L’emplacement de stockage de ce fichier ne prend pas en charge le renommage.',
   'android.message.renameFailed': 'Impossible de renommer ce fichier Markdown.',
+  'cloud.message.signIn':
+    'Reconnectez-vous à votre compte cloud. Si des modifications ne sont pas enregistrées, sauvegardez une copie au préalable.',
+  'cloud.message.accountChanged':
+    'Le compte cloud a changé. Enregistrez une copie ou rouvrez le fichier avec le compte d’origine.',
+  'cloud.message.permission':
+    'Vous n’avez plus accès à ce fichier. Vérifiez vos droits ou enregistrez une copie ailleurs.',
+  'cloud.message.conflict':
+    'Le document a été modifié dans le cloud. Enregistrez une copie avant de rouvrir la dernière version.',
+  'cloud.message.versionMissing':
+    'Impossible de vérifier la version dans le cloud. Enregistrez une copie avant de rouvrir le document.',
+  'cloud.message.notFound':
+    'Le document a été déplacé ou supprimé. Recherchez-le ou restaurez-le dans le cloud.',
+  'cloud.message.network': 'Impossible d’accéder au cloud. Vérifiez la connexion et réessayez.',
+  'cloud.message.nameExists': 'Un document porte déjà ce nom à cet emplacement. Choisissez un autre nom.',
   'android.message.readFailed': 'Impossible de lire ce fichier Markdown.',
   'android.message.readOnly': 'Ce fichier est en lecture seule.',
   'android.message.saveFailed': 'Impossible d’enregistrer ce fichier Markdown.',
@@ -689,6 +711,8 @@ export const fr = {
   'cloudBrowser.completing': 'Finalisation de la connexion…',
   'cloudBrowser.saveHere': 'Enregistrer ici',
   'saveAs.title': 'Enregistrer sous',
+  'saveAs.thisPhone': 'Choisir un dossier et un nom de fichier',
+  'saveAs.cloudSignIn': 'Connectez-vous pour enregistrer un document',
   'saveAs.nameTitle': 'Nom du document',
   'saveAs.nameConfirm': 'Enregistrer',
   'saveAs.cancel': 'Annuler',
@@ -699,5 +723,6 @@ export const fr = {
   'cloudBrowser.disconnect': 'Se déconnecter',
   'cloudBrowser.loading': 'Chargement…',
   'cloudBrowser.empty': 'Aucun document Markdown ici',
+  'cloudBrowser.emptySave': 'Aucun sous-dossier. Vous pouvez enregistrer ici.',
   'cloudBrowser.retry': 'Réessayer',
 } satisfies Record<I18nKey, string>

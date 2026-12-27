@@ -1,7 +1,7 @@
 /// <reference types="node" />
 
 import { readdirSync, readFileSync } from 'node:fs'
-import { basename, join, relative } from 'node:path'
+import { basename, dirname, join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { APP_THEME_IDS, isDarkAppTheme, type AppThemeId } from '../features/settings/themeRuntime'
 
@@ -18,13 +18,14 @@ const taskListStylesPath = join(
   'blockSyntax.css',
 )
 
-// Every shipped palette (file name = theme id); the first entry is the
-// canonical token set the others are compared against. Prism overlay files
-// are rule-only (no token definitions) and stay out of this list.
-const themePaths = readdirSync(themesRoot)
-  .filter(name => name.endsWith('.css') && !name.startsWith('prism-'))
-  .sort()
-  .map(name => join(themesRoot, name))
+const styles = collectStyleFiles(sourceRoot).map(path => ({ path, css: readFileSync(path, 'utf8') }))
+const structure = styles.find(file => file.path === structuralTokensPath)!.css
+const themes = styles
+  .filter(({ path }) => dirname(path) === themesRoot && !basename(path).startsWith('prism-'))
+  .map(({ path, css }) => ({
+    path, css, id: basename(path, '.css'),
+    tokens: collectTokenValues(structure + css),
+  }))
 
 // Tokens set from JS at runtime (inline style vars) rather than in a stylesheet.
 const RUNTIME_DEFINED_TOKENS = new Set([
@@ -182,24 +183,20 @@ function compositeOver(
 describe('theme token architecture', () => {
   it('keeps modern color functions out of shipped styles for old WebViews', () => {
     const modernColorFunctionPattern = /\b(?:oklch|color-mix)\(/
-    const offenders = collectStyleFiles(sourceRoot)
-      .filter(path => path.endsWith('.css') || path.endsWith('.vue'))
-      .filter(path => modernColorFunctionPattern.test(readFileSync(path, 'utf8')))
-      .map(path => relative(process.cwd(), path))
+    const offenders = styles
+      .filter(({ css }) => modernColorFunctionPattern.test(css))
+      .map(({ path }) => relative(process.cwd(), path))
 
     expect(offenders).toEqual([])
   })
 
   it('ships exactly one palette per registered theme', () => {
-    const paletteIds = themePaths.map(path => basename(path, '.css')).sort()
+    const paletteIds = themes.map(theme => theme.id).sort()
     expect(paletteIds).toEqual([...APP_THEME_IDS].sort())
   })
 
   it('scopes each palette to its own data-theme and matching color-scheme', () => {
-    for (const path of themePaths) {
-      const id = basename(path, '.css')
-      const css = readFileSync(path, 'utf8')
-
+    for (const { id, css } of themes) {
       expect(css, id).toContain(`[data-theme='${id}']`)
 
       const scheme = css.match(/color-scheme:\s*(light|dark)/)?.[1]
@@ -208,46 +205,17 @@ describe('theme token architecture', () => {
     }
   })
 
-  it('defines the same token set in every shipped theme', () => {
-    const [canonicalPath, ...otherPaths] = themePaths
-    const canonical = collectDefinedTokens(readFileSync(canonicalPath, 'utf8'))
-
-    for (const path of otherPaths) {
-      const tokens = collectDefinedTokens(readFileSync(path, 'utf8'))
-      const name = relative(process.cwd(), path)
-      const missing = [...canonical].filter(token => !tokens.has(token)).sort()
-      const extra = [...tokens].filter(token => !canonical.has(token)).sort()
-
-      expect(missing, `missing in ${name}`).toEqual([])
-      expect(extra, `extra in ${name}`).toEqual([])
-    }
-  })
-
-  it('covers the documented semantic contract in every theme', () => {
-    for (const path of themePaths) {
-      const tokens = collectDefinedTokens(readFileSync(path, 'utf8'))
-      const missing = REQUIRED_SEMANTIC_TOKENS.filter(token => !tokens.has(token))
-      expect(missing, `missing in ${relative(process.cwd(), path)}`).toEqual([])
-    }
-  })
-
-  it('keeps completed task text at WCAG AA contrast in every theme', () => {
-    for (const path of themePaths) {
-      const tokens = collectTokenValues(readFileSync(path, 'utf8'))
-      const ratio = contrastRatio(
-        resolveColor(tokens, '--task-completed-color'),
-        resolveColor(tokens, '--editor-bg-color'),
-      )
-      const name = relative(process.cwd(), path)
-
-      expect(ratio, `${name}: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5)
+  it('defines the same required palette tokens in every theme', () => {
+    const [first, ...others] = themes
+    const canonical = collectDefinedTokens(first.css)
+    expect(REQUIRED_SEMANTIC_TOKENS.filter(token => !canonical.has(token)), first.id).toEqual([])
+    for (const { id, css } of others) {
+      expect(collectDefinedTokens(css), id).toEqual(canonical)
     }
   })
 
   it('keeps document ink, headings, syntax, links and selection legible in every theme', () => {
-    const structure = readFileSync(structuralTokensPath, 'utf8')
-    for (const path of themePaths) {
-      const tokens = collectTokenValues(structure + readFileSync(path, 'utf8'))
+    for (const { path, tokens } of themes) {
       const paper = resolveColor(tokens, '--editor-bg-color')
       const code = resolveColor(tokens, '--code-block-bg-color', paper)
       const selection = resolveColor(tokens, '--editor-selection-fill')
@@ -256,7 +224,7 @@ describe('theme token architecture', () => {
         expect.soft(ratio, `${basename(path)} ${role}: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5)
       }
       for (const role of [
-        '--editor-color', '--editor-note-color', '--link-color', '--blockquote-text-color',
+        '--editor-color', '--editor-note-color', '--task-completed-color', '--link-color', '--blockquote-text-color',
         '--list-marker-color', '--ui-status-color', '--h1-color', '--h2-color', '--h3-color',
         '--h4-color', '--h5-color', '--h6-color',
       ]) {
@@ -273,23 +241,17 @@ describe('theme token architecture', () => {
   })
 
   it('keeps Prism colors legible over code and diff backgrounds', () => {
-    const structure = readFileSync(structuralTokensPath, 'utf8')
-    const overlays = readdirSync(themesRoot)
-      .filter(name => name.startsWith('prism-') && name.endsWith('.css'))
-      .map(name => readFileSync(join(themesRoot, name), 'utf8'))
-
-    for (const path of themePaths) {
-      const id = basename(path, '.css')
-      const styles = overlays.find(css => css.includes(`[data-theme='${id}']`))
-        ?? readFileSync(join(themesRoot, 'prism-base.css'), 'utf8')
-      const tokens = collectTokenValues(structure + readFileSync(path, 'utf8'))
+    const overlays = styles.filter(({ path }) => dirname(path) === themesRoot && basename(path).startsWith('prism-'))
+    const base = overlays.find(({ path }) => basename(path) === 'prism-base.css')!.css
+    for (const { id, tokens } of themes) {
+      const palette = overlays.find(({ css }) => css.includes(`[data-theme='${id}']`))?.css ?? base
       const paper = resolveColor(tokens, '--editor-bg-color')
       const code = resolveColor(tokens, '--code-block-bg-color', paper)
       // Each flat rule can style a group of tokens. Check its color once
       // and fail if a new rule format would escape the check.
-      const rules = [...styles.matchAll(/\.token\.([\w-]+)\s*\{\s*color:\s*([^;]+);(?:\s*background:\s*([^;]+);)?/g)]
+      const rules = [...palette.matchAll(/\.token\.([\w-]+)\s*\{\s*color:\s*([^;]+);(?:\s*background:\s*([^;]+);)?/g)]
       expect(rules.length, id).toBeGreaterThan(0)
-      expect(rules, id).toHaveLength(styles.match(/\bcolor\s*:/g)?.length ?? 0)
+      expect(rules, id).toHaveLength(palette.match(/\bcolor\s*:/g)?.length ?? 0)
       for (const [, role, color, overlay] of rules) {
         const background = overlay ? resolveColor(tokens, overlay, code) : code
         const ratio = contrastRatio(resolveColor(tokens, color, background), background)
@@ -309,8 +271,7 @@ describe('theme token architecture', () => {
     // pressed composite.
     const RAISED_TEXT_ROLES = ['--text', '--text-muted', '--accent-strong', '--danger']
 
-    for (const path of themePaths) {
-      const tokens = collectTokenValues(readFileSync(path, 'utf8'))
+    for (const { path, tokens } of themes) {
       const raised = resolveColor(tokens, '--surface-raised')
       const pressed = resolveColor(tokens, '--press', raised)
       const name = relative(process.cwd(), path)
@@ -335,8 +296,7 @@ describe('theme token architecture', () => {
     // new-document "+" icon), so WCAG 1.4.11's 3:1 non-text minimum
     // applies there. --accent-strong is deliberately absent: it is the
     // accent TEXT role and must never be used as a fill.
-    for (const path of themePaths) {
-      const tokens = collectTokenValues(readFileSync(path, 'utf8'))
+    for (const { path, tokens } of themes) {
       const onAccent = resolveColor(tokens, '--on-accent')
       const name = relative(process.cwd(), path)
 
@@ -359,8 +319,7 @@ describe('theme token architecture', () => {
     // use it while unchecked. WCAG 1.4.11 requires 3:1 for this control
     // boundary. The checked state (on-accent thumb over the accent track)
     // is covered by the accent-fill contract above.
-    for (const path of themePaths) {
-      const tokens = collectTokenValues(readFileSync(path, 'utf8'))
+    for (const { path, tokens } of themes) {
       const ratio = contrastRatio(
         resolveColor(tokens, '--text-muted'),
         resolveColor(tokens, '--surface-sunken'),
@@ -382,22 +341,14 @@ describe('theme token architecture', () => {
 
   it('never references an undefined token from app styles', () => {
     const definedTokens = new Set<string>(RUNTIME_DEFINED_TOKENS)
-    for (const path of [structuralTokensPath, ...themePaths]) {
-      for (const token of collectDefinedTokens(readFileSync(path, 'utf8'))) {
-        definedTokens.add(token)
-      }
-    }
-
-    const styleFiles = collectStyleFiles(sourceRoot)
-    for (const path of styleFiles) {
-      const css = readFileSync(path, 'utf8')
+    for (const { css } of styles) {
       for (const token of collectDefinedTokens(css)) {
         definedTokens.add(token)
       }
     }
 
-    const offenders = styleFiles.flatMap(path => {
-      const referenced = collectReferencedTokens(readFileSync(path, 'utf8'))
+    const offenders = styles.flatMap(({ path, css }) => {
+      const referenced = collectReferencedTokens(css)
       return [...referenced]
         .filter(token => !definedTokens.has(token))
         .map(token => `${relative(process.cwd(), path)}: ${token}`)

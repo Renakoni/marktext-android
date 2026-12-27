@@ -5,7 +5,7 @@ import { App } from '@capacitor/app'
 import HomeScreen from './features/home/HomeScreen.vue'
 import EditorScreen from './features/editor/EditorScreen.vue'
 import MediaViewer from './features/editor/components/MediaViewer.vue'
-import type { EditorMedia } from './features/editor/mediaViewer'
+import { findPreviewOriginal, type EditorMedia } from './features/editor/mediaViewer'
 import {
   configureAndroidMarkdownSettings,
   exportAndroidMarkdownPdf,
@@ -208,8 +208,8 @@ import {
 import { AUTO_APP_LOCALE, translateKnownText, useI18n } from './lib/i18n'
 import {
   createRecentDocumentFromLocalDraft,
-  getRecentDocumentListItems,
-  getRecentDocumentPage,
+  normalizeRecentDocuments,
+  RECENT_DOCUMENT_PAGE_SIZE,
   toRecentDocumentListItems,
   type RecentDocumentRecord,
 } from './lib/recentDocuments'
@@ -321,6 +321,8 @@ const displayHomeNotice = computed(() => {
 })
 const homeDocumentText = computed<HomeDocumentText>(() => ({
   localDraftSource: t('home.source.localDraft'),
+  recoveryCopy: t('home.source.recoveryCopy'),
+  readOnly: t('app.status.readOnly'),
   markdownDocumentSource: t('home.source.markdownDocument'),
   detailsSeparator: t('home.detailsSeparator'),
   formatWordCount: count =>
@@ -418,14 +420,13 @@ const documentTitle = computed(() => documentState.value.title)
 // rename, share, and export — it is never localized to a per-locale form.
 const displayDocumentTitle = computed(() => documentTitle.value)
 const recentDocumentRecords = computed(() =>
-  [
+  normalizeRecentDocuments([
     ...localDrafts.value
       .filter(draft => shouldShowLocalDraftRecord(draft.id))
       .map(createRecentDocumentFromLocalDraft),
     ...androidRecentDocuments.value,
-  ],
+  ]),
 )
-const recentActivityDocumentItems = computed(() => getRecentDocumentListItems(recentDocumentRecords.value))
 // The home's "show all" expansion (#151): the resting view keeps the quiet
 // recency cap, the expanded view reads the COMPLETE collection. Ephemeral —
 // never persisted, so paging can never modify the durable stores.
@@ -440,45 +441,30 @@ const recentActivityDocumentItems = computed(() => getRecentDocumentListItems(re
 // only on the home screen.
 const pinnedDocumentIds = computed(() => getPinnedDocumentIds(pinnedDocuments.value))
 const homeListExpanded = ref(false)
-const sortedRecentRecords = computed(() =>
-  getSortedRecentDocumentRecords(recentDocumentRecords.value, documentSettings.value),
-)
 const visibleRecentRecords = computed(() => {
-  if (homeListExpanded.value) {
-    return sortedRecentRecords.value
-  }
-
-  // The resting view = the recency-capped set, plus any PINNED document
-  // beyond the cap — pinning is explicit intent and must keep an item
-  // visible without expanding.
-  const cappedIds = new Set(
-    getRecentDocumentPage(recentDocumentRecords.value).map(record => record.id),
+  const records = recentDocumentRecords.value
+  const visible = homeListExpanded.value ? records : records.filter(
+    (record, index) => index < RECENT_DOCUMENT_PAGE_SIZE || pinnedDocumentIds.value.has(record.id),
   )
-  return sortedRecentRecords.value.filter(
-    record => cappedIds.has(record.id) || pinnedDocumentIds.value.has(record.id),
-  )
+  return getSortedRecentDocumentRecords(visible, documentSettings.value)
 })
 const documentItems = computed(() => toRecentDocumentListItems(visibleRecentRecords.value))
 const hiddenHomeDocumentCount = computed(
-  () => sortedRecentRecords.value.length - visibleRecentRecords.value.length,
+  () => recentDocumentRecords.value.length - visibleRecentRecords.value.length,
 )
+const homeOriginals = computed(() => {
+  const byUri = new Map<string, RecentDocumentRecord>()
+  for (const file of androidRecentDocuments.value) {
+    if (file.sourceUri) byUri.set(file.sourceUri, file)
+  }
+  return byUri
+})
 const homeDocumentSections = computed(() =>
-  partitionHomeDocumentItems(documentItems.value, pinnedDocumentIds.value),
-)
-const continueDocumentItem = computed(() => homeDocumentSections.value.continueItem)
-const continueDocument = computed(() =>
-  continueDocumentItem.value
-    ? toHomeDocumentItem(continueDocumentItem.value, homeDocumentText.value, locale.value)
-    : null,
-)
-const pinnedHomeDocuments = computed(() =>
-  homeDocumentSections.value.pinnedItems.map(item =>
-    toHomeDocumentItem(item, homeDocumentText.value, locale.value),
-  ),
-)
-const earlierDocuments = computed(() =>
-  homeDocumentSections.value.earlierItems.map(item =>
-    toHomeDocumentItem(item, homeDocumentText.value, locale.value),
+  partitionHomeDocumentItems(
+    documentItems.value.map(item =>
+      toHomeDocumentItem(item, homeDocumentText.value, locale.value, homeOriginals.value),
+    ),
+    pinnedDocumentIds.value,
   ),
 )
 const allSelectedDocumentsPinned = computed(() =>
@@ -1475,16 +1461,17 @@ watch(editorReady, ready => {
   editor?.on('preview-diagram', payload => {
     const diagram = payload as IPreviewDiagramPayload
     const image = diagram.preview.querySelector('svg, img')
-    if (!editor.domNode.contains(diagram.preview) || !image) return
+    if (getEditor() !== editor || !editor.domNode.contains(diagram.preview) || !image) return
     const source = image instanceof HTMLImageElement ? image.src : image
     if (source instanceof SVGSVGElement || typeof source === 'string') {
       openMediaViewer({ source, diagram, label: diagram.label || t('editor.viewer.diagram') })
     }
   })
   editor?.on('preview-image', payload => {
-    const { data, label } = payload as { data: string; label?: string }
-    if (!editor.isReadOnly || !data) return
-    openMediaViewer({ source: data, label: label || t('toolbar.command.image') })
+    const { data, label, originalSrc } = payload as { data: string; label?: string; originalSrc?: string }
+    if (getEditor() !== editor || !editor.isReadOnly || !data) return
+    const original = findPreviewOriginal(data, originalSrc, imageSharingSettings.value)
+    openMediaViewer({ source: data, label: label || t('toolbar.command.image'), original })
   })
 
   if (currentScreen.value === 'editor' && editingSettings.value.sourceCodeModeEnabled) {
@@ -1572,7 +1559,7 @@ function persistAndroidRecentDocuments(nextDocuments: RecentDocumentRecord[]) {
     const stored = writeStoredAndroidRecentDocuments(nextDocuments)
     if (stored) {
       androidRecentDocuments.value = stored
-      if (!draftReadFailed) requestAndroidDocumentGrantCleanup()
+      requestAndroidDocumentGrantCleanup()
       return
     }
   } catch (error) {
@@ -1726,7 +1713,7 @@ const {
     const message = getAndroidDocumentUserMessage(error)
     return recovered ? `${translateKnownText(message)} ${t('app.notice.androidSaveRecovery')}` : message
   },
-  onFileSaveIssue: issue => { fileSaveIssue.value = issue },
+  fileSaveIssue,
   appLogger: appLog,
   documentLogger: androidDocumentLog,
   draftLogger: draftLog,
@@ -1780,6 +1767,18 @@ function acceptAndroidDocument(
   return request.accept(createAndroidDocumentOpenResult(document, { source, logger: androidDocumentLog }))
 }
 
+function canChangeDocumentIndexes(includesAndroid: boolean) {
+  return pinIndexComplete && (!includesAndroid || (recentIndexComplete && !draftReadFailed))
+}
+
+function canManageHomeSelection() {
+  if (!homeSelection.isActive.value) return false
+  const includesAndroid = documentItems.value.some(
+    item => item.kind === 'android-document' && homeSelection.selectedIds.value.has(item.id),
+  )
+  return !draftReadFailed && canChangeDocumentIndexes(includesAndroid)
+}
+
 const {
   pinSelectedDocuments,
   deleteSelectedDocuments,
@@ -1787,10 +1786,10 @@ const {
   renameSelectedDocument,
 } = createHomeDocumentActions({
   documentItems,
+  getSessionId: () => documentSession.id,
   selection: homeSelection,
   homeNotice,
-  canChangeDocumentIndexes: includesAndroid =>
-    pinIndexComplete && (!includesAndroid || (recentIndexComplete && !draftReadFailed)),
+  canChangeDocumentIndexes,
   localDrafts,
   persistLocalDrafts,
   androidRecentDocuments,
@@ -1799,8 +1798,8 @@ const {
   persistPinnedDocuments,
   documentState,
   currentAndroidDocumentCanWrite,
-  readAndroidMarkdownDocument: sourceUri =>
-    readRoutedMarkdownDocument(sourceUri, androidMarkdownSettings.value),
+  readAndroidMarkdownDocument: (sourceUri, accountSession) =>
+    readRoutedMarkdownDocument(sourceUri, androidMarkdownSettings.value, accountSession),
   shareAndroidMarkdownDocument,
   shareAndroidMarkdownDocuments,
   renameAndroidMarkdownDocument,
@@ -1812,7 +1811,7 @@ const {
   documentLogger: androidDocumentLog,
 })
 async function openDocument(id: string) {
-  const recentDocument = documentItems.value.find(record => record.id === id)
+  const recentDocument = visibleRecentRecords.value.find(record => record.id === id)
   if (!recentDocument) {
     appLog.warn('recent document not found', { id })
     return
@@ -1862,7 +1861,7 @@ async function openDocument(id: string) {
 }
 
 async function openLastEditedDocumentOnStartup() {
-  const recentDocument = recentActivityDocumentItems.value[0]
+  const recentDocument = recentDocumentRecords.value[0]
   if (!recentDocument) {
     return
   }
@@ -2466,7 +2465,7 @@ onMounted(async () => {
 
   // Releases grants left pending by a previous session (for example the app
   // was killed between a recents mutation and its cleanup call).
-  if (!draftReadFailed && recentIndexComplete) requestAndroidDocumentGrantCleanup()
+  requestAndroidDocumentGrantCleanup()
 
   // Restore the only copy of a temporary document before a launch Intent can
   // arrive. Incoming opens must preserve it even while the editor is mounting.
@@ -2519,9 +2518,11 @@ onBeforeUnmount(() => {
     v-if="currentScreen === 'home' && draftsReady"
     :active-tab="homeTab"
     :settings-page="settingsPage"
-    :continue-document="continueDocument"
-    :pinned-documents="pinnedHomeDocuments"
-    :earlier-documents="earlierDocuments"
+    :continue-document="homeDocumentSections.continueItem"
+    :pinned-documents="homeDocumentSections.pinnedItems"
+    :earlier-documents="homeDocumentSections.earlierItems"
+    :empty-state="draftReadFailed || documentIndexFailed ? 'unavailable' : localDrafts.length ? 'hidden' : 'empty'"
+    :can-manage-selection="canManageHomeSelection()"
     :hidden-document-count="hiddenHomeDocumentCount"
     :notice="displayHomeNotice"
     :selection-active="homeSelection.isActive.value"
@@ -2570,7 +2571,7 @@ onBeforeUnmount(() => {
     :loading="cloudBrowserLoading"
     :error-message="cloudBrowserError"
     :entries="cloudBrowserEntries"
-    :folder-name="cloudBrowserPath.at(-1)?.name ?? null"
+    :folders="cloudBrowserPath"
     :opening-file-id="cloudOpeningFileId"
     @back="
       cloudBrowserPath.length > 0 ? cloudBrowserNavigateUp() : (currentScreen = 'open-locations')
@@ -2726,7 +2727,7 @@ onBeforeUnmount(() => {
     class="save-flow-screen"
     role="dialog"
     aria-modal="true"
-    aria-labelledby="cloud-browser-title"
+    aria-labelledby="cloud-browser-title cloud-browser-folder"
     tabindex="-1"
     @keydown="onOneDriveSaveScreenKeydown"
   >
@@ -2736,12 +2737,13 @@ onBeforeUnmount(() => {
       :loading="cloudBrowserLoading"
       :error-message="cloudBrowserError"
       :entries="cloudBrowserEntries"
-      :folder-name="cloudBrowserPath.at(-1)?.name ?? null"
+      :folders="cloudBrowserPath"
       :opening-file-id="cloudOpeningFileId"
       :save-mode="true"
       @back="
         cloudBrowserPath.length > 0 ? cloudBrowserNavigateUp() : cancelOneDriveSaveFolderPick()
       "
+      @cancel="cancelOneDriveSaveFolderPick"
       @connect="connectOneDrive"
       @open-entry="handleCloudEntryOpen"
       @retry="loadCloudFolder"

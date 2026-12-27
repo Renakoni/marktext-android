@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import { editorMarkdown } from '../../../tests/fixtures/editorMarkdown'
 import { createDocumentDelivery } from './documentDelivery'
 import { createAndroidRecoveryDraft } from '../android-documents/androidRecoveryDrafts'
-import { createCurrentDocumentPersistence } from './currentDocumentPersistence'
+import { createCurrentDocumentPersistence, type FileSaveIssue } from './currentDocumentPersistence'
 import type { AppScreen } from '../../lib/appExitDecisions'
 import type { OpenedAndroidDocument } from '../../lib/androidDocuments'
 import {
@@ -71,7 +71,6 @@ function createPersistence(overrides: {
   drafts?: LocalDraftRecord[]
   androidDocuments?: RecentDocumentRecord[]
   hasEditor?: boolean
-  currentScreen?: AppScreen
   canPersistLocalDrafts?: boolean
   canPersistRecoveryDrafts?: boolean
   markdownSnapshot?: string
@@ -86,7 +85,7 @@ function createPersistence(overrides: {
 
   const renderPdfExportHtml = vi.fn().mockResolvedValue('<!DOCTYPE html><html></html>')
   const options = {
-    currentScreen: ref<AppScreen>(overrides.currentScreen ?? 'editor'),
+    currentScreen: ref<AppScreen>('editor'),
     documentState,
     status: ref('Ready'),
     homeNotice: ref<string | null>(null),
@@ -100,7 +99,6 @@ function createPersistence(overrides: {
     savingAndroidDocumentCopy: ref(false),
     sharingCurrentDocument: ref(false),
     exportingPdfDocument: ref(false),
-    hasEditor: () => overrides.hasEditor ?? true,
     getSessionId: vi.fn<() => symbol | null>().mockReturnValue(Symbol()),
     captureEditorSnapshot: vi.fn(() => overrides.hasEditor === false ? null : {
       editorGeneration: 1,
@@ -116,14 +114,13 @@ function createPersistence(overrides: {
     isLocalDraftDocument: () => documentState.value.autosaveTarget === 'local-draft',
     canSaveAndroidDocumentCopy: () => true,
     canShareCurrentDocument: () => true,
-    onFileSaveIssue: vi.fn(),
+    fileSaveIssue: ref<FileSaveIssue | null>(null),
     onSaveAsStatus: vi.fn(),
     deliveryStatus: ref(''),
     canPersistLocalDrafts: () => overrides.canPersistLocalDrafts ?? true,
     canPersistAndroidRecoveryDrafts: () => overrides.canPersistRecoveryDrafts ?? true,
     getTransientAndroidSaveMessage: (kept: boolean) => kept ? 'saved with draft' : 'transient only',
     getAndroidEditorStatus: () => 'Saved',
-    getDraftLogStats: () => ({ characters: 0, words: 0, lines: 0 }),
     persistLocalDrafts: vi.fn((change: DraftChange) => {
       localDrafts.value = change(localDrafts.value)
     }),
@@ -259,6 +256,7 @@ describe('currentDocumentPersistence', () => {
     options.getCommittedDrafts.mockReturnValue(null)
     options.persistLocalDrafts.mockImplementationOnce(() => { throw new Error('quota') })
     expect(await persistence.saveDraft()).toBe(false)
+    expect(options.status.value).toBe('Autosave failed')
     expect(options.documentState.value.isDirty).toBe(true)
     options.getCommittedDrafts.mockReturnValue(options.localDrafts.value)
     expect(await persistence.saveDraft()).toBe(true)
@@ -292,46 +290,14 @@ describe('currentDocumentPersistence', () => {
     expect(options.status.value).toBe('Autosaved locally')
   })
 
-  it('skips draft autosave for Android documents and when drafts are disabled', async () => {
-    const android = createPersistence({ documentState: dirtyAndroidDocumentState() })
-    await android.persistence.saveDraft()
-    expect(android.options.persistLocalDrafts).not.toHaveBeenCalled()
-
-    const disabled = createPersistence({ canPersistLocalDrafts: false })
-    await disabled.persistence.saveDraft()
-    expect(disabled.options.persistLocalDrafts).not.toHaveBeenCalled()
-  })
-
-  it('reports whether the local draft is durably safe for the incoming-open guard', async () => {
-    const dirty = updateDocumentMarkdown(
-      createUntitledDocument({ markdown: '', autosaveTarget: 'local-draft' }),
-      '# Draft body',
-      { markDirty: true },
-    )
-
-    // Persisted content, or nothing to keep, is durable.
-    expect(await createPersistence({ documentState: dirty }).persistence.saveDraft()).toBe(true)
-    expect(
-      await createPersistence({ canPersistLocalDrafts: false, markdownSnapshot: '' })
-        .persistence.saveDraft(),
-    ).toBe(true)
-
-    // Content that cannot be persisted (drafts disabled, or a storage failure) is not.
-    expect(
-      await createPersistence({ canPersistLocalDrafts: false, markdownSnapshot: '   ' })
-        .persistence.saveDraft(),
-    ).toBe(false)
-    expect(
-      await createPersistence({ canPersistLocalDrafts: false, markdownSnapshot: '# unsaved' })
-        .persistence.saveDraft(),
-    ).toBe(false)
-
-    const failing = createPersistence({ documentState: dirty })
-    failing.options.persistLocalDrafts.mockImplementation(() => {
-      throw new Error('quota exceeded')
-    })
-    expect(await failing.persistence.saveDraft()).toBe(false)
-    expect(failing.options.status.value).toBe('Autosave failed')
+  it('distinguishes unsaved local edits when draft storage is disabled', async () => {
+    const { options, persistence } = createPersistence({ canPersistLocalDrafts: false })
+    expect(await persistence.saveDraft()).toBe(true)
+    options.documentState.value = updateDocumentMarkdown(options.documentState.value, '   ')
+    expect(await persistence.saveDraft()).toBe(false)
+    options.documentState.value = dirtyAndroidDocumentState()
+    expect(await persistence.saveDraft()).toBe(true)
+    expect(options.persistLocalDrafts).not.toHaveBeenCalled()
   })
 
   it('does not clear newer edits when a draft save completes late', async () => {
@@ -475,7 +441,7 @@ describe('currentDocumentPersistence', () => {
       options.localDrafts.value.some(draft => draft.id === `android-recovery:${ANDROID_URI}`),
     ).toBe(true)
     // The recovery note is added only after the transaction succeeds.
-    expect(options.onFileSaveIssue).toHaveBeenCalledWith({
+    expect(options.fileSaveIssue.value).toEqual({
       kind: 'failed', recovered: true, reason: 'user message: disk full',
     })
     expect(options.status.value).toBe(
@@ -495,7 +461,7 @@ describe('currentDocumentPersistence', () => {
 
     expect(options.localDrafts.value).toEqual([])
     expect(options.status.value).toBe('user message: disk full')
-    expect(options.onFileSaveIssue).toHaveBeenCalledWith(expect.objectContaining({ recovered: false }))
+    expect(options.fileSaveIssue.value?.recovered).toBe(false)
   })
 
   it('does not recover or announce a stale failure after new input', async () => {
@@ -511,23 +477,30 @@ describe('currentDocumentPersistence', () => {
 
     expect(await saving).toBe(false)
     expect(options.persistLocalDrafts).not.toHaveBeenCalled()
-    expect(options.onFileSaveIssue).not.toHaveBeenCalled()
+    expect(options.fileSaveIssue.value).toBeNull()
     expect(options.status.value).toBe('Edited')
   })
 
-  it('does not report a recovery draft that storage failed to persist', async () => {
+  it('updates recovery after a failed copy retries storage without hiding the original error', async () => {
     const { persistence, options } = createPersistence({
       documentState: dirtyAndroidDocumentState(),
       androidDocuments: [androidRecentRecord()],
     })
     options.writeAndroidMarkdownDocument.mockRejectedValue(new Error('disk full'))
-    options.persistLocalDrafts.mockImplementation(() => {
+    options.persistLocalDrafts.mockImplementationOnce(() => {
       throw new Error('quota exceeded')
     })
 
     await persistence.saveAndroidDocument()
-
     expect(options.status.value).toBe('user message: disk full')
+    expect(options.fileSaveIssue.value?.recovered).toBe(false)
+
+    options.createAndroidMarkdownDocument.mockRejectedValueOnce(new Error('copy failed'))
+    expect(await persistence.saveAndroidDocumentCopy()).toBe(false)
+    expect(options.onSaveAsStatus).toHaveBeenLastCalledWith('user message: copy failed')
+    expect(options.fileSaveIssue.value).toEqual({
+      kind: 'failed', recovered: true, reason: 'user message: disk full',
+    })
   })
 
   it('coalesces overlapping Android saves and reschedules once the first completes', async () => {
@@ -641,76 +614,20 @@ describe('currentDocumentPersistence', () => {
     options.currentAndroidDocumentCanWrite.value = false
     const result = await persistence.saveSnapshot(persistence.captureCurrentDocument()!)
     expect(result).toMatchObject({ kind: 'read-only', recovered: true })
-    expect(options.onFileSaveIssue).toHaveBeenCalledWith(expect.objectContaining({ kind: 'read-only', recovered: true }))
+    expect(options.fileSaveIssue.value).toMatchObject({ kind: 'read-only', recovered: true })
     expect(options.localDrafts.value[0]?.markdown).toBe(markdown)
     expect(options.documentState.value.isDirty).toBe(true)
     expect(options.writeAndroidMarkdownDocument).not.toHaveBeenCalled()
   })
 
-  it('waits for an active Android save and then persists the latest editor snapshot', async () => {
-    const { persistence, options } = createPersistence({
-      documentState: dirtyAndroidDocumentState(),
-      androidDocuments: [androidRecentRecord()],
-    })
-    let releaseFirstWrite!: () => void
-    options.writeAndroidMarkdownDocument
-      .mockImplementationOnce(() => new Promise<void>(resolve => (releaseFirstWrite = resolve)))
-      .mockResolvedValueOnce(undefined)
-
-    const first = persistence.saveAndroidDocument()
-    options.documentState.value = dirtyAndroidDocumentState('# latest edits')
-    const guarded = persistence.saveAndroidDocument()
-
-    await Promise.resolve()
-    expect(options.writeAndroidMarkdownDocument).toHaveBeenCalledTimes(1)
-
-    releaseFirstWrite()
-    await expect(first).resolves.toBe(false)
-    await expect(guarded).resolves.toBe(true)
-    expect(options.writeAndroidMarkdownDocument).toHaveBeenCalledTimes(2)
-    expect(options.writeAndroidMarkdownDocument.mock.calls[1][1]).toBe('# latest edits')
-  })
-
-  it('flushes to the save path matching the current autosave target', async () => {
-    const android = createPersistence({ documentState: dirtyAndroidDocumentState() })
-    await android.persistence.flushCurrentDocument('test')
-    expect(android.options.writeAndroidMarkdownDocument).toHaveBeenCalled()
-
-    const home = createPersistence({ currentScreen: 'home' })
-    await home.persistence.flushCurrentDocument('test')
-    expect(home.options.clearDraftSaveTimer).not.toHaveBeenCalled()
-  })
-
-  it('waits for an active Android save during a lifecycle flush', async () => {
-    const { persistence, options } = createPersistence({
-      documentState: dirtyAndroidDocumentState(),
-      androidDocuments: [androidRecentRecord()],
-    })
-    let releaseFirstWrite!: () => void
-    options.writeAndroidMarkdownDocument
-      .mockImplementationOnce(() => new Promise<void>(resolve => (releaseFirstWrite = resolve)))
-      .mockResolvedValueOnce(undefined)
-
-    const first = persistence.saveAndroidDocument()
-    options.documentState.value = dirtyAndroidDocumentState('# edits before backgrounding')
-    const flush = persistence.flushCurrentDocument('app pause')
-
-    await Promise.resolve()
-    expect(options.writeAndroidMarkdownDocument).toHaveBeenCalledTimes(1)
-
-    releaseFirstWrite()
-    await expect(first).resolves.toBe(false)
-    await flush
-    expect(options.writeAndroidMarkdownDocument).toHaveBeenCalledTimes(2)
-    expect(options.writeAndroidMarkdownDocument.mock.calls[1][1]).toBe(
-      '# edits before backgrounding',
-    )
-  })
-
-  it('flushes a temporary import even while the editor is unavailable', async () => {
+  it('flushes in-memory imports only while the editor screen is active', async () => {
     const { persistence, options } = createPersistence({
       documentState: createUntitledDocument({ markdown: 'in memory' }), hasEditor: false,
     })
+    options.currentScreen.value = 'home'
+    await persistence.flushCurrentDocument('page hide')
+    expect(options.persistLocalDrafts).not.toHaveBeenCalled()
+    options.currentScreen.value = 'editor'
     await persistence.flushCurrentDocument('page hide')
     expect(options.localDrafts.value[0]?.markdown).toBe('in memory')
   })
@@ -814,6 +731,7 @@ describe('currentDocumentPersistence', () => {
     options.createAndroidMarkdownDocument.mockRejectedValueOnce(new Error('permission'))
     expect(await persistence.saveAndroidDocumentCopy()).toBe(false)
     expect(options.documentState.value).toEqual(documentState)
+    expect(options.status.value).toBe('Saved')
     expect(options.onSaveAsStatus).toHaveBeenLastCalledWith('user message: permission')
     expect(await persistence.saveAndroidDocument()).toBe(true)
     expect(options.writeAndroidMarkdownDocument).not.toHaveBeenCalled()

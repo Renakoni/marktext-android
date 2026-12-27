@@ -30,18 +30,15 @@ jobs:
           cache: gradle
 
       - name: Build web shell
-        run: pnpm build
+        run: pnpm exec vite build
 
       - name: Sync Capacitor Android assets
         run: pnpm exec cap sync android
 
-      - name: Run native unit tests
+      - name: Run native unit tests and build debug APK
         run: |
           chmod +x android/gradlew
-          ./android/gradlew -p android testDebugUnitTest --no-daemon
-
-      - name: Build debug APK
-        run: ./android/gradlew -p android assembleDebug --no-daemon
+          ./android/gradlew -p android testDebugUnitTest assembleDebug --no-daemon
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v7

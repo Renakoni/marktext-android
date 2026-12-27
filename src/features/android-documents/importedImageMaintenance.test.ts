@@ -16,7 +16,7 @@ const complete = {
   referencesCurrent: () => true,
   readRegistry: () => ({
     status: 'complete' as const,
-    registry: { managedFileNames: [], protectedFileNames: [] },
+    registry: { managedFileNames: ['orphan.png'], protectedFileNames: [] },
   }),
 }
 
@@ -61,33 +61,32 @@ describe('imported image maintenance', () => {
         'disk.png',
         'recent.png',
       ],
-      [],
+      ['orphan.png'],
     )
   })
 
-  it('protects Android document references after they leave the recent list', async () => {
-    const cleanup = vi.fn(async () => cleanupResult)
+  it('skips provider reads when no managed image is eligible for cleanup', async () => {
+    const cleanup = vi.fn()
+    const readRecentMarkdown = vi.fn()
 
     await cleanupUnusedImportedImages({
       ...complete,
       currentDocument: { sourceUri: null, markdown: '' },
       localDrafts: [],
-      recentDocuments: [],
-      readRecentMarkdown: vi.fn(),
+      recentDocuments: [{ sourceUri: 'cloud:onedrive:1' }],
+      readRecentMarkdown,
       readRegistry: () => ({
         status: 'complete',
         registry: {
-          managedFileNames: ['archived.png', 'orphan.png'],
+          managedFileNames: ['archived.png'],
           protectedFileNames: ['archived.png'],
         },
       }),
       cleanup,
     })
 
-    expect(cleanup).toHaveBeenCalledWith(
-      ['archived.png'],
-      ['archived.png', 'orphan.png'],
-    )
+    expect(readRecentMarkdown).not.toHaveBeenCalled()
+    expect(cleanup).not.toHaveBeenCalled()
   })
 
   it('deletes nothing when any tracked recent document cannot be checked', async () => {
@@ -130,7 +129,7 @@ describe('imported image maintenance', () => {
       readRegistry: () => ({
         status: 'complete',
         registry: {
-          managedFileNames: changed && change === 'registry' ? ['new.png'] : [],
+          managedFileNames: changed && change === 'registry' ? ['new.png'] : ['orphan.png'],
           protectedFileNames: [],
         },
       }),

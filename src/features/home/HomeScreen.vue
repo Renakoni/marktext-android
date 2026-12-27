@@ -4,6 +4,7 @@ import AppBottomNavigation from './components/AppBottomNavigation.vue'
 import DocumentHome from './DocumentHome.vue'
 import SettingsScreen from '../settings/SettingsScreen.vue'
 import type { HomeDocumentItem } from './homeDocuments'
+import type { CloudRenameTarget } from '../../lib/cloudDocuments'
 import { HOME_TABS, type HomeTab } from './homeNavigation'
 import { SETTINGS_PAGES, type SettingsPage } from '../settings/settingsNavigation'
 import type { AdvancedMaintenanceActionHandler } from '../settings/advancedSettings'
@@ -15,6 +16,8 @@ interface Props {
   pinnedDocuments: HomeDocumentItem[]
   earlierDocuments: HomeDocumentItem[]
   hiddenDocumentCount: number
+  emptyState: 'empty' | 'hidden' | 'unavailable'
+  canManageSelection: boolean
   notice: string | null
   selectionActive: boolean
   selectionCount: number
@@ -40,7 +43,7 @@ const emit = defineEmits<{
   pinSelected: []
   deleteSelected: []
   shareSelected: []
-  renameSelected: [id: string, name: string]
+  renameSelected: [id: string, name: string, cloudTarget: CloudRenameTarget | null]
   'update:deleteSheetOpen': [open: boolean]
   'update:renameSheetOpen': [open: boolean]
 }>()
@@ -52,6 +55,33 @@ const isSettingsDetail = computed(
 )
 
 const showBottomNav = computed(() => !isSettingsDetail.value)
+
+// Keep the most recent selection in view when split-screen changes the
+// scrollport. Scrolling away deliberately must not pull the reader back.
+watch(
+  () => [...props.selectedIds].at(-1),
+  (id, _, onCleanup) => {
+    const main = homeMain.value
+    if (!main || !id) return
+    const row = main.querySelector<HTMLElement>(`[data-doc-id="${CSS.escape(id)}"]`)
+    if (!row) return
+
+    let visible = false
+    const visibility = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting
+    }, { root: main })
+    const resize = new ResizeObserver(() => {
+      if (visible) row.scrollIntoView({ block: 'nearest' })
+    })
+    visibility.observe(row)
+    resize.observe(main)
+    onCleanup(() => {
+      visibility.disconnect()
+      resize.disconnect()
+    })
+  },
+  { flush: 'post' },
+)
 
 watch(
   () => [props.activeTab, props.settingsPage] as const,
@@ -71,6 +101,8 @@ watch(
         :pinned-documents="pinnedDocuments"
         :earlier-documents="earlierDocuments"
         :hidden-document-count="hiddenDocumentCount"
+        :empty-state="emptyState"
+        :can-manage-selection="canManageSelection"
         :notice="notice"
         :selection-active="selectionActive"
         :selection-count="selectionCount"
@@ -88,7 +120,7 @@ watch(
         @pin-selected="emit('pinSelected')"
         @delete-selected="emit('deleteSelected')"
         @share-selected="emit('shareSelected')"
-        @rename-selected="(id, name) => emit('renameSelected', id, name)"
+        @rename-selected="(id, name, cloud) => emit('renameSelected', id, name, cloud)"
         @update:delete-sheet-open="open => emit('update:deleteSheetOpen', open)"
         @update:rename-sheet-open="open => emit('update:renameSheetOpen', open)"
       />
