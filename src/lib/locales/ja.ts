@@ -706,6 +706,8 @@ export const ja = {
   'cloudBrowser.completing': 'サインインを完了しています…',
   'cloudBrowser.saveHere': 'ここに保存',
   'saveAs.title': '名前を付けて保存',
+  'saveAs.thisPhone': '保存先とファイル名を選択',
+  'saveAs.cloudSignIn': 'ログインして文書を保存',
   'saveAs.nameTitle': 'ドキュメント名',
   'saveAs.nameConfirm': '保存',
   'saveAs.cancel': 'キャンセル',
@@ -716,5 +718,6 @@ export const ja = {
   'cloudBrowser.disconnect': 'サインアウト',
   'cloudBrowser.loading': '読み込み中…',
   'cloudBrowser.empty': 'ここに Markdown ドキュメントはありません',
+  'cloudBrowser.emptySave': 'サブフォルダーはありません。ここに保存できます。',
   'cloudBrowser.retry': '再試行',
 } satisfies Record<I18nKey, string>

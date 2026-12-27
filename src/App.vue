@@ -2587,7 +2587,7 @@ onBeforeUnmount(() => {
     :loading="cloudBrowserLoading"
     :error-message="cloudBrowserError"
     :entries="cloudBrowserEntries"
-    :folder-name="cloudBrowserPath.at(-1)?.name ?? null"
+    :folders="cloudBrowserPath"
     :opening-file-id="cloudOpeningFileId"
     @back="
       cloudBrowserPath.length > 0 ? cloudBrowserNavigateUp() : (currentScreen = 'open-locations')
@@ -2743,7 +2743,7 @@ onBeforeUnmount(() => {
     class="save-flow-screen"
     role="dialog"
     aria-modal="true"
-    aria-labelledby="cloud-browser-title"
+    aria-labelledby="cloud-browser-title cloud-browser-folder"
     tabindex="-1"
     @keydown="onOneDriveSaveScreenKeydown"
   >
@@ -2753,12 +2753,13 @@ onBeforeUnmount(() => {
       :loading="cloudBrowserLoading"
       :error-message="cloudBrowserError"
       :entries="cloudBrowserEntries"
-      :folder-name="cloudBrowserPath.at(-1)?.name ?? null"
+      :folders="cloudBrowserPath"
       :opening-file-id="cloudOpeningFileId"
       :save-mode="true"
       @back="
         cloudBrowserPath.length > 0 ? cloudBrowserNavigateUp() : cancelOneDriveSaveFolderPick()
       "
+      @cancel="cancelOneDriveSaveFolderPick"
       @connect="connectOneDrive"
       @open-entry="handleCloudEntryOpen"
       @retry="loadCloudFolder"

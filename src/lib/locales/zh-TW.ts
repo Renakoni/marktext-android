@@ -706,6 +706,8 @@ export const zhTW = {
   'cloudBrowser.completing': '正在完成登入…',
   'cloudBrowser.saveHere': '儲存到此處',
   'saveAs.title': '另存新檔',
+  'saveAs.thisPhone': '選擇資料夾和檔名',
+  'saveAs.cloudSignIn': '登入後儲存文件',
   'saveAs.nameTitle': '檔案名稱',
   'saveAs.nameConfirm': '儲存',
   'saveAs.cancel': '取消',
@@ -716,5 +718,6 @@ export const zhTW = {
   'cloudBrowser.disconnect': '登出',
   'cloudBrowser.loading': '正在載入…',
   'cloudBrowser.empty': '這裡沒有 Markdown 文件',
+  'cloudBrowser.emptySave': '沒有子資料夾，可以儲存在這裡。',
   'cloudBrowser.retry': '重試',
 } satisfies Record<I18nKey, string>
