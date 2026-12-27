@@ -446,11 +446,13 @@ export function useDocumentLocations({
   const { onModalKeydown: onSaveDestinationScreenKeydown } = useModalFocus({
     root: saveDestinationScreen,
     initialFocus: () => saveDestinationScreen.value,
+    onEscape: () => chooseSaveDestination(null),
   })
   const oneDriveSaveScreen = useTemplateRef<HTMLElement>('oneDriveSaveScreen')
   const { onModalKeydown: onOneDriveSaveScreenKeydown } = useModalFocus({
     root: oneDriveSaveScreen,
     initialFocus: () => oneDriveSaveScreen.value,
+    onEscape: cancelOneDriveSaveFolderPick,
   })
 
   /**
