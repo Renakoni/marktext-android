@@ -533,7 +533,11 @@ export function createEditorSelectionLifecycle(
   }
 
   function handleNativeSelectionContextRequest() {
-    if (currentEditor()) options.onSelectionContextRequest?.()
+    if (!currentEditor()) return
+    if (options.androidInputDiagnosticsEnabled.value) {
+      options.logger.debug('editor selection menu requested', options.describeEditorInputState())
+    }
+    options.onSelectionContextRequest?.()
   }
 
   async function removeNativeListener(cleanup: () => Promise<void>) {

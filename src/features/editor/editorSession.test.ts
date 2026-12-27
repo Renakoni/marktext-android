@@ -11,12 +11,16 @@ import type { EditingSettings } from '../settings/editingSettings'
 
 function createFakeMuyaEditor(markdown: string) {
   const domNode = document.createElement('div')
+  const events = new EventTarget()
   document.body.appendChild(domNode)
   return {
     markdown,
     domNode,
     flush: vi.fn(),
     focus: vi.fn(),
+    events,
+    on: events.addEventListener.bind(events),
+    off: events.removeEventListener.bind(events),
     getMarkdown() {
       return this.markdown
     },
@@ -570,24 +574,60 @@ describe('editorSession', () => {
     fake.domNode.dispatchEvent(deleteEvent)
     expect(JSON.stringify(harness.logger.debug.mock.calls)).not.toContain('private-document-class')
     expect(harness.logger.debug).toHaveBeenCalledWith(
-      'editor input event',
+      'editor beforeinput',
       expect.objectContaining({ inputType: 'deleteContentBackward' }),
     )
 
-    // Non-delete, non-paste input stays out of the diagnostic trail.
+    // Event order matters, but never read the clipboard or serialize the document.
     harness.logger.debug.mockClear()
-    fake.domNode.dispatchEvent(Object.assign(new Event('beforeinput'), { inputType: 'insertText', data: 'a' }))
-    expect(harness.logger.debug).not.toHaveBeenCalledWith(
-      'editor input event',
-      expect.anything(),
-    )
+    const readClipboard = vi.fn(() => 'private clipboard')
+    const serialize = vi.spyOn(fake, 'getMarkdown')
+    fake.domNode.dispatchEvent(new KeyboardEvent('keydown', { key: 'private key' }))
+    fake.domNode.dispatchEvent(new CompositionEvent('compositionstart'))
+    fake.domNode.dispatchEvent(new CompositionEvent('compositionupdate', { data: 'private candidate' }))
+    fake.domNode.dispatchEvent(Object.assign(new Event('beforeinput'), {
+      inputType: 'insertFromPaste', dataTransfer: { getData: readClipboard },
+    }))
+    fake.domNode.dispatchEvent(new InputEvent('input', {
+      data: 'https://private.example.com/data', inputType: 'private event',
+    }))
+    fake.domNode.dispatchEvent(new CompositionEvent('compositionend', { data: 'private commit' }))
+    fake.events.dispatchEvent(new Event('selection-change'))
+    fake.events.dispatchEvent(new Event('content-change'))
+    fake.events.dispatchEvent(new Event('json-change'))
+    fake.domNode.parentElement!.dispatchEvent(new Event('scroll'))
+    expect(harness.logger.debug.mock.calls.map(([label]) => label)).toEqual([
+      'editor keydown', 'editor compositionstart', 'editor compositionupdate', 'editor beforeinput',
+      'editor input', 'editor compositionend', 'editor selection changed', 'editor content changed',
+      'editor JSON changed', 'editor scrolled',
+    ])
+    const sequence = harness.logger.debug.mock.calls.map(([, event]) => event.sequence)
+    expect(sequence).toEqual(Array.from({ length: 10 }, (_, i) => i + 2))
+    expect(new Set(harness.logger.debug.mock.calls.map(([, event]) => event.generation)).size).toBe(1)
+    expect(JSON.stringify(harness.logger.debug.mock.calls)).not.toContain('private')
+    expect(readClipboard).not.toHaveBeenCalled()
+    expect(serialize).not.toHaveBeenCalled()
 
     harness.session.uninstallEditorInputDiagnostics()
+    harness.logger.debug.mockClear()
     fake.domNode.dispatchEvent(deleteEvent)
-    expect(harness.logger.debug).not.toHaveBeenCalledWith(
-      'editor input event',
-      expect.anything(),
-    )
+    fake.events.dispatchEvent(new Event('selection-change'))
+    fake.domNode.parentElement!.dispatchEvent(new Event('scroll'))
+    expect(harness.logger.debug).not.toHaveBeenCalled()
+  })
+
+  it('starts a fresh diagnostic sequence for a replacement and drops events from the old root', async () => {
+    const harness = createHarness({ diagnosticsEnabled: true })
+    await harness.session.openEditor('one')
+    const first = harness.createdEditors[0]
+    first.domNode.dispatchEvent(new Event('compositionstart'))
+    await harness.session.openEditor('two')
+    first.domNode.dispatchEvent(new Event('compositionend'))
+    first.events.dispatchEvent(new Event('json-change'))
+    harness.createdEditors[1].domNode.dispatchEvent(new Event('compositionstart'))
+    const entries = harness.logger.debug.mock.calls.map(([, entry]) => entry)
+    expect(entries.map(entry => entry.sequence)).toEqual([1, 1])
+    expect(entries[1].generation).toBeGreaterThan(entries[0].generation)
   })
 
   it('does not install input diagnostics while disabled and supports late enabling', async () => {
@@ -600,7 +640,7 @@ describe('editorSession', () => {
     })
     fake.domNode.dispatchEvent(deleteEvent)
     expect(harness.logger.debug).not.toHaveBeenCalledWith(
-      'editor input event',
+      'editor beforeinput',
       expect.anything(),
     )
 
@@ -609,7 +649,7 @@ describe('editorSession', () => {
     harness.session.installEditorInputDiagnostics()
     fake.domNode.dispatchEvent(deleteEvent)
     expect(harness.logger.debug).toHaveBeenCalledWith(
-      'editor input event',
+      'editor beforeinput',
       expect.objectContaining({ inputType: 'deleteContentBackward' }),
     )
   })
@@ -618,15 +658,15 @@ describe('editorSession', () => {
     const harness = createHarness()
 
     expect(harness.session.describeEditorInputState()).toMatchObject({
-      anchor: 'none',
+      anchorOffset: null,
       hasActiveBlock: false,
-      modelCharacters: -1,
+      characters: 0,
     })
 
     await harness.session.openEditor('content')
     expect(harness.session.describeEditorInputState()).toMatchObject({
       hasActiveBlock: false,
-      modelCharacters: 'content'.length,
+      characters: harness.documentState.value.stats.characters,
     })
   })
 })
