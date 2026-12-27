@@ -152,6 +152,23 @@ final class DocumentGrantPolicy {
         return new Decision(releaseUris, nextLedger);
     }
 
+    static void recordTaken(Map<String, Entry> ledger, String uri, Kind kind, long nowMillis) {
+        // A linked image can outlive every document in recents. A later
+        // document open of the same URI cannot remove that protection.
+        Entry existing = ledger.get(uri);
+        if (existing == null || existing.kind != Kind.IMAGE) {
+            ledger.put(uri, new Entry(kind, nowMillis));
+        }
+    }
+
+    // Sharing may use the readable subset. Mutating the ledger requires
+    // one distinct, valid entry per line, including on grant acquisition.
+    static Map<String, Entry> parseCompleteLedger(String serialized) {
+        Map<String, Entry> ledger = parseLedger(serialized);
+        int lines = serialized.isEmpty() ? 0 : serialized.split("\n", -1).length;
+        return ledger.size() == lines ? ledger : null;
+    }
+
     static Map<String, Entry> parseLedger(String serialized) {
         Map<String, Entry> ledger = new HashMap<>();
         if (serialized == null || serialized.length() == 0) {
@@ -179,7 +196,10 @@ final class DocumentGrantPolicy {
                 continue;
             }
 
-            ledger.put(line.substring(takenAtEnd + 1), new Entry(kind, takenAtMillis));
+            String uri = line.substring(takenAtEnd + 1);
+            if (takenAtMillis >= 0 && uri.startsWith("content://") && uri.indexOf('\r') < 0) {
+                ledger.put(uri, new Entry(kind, takenAtMillis));
+            }
         }
         return ledger;
     }
