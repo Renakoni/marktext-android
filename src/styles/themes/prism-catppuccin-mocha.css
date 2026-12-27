@@ -11,7 +11,7 @@
 [data-theme='catppuccin-mocha'] .token.prolog,
 [data-theme='catppuccin-mocha'] .token.doctype,
 [data-theme='catppuccin-mocha'] .token.cdata {
-  color: #6c7086;
+  color: var(--editor-note-color);
 }
 
 [data-theme='catppuccin-mocha'] .token.punctuation {
@@ -44,7 +44,7 @@
 }
 
 [data-theme='catppuccin-mocha'] .token.deleted {
-  color: #f38ba8;
+  color: #f493ae;
   background: rgba(243, 139, 168, 0.12);
 }
 

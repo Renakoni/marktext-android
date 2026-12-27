@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { createHomeDocumentActions } from './homeDocumentActions'
 import { useDocumentSelection } from './useDocumentSelection'
 import { getAndroidDocumentUserMessage, AndroidDocumentError } from '../../lib/androidDocuments'
+import * as cloudDocuments from '../../lib/cloudDocuments'
 import { createUntitledDocument } from '../../lib/documentState'
 import {
   getRecentDocumentListItems,
@@ -10,6 +11,7 @@ import {
   serializeRecentDocuments,
 } from '../../lib/recentDocuments'
 import type { LocalDraftRecord } from '../../lib/localDrafts'
+import type { DraftChange } from '../local-drafts/draftCommitQueue'
 import { prunePinnedDocuments, type PinnedDocumentRecord } from '../../lib/pinnedDocuments'
 import type { RecentDocumentRecord } from '../../lib/recentDocuments'
 import type { ImageSharingSettings } from '../android-documents/imageSharingSettings'
@@ -68,6 +70,7 @@ function createActions(overrides: {
     getRecentDocumentListItems([draftListRecord, ...androidRecentDocuments.value]),
   )
   const selection = useDocumentSelection()
+  const session = Symbol()
   for (const id of overrides.selectedIds ?? []) {
     selection.toggle(id)
   }
@@ -75,11 +78,12 @@ function createActions(overrides: {
   const options = {
     documentItems,
     selection,
+    getSessionId: vi.fn(() => session),
     canChangeDocumentIndexes: vi.fn(() => true),
     homeNotice: ref<string | null>('stale notice'),
     localDrafts,
-    persistLocalDrafts: vi.fn((drafts: LocalDraftRecord[]) => {
-      localDrafts.value = drafts
+    persistLocalDrafts: vi.fn((change: DraftChange) => {
+      localDrafts.value = change(localDrafts.value)
     }),
     androidRecentDocuments,
     persistAndroidRecentDocuments: vi.fn((records: RecentDocumentRecord[]) => {
@@ -131,6 +135,107 @@ function createActions(overrides: {
   return { actions: createHomeDocumentActions(options), options, selection }
 }
 
+describe('cloud rename from the home list', () => {
+  const record = {
+    ...androidRecord, id: 'android-document:cloud:onedrive:note',
+    sourceUri: 'cloud:onedrive:note', providerName: 'OneDrive',
+  }
+  const target = {
+    provider: 'onedrive' as const, fileId: 'note', displayName: 'notes.md',
+    eTag: 'A', accountSession: 'login-a',
+  }
+
+  function prepare() {
+    const actions = createActions({
+      selectedIds: [record.id], androidDocuments: [record],
+      pins: [{ id: record.id, pinnedAt: record.createdAt }],
+      documentState: {
+        ...createUntitledDocument(), id: record.id, sourceUri: record.sourceUri,
+        markdown: 'edited text', title: record.title, displayName: record.displayName,
+      },
+    })
+    actions.options.readAndroidMarkdownDocument.mockResolvedValue({
+      markdown: '# notes', sourceUri: record.sourceUri, canWrite: true,
+      cloudAccountSession: target.accountSession, cloudETag: target.eTag,
+    })
+    const rename = vi.spyOn(cloudDocuments, 'renameCloudDocument')
+      .mockResolvedValue({ ...target, displayName: 'trip.md', eTag: 'B' })
+    return { ...actions, rename }
+  }
+
+  afterEach(() => vi.restoreAllMocks())
+
+  it('keeps pins and recovery keys, and derives list and editor titles from their own text', async () => {
+    const { actions, options, rename } = prepare()
+    await actions.renameSelectedDocument(record.id, 'trip', target)
+    expect(options.readAndroidMarkdownDocument).toHaveBeenCalledWith(record.sourceUri, 'login-a')
+    expect(rename).toHaveBeenCalledWith(target, 'trip')
+    expect(options.renameAndroidMarkdownDocument).not.toHaveBeenCalled()
+    expect(options.androidRecentDocuments.value[0]).toMatchObject({
+      ...record, displayName: 'trip.md', pathHint: 'trip.md', title: 'notes',
+    })
+    expect(options.documentState.value).toMatchObject({
+      id: record.id, sourceUri: record.sourceUri, displayName: 'trip.md', title: 'trip', markdown: 'edited text',
+    })
+    expect(options.persistPinnedDocuments).not.toHaveBeenCalled()
+    expect(options.persistLocalDrafts).not.toHaveBeenCalled()
+  })
+
+  it('cannot send an unverified cloud item to SAF or to another cloud file', async () => {
+    const { actions, options, rename } = prepare()
+    await actions.renameSelectedDocument(record.id, 'trip')
+    await actions.renameSelectedDocument(record.id, 'trip', { ...target, fileId: 'other' })
+    expect(rename).not.toHaveBeenCalled()
+    expect(options.renameAndroidMarkdownDocument).not.toHaveBeenCalled()
+    expect(options.persistAndroidRecentDocuments).not.toHaveBeenCalled()
+  })
+
+  it('stops before dispatch when the selection was replaced during the read', async () => {
+    const { actions, options, selection, rename } = prepare()
+    const pending = actions.renameSelectedDocument(record.id, 'trip', target)
+    selection.clear()
+    selection.beginWith(record.id)
+    await pending
+    expect(rename).not.toHaveBeenCalled()
+    expect(options.persistAndroidRecentDocuments).not.toHaveBeenCalled()
+    expect(selection.isSelected(record.id)).toBe(true)
+  })
+
+  it('sends only one metadata update while a cloud rename is pending', async () => {
+    const { actions, rename } = prepare()
+    await Promise.all([
+      actions.renameSelectedDocument(record.id, 'trip', target),
+      actions.renameSelectedDocument(record.id, 'second', target),
+    ])
+    expect(rename).toHaveBeenCalledTimes(1)
+    expect(rename).toHaveBeenCalledWith(target, 'trip')
+  })
+
+  it('leaves a newer session and its recent entry untouched when the rename finishes late', async () => {
+    const { actions, options, selection, rename } = prepare()
+    rename.mockImplementationOnce(async () => {
+      options.getSessionId.mockReturnValue(Symbol())
+      return { ...target, displayName: 'late.md', eTag: 'B' }
+    })
+    await actions.renameSelectedDocument(record.id, 'trip', target)
+    expect(rename).toHaveBeenCalled()
+    expect(options.persistAndroidRecentDocuments).not.toHaveBeenCalled()
+    expect(options.documentState.value.displayName).toBe(record.displayName)
+    expect(options.homeNotice.value).toBe('stale notice')
+    expect(selection.isSelected(record.id)).toBe(true)
+  })
+
+  it('preserves the original entry and offers a retry on a name collision', async () => {
+    const { actions, options, selection, rename } = prepare()
+    rename.mockRejectedValueOnce(new AndroidDocumentError('CLOUD_NAME_EXISTS', 'collision'))
+    await actions.renameSelectedDocument(record.id, 'trip', target)
+    expect(options.persistAndroidRecentDocuments).not.toHaveBeenCalled()
+    expect(options.documentState.value.displayName).toBe(record.displayName)
+    expect(options.homeNotice.value).toContain('Choose another name')
+    expect(selection.isSelected(record.id)).toBe(true)
+  })
+})
+
 describe('homeDocumentActions', () => {
   it('blocks mixed deletion, pin changes and native rename before touching an incomplete index', async () => {
     const { actions, options } = createActions({ selectedIds: ['draft-1', androidRecord.id] })
@@ -155,12 +260,17 @@ describe('homeDocumentActions', () => {
     expect(selection.isActive.value).toBe(false)
   })
 
-  it('does nothing when pinning with an empty selection', () => {
-    const { actions, options } = createActions()
-
-    actions.pinSelectedDocuments()
-
-    expect(options.persistPinnedDocuments).not.toHaveBeenCalled()
+  it('keeps a file reopened while a mixed deletion waits for draft storage', async () => {
+    const { actions, options, selection } = createActions({ selectedIds: ['draft-1', androidRecord.id] })
+    const deletion = actions.deleteSelectedDocuments()
+    options.getSessionId.mockReturnValue(Symbol())
+    options.documentState.value = { ...createUntitledDocument({ markdown: 'new edits' }), id: androidRecord.id }
+    selection.clear()
+    selection.beginWith(androidRecord.id)
+    await deletion
+    expect(options.documentState.value.markdown).toBe('new edits')
+    expect(options.androidRecentDocuments.value).toEqual([androidRecord])
+    expect(selection.isSelected(androidRecord.id)).toBe(true)
   })
 
   it('deletes drafts permanently, removes device files from the list, and prunes pins', async () => {
@@ -191,6 +301,7 @@ describe('homeDocumentActions', () => {
     })
     await actions.deleteSelectedDocuments()
     expect(options.pinnedDocuments.value).toEqual([pin])
+    expect(options.persistPinnedDocuments).not.toHaveBeenCalled()
   })
 
   it('keeps the selected entries and reports a draft write failure', async () => {
@@ -275,7 +386,7 @@ describe('homeDocumentActions', () => {
     const { actions, options } = createActions({
       selectedIds: [androidRecord.id],
       drafts: [draftRecord, recoveryDraft],
-      pins: [{ id: androidRecord.id, pinnedAt: '2026-07-09T00:00:00.000Z' }],
+      pins: [androidRecord, recoveryDraft].map(({ id }) => ({ id, pinnedAt: draftRecord.createdAt })),
     })
 
     await actions.renameSelectedDocument(androidRecord.id, 'renamed')
@@ -287,6 +398,7 @@ describe('homeDocumentActions', () => {
     })
     expect(options.pinnedDocuments.value.map(pin => pin.id)).toEqual([
       'android-document:content://test/renamed.md',
+      'android-recovery:content://test/renamed.md',
     ])
     expect(
       options.localDrafts.value.some(
@@ -363,13 +475,22 @@ describe('homeDocumentActions', () => {
     expect(options.homeNotice.value).toBe('temporary access notice')
   })
 
-  it('only warns when the rename target no longer exists', async () => {
-    const { actions, options } = createActions()
-
-    await actions.renameSelectedDocument('missing-id', 'name')
-
-    expect(options.persistLocalDrafts).not.toHaveBeenCalled()
+  it('does not rename a device file if the selection was replaced during the read', async () => {
+    const { actions, options, selection } = createActions({ selectedIds: [androidRecord.id] })
+    const pending = actions.renameSelectedDocument(androidRecord.id, 'renamed')
+    selection.clear()
+    await pending
     expect(options.renameAndroidMarkdownDocument).not.toHaveBeenCalled()
-    expect(noopLogger.warn).toHaveBeenCalledWith('rename target not found', { id: 'missing-id' })
+  })
+
+  it('retains both recovery copies if the new URI already has one', async () => {
+    const drafts = ['notes', 'renamed'].map(name => ({
+      ...draftRecord, id: 'android-recovery:content://test/' + name + '.md', markdown: name,
+    }))
+    const { actions, options } = createActions({ selectedIds: [androidRecord.id], drafts })
+
+    await actions.renameSelectedDocument(androidRecord.id, 'renamed')
+    expect(options.localDrafts.value).toEqual(drafts)
+    expect(options.persistLocalDrafts).not.toHaveBeenCalled()
   })
 })

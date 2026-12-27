@@ -29,25 +29,6 @@ const persistedDocument: OpenedAndroidDocument = {
 }
 
 describe('saveLocalDraftToAndroidDocumentWorkflow', () => {
-  it('returns empty without opening Android create when the draft has no content', async () => {
-    const createAndroidMarkdownDocument = vi.fn()
-
-    const result = await saveLocalDraftToAndroidDocumentWorkflow({
-      draftDocument: createDraftDocument('   \n'),
-      returnHomeAfterSave: false,
-      reopenPromptOnCancel: false,
-      transientAccessMessage: 'transient',
-      createAndroidMarkdownDocument,
-      getAndroidDocumentUserMessage: () => 'failed',
-    })
-
-    expect(result).toEqual({
-      kind: 'empty',
-      status: 'Ready',
-    })
-    expect(createAndroidMarkdownDocument).not.toHaveBeenCalled()
-  })
-
   it('creates Android Markdown with the suggested file name and handles cancelation', async () => {
     const createAndroidMarkdownDocument = vi.fn().mockResolvedValue({ canceled: true })
 
@@ -132,7 +113,7 @@ describe('saveLocalDraftToAndroidDocumentWorkflow', () => {
     })
   })
 
-  it('returns failed document state and user-facing error status', async () => {
+  it('reports a creation error independently of the local draft', async () => {
     const result = await saveLocalDraftToAndroidDocumentWorkflow({
       draftDocument: createDraftDocument(),
       returnHomeAfterSave: true,
@@ -146,11 +127,7 @@ describe('saveLocalDraftToAndroidDocumentWorkflow', () => {
       kind: 'failed',
       status: 'message: permission lost',
       reopenPrompt: true,
-      failedDocument: {
-        isDirty: true,
-        autosaveState: 'save-failed',
-        lastSaveError: 'permission lost',
-      },
+      error: expect.any(Error),
     })
   })
 

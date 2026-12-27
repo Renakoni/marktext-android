@@ -5,24 +5,33 @@ import {
   type AndroidReadOptions,
   type AndroidWriteOptions,
   type OpenedAndroidDocument,
+  type RenamedAndroidDocument,
   type SavedAndroidDocument,
 } from '../../lib/androidDocuments'
 import {
   createCloudDocument,
   readCloudDocument,
+  renameCloudDocument,
   writeCloudDocument,
   type CloudDocumentContent,
   type CloudProviderId,
+  type CloudRenameTarget,
 } from '../../lib/cloudDocuments'
 import { buildCloudSourceUri, parseCloudSourceUri } from '../../lib/cloudDocumentUris'
 
-/**
- * Last-seen version tag (OneDrive ETag / Drive headRevisionId) per cloud
- * source URI, for conflict-checked writes. Process-lifetime is enough: a
- * document is always read before it can be saved, and a fresh read
- * refreshes the entry.
- */
-const cloudDocumentETags = new Map<string, string>()
+// Reading (including share/cleanup reads) never establishes a write baseline.
+// Each accepted open or save-as owns a fresh object, even for the same URI.
+export type RoutedDocument = OpenedAndroidDocument & { cloudETag?: string; cloudAccountSession?: string }
+let activeVersion: Pick<RoutedDocument, 'sourceUri' | 'cloudETag' | 'cloudAccountSession' | 'canWrite'> | null = null
+
+export function adoptCloudDocument(document: RoutedDocument | null) {
+  if (!document || !parseCloudSourceUri(document.sourceUri)) {
+    activeVersion = null
+    return
+  }
+  const { sourceUri, cloudETag, cloudAccountSession, canWrite } = document
+  activeVersion = { sourceUri, cloudETag, cloudAccountSession, canWrite }
+}
 
 const CLOUD_PROVIDER_LABELS: Record<CloudProviderId, string> = {
   onedrive: 'OneDrive',
@@ -33,10 +42,11 @@ const CLOUD_PROVIDER_LABELS: Record<CloudProviderId, string> = {
 export function toOpenedDocumentFromCloud(
   provider: CloudProviderId,
   content: CloudDocumentContent,
-): OpenedAndroidDocument {
+): RoutedDocument {
   const sourceUri = buildCloudSourceUri(provider, content.fileId)
-  cloudDocumentETags.set(sourceUri, content.eTag)
   return {
+    cloudETag: content.eTag,
+    cloudAccountSession: content.accountSession,
     canceled: false,
     sourceUri,
     displayName: content.displayName,
@@ -53,29 +63,29 @@ export function toOpenedDocumentFromCloud(
   }
 }
 
-/**
- * Save-as: creates a new provider document and adopts it into the
- * opened-document shape. The returned document's version tag is seeded
- * into this module's map, so the very first autosave writes with the
- * created ETag instead of failing closed.
- */
+/** Save-as returns a candidate. Adopt its initial version only after the target switches. */
 export async function createRoutedCloudDocument(
   provider: CloudProviderId,
   parentId: string | null,
   name: string,
   markdown: string,
-  options: { encoding: OpenedAndroidDocument['encoding']; writeBom: boolean },
-): Promise<OpenedAndroidDocument> {
+  options: { encoding: OpenedAndroidDocument['encoding']; writeBom: boolean; accountSession: string },
+): Promise<RoutedDocument> {
   const created = await createCloudDocument(provider, {
+    accountSession: options.accountSession,
     parentId: parentId ?? undefined,
     name,
     markdown,
     encoding: options.encoding,
     writeBom: options.writeBom,
   })
+  if (!created.accountSession || created.accountSession !== options.accountSession) {
+    throw new AndroidDocumentError('CLOUD_ACCOUNT_CHANGED', 'The cloud account changed')
+  }
   const sourceUri = buildCloudSourceUri(provider, created.fileId)
-  cloudDocumentETags.set(sourceUri, created.eTag)
   return {
+    cloudETag: created.eTag,
+    cloudAccountSession: created.accountSession,
     canceled: false,
     sourceUri,
     displayName: created.displayName,
@@ -99,14 +109,51 @@ export async function createRoutedCloudDocument(
 export async function readRoutedMarkdownDocument(
   sourceUri: string,
   options: AndroidReadOptions = {},
-): Promise<OpenedAndroidDocument> {
+  accountSession?: string,
+): Promise<RoutedDocument> {
   const cloud = parseCloudSourceUri(sourceUri)
   if (!cloud) {
     return readAndroidMarkdownDocument(sourceUri, options)
   }
 
-  const content = await readCloudDocument(cloud.provider, cloud.fileId, options)
+  const content = await readCloudDocument(cloud.provider, cloud.fileId, options, accountSession)
   return toOpenedDocumentFromCloud(cloud.provider, content)
+}
+
+export async function renameRoutedCloudDocument(
+  target: CloudRenameTarget,
+  newName: string,
+  document: RoutedDocument,
+): Promise<RenamedAndroidDocument> {
+  const sourceUri = buildCloudSourceUri(target.provider, target.fileId)
+  if (document.sourceUri !== sourceUri) {
+    throw new AndroidDocumentError('DOCUMENT_RENAME_FAILED', 'The cloud item could not be verified')
+  }
+  const active = activeVersion?.sourceUri === sourceUri ? activeVersion : null
+  for (const version of [document, active]) {
+    if (!version) continue
+    if (!version.canWrite) throw new AndroidDocumentError('CLOUD_PERMISSION_DENIED', 'Read-only item')
+    if (version.cloudAccountSession !== target.accountSession) {
+      throw new AndroidDocumentError('CLOUD_ACCOUNT_CHANGED', 'The cloud account changed')
+    }
+    if (!target.eTag || version.cloudETag !== target.eTag) {
+      throw new AndroidDocumentError('CLOUD_DOCUMENT_CONFLICT', 'The cloud item changed')
+    }
+  }
+
+  const renamed = await renameCloudDocument(target, newName)
+  if (renamed.fileId !== target.fileId || renamed.accountSession !== target.accountSession || !renamed.displayName) {
+    throw new AndroidDocumentError('DOCUMENT_RENAME_FAILED', 'The cloud item could not be verified')
+  }
+  // OneDrive changes the item ETag on a conditional metadata-only update.
+  // A different Drive content revision would represent an unseen edit.
+  if (target.provider === 'onedrive' && active && active === activeVersion && active.cloudETag === target.eTag) {
+    active.cloudETag = renamed.eTag
+  }
+  return {
+    sourceUri, displayName: renamed.displayName, pathHint: renamed.displayName,
+    providerName: CLOUD_PROVIDER_LABELS[target.provider], persisted: true, canWrite: true,
+  }
 }
 
 export async function writeRoutedMarkdownDocument(
@@ -124,20 +171,30 @@ export async function writeRoutedMarkdownDocument(
   // overwrite whatever changed remotely in the meantime. The save-failed
   // path keeps the content in a recovery draft; reopening re-reads the
   // document and re-establishes the ETag.
-  const eTag = cloudDocumentETags.get(sourceUri)
-  if (!eTag) {
+  const version = activeVersion
+  if (!version || version.sourceUri !== sourceUri || !version.cloudETag?.trim()) {
     throw new AndroidDocumentError(
-      'CLOUD_DOCUMENT_CONFLICT',
+      'CLOUD_VERSION_MISSING',
       'This document must be reopened before it can be saved to the cloud',
     )
+  }
+  if (!version.canWrite) {
+    throw new AndroidDocumentError('CLOUD_PERMISSION_DENIED', 'This cloud file is read-only')
+  }
+  if (!version.cloudAccountSession) {
+    throw new AndroidDocumentError('CLOUD_ACCOUNT_CHANGED', 'Reopen this file using its cloud account')
   }
 
   const written = await writeCloudDocument(cloud.provider, cloud.fileId, markdown, {
     encoding: options.encoding,
     writeBom: options.writeBom,
-    eTag,
+    eTag: version.cloudETag,
+    accountSession: version.cloudAccountSession,
   })
-  cloudDocumentETags.set(sourceUri, written.eTag)
+  if (written.accountSession !== version.cloudAccountSession || written.fileId !== cloud.fileId) {
+    throw new AndroidDocumentError('CLOUD_ACCOUNT_CHANGED', 'The cloud target changed')
+  }
+  version.cloudETag = written.eTag
   return {
     sourceUri,
     displayName: written.displayName,

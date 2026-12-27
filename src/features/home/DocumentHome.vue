@@ -5,8 +5,11 @@ import DocumentRenameSheet from './components/DocumentRenameSheet.vue'
 import DocumentSelectionBar from './components/DocumentSelectionBar.vue'
 import { useLongPress } from './useLongPress'
 import type { HomeDocumentItem } from './homeDocuments'
+import { getAndroidDocumentUserMessage } from '../../lib/androidDocuments'
+import { isCloudSourceUri, parseCloudSourceUri } from '../../lib/cloudDocumentUris'
+import { getCloudRenameTarget, type CloudRenameTarget } from '../../lib/cloudDocuments'
 import { stripMarkdownExtension } from '../../lib/documentState'
-import { useI18n } from '../../lib/i18n'
+import { translateKnownText, useI18n } from '../../lib/i18n'
 
 interface Props {
   continueDocument: HomeDocumentItem | null
@@ -38,7 +41,7 @@ const emit = defineEmits<{
   pinSelected: []
   deleteSelected: []
   shareSelected: []
-  renameSelected: [id: string, name: string]
+  renameSelected: [id: string, name: string, cloudTarget: CloudRenameTarget | null]
   'update:deleteSheetOpen': [open: boolean]
   'update:renameSheetOpen': [open: boolean]
 }>()
@@ -74,10 +77,39 @@ const renameTarget = computed(() =>
   selectedDocuments.value.length === 1 ? selectedDocuments.value[0] : null,
 )
 
+const menuOpen = ref(false)
+const cloudTarget = ref<CloudRenameTarget | null>(null)
+const renameNotice = ref<string | null>(null)
+const canRename = computed(() =>
+  !!renameTarget.value && (!isCloudSourceUri(renameTarget.value.sourceUri) || !!cloudTarget.value),
+)
+
+// Check permissions only on demand. Keep the verified version while the
+// rename sheet is open, and discard late answers from a previous menu.
+watch([menuOpen, renameTarget], async ([open, target], _, onCleanup) => {
+  renameNotice.value = null
+  if (!open) return
+  cloudTarget.value = null
+  const cloud = parseCloudSourceUri(target?.sourceUri)
+  if (!cloud || !target?.canWrite) return
+
+  let current = true
+  onCleanup(() => { current = false })
+  renameNotice.value = t('cloudBrowser.loading')
+  try {
+    const result = await getCloudRenameTarget(cloud.provider, cloud.fileId)
+    if (!current) return
+    cloudTarget.value = result
+    renameNotice.value = null
+  } catch (error) {
+    if (current) renameNotice.value = getAndroidDocumentUserMessage(error)
+  }
+})
+
 // Renaming edits the document's own name — for device files that is the file
 // name, which can differ from a heading-derived list title.
 const renameInitialName = computed(() =>
-  renameTarget.value ? stripMarkdownExtension(renameTarget.value.displayName) : '',
+  stripMarkdownExtension(cloudTarget.value?.displayName ?? renameTarget.value?.displayName ?? ''),
 )
 
 function isSelected(id: string) {
@@ -144,7 +176,7 @@ function submitRename(name: string) {
   const target = renameTarget.value
   emit('update:renameSheetOpen', false)
   if (target) {
-    emit('renameSelected', target.id, name)
+    emit('renameSelected', target.id, name, cloudTarget.value)
   }
 }
 
@@ -152,6 +184,7 @@ watch(
   () => props.selectionActive,
   active => {
     if (!active) {
+      menuOpen.value = false
       longPress.cancel()
     }
   },
@@ -183,6 +216,9 @@ watch(
         <DocumentSelectionBar
           v-if="selectionActive"
           key="selection"
+          v-model:menu-open="menuOpen"
+          :can-rename="canRename"
+          :rename-notice="renameNotice && translateKnownText(renameNotice)"
           :count="selectionCount"
           :all-pinned="allSelectedPinned"
           @exit="emit('exitSelection')"

@@ -37,4 +37,14 @@ describe('androidDocuments', () => {
       'Could not save this Markdown file.',
     )
   })
+
+  it('distinguishes cloud version, permission, sign-in, and transport failures', () => {
+    const message = (code: string) => getAndroidDocumentUserMessage({ code })
+    expect(message('CLOUD_VERSION_MISSING')).toMatch(/verify.*version.*save a copy/i)
+    expect(message('CLOUD_DOCUMENT_CONFLICT')).toMatch(/changed.*cloud.*save a copy/i)
+    expect(message('CLOUD_PERMISSION_DENIED')).toMatch(/permission/i)
+    expect(message('CLOUD_ACCOUNT_CHANGED')).toMatch(/original account/i)
+    expect(message('CLOUD_AUTH_EXPIRED')).toMatch(/sign in/i)
+    expect(message('CLOUD_NETWORK_FAILED')).toMatch(/connection/i)
+  })
 })

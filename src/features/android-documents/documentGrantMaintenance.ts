@@ -3,24 +3,36 @@ import {
   isAndroidDocumentAccessAvailable,
   type AndroidDocumentGrantCleanupResult,
 } from '../../lib/androidDocuments'
+import { isCloudSourceUri } from '../../lib/cloudDocumentUris'
+import { readLegacyDraft } from '../../lib/documentStorage'
+import { hasPendingEditorRecoveryHandoff } from '../editor/editorRecoveryHandoff'
+import { getAndroidRecoverySourceUri } from './androidRecoveryDrafts'
+
+export function hasPendingDocumentRecovery() {
+  try {
+    return hasPendingEditorRecoveryHandoff() || readLegacyDraft() !== null
+  } catch {
+    return true
+  }
+}
 
 interface ReferencedDocumentSource {
   sourceUri: string | null
 }
 
-export interface DocumentGrantSyncOptions {
+interface DocumentReferences {
   currentDocument: ReferencedDocumentSource
   recentDocuments: readonly ReferencedDocumentSource[]
+  localDrafts: readonly { id: string }[]
 }
 
-/**
- * The set of content URIs whose persisted SAF grant a protected document
- * still depends on: every Android document in the recents store (pinned
- * records included — the store is the grant LRU, #153) plus the currently
- * open document, which may have just been removed from recents while its
- * editor session still writes through the grant.
- */
-export function collectReferencedDocumentUris(options: DocumentGrantSyncOptions): string[] {
+export interface DocumentGrantSyncOptions extends DocumentReferences {
+  referencesComplete: boolean
+}
+
+// Include hidden recovery drafts even when the original was removed from
+// recents. The image scan also needs the on-disk versions of these files.
+export function collectReferencedDocumentUris(options: DocumentReferences): string[] {
   const referenced = new Set<string>()
   if (options.currentDocument.sourceUri) {
     referenced.add(options.currentDocument.sourceUri)
@@ -29,6 +41,10 @@ export function collectReferencedDocumentUris(options: DocumentGrantSyncOptions)
     if (document.sourceUri) {
       referenced.add(document.sourceUri)
     }
+  }
+  for (const draft of options.localDrafts) {
+    const sourceUri = getAndroidRecoverySourceUri(draft.id)
+    if (sourceUri) referenced.add(sourceUri)
   }
   return [...referenced].sort()
 }
@@ -52,23 +68,30 @@ interface DocumentGrantSyncDependencies {
 export function createDocumentGrantSync(dependencies: DocumentGrantSyncDependencies = {}) {
   const cleanup = dependencies.cleanup ?? cleanupAndroidDocumentGrants
   const isAvailable = dependencies.isAvailable ?? isAndroidDocumentAccessAvailable
-  let lastSyncedKey: string | null = null
+  let lastSync: { key: string } | null = null
 
   return async function syncDocumentGrants(
     options: DocumentGrantSyncOptions,
   ): Promise<AndroidDocumentGrantCleanupResult | null> {
-    if (!isAvailable()) {
+    if (!isAvailable() || !options.referencesComplete) {
+      lastSync = null
       return null
     }
 
-    const referencedUris = collectReferencedDocumentUris(options)
-    const key = referencedUris.join('\n')
-    if (key === lastSyncedKey) {
-      return null
-    }
+    const referencedUris = collectReferencedDocumentUris(options).filter(uri => !isCloudSourceUri(uri))
+    const key = JSON.stringify(referencedUris)
+    if (key === lastSync?.key) return null
 
-    const result = await cleanup(referencedUris)
-    lastSyncedKey = result.failedReleaseCount === 0 ? key : null
-    return result
+    // A URI change and its recents update can arrive in the same tick.
+    const request = { key }
+    lastSync = request
+    let succeeded = false
+    try {
+      const result = await cleanup(referencedUris)
+      succeeded = result.failedReleaseCount === 0
+      return result
+    } finally {
+      if (!succeeded && lastSync === request) lastSync = null
+    }
   }
 }

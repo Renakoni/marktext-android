@@ -47,6 +47,7 @@ export const de = {
 
   'app.status.ready': 'Bereit',
   'app.status.edited': 'Bearbeitet',
+  'app.status.savePending': 'Speichern ausstehend',
   'app.status.autosavingLocally': 'Wird automatisch lokal gespeichert',
   'app.status.autosavedLocally': 'Automatisch lokal gespeichert',
   'app.status.autosaveFailed': 'Automatisches Speichern fehlgeschlagen',
@@ -259,6 +260,22 @@ export const de = {
   'android.message.renameUnsupported':
     'Der Speicherort dieser Datei unterstützt kein Umbenennen.',
   'android.message.renameFailed': 'Diese Markdown-Datei konnte nicht umbenannt werden.',
+  'cloud.message.signIn':
+    'Melde dich erneut bei deinem Cloud-Konto an. Speichere bei ungesicherten Änderungen zuerst eine Kopie.',
+  'cloud.message.accountChanged':
+    'Das Cloud-Konto hat sich geändert. Speichere eine Kopie oder öffne die Datei erneut mit dem ursprünglichen Konto.',
+  'cloud.message.permission':
+    'Du hast keinen Zugriff mehr auf diese Datei. Prüfe die Berechtigungen oder speichere eine Kopie an einem anderen Ort.',
+  'cloud.message.conflict':
+    'Das Dokument wurde in der Cloud geändert. Speichere eine Kopie, bevor du die aktuelle Version erneut öffnest.',
+  'cloud.message.versionMissing':
+    'Die Cloud-Version ließ sich nicht prüfen. Speichere eine Kopie, bevor du das Dokument erneut öffnest.',
+  'cloud.message.notFound':
+    'Das Dokument wurde verschoben oder gelöscht. Suche es in der Cloud oder stelle es dort wieder her.',
+  'cloud.message.network':
+    'Der Cloud-Speicher ist nicht erreichbar. Prüfe die Verbindung und versuche es erneut.',
+  'cloud.message.nameExists':
+    'Ein Dokument mit diesem Namen ist bereits vorhanden. Wähle einen anderen Namen.',
   'android.message.readFailed': 'Diese Markdown-Datei konnte nicht gelesen werden.',
   'android.message.readOnly': 'Diese Datei ist schreibgeschützt.',
   'android.message.saveFailed': 'Diese Markdown-Datei konnte nicht gespeichert werden.',
@@ -451,6 +468,7 @@ export const de = {
   'settings.maintenance.cleanImagesAction': 'Bereinigen',
   'settings.maintenance.cleanImagesConfirm': 'Bereinigen',
   'settings.maintenance.cleanImagesUnavailable': 'Importierte Bilder im Android-App-Build bereinigen.',
+  'settings.maintenance.cleanImagesBlocked': 'Nicht alle Dokument- und Bildverweise konnten geprüft werden. Es wurden keine Bilder gelöscht. Bitte später erneut versuchen.',
   'settings.maintenance.cleanImagesUnreadable.one': '1 zuletzt verwendete Datei konnte nicht geprüft werden.',
   'settings.maintenance.cleanImagesUnreadable.other': '{count} zuletzt verwendete Dateien konnten nicht geprüft werden.',
   'settings.maintenance.cleanImagesNone': 'Nichts zu bereinigen.',

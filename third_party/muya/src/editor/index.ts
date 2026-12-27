@@ -363,6 +363,22 @@ export class Editor {
             const selectionResult = this.selection.getSelection();
             const anchorBlock = selectionResult?.anchor.block;
             const isSelectionInSameBlock = selectionResult?.isSelectionInSameBlock;
+            // The Android menu can clear or move the DOM selection before
+            // compositionend. Commit the original block without moving the
+            // new caret or sending the commit to the newly selected block.
+            if (event.type === 'compositionend') {
+                const owner = this._inputSelection?.anchor.block;
+                if (owner && (!isSelectionInSameBlock || anchorBlock !== owner)) {
+                    if (this._muya.isBlockInDocument(owner)) {
+                        owner.finishComposition();
+                        // The next input already belongs to another caret,
+                        // even if it arrives in this same animation frame.
+                        this.jsonState.flush();
+                        this.history.cutoff();
+                    }
+                    return;
+                }
+            }
             // Fix issue that language input can not get focus when it's empty(Firefox only)
             if (
                 event.type === 'click'
@@ -453,6 +469,9 @@ export class Editor {
             }
 
             const pending = this._pendingInput;
+            // finishEditing or a document replacement already consumed it.
+            if (event.type === 'compositionend' && !this.isComposing)
+                return;
             if (!pending || (event.type !== 'input' && event.type !== 'compositionend'))
                 return eventHandler(event);
 
@@ -460,7 +479,7 @@ export class Editor {
                 return eventHandler(event);
 
             this._pendingInput = null;
-            if (pending.event.defaultPrevented || pending.event.target !== event.target)
+            if (pending.event.defaultPrevented || (event.type === 'input' && pending.event.target !== event.target))
                 return eventHandler(event);
 
             const { selection } = pending;
@@ -609,9 +628,6 @@ export class Editor {
         for (let length = anchor.path.length - 1; length > 0 && cursorContent == null; length--)
             cursorContent = toContent(this.scrollPage?.queryBlock(anchor.path.slice(0, length)));
 
-        const begin = Math.min(anchor.offset, focus.offset);
-        const end = Math.max(anchor.offset, focus.offset);
-
         if (isSelectionInSameBlock && cursorContent) {
             if (cursorContent === cursorBlock)
                 cursorContent.setCursor(anchor.offset, focus.offset, true);
@@ -621,31 +637,14 @@ export class Editor {
             return;
         }
 
-        // When the tree was rebuilt wholesale (rebuildContents), the saved
-        // selection's cached `anchorBlock` / `focusBlock` reference DETACHED
-        // nodes from the previous tree — resolving them would set the native DOM
-        // range onto a detached node and crash the next `getSelection()` read.
-        // Re-resolve the caret from the (cloned) path against the fresh tree;
-        // fall back to the nearest content at that path, then to focusing the
-        // first content block of the document.
-        if (treeRebuilt) {
-            if (cursorContent === cursorBlock && cursorContent)
-                cursorContent.setCursor(begin, end, true);
-            else if (cursorContent)
-                cursorContent.setCursor(0, 0, true);
-            else
-                this.focus();
-
-            return;
-        }
-
-        // Incremental (updateContents) path. Clone the paths so
-        // `queryBlock(path)` can't drain the caller's arrays — notably the
-        // selection object stored in the undo stack.
-        const anchorBlock = this.scrollPage?.queryBlock([...anchor.path]);
+        // Both endpoints must resolve in the current tree. A rebuild detaches
+        // the old blocks, but undo can still restore a range from their paths.
+        const anchorBlock = cursorBlock;
         const focusBlock = this.scrollPage?.queryBlock([...focus.path]);
         if (!anchorBlock || !anchorBlock.isContent() || !focusBlock || !focusBlock.isContent()) {
-            if (cursorContent)
+            if (treeRebuilt && cursorContent === cursorBlock && cursorContent)
+                cursorContent.setCursor(Math.min(anchor.offset, focus.offset), Math.max(anchor.offset, focus.offset), true);
+            else if (cursorContent)
                 cursorContent.setCursor(0, 0, true);
             else
                 this.focus();

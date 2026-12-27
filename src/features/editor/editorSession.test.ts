@@ -11,12 +11,17 @@ import type { EditingSettings } from '../settings/editingSettings'
 
 function createFakeMuyaEditor(markdown: string) {
   const domNode = document.createElement('div')
+  const events = new EventTarget()
   document.body.appendChild(domNode)
   return {
     markdown,
     domNode,
+    isComposing: false,
     flush: vi.fn(),
     focus: vi.fn(),
+    events,
+    on: events.addEventListener.bind(events),
+    off: events.removeEventListener.bind(events),
     getMarkdown() {
       return this.markdown
     },
@@ -217,14 +222,34 @@ describe('editorSession', () => {
     await firstOpen
 
     // The first init resolved after being superseded: it must not replace the
-    // live editor, and it resets suppression for the stale attempt.
+    // live editor or disable suppression on its behalf.
     expect(editors).toHaveLength(1)
     expect(harness.session.getEditorMarkdownSnapshot()).toBe('second')
     expect(harness.session.editorReady.value).toBe(true)
-    expect(harness.setEditorSelectionMenuSuppression).toHaveBeenCalledWith(
-      false,
-      'editor-init-stale',
-    )
+    expect(harness.setEditorSelectionMenuSuppression).toHaveBeenLastCalledWith(true, 'editor-init')
+  })
+
+  it('ignores callbacks from an earlier mount of the same file', async () => {
+    const harness = createHarness()
+    await harness.session.openEditor('same')
+    const previous = harness.createCalls[0]
+    await harness.session.openEditor('same')
+    harness.syncMarkdown.mockClear()
+
+    previous.onBlur()
+    previous.onContentChange()
+    previous.onJsonChange()
+    expect(harness.onEditorBlur).not.toHaveBeenCalled()
+    expect(harness.syncMarkdown).not.toHaveBeenCalled()
+  })
+
+  it('does not return from home after destruction during a remount', async () => {
+    const harness = createHarness({ screen: 'editor' })
+    const pending = harness.session.openEditor('retry')
+    harness.session.destroyEditor()
+    await pending
+    expect(harness.currentScreen.value).toBe('home')
+    expect(harness.createMuyaEditor).not.toHaveBeenCalled()
   })
 
   it('remounts through home when the editor screen is already open', async () => {
@@ -250,6 +275,37 @@ describe('editorSession', () => {
     // …and is re-established by the new initialization.
     expect(harness.session.getEditorMarkdownSnapshot()).toBe('second')
     expect(harness.session.editorReady.value).toBe(true)
+  })
+
+  it('versions text independently of the view and invalidates snapshots on reopen', async () => {
+    let source: string | null = null
+    const { session, createdEditors } = createHarness({ getMarkdownOverride: () => source })
+    expect(session.captureEditorSnapshot()).toBeNull()
+    await session.openEditor('draft')
+    const first = session.captureEditorSnapshot()!
+    expect(first).toMatchObject({ surface: 'editing', revision: 0, markdown: 'draft' })
+    expect(Object.isFrozen(first)).toBe(true)
+    createdEditors[0].isComposing = true
+    expect(session.captureEditorSnapshot()).toMatchObject({ pendingComposition: true, revision: 0 })
+    createdEditors[0].isComposing = false
+    Object.assign(createdEditors[0], { isReadOnly: true })
+    expect(session.captureEditorSnapshot()).toMatchObject({ surface: 'reading', revision: 0 })
+    Object.assign(createdEditors[0], { isReadOnly: false })
+    source = 'draft'
+    expect(session.captureEditorSnapshot()).toMatchObject({ surface: 'source', revision: 0 })
+    source = 'next'
+    const second = session.captureEditorSnapshot()!
+    expect(second).toMatchObject({ editorGeneration: first.editorGeneration, revision: 1, markdown: 'next' })
+    expect(first.markdown).toBe('draft')
+    source = ''
+    expect(session.captureEditorSnapshot()).toMatchObject({ revision: 2, markdown: '' })
+    source = null
+    await session.openEditor('draft')
+    const reopened = session.captureEditorSnapshot()!
+    expect(reopened.editorGeneration).not.toBe(first.editorGeneration)
+    expect(reopened.revision).toBe(0)
+    session.destroyEditor()
+    expect(session.captureEditorSnapshot()).toBeNull()
   })
 
   it('reads snapshots and syncs the document state from the editor', async () => {
@@ -295,9 +351,26 @@ describe('editorSession', () => {
     const synced = harness.session.syncDocumentFromEditor(true)
     expect(synced.markdown).toBe('# textarea text')
 
-    // The single-newline normalization applies to the override too.
+    // A newline in a textarea is user input, not Muya's empty paragraph.
     override = '\n'
-    expect(harness.session.getEditorMarkdownSnapshot()).toBe('')
+    expect(harness.session.getEditorMarkdownSnapshot()).toBe('\n')
+  })
+
+  it('preserves whitespace collapsed on import until the next real edit', async () => {
+    let source: string | null = null
+    const { session, createdEditors } = createHarness({ getMarkdownOverride: () => source })
+    await session.openEditor('   ')
+    const editor = createdEditors[0]
+    editor.markdown = '\n'
+    expect(session.getEditorMarkdownSnapshot()).toBe('   ')
+    source = '\t\n'
+    expect(session.getEditorMarkdownSnapshot()).toBe(source)
+    source = null
+    expect(session.getEditorMarkdownSnapshot()).toBe('\t\n')
+    editor.markdown = 'body'
+    expect(session.getEditorMarkdownSnapshot()).toBe('body')
+    editor.markdown = '\n'
+    expect(session.getEditorMarkdownSnapshot()).toBe('')
   })
 
   it('destroys the editor and tears the session down', async () => {
@@ -570,24 +643,60 @@ describe('editorSession', () => {
     fake.domNode.dispatchEvent(deleteEvent)
     expect(JSON.stringify(harness.logger.debug.mock.calls)).not.toContain('private-document-class')
     expect(harness.logger.debug).toHaveBeenCalledWith(
-      'editor input event',
+      'editor beforeinput',
       expect.objectContaining({ inputType: 'deleteContentBackward' }),
     )
 
-    // Non-delete, non-paste input stays out of the diagnostic trail.
+    // Event order matters, but never read the clipboard or serialize the document.
     harness.logger.debug.mockClear()
-    fake.domNode.dispatchEvent(Object.assign(new Event('beforeinput'), { inputType: 'insertText', data: 'a' }))
-    expect(harness.logger.debug).not.toHaveBeenCalledWith(
-      'editor input event',
-      expect.anything(),
-    )
+    const readClipboard = vi.fn(() => 'private clipboard')
+    const serialize = vi.spyOn(fake, 'getMarkdown')
+    fake.domNode.dispatchEvent(new KeyboardEvent('keydown', { key: 'private key' }))
+    fake.domNode.dispatchEvent(new CompositionEvent('compositionstart'))
+    fake.domNode.dispatchEvent(new CompositionEvent('compositionupdate', { data: 'private candidate' }))
+    fake.domNode.dispatchEvent(Object.assign(new Event('beforeinput'), {
+      inputType: 'insertFromPaste', dataTransfer: { getData: readClipboard },
+    }))
+    fake.domNode.dispatchEvent(new InputEvent('input', {
+      data: 'https://private.example.com/data', inputType: 'private event',
+    }))
+    fake.domNode.dispatchEvent(new CompositionEvent('compositionend', { data: 'private commit' }))
+    fake.events.dispatchEvent(new Event('selection-change'))
+    fake.events.dispatchEvent(new Event('content-change'))
+    fake.events.dispatchEvent(new Event('json-change'))
+    fake.domNode.parentElement!.dispatchEvent(new Event('scroll'))
+    expect(harness.logger.debug.mock.calls.map(([label]) => label)).toEqual([
+      'editor keydown', 'editor compositionstart', 'editor compositionupdate', 'editor beforeinput',
+      'editor input', 'editor compositionend', 'editor selection changed', 'editor content changed',
+      'editor JSON changed', 'editor scrolled',
+    ])
+    const sequence = harness.logger.debug.mock.calls.map(([, event]) => event.sequence)
+    expect(sequence).toEqual(Array.from({ length: 10 }, (_, i) => i + 2))
+    expect(new Set(harness.logger.debug.mock.calls.map(([, event]) => event.generation)).size).toBe(1)
+    expect(JSON.stringify(harness.logger.debug.mock.calls)).not.toContain('private')
+    expect(readClipboard).not.toHaveBeenCalled()
+    expect(serialize).not.toHaveBeenCalled()
 
     harness.session.uninstallEditorInputDiagnostics()
+    harness.logger.debug.mockClear()
     fake.domNode.dispatchEvent(deleteEvent)
-    expect(harness.logger.debug).not.toHaveBeenCalledWith(
-      'editor input event',
-      expect.anything(),
-    )
+    fake.events.dispatchEvent(new Event('selection-change'))
+    fake.domNode.parentElement!.dispatchEvent(new Event('scroll'))
+    expect(harness.logger.debug).not.toHaveBeenCalled()
+  })
+
+  it('starts a fresh diagnostic sequence for a replacement and drops events from the old root', async () => {
+    const harness = createHarness({ diagnosticsEnabled: true })
+    await harness.session.openEditor('one')
+    const first = harness.createdEditors[0]
+    first.domNode.dispatchEvent(new Event('compositionstart'))
+    await harness.session.openEditor('two')
+    first.domNode.dispatchEvent(new Event('compositionend'))
+    first.events.dispatchEvent(new Event('json-change'))
+    harness.createdEditors[1].domNode.dispatchEvent(new Event('compositionstart'))
+    const entries = harness.logger.debug.mock.calls.map(([, entry]) => entry)
+    expect(entries.map(entry => entry.sequence)).toEqual([1, 1])
+    expect(entries[1].generation).toBeGreaterThan(entries[0].generation)
   })
 
   it('does not install input diagnostics while disabled and supports late enabling', async () => {
@@ -600,7 +709,7 @@ describe('editorSession', () => {
     })
     fake.domNode.dispatchEvent(deleteEvent)
     expect(harness.logger.debug).not.toHaveBeenCalledWith(
-      'editor input event',
+      'editor beforeinput',
       expect.anything(),
     )
 
@@ -609,7 +718,7 @@ describe('editorSession', () => {
     harness.session.installEditorInputDiagnostics()
     fake.domNode.dispatchEvent(deleteEvent)
     expect(harness.logger.debug).toHaveBeenCalledWith(
-      'editor input event',
+      'editor beforeinput',
       expect.objectContaining({ inputType: 'deleteContentBackward' }),
     )
   })
@@ -618,15 +727,15 @@ describe('editorSession', () => {
     const harness = createHarness()
 
     expect(harness.session.describeEditorInputState()).toMatchObject({
-      anchor: 'none',
+      anchorOffset: null,
       hasActiveBlock: false,
-      modelCharacters: -1,
+      characters: 0,
     })
 
     await harness.session.openEditor('content')
     expect(harness.session.describeEditorInputState()).toMatchObject({
       hasActiveBlock: false,
-      modelCharacters: 'content'.length,
+      characters: harness.documentState.value.stats.characters,
     })
   })
 })

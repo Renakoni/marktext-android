@@ -41,7 +41,8 @@ jobs:
       - name: Build candidate
         run: |
           git rev-parse HEAD
-          pnpm android:sync
+          pnpm exec vite build
+          pnpm exec cap sync android
           # Until the next release bump, exercise a strictly increasing code in this CI checkout.
           sed -i 's/^        versionCode 3$/        versionCode 4/' android/app/build.gradle
           chmod +x android/gradlew

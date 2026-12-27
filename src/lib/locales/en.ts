@@ -44,6 +44,7 @@ export const en = {
 
   'app.status.ready': 'Ready',
   'app.status.edited': 'Edited',
+  'app.status.savePending': 'Waiting to save',
   'app.status.autosavingLocally': 'Autosaving locally',
   'app.status.autosavedLocally': 'Autosaved locally',
   'app.status.autosaveFailed': 'Autosave failed',
@@ -253,6 +254,19 @@ export const en = {
   'android.message.renameUnsupported':
     'This file’s storage location does not support renaming.',
   'android.message.renameFailed': 'Could not rename this Markdown file.',
+  'cloud.message.signIn':
+    'Sign in to the cloud account again. Save a copy first if you have unsaved changes.',
+  'cloud.message.accountChanged':
+    'The cloud account changed. Save a copy or reopen this file with the original account.',
+  'cloud.message.permission':
+    'You no longer have permission for this item. Check access or save a copy elsewhere.',
+  'cloud.message.conflict':
+    'This document changed in the cloud. Save a copy before reopening the latest version.',
+  'cloud.message.versionMissing': 'Could not verify the cloud version. Save a copy before reopening the document.',
+  'cloud.message.notFound':
+    'This cloud document was moved or deleted. Locate or restore it in your cloud storage.',
+  'cloud.message.network': 'Could not reach the cloud storage. Check the connection and try again.',
+  'cloud.message.nameExists': 'A document with this name already exists there. Choose another name.',
   'android.message.readFailed': 'Could not read this Markdown file.',
   'android.message.readOnly': 'This file is read-only.',
   'android.message.saveFailed': 'Could not save this Markdown file.',
@@ -445,6 +459,7 @@ export const en = {
   'settings.maintenance.cleanImagesAction': 'Clean up',
   'settings.maintenance.cleanImagesConfirm': 'Clean up',
   'settings.maintenance.cleanImagesUnavailable': 'Clean imported images from the Android app build.',
+  'settings.maintenance.cleanImagesBlocked': 'Could not verify all document and image references. No images were deleted. Try again later.',
   'settings.maintenance.cleanImagesUnreadable.one': 'Could not check 1 recent file.',
   'settings.maintenance.cleanImagesUnreadable.other': 'Could not check {count} recent files.',
   'settings.maintenance.cleanImagesNone': 'Nothing to clean up.',

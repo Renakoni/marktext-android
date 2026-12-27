@@ -47,6 +47,7 @@ export const es = {
 
   'app.status.ready': 'Listo',
   'app.status.edited': 'Editado',
+  'app.status.savePending': 'Pendiente de guardar',
   'app.status.autosavingLocally': 'Autoguardando localmente',
   'app.status.autosavedLocally': 'Autoguardado localmente',
   'app.status.autosaveFailed': 'Error de autoguardado',
@@ -258,6 +259,19 @@ export const es = {
   'android.message.renameUnsupported':
     'La ubicación de este archivo no permite renombrarlo.',
   'android.message.renameFailed': 'No se pudo renombrar este archivo Markdown.',
+  'cloud.message.signIn':
+    'Vuelve a iniciar sesión en la cuenta de la nube. Si hay cambios sin guardar, guarda una copia primero.',
+  'cloud.message.accountChanged':
+    'La cuenta de la nube ha cambiado. Guarda una copia o vuelve a abrir el archivo con la cuenta original.',
+  'cloud.message.permission':
+    'Ya no tienes acceso a este archivo. Revisa los permisos o guarda una copia en otra ubicación.',
+  'cloud.message.conflict':
+    'El documento ha cambiado en la nube. Guarda una copia antes de volver a abrir la última versión.',
+  'cloud.message.versionMissing':
+    'No se pudo verificar la versión en la nube. Guarda una copia antes de volver a abrir el documento.',
+  'cloud.message.notFound': 'El documento se ha movido o eliminado. Búscalo o restáuralo en la nube.',
+  'cloud.message.network': 'No se pudo acceder a la nube. Comprueba la conexión y vuelve a intentarlo.',
+  'cloud.message.nameExists': 'Ya hay un documento con ese nombre en esta ubicación. Elige otro nombre.',
   'android.message.readFailed': 'No se pudo leer este archivo Markdown.',
   'android.message.readOnly': 'Este archivo es de solo lectura.',
   'android.message.saveFailed': 'No se pudo guardar este archivo Markdown.',
@@ -450,6 +464,7 @@ export const es = {
   'settings.maintenance.cleanImagesAction': 'Limpiar',
   'settings.maintenance.cleanImagesConfirm': 'Limpiar',
   'settings.maintenance.cleanImagesUnavailable': 'Limpia las imágenes importadas desde la app de Android.',
+  'settings.maintenance.cleanImagesBlocked': 'No se pudieron verificar todas las referencias a documentos e imágenes. No se eliminó ninguna imagen. Inténtalo más tarde.',
   'settings.maintenance.cleanImagesUnreadable.one': 'No se pudo comprobar 1 archivo reciente.',
   'settings.maintenance.cleanImagesUnreadable.other': 'No se pudieron comprobar {count} archivos recientes.',
   'settings.maintenance.cleanImagesNone': 'No hay nada que limpiar.',

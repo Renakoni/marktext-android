@@ -151,10 +151,7 @@ export async function cleanupImportedAndroidImages(
   managedFileNames: readonly string[],
 ) {
   ensureAndroidImagesAvailable()
-  const result = await AndroidDocuments.cleanupImportedImages({
-    referencedFileNames: [...new Set(referencedFileNames)],
-    managedFileNames: [...new Set(managedFileNames)],
-  })
+  const result = await AndroidDocuments.cleanupImportedImages({ referencedFileNames, managedFileNames })
   return {
     ...normalizeStorageStats(result),
     removedFileCount: normalizeCount(result.removedFileCount),

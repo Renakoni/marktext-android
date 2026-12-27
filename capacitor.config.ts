@@ -10,6 +10,9 @@ const config: CapacitorConfig = {
     SystemBars: { insetsHandling: 'native' }
   },
   android: {
+    // Capacitor's debug bridge logs raw plugin arguments and rejection payloads.
+    // The app writes its own filtered diagnostics through NativeLogger.
+    loggingBehavior: 'none',
     // The bundle targets Vite's baseline-widely-available (Chrome 111);
     // older System WebViews fail at JS parse time, so gate them to the
     // static error page below instead of a blank screen (#158).

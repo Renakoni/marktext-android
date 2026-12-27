@@ -7,6 +7,7 @@ export type CloudProviderId = 'onedrive' | 'googledrive' | 'webdav'
 
 export interface CloudAccountState {
   connected: boolean
+  accountSession: string | null
   /** False while the OAuth client id is not configured in this build. */
   available: boolean
   accountName: string | null
@@ -21,6 +22,7 @@ export interface CloudFolderEntry {
 }
 
 export interface CloudDocumentContent {
+  accountSession: string
   fileId: string
   displayName: string
   markdown: string
@@ -32,10 +34,19 @@ export interface CloudDocumentContent {
 }
 
 export interface CloudDocumentWriteResult {
+  accountSession: string
   fileId: string
   displayName: string
   eTag: string
   lastModified: string
+}
+
+export interface CloudRenameTarget {
+  provider: CloudProviderId
+  accountSession: string
+  fileId: string
+  displayName: string
+  eTag: string
 }
 
 /** Root creation needs sign-in only. The other modes invoke Google's picker. */
@@ -43,6 +54,8 @@ export type CloudPickMode = 'document' | 'folder' | 'root'
 
 export interface CloudAuthEvent {
   provider: CloudProviderId
+  requestId: string
+  accountSession: string | null
   connected: boolean
   accountName: string | null
   /**
@@ -61,6 +74,7 @@ export interface CloudAuthEvent {
  */
 export interface CloudAuthPendingEvent {
   provider: CloudProviderId
+  requestId: string
 }
 
 interface CloudDocumentsPlugin {
@@ -75,29 +89,51 @@ interface CloudDocumentsPlugin {
   getCloudAccountState(options: { provider: CloudProviderId }): Promise<CloudAccountState>
   connectCloudAccount(options: {
     provider: CloudProviderId
-    pickMode?: CloudPickMode
+    requestId: string
+    pickMode: CloudPickMode
   }): Promise<{ started: boolean }>
-  disconnectCloudAccount(options: { provider: CloudProviderId }): Promise<void>
+  cancelCloudAuth(options: {
+    provider: CloudProviderId
+    requestId: string
+    onlyWaiting: boolean
+  }): Promise<{ canceled: boolean }>
+  disconnectCloudAccount(options: { provider: CloudProviderId; accountSession: string }): Promise<void>
+  getCloudRenameTarget(options: {
+    provider: CloudProviderId
+    accountSession: string
+    fileId: string
+  }): Promise<Omit<CloudRenameTarget, 'provider'>>
+  renameCloudDocument(options: {
+    provider: CloudProviderId
+    accountSession: string
+    fileId: string
+    eTag: string
+    newName: string
+  }): Promise<Omit<CloudRenameTarget, 'provider'>>
   listCloudFolder(options: {
     provider: CloudProviderId
+    accountSession: string
     folderId?: string
   }): Promise<{ entries: CloudFolderEntry[] }>
   readCloudDocument(options: {
     provider: CloudProviderId
+    accountSession: string
     fileId: string
     defaultEncoding?: string
     autoDetectEncoding?: boolean
   }): Promise<CloudDocumentContent>
   writeCloudDocument(options: {
     provider: CloudProviderId
+    accountSession: string
     fileId: string
     markdown: string
     encoding?: string
     writeBom?: boolean
-    eTag?: string
+    eTag: string
   }): Promise<CloudDocumentWriteResult>
   createCloudDocument(options: {
     provider: CloudProviderId
+    accountSession: string
     parentId?: string
     name: string
     markdown: string
@@ -134,20 +170,44 @@ export async function getCloudAccountState(provider: CloudProviderId) {
 
 export async function connectCloudAccount(
   provider: CloudProviderId,
-  options: { pickMode?: CloudPickMode } = {},
+  requestId: string,
+  pickMode: CloudPickMode,
 ) {
+  return wrapCloudErrors(() => CloudDocuments.connectCloudAccount({ provider, requestId, pickMode }))
+}
+
+export async function cancelCloudAuth(provider: CloudProviderId, requestId: string, onlyWaiting: boolean) {
+  return wrapCloudErrors(() => CloudDocuments.cancelCloudAuth({ provider, requestId, onlyWaiting }))
+}
+
+export async function disconnectCloudAccount(provider: CloudProviderId, accountSession: string) {
+  return wrapCloudErrors(() => CloudDocuments.disconnectCloudAccount({ provider, accountSession }))
+}
+
+export async function getCloudRenameTarget(provider: CloudProviderId, fileId: string) {
+  if (provider === 'webdav' || !isCloudDocumentAccessAvailable()) return null
+  const { accountSession, connected, available } = await getCloudAccountState(provider)
+  if (!available) return null
+  if (!connected || !accountSession) {
+    throw new AndroidDocumentError('CLOUD_NOT_CONNECTED', 'Sign in to rename this file')
+  }
+  const item = await wrapCloudErrors(() =>
+    CloudDocuments.getCloudRenameTarget({ provider, fileId, accountSession }),
+  )
+  if (item.fileId !== fileId || item.accountSession !== accountSession || !item.eTag) return null
+  return { ...item, provider }
+}
+
+export async function renameCloudDocument(target: CloudRenameTarget, newName: string) {
+  const { provider, accountSession, fileId, eTag } = target
   return wrapCloudErrors(() =>
-    CloudDocuments.connectCloudAccount({ provider, pickMode: options.pickMode }),
+    CloudDocuments.renameCloudDocument({ provider, accountSession, fileId, eTag, newName }),
   )
 }
 
-export async function disconnectCloudAccount(provider: CloudProviderId) {
-  return wrapCloudErrors(() => CloudDocuments.disconnectCloudAccount({ provider }))
-}
-
-export async function listCloudFolder(provider: CloudProviderId, folderId?: string) {
+export async function listCloudFolder(provider: CloudProviderId, accountSession: string, folderId?: string) {
   const result = await wrapCloudErrors(() =>
-    CloudDocuments.listCloudFolder({ provider, folderId }),
+    CloudDocuments.listCloudFolder({ provider, accountSession, folderId }),
   )
   return result.entries
 }
@@ -156,10 +216,15 @@ export async function readCloudDocument(
   provider: CloudProviderId,
   fileId: string,
   settings?: Partial<AndroidMarkdownSettings>,
+  selectedSession?: string,
 ) {
+  // Recent documents and background reads have no folder/picker selection.
+  const accountSession = selectedSession ?? (await getCloudAccountState(provider)).accountSession
+  if (!accountSession) throw new AndroidDocumentError('CLOUD_NOT_CONNECTED', 'Sign in to read this file')
   return wrapCloudErrors(() =>
     CloudDocuments.readCloudDocument({
       provider,
+      accountSession,
       fileId,
       defaultEncoding: settings?.defaultEncoding,
       autoDetectEncoding: settings?.autoDetectEncoding,
@@ -171,11 +236,12 @@ export async function writeCloudDocument(
   provider: CloudProviderId,
   fileId: string,
   markdown: string,
-  options: { encoding?: string; writeBom?: boolean; eTag?: string } = {},
+  options: { encoding?: string; writeBom?: boolean; eTag: string; accountSession: string },
 ) {
   return wrapCloudErrors(() =>
     CloudDocuments.writeCloudDocument({
       provider,
+      accountSession: options.accountSession,
       fileId,
       markdown,
       encoding: options.encoding,
@@ -188,6 +254,7 @@ export async function writeCloudDocument(
 export async function createCloudDocument(
   provider: CloudProviderId,
   options: {
+    accountSession: string
     parentId?: string
     name: string
     markdown: string
@@ -198,6 +265,7 @@ export async function createCloudDocument(
   return wrapCloudErrors(() =>
     CloudDocuments.createCloudDocument({
       provider,
+      accountSession: options.accountSession,
       parentId: options.parentId,
       name: options.name,
       markdown: options.markdown,

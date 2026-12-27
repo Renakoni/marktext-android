@@ -11,7 +11,7 @@
 [data-theme='kanagawa'] .token.prolog,
 [data-theme='kanagawa'] .token.doctype,
 [data-theme='kanagawa'] .token.cdata {
-  color: #727169;
+  color: var(--editor-note-color);
 }
 
 [data-theme='kanagawa'] .token.punctuation {
@@ -22,7 +22,7 @@
 [data-theme='kanagawa'] .token.tag,
 [data-theme='kanagawa'] .token.constant,
 [data-theme='kanagawa'] .token.symbol {
-  color: #c34043;
+  color: #d67b7d;
 }
 
 [data-theme='kanagawa'] .token.boolean,
@@ -44,7 +44,7 @@
 }
 
 [data-theme='kanagawa'] .token.deleted {
-  color: #c34043;
+  color: #d98587;
   background: rgba(195, 64, 67, 0.14);
 }
 
@@ -64,7 +64,7 @@
 }
 
 [data-theme='kanagawa'] .token.keyword {
-  color: #957fb8;
+  color: #9f8bbe;
 }
 
 [data-theme='kanagawa'] .token.regex,

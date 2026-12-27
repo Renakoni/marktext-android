@@ -11,7 +11,7 @@
 [data-theme='ayu-mirage'] .token.prolog,
 [data-theme='ayu-mirage'] .token.doctype,
 [data-theme='ayu-mirage'] .token.cdata {
-  color: #5c6773;
+  color: var(--editor-note-color);
 }
 
 [data-theme='ayu-mirage'] .token.punctuation {

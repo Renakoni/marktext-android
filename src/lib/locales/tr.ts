@@ -47,6 +47,7 @@ export const tr = {
 
   'app.status.ready': 'Hazır',
   'app.status.edited': 'Düzenlendi',
+  'app.status.savePending': 'Kaydetme bekleniyor',
   'app.status.autosavingLocally': 'Yerel olarak kaydediliyor',
   'app.status.autosavedLocally': 'Yerel olarak kaydedildi',
   'app.status.autosaveFailed': 'Otomatik kaydetme başarısız',
@@ -258,6 +259,19 @@ export const tr = {
   'android.message.renameUnsupported':
     'Bu dosyanın depolama konumu yeniden adlandırmayı desteklemiyor.',
   'android.message.renameFailed': 'Bu Markdown dosyası yeniden adlandırılamadı.',
+  'cloud.message.signIn':
+    'Bulut hesabınızda yeniden oturum açın. Kaydedilmemiş değişiklikler varsa önce bir kopya kaydedin.',
+  'cloud.message.accountChanged':
+    'Bulut hesabı değişti. Bir kopya kaydedin veya dosyayı önceki hesapla yeniden açın.',
+  'cloud.message.permission':
+    'Bu dosyaya artık erişemiyorsunuz. İzinleri kontrol edin veya başka bir konuma bir kopya kaydedin.',
+  'cloud.message.conflict': 'Belge bulutta değişti. En son sürümü yeniden açmadan önce bir kopya kaydedin.',
+  'cloud.message.versionMissing':
+    'Buluttaki sürüm doğrulanamadı. Belgeyi yeniden açmadan önce bir kopya kaydedin.',
+  'cloud.message.notFound':
+    'Belge taşınmış veya silinmiş. Bulut depolama alanında belgeyi bulun veya geri yükleyin.',
+  'cloud.message.network': 'Buluta erişilemedi. Bağlantıyı kontrol edip tekrar deneyin.',
+  'cloud.message.nameExists': 'Burada aynı adda bir belge var. Başka bir ad seçin.',
   'android.message.readFailed': 'Bu Markdown dosyası okunamadı.',
   'android.message.readOnly': 'Bu dosya salt okunur.',
   'android.message.saveFailed': 'Bu Markdown dosyası kaydedilemedi.',
@@ -450,6 +464,7 @@ export const tr = {
   'settings.maintenance.cleanImagesAction': 'Temizle',
   'settings.maintenance.cleanImagesConfirm': 'Temizle',
   'settings.maintenance.cleanImagesUnavailable': 'İçe aktarılan görselleri Android uygulamasında temizleyin.',
+  'settings.maintenance.cleanImagesBlocked': 'Tüm belge ve görsel başvuruları doğrulanamadı. Hiçbir görsel silinmedi. Daha sonra tekrar deneyin.',
   'settings.maintenance.cleanImagesUnreadable.one': 'Son kullanılan 1 dosya kontrol edilemedi.',
   'settings.maintenance.cleanImagesUnreadable.other': 'Son kullanılan {count} dosya kontrol edilemedi.',
   'settings.maintenance.cleanImagesNone': 'Temizlenecek bir şey yok.',

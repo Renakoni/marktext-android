@@ -17,6 +17,8 @@ export interface MockCapacitorWindow {
   __androidSelectionListenerCount?: (eventName: string) => number
   __lastAndroidCreateOptions?: Record<string, unknown>
   __googleDrivePickMode?: unknown
+  __cloudRequestId?: string
+  __cloudAuthPending?: (event: unknown) => void
   __googleDriveAuthComplete?: (event: unknown) => void
   __cloudCreateOptions?: Record<string, unknown>
   Capacitor?: {
@@ -256,9 +258,12 @@ export async function installAndroidAppMock(
                   { name: 'removeListener', rtype: 'promise' },
                   { name: 'getCloudAccountState', rtype: 'promise' },
                   { name: 'connectCloudAccount', rtype: 'promise' },
+                  { name: 'cancelCloudAuth', rtype: 'promise' },
                   { name: 'disconnectCloudAccount', rtype: 'promise' },
                   { name: 'listCloudFolder', rtype: 'promise' },
                   { name: 'readCloudDocument', rtype: 'promise' },
+                  { name: 'getCloudRenameTarget', rtype: 'promise' },
+                  { name: 'renameCloudDocument', rtype: 'promise' },
                   { name: 'writeCloudDocument', rtype: 'promise' },
                   { name: 'createCloudDocument', rtype: 'promise' },
                 ],
@@ -309,6 +314,7 @@ export async function installAndroidAppMock(
 
         if (pluginName === 'CloudDocuments' && methodName === 'addListener') {
           if (options.eventName === 'cloudAuthCompleted') win.__googleDriveAuthComplete = callback
+          if (options.eventName === 'cloudAuthPending') win.__cloudAuthPending = callback
           return Promise.resolve(`cloud-documents-listener-${String(options.eventName)}`)
         }
 
@@ -398,26 +404,35 @@ export async function installAndroidAppMock(
 
           if (methodName === 'getCloudAccountState') {
             if (options.provider === 'googledrive' && googleDriveCloud) {
-              return Promise.resolve({ ...googleDriveCloud, available: true, accountName: null })
+              return Promise.resolve({
+                ...googleDriveCloud, available: true, accountName: null,
+                accountSession: googleDriveCloud.connected ? 'drive-session' : null,
+              })
             }
             return options.provider === 'onedrive' && oneDriveCloud
               ? Promise.resolve({
                   connected: true,
                   available: true,
                   accountName: oneDriveCloud.accountName,
+                  accountSession: 'onedrive-session',
                 })
               : Promise.resolve({ connected: false, available: false, accountName: null })
           }
 
+          if (methodName === 'connectCloudAccount') {
+            win.__cloudRequestId = String(options.requestId)
+            if (options.provider === 'googledrive') win.__googleDrivePickMode = options.pickMode
+            return Promise.resolve({ started: true })
+          }
+          if (methodName === 'cancelCloudAuth') {
+            return Promise.resolve({ canceled: options.requestId === win.__cloudRequestId })
+          }
           if (googleDriveCloud && options.provider === 'googledrive') {
-            if (methodName === 'connectCloudAccount') {
-              win.__googleDrivePickMode = options.pickMode
-              return Promise.resolve()
-            }
             if (methodName === 'createCloudDocument') {
               win.__cloudCreateOptions = options
               return Promise.resolve({
                 fileId: 'drive-copy',
+                accountSession: options.accountSession,
                 displayName: options.name,
                 eTag: 'revision-1',
                 lastModified: '2026-08-08T00:00:00Z',

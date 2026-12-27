@@ -15,10 +15,28 @@
  *
  * plus the Muya editor bridge (--editor-*, --theme-color, --h1-color…), so the
  * writing surface and the app chrome always belong to the same world.
- * The light/dark parity test in themeTokens.test.ts enforces this contract.
+ * The palette and contrast tests in themeTokens.test.ts enforce this contract.
  */
 
 :root {
+  /* App chrome stays independent of the document's font and measure. */
+  --ui-title-size: 1rem;
+  --ui-status-size: 0.75rem;
+  --ui-status-color: var(--text-muted);
+
+  /* Muya supplies the body size, family and line height on the host. */
+  --heading-step: 0.625rem;
+  --heading-leading: 1.45;
+  --heading-half-line: calc(0.5em * var(--heading-leading));
+  --heading-before: 1.1em;
+  --heading-after: 0.4em;
+  --editor-note-color: var(--text-muted);
+  --editor-code-color: var(--text);
+  /* Reverse the link/paper pair for text selection. The translucent
+     --selection-color remains available for shadows and cell overlays. */
+  --editor-selection-fill: var(--link-color);
+  --editor-selection-ink: var(--editor-bg-color);
+
   /* Shape */
   --radius: 14px;
   --radius-sm: 10px;
@@ -42,6 +60,20 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Resolve cqi inside Muya's existing inline-size container. Older WebViews
+   keep the phone scale, including in a narrow column on a wide screen. */
+@supports (width: 1cqi) {
+  :root {
+    --heading-step: clamp(0.625rem, 2cqi, 0.875rem);
+  }
+}
+
+@supports (height: 1lh) {
+  :root {
+    --heading-half-line: 0.5lh;
+  }
 }
 
 @media (min-resolution: 2dppx) {

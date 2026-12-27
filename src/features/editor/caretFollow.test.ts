@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
-import { describe, expect, it, vi } from 'vitest'
-import { computeCaretFollowScrollDelta, createCaretFollow } from './caretFollow'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { computeCaretFollowScrollDelta, createCaretFollow, observeEditorViewport } from './caretFollow'
 
 describe('computeCaretFollowScrollDelta', () => {
   const CONTAINER = { containerTop: 80, containerHeight: 400 }
@@ -91,6 +91,81 @@ function buildEditorDom() {
 }
 
 describe('createCaretFollow', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    document.getSelection()?.removeAllRanges()
+  })
+
+  it('uses the intersection of the visual viewport and the editor shell', () => {
+    const { container, editorRoot, focusable } = buildEditorDom()
+    focusable.focus()
+    vi.stubGlobal('visualViewport', { offsetLeft: 0, offsetTop: 60, width: 360, height: 180 })
+    const follow = createCaretFollow({ getEditor: () => ({ domNode: editorRoot }) })
+    follow.onEditorSelectionChange({
+      isCollapsed: true,
+      cursorCoords: { top: 240, bottom: 260 },
+    })
+    // Bottom 240 less a 45px comfort band. No extra keyboard inset.
+    expect(container.scrollTop).toBe(65)
+    follow.onEditorSelectionChange({
+      isCollapsed: true,
+      cursorCoords: { top: 70, bottom: 90 },
+    })
+    expect(container.scrollTop).toBe(30)
+    container.remove()
+  })
+
+  it('leaves mid-composition layout, reading mode and a live handle drag alone', () => {
+    const { container, editorRoot, focusable } = buildEditorDom()
+    focusable.focus()
+    const editor = { domNode: editorRoot, editor: { isComposing: true }, isReadOnly: false }
+    const follow = createCaretFollow({ getEditor: () => editor })
+    const payload = { isCollapsed: true, cursorCoords: { top: 380, bottom: 396 } }
+    follow.onEditorSelectionChange(payload)
+    expect(container.scrollTop).toBe(0)
+    editor.editor.isComposing = false
+    editor.isReadOnly = true
+    follow.onEditorSelectionChange(payload)
+    expect(container.scrollTop).toBe(0)
+    editor.isReadOnly = false
+    focusable.textContent = 'text'
+    document.getSelection()!.selectAllChildren(focusable)
+    follow.onEditorSelectionChange(payload)
+    expect(container.scrollTop).toBe(0)
+    document.getSelection()!.collapse(focusable, 0)
+    follow.onEditorSelectionChange(payload)
+    expect(container.scrollTop).toBe(96)
+    container.remove()
+  })
+
+  it('reveals only newly clipped carets on visual resize and drops listeners on teardown', () => {
+    const { container, editorRoot, focusable } = buildEditorDom()
+    focusable.focus()
+    const visual = Object.assign(new EventTarget(), {
+      offsetLeft: 0, offsetTop: 0, width: 360, height: 800,
+    })
+    vi.stubGlobal('visualViewport', visual)
+    const getCaretRect = vi.fn(() => new DOMRect(0, 304, 0, 16))
+    const stop = observeEditorViewport({ domNode: editorRoot, getCaretRect }, { debug: vi.fn() })
+    const resize = (height: number) => {
+      visual.height = height
+      visual.dispatchEvent(new Event('resize'))
+    }
+    resize(500) // Shell still ends at 400. Do not subtract an IME inset twice.
+    expect(getCaretRect).not.toHaveBeenCalled()
+    resize(0) // Rotation can remove the entire editor until the IME listener updates the footer.
+    expect(getCaretRect).not.toHaveBeenCalled()
+    resize(280)
+    expect(container.scrollTop).toBe(56)
+    resize(260) // User has scrolled the caret beyond the previous bottom.
+    expect(container.scrollTop).toBe(56)
+    resize(400)
+    stop?.()
+    resize(220)
+    expect(getCaretRect).toHaveBeenCalledTimes(2)
+    container.remove()
+  })
+
   it('ignores a stale offscreen caret until focus returns from a task checkbox', () => {
     const { container, editorRoot, focusable } = buildEditorDom()
     const checkbox = document.createElement('input')

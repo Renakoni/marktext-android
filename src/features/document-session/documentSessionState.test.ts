@@ -74,6 +74,7 @@ describe('documentSessionState', () => {
     const documentState = createSavedDocumentStateFromAndroidDocument(
       androidDocument,
       '2026-07-02T00:03:00.000Z',
+      'crlf',
     )
 
     expect(documentState).toMatchObject({
@@ -83,6 +84,8 @@ describe('documentSessionState', () => {
       sourceUri: 'content://provider/note.md',
       autosaveTarget: 'android-document',
       updatedAt: '2026-07-02T00:03:00.000Z',
+      lineEnding: 'crlf',
+      adjustLineEndingOnSave: true,
       lastSavedAt: '2026-07-02T00:03:00.000Z',
       isDirty: false,
       autosaveState: 'clean',
