@@ -13,7 +13,7 @@ import java.io.SyncFailedException;
 /**
  * {@link SafeDocumentWriter.DocumentIo} backed by a {@link ContentResolver} and
  * a single document {@link Uri}. This is the only Android-coupled part of the
- * atomic-write path; the algorithm in {@link SafeDocumentWriter} stays pure and
+ * backup and write path. The algorithm in {@link SafeDocumentWriter} stays pure and
  * unit tested against a fake.
  */
 final class ContentResolverDocumentIo implements SafeDocumentWriter.DocumentIo {
@@ -106,7 +106,7 @@ final class ContentResolverDocumentIo implements SafeDocumentWriter.DocumentIo {
             // bytes reach disk.
             FileDescriptor fd = descriptor.getFileDescriptor();
             if (fd == null || !fd.valid()) {
-                return;
+                throw new IOException("Provider closed the document before sync");
             }
             try {
                 fd.sync();
