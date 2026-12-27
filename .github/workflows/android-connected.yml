@@ -82,10 +82,6 @@ jobs:
             adb shell settings get system font_scale
             adb shell settings get secure default_input_method
             chmod +x android/gradlew
-            # Scope to the app module: a bare connectedDebugAndroidTest also
-            # builds the androidTest variant of capacitor-cordova-android-plugins,
-            # whose kotlin-stdlib graph has a duplicate-classes conflict we do
-            # not need to touch — only app carries our instrumentation tests.
             ./android/gradlew -p android :app:connectedDebugAndroidTest --no-daemon $TEST_FILTER
 
       - name: Upload test report

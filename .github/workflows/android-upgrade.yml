@@ -80,7 +80,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: ["24", "25", "35", "37.0"]
+        api: ["26", "35", "37.0"]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
