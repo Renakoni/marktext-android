@@ -74,6 +74,7 @@ export const ja = {
   'app.notice.sharedTextImported': '共有されたテキストをローカル下書きとして取り込みました。',
   'app.notice.incomingFileImported': 'このファイルをローカル下書きとして取り込みました。',
   'app.notice.draftLoadFailed': '下書きを読み込めませんでした。アプリを開き直して再試行してください。',
+  'app.notice.documentIndexFailed': '一部の文書の記録を読み込みまたは保存できないため、更新を停止しました。アプリを開き直して再試行してください。',
   'app.notice.draftRemoveFailed': 'ローカルの下書きを削除できませんでした。',
   'app.notice.androidSaveRecovery': '保存に失敗しました。復元用下書きをローカルに残しました。',
   'app.notice.androidExitRecovery': '未保存の変更を復元用下書きとして残しました。',

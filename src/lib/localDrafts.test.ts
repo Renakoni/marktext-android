@@ -35,14 +35,19 @@ describe('localDrafts', () => {
     expect(() => parseLocalDrafts(JSON.stringify([olderDraft, { markdown: 'unreadable' }]))).toThrow()
   })
 
-  it('sorts drafts newest first and removes empty drafts', () => {
+  it('rejects ambiguous draft identities instead of replacing one body with another', () => {
+    expect(() => parseLocalDrafts(JSON.stringify([olderDraft, { ...newerDraft, id: olderDraft.id }]))).toThrow()
+    expect(() => parseLocalDrafts(JSON.stringify([{ ...olderDraft, id: '' }]))).toThrow()
+  })
+
+  it('sorts drafts newest first and preserves intentionally empty records', () => {
     const drafts = normalizeLocalDrafts([
       olderDraft,
-      { ...newerDraft, markdown: '   ' },
+      { ...newerDraft, id: 'blank', markdown: '   ' },
       newerDraft,
     ])
 
-    expect(drafts.map(draft => draft.id)).toEqual(['newer', 'older'])
+    expect(drafts.map(draft => draft.id)).toEqual(['blank', 'newer', 'older'])
   })
 
   it('migrates legacy untitled drafts to distinct gap-filled numbers', () => {
