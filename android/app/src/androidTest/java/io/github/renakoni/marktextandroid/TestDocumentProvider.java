@@ -27,6 +27,7 @@ import java.io.FileNotFoundException;
 public final class TestDocumentProvider extends ContentProvider {
 
     static final String AUTHORITY = "io.github.renakoni.marktextandroid.test.documents";
+    static final String PICKED_READ_ONLY = "picked-readonly.md";
 
     /** A content URI whose last path segment is the backing file name. */
     static Uri uriFor(String fileName) {
@@ -57,11 +58,12 @@ public final class TestDocumentProvider extends ContentProvider {
 
     @Override
     public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
-        if ("readonly.md".equals(uri.getLastPathSegment())) {
+        String name = uri.getLastPathSegment();
+        if ("readonly.md".equals(name) || PICKED_READ_ONLY.equals(name)) {
             MatrixCursor cursor = new MatrixCursor(new String[] {
                 OpenableColumns.DISPLAY_NAME, DocumentsContract.Document.COLUMN_FLAGS
             });
-            cursor.addRow(new Object[] { "readonly.md", DocumentsContract.Document.FLAG_SUPPORTS_DELETE });
+            cursor.addRow(new Object[] { name, DocumentsContract.Document.FLAG_SUPPORTS_DELETE });
             return cursor;
         }
         MatrixCursor cursor = new MatrixCursor(new String[] {OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE});
@@ -81,7 +83,7 @@ public final class TestDocumentProvider extends ContentProvider {
         try {
             int flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION;
             if (document) flags |= Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
-            getContext().grantUriPermission(caller, uriFor(document ? "readonly.md" : "linked.png"), flags);
+            getContext().grantUriPermission(caller, uriFor(document ? PICKED_READ_ONLY : "linked.png"), flags);
             return Bundle.EMPTY;
         } finally {
             Binder.restoreCallingIdentity(identity);
