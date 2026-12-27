@@ -2,9 +2,11 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
+import { copyTextToClipboard } from '../../lib/clipboard'
 import { createEditorSelectionLifecycle } from './selectionLifecycle'
 import type { MuyaEditor } from './editorRuntime'
 import {
+  addAndroidSelectionContextListener,
   addAndroidSelectionTapListener,
   finishAndroidEditorSelectionActionMode,
   isAndroidSelectionControlAvailable,
@@ -14,6 +16,7 @@ import {
 } from '../../lib/androidSelection'
 
 vi.mock('../../lib/androidSelection', () => ({
+  addAndroidSelectionContextListener: vi.fn(async () => vi.fn(async () => {})),
   addAndroidSelectionTapListener: vi.fn(async () => vi.fn(async () => {})),
   finishAndroidEditorSelectionActionMode: vi.fn(async () => true),
   isAndroidSelectionControlAvailable: vi.fn(() => false),
@@ -21,6 +24,8 @@ vi.mock('../../lib/androidSelection', () => ({
   setAndroidEditorSelectionMenuSuppressed: vi.fn(async () => ({ native: true })),
   writeAndroidClipboardText: vi.fn(async () => true),
 }))
+
+vi.mock('../../lib/clipboard', () => ({ copyTextToClipboard: vi.fn() }))
 
 vi.mock('./selectionToolbar', () => ({
   caretRangeAtPoint: vi.fn(() => null),
@@ -38,6 +43,7 @@ function createFakeEditor(root: HTMLElement) {
           focus: { offset: 1, block: { id: 'block-1' } },
         })),
         setSelection: vi.fn(),
+        adoptSelection: vi.fn(),
         clear: vi.fn(),
         clearImage: vi.fn(),
       },
@@ -45,7 +51,6 @@ function createFakeEditor(root: HTMLElement) {
       clipboard: {
         getClipboardData: vi.fn(() => ({ text: 'copied text' })),
         cutSelectionToClipboardData: vi.fn(() => ({ text: 'cut text' })),
-        cutHandler: vi.fn(),
         pasteFromClipboard: vi.fn(async () => {}),
       },
     },
@@ -60,6 +65,7 @@ function createHarness(overrides: { editorReady?: boolean, screen?: string, diag
   root.textContent = 'selected words here'
   document.body.appendChild(root)
   const fakeEditor = createFakeEditor(root)
+  const onSelectionContextRequest = vi.fn()
 
   const lifecycle = createEditorSelectionLifecycle({
     currentScreen: ref(overrides.screen ?? 'editor'),
@@ -68,10 +74,11 @@ function createHarness(overrides: { editorReady?: boolean, screen?: string, diag
     getEditor: () => fakeEditor,
     getEditorElement: () => root,
     describeEditorInputState: () => ({}),
+    onSelectionContextRequest,
     logger,
   })
 
-  return { lifecycle, root, fakeEditor }
+  return { lifecycle, root, fakeEditor, onSelectionContextRequest }
 }
 
 function selectAllOf(root: HTMLElement) {
@@ -139,7 +146,8 @@ describe('selectionLifecycle', () => {
 
     expect(restored).toBe(true)
     expect(document.getSelection()!.toString()).toBe('selected words here')
-    expect(fakeEditor.editor.selection.setSelection).toHaveBeenCalled()
+    expect(fakeEditor.editor.selection.adoptSelection).toHaveBeenCalled()
+    expect(fakeEditor.editor.selection.setSelection).not.toHaveBeenCalled()
     expect(fakeEditor.editor.activeContentBlock).toEqual({ id: 'block-1' })
   })
 
@@ -181,6 +189,14 @@ describe('selectionLifecycle', () => {
     expect(clipboard.cutSelectionToClipboardData).not.toHaveBeenCalled()
     await lifecycle.runSelectionToolbarCommand('cut', null)
     expect(clipboard.cutSelectionToClipboardData).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not cut the old image after uninstall invalidates its pending write', async () => {
+    const { lifecycle, clipboard } = selectImage()
+    const pending = lifecycle.runSelectionToolbarCommand('cut', null)
+    await lifecycle.uninstallNativeSelectionTapListener()
+    await pending
+    expect(clipboard.cutSelectionToClipboardData).not.toHaveBeenCalled()
   })
 
   it.each(['text', 'selection', 'node'])('does not remove an image after its %s changes', async change => {
@@ -240,19 +256,20 @@ describe('selectionLifecycle', () => {
     expect(fakeEditor.editor.clipboard.cutSelectionToClipboardData).not.toHaveBeenCalled()
   })
 
-  it('skips the clipboard write when the payload and fallback are both empty', async () => {
-    vi.mocked(isAndroidSelectionControlAvailable).mockReturnValue(true)
+  it('cuts the selected text on the web only after the clipboard fallback succeeds', async () => {
     const { lifecycle, root, fakeEditor } = createHarness()
+    vi.mocked(document.execCommand).mockReturnValue(false)
     vi.mocked(fakeEditor.editor.clipboard.getClipboardData).mockReturnValue({ html: '', text: '' })
-    root.textContent = ''
+    vi.mocked(copyTextToClipboard).mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    const range = selectAllOf(root)
+    await lifecycle.runSelectionToolbarCommand('cut', range)
+    expect(document.getSelection()?.toString()).toBe('selected words here')
+    expect(fakeEditor.editor.clipboard.cutSelectionToClipboardData).not.toHaveBeenCalled()
 
-    await lifecycle.runSelectionToolbarCommand('copy', null)
-
-    expect(writeAndroidClipboardText).not.toHaveBeenCalled()
-    expect(logger.warn).toHaveBeenCalledWith(
-      'selection clipboard payload empty, command skipped',
-      expect.objectContaining({ commandId: 'copy' }),
-    )
+    await lifecycle.runSelectionToolbarCommand('cut', range)
+    expect(copyTextToClipboard).toHaveBeenCalledWith('selected words here')
+    expect(fakeEditor.editor.clipboard.cutSelectionToClipboardData)
+      .toHaveBeenCalledWith({ html: '', text: 'selected words here' })
   })
 
   it('pastes as plain text after restoring the target range', async () => {
@@ -306,6 +323,87 @@ describe('selectionLifecycle', () => {
 
     await lifecycle.uninstallNativeSelectionTapListener()
     expect(secondCleanup).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['tap', 'context'])('removes a late %s registration without displacing the replacement', async phase => {
+    const { lifecycle, root, onSelectionContextRequest } = createHarness()
+    let complete!: (cleanup: () => Promise<void>) => void
+    const pending = new Promise<() => Promise<void>>(resolve => { complete = resolve })
+    const register = phase === 'tap' ? addAndroidSelectionTapListener : addAndroidSelectionContextListener
+    const staleCleanup = vi.fn(async () => {})
+    const currentCleanup = vi.fn(async () => {})
+    vi.mocked(register).mockReturnValueOnce(pending).mockResolvedValueOnce(currentCleanup)
+    const first = lifecycle.installNativeSelectionTapListener()
+    await vi.waitFor(() => expect(register).toHaveBeenCalledTimes(1))
+    await lifecycle.uninstallNativeSelectionTapListener()
+    await lifecycle.installNativeSelectionTapListener()
+
+    selectAllOf(root)
+    vi.mocked(addAndroidSelectionTapListener).mock.calls[0][0]({ x: 5, y: 8 })
+    if (phase === 'context') vi.mocked(addAndroidSelectionContextListener).mock.calls[0][0]()
+    complete(staleCleanup)
+    await first
+    expect(staleCleanup).toHaveBeenCalledTimes(1)
+    expect(finishAndroidEditorSelectionActionMode).not.toHaveBeenCalled()
+    expect(onSelectionContextRequest).not.toHaveBeenCalled()
+    vi.mocked(addAndroidSelectionContextListener).mock.calls.at(-1)![0]()
+    expect(onSelectionContextRequest).toHaveBeenCalledTimes(1)
+    await lifecycle.uninstallNativeSelectionTapListener()
+    expect(currentCleanup).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not select all or dismiss a new ActionMode after the original editor closes', async () => {
+    vi.mocked(isAndroidSelectionControlAvailable).mockReturnValue(true)
+    vi.mocked(performAndroidNativeSelectAll).mockResolvedValueOnce(false)
+    const { lifecycle, fakeEditor } = createHarness()
+    const select = lifecycle.runSelectionToolbarCommand('selectAll', null)
+    await lifecycle.uninstallNativeSelectionTapListener()
+    await select
+    expect(fakeEditor.selectAll).not.toHaveBeenCalled()
+    const paste = lifecycle.runSelectionToolbarCommand('paste', null)
+    await lifecycle.uninstallNativeSelectionTapListener()
+    await paste
+    expect(finishAndroidEditorSelectionActionMode).not.toHaveBeenCalled()
+  })
+
+  it('keeps a newer selection when a copy finishes dismissing Android ActionMode', async () => {
+    const { lifecycle, root } = createHarness()
+    const pending = lifecycle.runSelectionToolbarCommand('copy', selectAllOf(root))
+    expect(finishAndroidEditorSelectionActionMode).toHaveBeenCalledOnce()
+    selectAllOf(root)
+    await pending
+    expect(document.getSelection()?.toString()).toBe(root.textContent)
+  })
+
+  it('does not steal focus from a new editing surface after Android clears the old selection', async () => {
+    const { lifecycle, root } = createHarness()
+    const pending = lifecycle.runSelectionToolbarCommand('copy', selectAllOf(root))
+    const other = document.createElement('textarea')
+    document.body.append(other)
+    other.focus()
+    document.getSelection()?.removeAllRanges()
+    await pending
+    expect(document.activeElement).toBe(other)
+    expect(document.getSelection()?.rangeCount).toBe(0)
+  })
+
+  it('does not rewrite a surviving caret when the native menu closes', async () => {
+    const { lifecycle, root, fakeEditor } = createHarness()
+    lifecycle.finishSelectionToolbarOutsideTap(caretAt(root, 2))
+    await flushOutsideTapDismissal()
+    expect(fakeEditor.editor.selection.adoptSelection).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects stale ranges from outside the active editor', async () => {
+    const { lifecycle, fakeEditor } = createHarness()
+    const other = document.createElement('div')
+    other.textContent = 'other document'
+    document.body.append(other)
+    const range = selectAllOf(other)
+    await lifecycle.runSelectionToolbarCommand('cut', range)
+    expect(document.execCommand).not.toHaveBeenCalled()
+    expect(lifecycle.restoreEditorInsertionCaret(fakeEditor, range)).toBe(false)
+    expect(document.getSelection()?.toString()).toBe(other.textContent)
   })
 
   it('dismisses the toolbar only for expanded selections outside it', async () => {
