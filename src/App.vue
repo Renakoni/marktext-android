@@ -149,15 +149,11 @@ import {
   destroyMuyaEditor,
   getDiagramThemeOptions,
 } from './features/editor/editorRuntime'
+import type { LocalDraftRecord } from './lib/localDrafts'
 import {
-  assignUntitledDraftNames,
-  type LocalDraftRecord,
-} from './lib/localDrafts'
-import {
-  readLegacyDraft,
-  readStoredAndroidRecentDocuments,
-  readStoredLocalDrafts,
-  readStoredPinnedDocuments,
+  readStoredAndroidRecentDocumentIndex,
+  readStoredPinnedDocumentIndex,
+  restoreStoredLocalDrafts,
   writeStoredAndroidRecentDocuments,
   writeStoredLocalDrafts,
   writeStoredPinnedDocuments,
@@ -253,6 +249,9 @@ const localDrafts = ref<LocalDraftRecord[]>([])
 let committedDrafts = localDrafts.value
 const draftsReady = ref(false)
 let draftReadFailed = false
+let recentIndexComplete = false
+let pinIndexComplete = false
+const documentIndexFailed = ref(false)
 const androidRecentDocuments = ref<RecentDocumentRecord[]>([])
 const pinnedDocuments = ref<PinnedDocumentRecord[]>([])
 const homeSelection = useDocumentSelection()
@@ -328,9 +327,11 @@ const markdownSaveSettings = computed(() =>
 )
 const editorStyleVars = computed(() => getEditorStyleVars(appearanceTextSettings.value))
 const displayStatus = computed(() => translateKnownText(status.value))
-const displayHomeNotice = computed(() =>
-  homeNotice.value ? translateKnownText(homeNotice.value) : null,
-)
+const displayHomeNotice = computed(() => {
+  if (homeNotice.value) return translateKnownText(homeNotice.value)
+  if (draftReadFailed) return t('app.notice.draftLoadFailed')
+  return documentIndexFailed.value ? t('app.notice.documentIndexFailed') : null
+})
 const homeDocumentText = computed<HomeDocumentText>(() => ({
   localDraftSource: t('home.source.localDraft'),
   markdownDocumentSource: t('home.source.markdownDocument'),
@@ -1071,6 +1072,7 @@ function hasDraftContent() {
 }
 
 function shouldPromptLocalDraftSaveToDevice() {
+  if (draftReadFailed && isLocalDraftDocument() && documentState.value.isDirty) return true
   return promptLocalDraftSaveOnExit.value && isLocalDraftDocument() && hasDraftContent()
 }
 
@@ -1504,6 +1506,7 @@ function logContentSnapshot(reason: string) {
 }
 
 async function persistLocalDrafts(nextDrafts: LocalDraftRecord[]) {
+  if (draftReadFailed) throw new Error(t('app.notice.draftLoadFailed'))
   localDrafts.value = nextDrafts
   const pending = localDrafts.value
   try {
@@ -1517,9 +1520,21 @@ async function persistLocalDrafts(nextDrafts: LocalDraftRecord[]) {
 }
 
 function persistAndroidRecentDocuments(nextDocuments: RecentDocumentRecord[]) {
-  const filteredDocuments = writeStoredAndroidRecentDocuments(nextDocuments)
-  androidRecentDocuments.value = filteredDocuments
-  requestAndroidDocumentGrantCleanup()
+  if (!recentIndexComplete) return
+  try {
+    const stored = writeStoredAndroidRecentDocuments(nextDocuments)
+    if (stored) {
+      androidRecentDocuments.value = stored
+      if (!draftReadFailed) requestAndroidDocumentGrantCleanup()
+      return
+    }
+  } catch (error) {
+    androidDocumentLog.warn('could not update recent documents', { error })
+  }
+  // A file write may already have succeeded. Keep the last known list and
+  // report the metadata failure separately, without failing the document.
+  recentIndexComplete = false
+  documentIndexFailed.value = true
 }
 
 const syncAndroidDocumentGrants = createDocumentGrantSync()
@@ -1550,8 +1565,17 @@ function requestAndroidDocumentGrantCleanup() {
 }
 
 function persistPinnedDocuments(nextPins: PinnedDocumentRecord[]) {
-  pinnedDocuments.value = nextPins
-  writeStoredPinnedDocuments(nextPins)
+  if (!pinIndexComplete) return
+  try {
+    if (writeStoredPinnedDocuments(nextPins)) {
+      pinnedDocuments.value = nextPins
+      return
+    }
+  } catch (error) {
+    appLog.warn('could not update pinned documents', { error })
+  }
+  pinIndexComplete = false
+  documentIndexFailed.value = true
 }
 
 const {
@@ -2240,6 +2264,8 @@ const {
   documentItems,
   selection: homeSelection,
   homeNotice,
+  canChangeDocumentIndexes: includesAndroid =>
+    pinIndexComplete && (!includesAndroid || (recentIndexComplete && !draftReadFailed)),
   localDrafts,
   persistLocalDrafts,
   androidRecentDocuments,
@@ -2755,6 +2781,11 @@ async function keepLocalDraftAndShowHome() {
 }
 
 async function discardLocalDraftAndShowHome() {
+  // When storage is read-only, discard only this session's unsaved edits.
+  if (draftReadFailed) {
+    promptLocalDraftSaveOnExit.value = false
+    return closeEditorToHome()
+  }
   appLog.info('discard local draft and show recent home', { id: documentState.value.id })
   if (!await removeStoredDraft(documentState.value.id)) return
   promptLocalDraftSaveOnExit.value = false
@@ -2762,9 +2793,9 @@ async function discardLocalDraftAndShowHome() {
 }
 
 async function clearLocalDraftMaintenanceState() {
+  if (draftReadFailed) throw new Error(t('app.notice.draftLoadFailed'))
   clearDraftSaveTimer()
   await writeStoredLocalDrafts([])
-  draftReadFailed = false
   localDrafts.value = []
   committedDrafts = localDrafts.value
   if (documentState.value.autosaveTarget === 'local-draft') {
@@ -2875,43 +2906,23 @@ onMounted(async () => {
   systemColorSchemeCleanup = watchSystemColorScheme(prefersDark => {
     systemPrefersDark.value = prefersDark
   })
-  // Drafts saved before per-draft numbering shared the generic Untitled-1;
-  // give each genuinely untitled one a distinct, frozen Untitled-N once so
-  // their identities are stable from here on.
-  let storedDrafts: LocalDraftRecord[]
-  try {
-    storedDrafts = await readStoredLocalDrafts()
-  } catch (error) {
-    draftReadFailed = true
-    storedDrafts = []
+  const { status: draftStatus, records: restoredDrafts } = await restoreStoredLocalDrafts()
+  draftReadFailed = draftStatus !== 'complete'
+  if (draftReadFailed) {
     homeNotice.value = 'Could not load drafts. Reopen the app to try again.'
-    draftLog.error('could not load local drafts', error)
+    draftLog.error('could not load all local drafts', { draftStatus })
   }
-  let restoredDrafts = assignUntitledDraftNames(storedDrafts)
-  const restoredRecentDocuments = readStoredAndroidRecentDocuments()
-  const legacyDraft = restoredDrafts.length === 0 && canPersistLocalDrafts() ? readLegacyDraft() : null
+  const recents = readStoredAndroidRecentDocumentIndex()
+  const pins = readStoredPinnedDocumentIndex()
+  recentIndexComplete = recents.status === 'complete'
+  pinIndexComplete = pins.status === 'complete'
+  documentIndexFailed.value = !recentIndexComplete || !pinIndexComplete
 
-  androidRecentDocuments.value = restoredRecentDocuments
-  pinnedDocuments.value = readStoredPinnedDocuments()
-
-  if (legacyDraft?.trim()) {
-    const { id, markdown, createdAt, updatedAt, lastSavedAt } = createUntitledDocument({
-      markdown: legacyDraft,
-      autosaveTarget: 'local-draft',
-    })
-    restoredDrafts = [{ id, markdown, createdAt, updatedAt, lastSavedAt }]
-  }
+  androidRecentDocuments.value = recents.records
+  pinnedDocuments.value = pins.records
 
   localDrafts.value = restoredDrafts
   committedDrafts = localDrafts.value
-  if (restoredDrafts !== storedDrafts) {
-    try {
-      await writeStoredLocalDrafts(restoredDrafts)
-    } catch (error) {
-      homeNotice.value = 'Autosave failed'
-      draftLog.error('could not migrate local drafts', error)
-    }
-  }
   const visibleDraft = restoredDrafts.find(draft => shouldShowLocalDraftRecord(draft.id))
   documentState.value = visibleDraft
     ? createDocumentStateFromLocalDraft(visibleDraft)
@@ -2924,15 +2935,16 @@ onMounted(async () => {
     ...localDrafts.value.map(draft => draft.id),
     ...androidRecentDocuments.value.map(record => record.id),
   ]
-  if (!draftReadFailed) {
+  if (!draftReadFailed && recentIndexComplete) {
     const prunedPins = prunePinnedDocuments(pinnedDocuments.value, storedDocumentIds)
-    if (prunedPins.length !== pinnedDocuments.value.length) {
+    if (pinIndexComplete && prunedPins.length !== pinnedDocuments.value.length) {
       persistPinnedDocuments(prunedPins)
     }
-    pruneStoredResumePositions(new Set([
+    const positionsUpdated = pruneStoredResumePositions(new Set([
       ...restoredDrafts.map(draft => `local-draft:${draft.id}`),
-      ...restoredRecentDocuments.map(record => `android-document:${record.sourceUri}`),
+      ...recents.records.map(record => `android-document:${record.sourceUri}`),
     ]))
+    if (!positionsUpdated) documentIndexFailed.value = true
   }
 
   draftLog.info('local draft checked', {
@@ -2943,7 +2955,7 @@ onMounted(async () => {
 
   // Releases grants left pending by a previous session (for example the app
   // was killed between a recents mutation and its cleanup call).
-  requestAndroidDocumentGrantCleanup()
+  if (!draftReadFailed && recentIndexComplete) requestAndroidDocumentGrantCleanup()
 
   incomingDocuments.installListeners()
   installCloudAuthListener()
