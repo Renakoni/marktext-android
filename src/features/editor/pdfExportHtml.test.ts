@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from 'vitest'
 import {
+  capturePdfRenderer,
   PDF_EXPORT_PRINT_CSS,
   renderMarkdownToPdfExportHtml,
 } from './pdfExportHtml'
@@ -51,6 +52,20 @@ describe('pdfExportHtml', () => {
     })
     expect(withDefaults).not.toContain('<section class="footnotes">')
     expect(withDefaults).toContain('<sub>')
+  })
+
+  it('keeps rendering options from the moment export starts', { timeout: 30_000 }, async () => {
+    const muya = fakeMuya({ footnote: true, cjkEmphasis: true })
+    const render = capturePdfRenderer(muya)
+    muya.options.footnote = false
+    muya.options.cjkEmphasis = false
+    const html = await render({
+      markdown: '**记录时间：**2026 年[^1]\n\n[^1]: 步行记录。',
+      title: 'Snapshot',
+      textDirection: 'ltr',
+    })
+    expect(html).toContain('<strong>记录时间：</strong>2026')
+    expect(html).toContain('<section class="footnotes">')
   })
 
   it('parses front matter as metadata instead of document content', { timeout: 30_000 }, async () => {

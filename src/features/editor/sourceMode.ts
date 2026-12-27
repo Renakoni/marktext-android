@@ -1,13 +1,14 @@
 import { ref, type Ref } from 'vue'
+import type { IHistorySelection } from '@muyajs/core/selection/types.ts'
+import type { MuyaEditor } from './editorRuntime'
 
 // Source code mode (#180): the WYSIWYG editor steps aside for a plain
-// monospace textarea holding the raw Markdown. The mode's correctness lives
-// in the hand-off composition against three Muya APIs, audited and pinned by
-// the engine's sourceModeHandoff spec:
+// monospace textarea holding the raw Markdown. See editorHandoff.test.ts.
 //
 //   enter:  markdown snapshot (pending ops flushed) + the live selection +
 //           the caret as a source {line, ch} offset
-//   exit:   replaceContent(text, entrySelection) — ONE undo boundary that
+//   exit:   restore the entry range directly if untouched. Otherwise use
+//           replaceContent(text, entrySelection) — ONE undo boundary that
 //           restores the entry document and caret — then setCursorByOffset
 //           to land the WYSIWYG caret where the textarea caret ended
 //
@@ -26,23 +27,11 @@ export interface SourceIndexPosition {
   ch: number
 }
 
-interface SourceIndexCursor {
-  anchor: SourceIndexPosition | null
-  focus: SourceIndexPosition | null
-}
-
-/** The Muya surface the mode composes; structurally typed like the command adapter. */
-export interface SourceModeEditor {
-  getSelection(): unknown
-  getCursorOffset(): SourceIndexCursor | null
-  replaceContent(content: string, recordSelection?: unknown): boolean
-  setCursorByOffset(
-    cursor: {
-      anchor: SourceIndexPosition
-      focus: SourceIndexPosition
-    },
-    sourceMarkdown?: string,
-  ): boolean
+export interface SourceModeEditor extends Pick<MuyaEditor,
+  'finishEditing' | 'getCursorOffset' | 'setCursor' | 'setCursorByOffset'
+> {
+  getSelection(): IHistorySelection | null
+  replaceContent(content: string, recordSelection?: IHistorySelection | null): boolean
 }
 
 export interface SourceCaretRange {
@@ -85,7 +74,7 @@ export function offsetToIndexPosition(text: string, offset: number): SourceIndex
 
 interface SourceModeControllerOptions {
   getEditor: () => SourceModeEditor | null
-  /** Muya-side markdown snapshot; `flushPending` must flush batched ops. */
+  /** Read after finishEditing commits the DOM and flushes batched ops. */
   getMarkdownSnapshot: (flushPending?: boolean) => string
   /**
    * Ran after every content change the mode owns (textarea input, and the
@@ -122,7 +111,9 @@ export function createSourceModeController(
   const text = ref('')
   const entryCaretOffset = ref(0)
 
-  let entrySelection: unknown = null
+  let owner: SourceModeEditor | null = null
+  let entryText: string | null = null
+  let entrySelection: IHistorySelection | null = null
   let lastCaret: SourceCaretRange | null = null
 
   function enter(): boolean {
@@ -136,12 +127,21 @@ export function createSourceModeController(
       return false
     }
 
-    // Flush pending batched ops so the snapshot is the authoritative document.
-    const markdown = options.getMarkdownSnapshot(true)
+    // A normal autosave flush must leave an active IME alone. Here the
+    // textarea is about to take over, possibly before compositionend.
+    editor.finishEditing()
+    const markdown = options.getMarkdownSnapshot()
+    owner = editor
+    entryText = markdown
 
     // Live-DOM-only APIs: both may be null (cleared ranges); fall back to a
     // caret at the document start and record no selection on the boundary.
-    entrySelection = editor.getSelection()
+    const selection = editor.getSelection()
+    entrySelection = selection && {
+      ...selection,
+      anchor: { path: selection.anchor.path, offset: selection.anchor.offset },
+      focus: { path: selection.focus.path, offset: selection.focus.offset },
+    }
     const offsetCursor = editor.getCursorOffset()
     const focus = offsetCursor?.focus ?? offsetCursor?.anchor ?? null
     entryCaretOffset.value = focus ? indexPositionToOffset(markdown, focus) : 0
@@ -166,10 +166,10 @@ export function createSourceModeController(
     const nextText = text.value
     const exitCaret = caret ?? lastCaret
 
-    if (!editor) {
+    if (!editor || editor !== owner) {
       // Teardown race: the document state was already synced from the
       // textarea on every input, so nothing is lost.
-      options.logger.warn('source mode exit without editor; text already synced')
+      options.logger.warn('source mode exit after editor teardown')
       active.value = false
       clearEntryState()
       return
@@ -179,9 +179,17 @@ export function createSourceModeController(
     // the live DOM selection points at the (now unmounting) textarea.
     // Keep the textarea authoritative until Muya accepts the edit. Otherwise
     // an exception would expose the old tree to the next autosave.
-    let changed: boolean
+    const changed = nextText !== entryText
     try {
-      changed = editor.replaceContent(nextText, entrySelection ?? null)
+      // Re-parsing an untouched serialization can change the block tree.
+      // Restore the original range directly, without rebuilding or recording it.
+      if (!changed && entrySelection) {
+        const { anchor, focus } = entrySelection
+        editor.setCursor({ anchor, focus, anchorPath: anchor.path, focusPath: focus.path })
+      }
+      if (changed) {
+        editor.replaceContent(nextText, entrySelection)
+      }
       if (changed && exitCaret) {
         // The caret coordinates are expressed against the RAW textarea text,
         // but the document is now the CANONICAL re-serialization — hand the
@@ -214,6 +222,9 @@ export function createSourceModeController(
         }
       }
     } catch (error) {
+      // The tree may already have accepted the replacement before a failed
+      // caret restore. Even a retry with the original text must reconcile it.
+      entryText = null
       options.logger.warn('source mode exit failed; keeping source text', { error })
       return
     }
@@ -228,7 +239,7 @@ export function createSourceModeController(
   }
 
   function updateText(next: string, caret: SourceCaretRange | null): void {
-    if (!active.value) {
+    if (!active.value || owner !== options.getEditor()) {
       return
     }
 
@@ -250,13 +261,15 @@ export function createSourceModeController(
   }
 
   function clearEntryState(): void {
+    owner = null
+    entryText = null
     entrySelection = null
     lastCaret = null
     entryCaretOffset.value = 0
   }
 
   function activeText(): string | null {
-    return active.value ? text.value : null
+    return active.value && owner === options.getEditor() ? text.value : null
   }
 
   return { active, text, entryCaretOffset, enter, exit, updateText, reset, activeText }
