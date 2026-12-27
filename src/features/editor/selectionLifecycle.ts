@@ -32,6 +32,7 @@ export interface EditorSelectionLifecycleOptions {
    * double-tap word select, insertion-caret menu).
    */
   onSelectionContextRequest?: () => void
+  onCopyResult?: (written: boolean) => void
   logger: SelectionLogger
 }
 
@@ -312,6 +313,9 @@ export function createEditorSelectionLifecycle(
         })
       }
       if (commandId === 'copy' || commandId === 'cut') {
+        const reportCopy = (written: boolean) => {
+          if (commandId === 'copy') options.onCopyResult?.(written)
+        }
         // Image selection lives in Muya, without a corresponding DOM text range.
         // Restoring the old caret first would clear the selected image.
         const { selection, clipboard } = activeEditor.editor
@@ -328,7 +332,9 @@ export function createEditorSelectionLifecycle(
           const written = isAndroidSelectionControlAvailable()
             ? await writeAndroidClipboardText(payload.text, token.attrs.src)
             : await copyTextToClipboard(payload.text)
-          if (written && isCurrent() && imageIsCurrent()) {
+          if (!isCurrent() || !imageIsCurrent()) return
+          reportCopy(written)
+          if (written) {
             if (commandId === 'cut') clipboard.cutSelectionToClipboardData(payload)
             else selection.clearImage()
           }
@@ -340,19 +346,22 @@ export function createEditorSelectionLifecycle(
         // Let Muya handle a browser clipboard event when available. Otherwise
         // confirm the write before changing either the text or the selection.
         const native = isAndroidSelectionControlAvailable()
-        if (native || !document.execCommand?.(commandId)) {
+        if (!native && document.execCommand?.(commandId)) {
+          reportCopy(true)
+        } else {
           const selectedText = rangeBeforeCommand.toString()
           const payload = clipboard.getClipboardData()
           const text = payload.text || selectedText
-          if (!text) return
+          if (!text) return reportCopy(false)
           const written = native ? await writeAndroidClipboardText(text) : await copyTextToClipboard(text)
+          // A live Range can change its text while retaining the same endpoints.
+          if (!isCurrent() || !liveSelectionMatchesRange(rangeBeforeCommand)
+            || rangeBeforeCommand.toString() !== selectedText) return
+          reportCopy(written)
           if (!written) {
             options.logger.warn('selection clipboard write failed', { commandId })
             return
           }
-          // A live Range can change its text while retaining the same endpoints.
-          if (!isCurrent() || !liveSelectionMatchesRange(rangeBeforeCommand)
-            || rangeBeforeCommand.toString() !== selectedText) return
           if (commandId === 'cut') clipboard.cutSelectionToClipboardData({ ...payload, text })
         }
 
