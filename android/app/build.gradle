@@ -115,6 +115,10 @@ dependencies {
     testImplementation "org.json:json:20240303"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    // Isolated draft migration experiment. No Room code or database in the app.
+    def roomVersion = '2.8.5'
+    androidTestImplementation "androidx.room:room-runtime:$roomVersion"
+    androidTestAnnotationProcessor "androidx.room:room-compiler:$roomVersion"
     implementation project(':capacitor-cordova-android-plugins')
 }
 
