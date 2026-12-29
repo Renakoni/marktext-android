@@ -134,7 +134,7 @@ final class PdfExporter {
             } else {
                 type = IncomingIntentParser.normalizeMimeType(resolver.getType(uri));
             }
-            if (AndroidDocumentsPlugin.extensionForImageMimeType(type).isEmpty()) return null;
+            if (ImageFiles.extensionForImageMimeType(type).isEmpty()) return null;
             InputStream input = resolver.openInputStream(uri);
             return input == null ? null : new WebResourceResponse(type, null, input);
         } catch (IOException | RuntimeException ex) {

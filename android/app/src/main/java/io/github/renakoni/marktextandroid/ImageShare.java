@@ -34,7 +34,7 @@ final class ImageShare {
             }
             BitmapFactory.decodeStream(input, null, options);
         }
-        String extension = AndroidDocumentsPlugin.extensionForImageMimeType(options.outMimeType);
+        String extension = ImageFiles.extensionForImageMimeType(options.outMimeType);
         if (options.outWidth <= 0 || options.outHeight <= 0 || extension.isEmpty() || ".svg".equals(extension)) {
             return null;
         }
@@ -49,13 +49,13 @@ final class ImageShare {
         File directory = createDirectory(context);
         File pending = new File(directory, "Image.pending");
         try {
-            AndroidDocumentsPlugin.copyImage(resolver, source, pending);
+            ImageFiles.copyImage(resolver, source, pending);
             // Inspect the exact copy being sent. A provider can change after preview.
             String mime = rasterType(resolver, Uri.fromFile(pending));
             if (mime == null) {
                 throw new IOException("Unsupported original image");
             }
-            File image = new File(directory, "Image" + AndroidDocumentsPlugin.extensionForImageMimeType(mime));
+            File image = new File(directory, "Image" + ImageFiles.extensionForImageMimeType(mime));
             if (!pending.renameTo(image)) {
                 throw new IOException("Could not finish the image copy");
             }

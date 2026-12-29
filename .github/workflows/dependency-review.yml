@@ -4,8 +4,8 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
     paths:
-      - 'package.json'
-      - 'pnpm-lock.yaml'
+      - 'android/**/*.gradle'
+      - 'android/gradle/wrapper/gradle-wrapper.properties'
       - '.github/workflows/dependency-review.yml'
 
 concurrency:
