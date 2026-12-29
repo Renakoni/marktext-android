@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="delivery_share">공유</string>
+    <string name="delivery_markdown">Markdown만</string>
+    <string name="delivery_attachments">Markdown과 개별 이미지 파일</string>
+    <string name="delivery_zip">이미지가 포함된 오프라인 ZIP</string>
+    <string name="delivery_linked">접근을 허용한 링크 이미지 포함</string>
+    <string name="delivery_preparing">사본 준비 중…</string>
+    <string name="delivery_no_receiver">이 파일을 공유할 앱이 없습니다.</string>
+    <string name="delivery_failed">사본을 만들 수 없습니다. 입력을 마치고 다시 시도하세요.</string>
+    <string name="delivery_missing">일부 이미지 누락</string>
+    <string name="delivery_missing_details">사본에 모든 이미지를 포함할 수 없습니다. 원본은 변경되지 않습니다.</string>
+    <string name="delivery_continue">그래도 공유</string>
+</resources>
