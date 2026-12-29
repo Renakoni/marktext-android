@@ -110,13 +110,7 @@ internal class EditorView(
     @SuppressLint("SetJavaScriptEnabled")
     fun start() {
         try {
-            val messaging = try {
-                WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
-            } catch (_: LinkageError) {
-                // A disabled provider can fail inside AndroidX's lazy class initializer.
-                false
-            }
-            if (!messaging) {
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
                 release(EditorProblem.Unsupported)
                 return
             }
@@ -141,6 +135,10 @@ internal class EditorView(
             addView(web, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
             web.requestFocus()
             web.loadUrl(PAGE)
+        } catch (_: LinkageError) {
+            // A disabled provider can fail inside AndroidX's lazy class initializer.
+            release(EditorProblem.Unsupported)
+            return
         } catch (_: RuntimeException) {
             // A disabled or missing provider can fail before the first navigation.
             release(EditorProblem.Unsupported)
@@ -251,6 +249,25 @@ internal class EditorView(
 
     fun pause() = browser?.onPause()
     fun resume() = browser?.onResume()
+
+    fun unmount(recreating: Boolean) {
+        if (!recreating || released) {
+            release()
+            return
+        }
+        // onPause starts a save, but the WebView can detach before its reply arrives.
+        // Keep this channel alive for the final committed text, including an edit
+        // that has not reached the normal idle checkpoint yet.
+        scope.launch {
+            try {
+                controller.finishForRecreation()
+            } catch (_: EditorFailure) {
+                // An unconfirmed revision enters recovery when disconnected.
+            } finally {
+                release()
+            }
+        }
+    }
 
     fun release(problem: EditorProblem? = null) {
         if (released) return

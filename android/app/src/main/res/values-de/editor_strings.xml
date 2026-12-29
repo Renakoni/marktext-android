@@ -100,6 +100,6 @@
     <string name="editor_untitled_heading">Unbenannte Überschrift</string>
     <string name="editor_heading">Überschrift der Ebene %1$d</string>
     <string name="editor_cancel">Abbrechen</string>
-    <string name="editor_confirm_replace">Alle %1$d Treffer ersetzen?</string>
+    <string name="editor_confirm_replace">Alle ersetzen (%1$d)?</string>
     <string name="editor_choose_image_folder">Dokumentordner zum Laden der Bilder auswählen</string>
 </resources>

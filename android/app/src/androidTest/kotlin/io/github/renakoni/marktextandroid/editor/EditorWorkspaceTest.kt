@@ -7,7 +7,9 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -47,12 +49,13 @@ class EditorWorkspaceTest {
 
     private fun launch(text: String) {
         onMain { editor = EditorController(1, text) { _, _, _ -> } }
-        compose.setContent {
-            MaterialTheme {
-                EditorWorkspace(editor, "测试.md", "本机", {}, {})
-            }
-        }
+        compose.setContent { Workspace() }
         await { editor.ready && browser()?.hasWindowFocus() == true }
+    }
+
+    @Composable
+    private fun Workspace() {
+        MaterialTheme { EditorWorkspace(editor, "测试.md", "本机", {}, {}) }
     }
 
     private fun browser(): WebView? = (compose.activity.window.decorView as ViewGroup)
@@ -163,6 +166,22 @@ class EditorWorkspaceTest {
         await { imeVisible() }
         input.ime { commitText("畔", 1) }
         awaitText("河畔🌿\n")
+    }
+
+    @Test fun recreationImmediatelyAfterAnEditPreservesTheLastCommit() {
+        launch("春天\n")
+        val old = onMain { browser() }
+        onMain {
+            editor.command("focus")
+            editor.command("insertText", "text" to "又是")
+        }
+        // Recreate before the idle checkpoint. The controller survives with the document session.
+        await { editor.revision > 0 }
+        val scenario = compose.activityRule.scenario
+        scenario.recreate()
+        scenario.onActivity { it.setContent { Workspace() } }
+        await { editor.ready && browser() !== old && browser()?.hasWindowFocus() == true }
+        assertEquals(EditorCopy(1, editor.revision, "又是春天\n"), onMain { editor.snapshot() })
     }
 
     @Test fun rendererFailureOffersLastCommittedCopyAndRequiresExplicitRetry() {

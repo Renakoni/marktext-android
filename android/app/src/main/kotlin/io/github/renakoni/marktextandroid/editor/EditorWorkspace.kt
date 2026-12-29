@@ -3,6 +3,7 @@ package io.github.renakoni.marktextandroid.editor
 import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -89,6 +90,7 @@ fun EditorWorkspace(
     onChooseImageFolder: (() -> Unit)? = null,
 ) = key(controller) {
     val context = LocalContext.current
+    val activity = LocalActivity.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
@@ -231,18 +233,21 @@ fun EditorWorkspace(
                 if (problem != null) {
                     Recovery(controller, problem, onSaveAs)
                 } else if (!controller.closed) {
-                    AndroidView(
-                        modifier = Modifier.fillMaxSize(),
-                        factory = { ctx ->
-                            EditorView(ctx, controller, onOpenImage,
-                                { kind, target -> handleTarget(kind, target) }, { shortcut(it) })
-                                .also { host = it; it.start() }
-                        },
-                        onRelease = {
-                            it.release()
-                            if (host === it) host = null
-                        },
-                    )
+                    // The previous Activity may still be collecting its final snapshot.
+                    if (host != null || controller.channel == null) {
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { ctx ->
+                                EditorView(ctx, controller, onOpenImage,
+                                    { kind, target -> handleTarget(kind, target) }, { shortcut(it) })
+                                    .also { host = it; it.start() }
+                            },
+                            onRelease = {
+                                it.unmount(activity?.isChangingConfigurations == true)
+                                if (host === it) host = null
+                            },
+                        )
+                    }
                     if (!painted) {
                         val loading = stringResource(R.string.editor_loading)
                         Box(Modifier.fillMaxSize().background(colors.surface)) {

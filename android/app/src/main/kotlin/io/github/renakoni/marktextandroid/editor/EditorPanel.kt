@@ -5,7 +5,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.clickable
@@ -50,6 +49,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import io.github.renakoni.marktextandroid.R
 import java.net.URI
 import java.net.URISyntaxException
@@ -68,7 +68,7 @@ internal fun isExternalLink(target: String): Boolean {
 
 internal fun openExternalLink(context: Context, target: String): Boolean {
     if (!isExternalLink(target)) return false
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(target).normalizeScheme())
+    val intent = Intent(Intent.ACTION_VIEW, target.toUri().normalizeScheme())
         .addCategory(Intent.CATEGORY_BROWSABLE)
     return try {
         context.startActivity(intent)

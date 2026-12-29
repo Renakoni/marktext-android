@@ -100,6 +100,6 @@
     <string name="editor_untitled_heading">Untitled heading</string>
     <string name="editor_heading">Heading level %1$d</string>
     <string name="editor_cancel">Cancel</string>
-    <string name="editor_confirm_replace">Replace all %1$d matches?</string>
+    <string name="editor_confirm_replace">Replace all (%1$d)?</string>
     <string name="editor_choose_image_folder">Choose the document folder to load images</string>
 </resources>

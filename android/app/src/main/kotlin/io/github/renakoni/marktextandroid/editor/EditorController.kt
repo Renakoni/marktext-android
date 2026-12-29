@@ -167,6 +167,23 @@ class EditorController(
             return copy
         }
         if (composing) throw EditorFailure("COMPOSITION_PENDING")
+        return capture(port)
+    }
+
+    // The next Activity must not mistake a retiring page for a fresh, editable mount.
+    internal suspend fun finishForRecreation() {
+        val port = channel ?: return
+        if (!ready || composing || closing) return
+        ready = false
+        closing = true
+        try {
+            capture(port)
+        } finally {
+            closing = false
+        }
+    }
+
+    private suspend fun capture(port: MuyuChannel): EditorCopy {
         val message = port.request("snapshot")
         checkCurrent(port)
         val result = readCopy(message)
