@@ -241,6 +241,14 @@ internal class EditorView(
         }
     }
 
+    fun afterPaint(show: () -> Unit) {
+        browser?.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+            override fun onComplete(requestId: Long) {
+                if (!released) show()
+            }
+        })
+    }
+
     fun pause() = browser?.onPause()
     fun resume() = browser?.onResume()
 

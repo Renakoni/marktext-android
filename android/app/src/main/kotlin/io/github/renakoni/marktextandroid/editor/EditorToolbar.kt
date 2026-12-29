@@ -1,13 +1,16 @@
 package io.github.renakoni.marktextandroid.editor
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -21,10 +24,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.renakoni.marktextandroid.R
@@ -130,12 +136,27 @@ internal fun EditorToolbar(
                 }
                 EditorButton(Glyph.Undo, R.string.editor_undo,
                     enabled && state.canUndo && controller.supports("undo")) { send("undo") }
-                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                    verticalAlignment = Alignment.CenterVertically) {
+                val scroll = remember(expanded, twoRows, table, state.href != null, state.mode) { ScrollState(0) }
+                ToolStrip(Modifier.weight(1f), scroll) {
                     if (controller.supports("redo")) {
                         EditorButton(Glyph.Redo, R.string.editor_redo, enabled && state.canRedo) { send("redo") }
                     }
-                    if (twoRows) {
+                    if (state.mode == EditorMode.Source && controller.supports("insertText")) {
+                        for (symbol in "#*-`>[]()_|~") {
+                            TextButton(
+                                onClick = { run {
+                                    clearSearch()
+                                    controller.command("insertText", "text" to symbol.toString())
+                                } },
+                                enabled = enabled,
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                                contentPadding = PaddingValues(horizontal = 6.dp),
+                            ) {
+                                Text(symbol.toString(), style = MaterialTheme.typography.titleMedium,
+                                    fontFamily = FontFamily.Monospace)
+                            }
+                        }
+                    } else if (twoRows) {
                         for (section in Group.entries) {
                             if (table || section != Group.Table) {
                                 ToolLabel(section.title, active = section == group) { group = section }
@@ -183,20 +204,29 @@ internal fun EditorToolbar(
                     imeVisible || (enabled && controller.supports("focus")), onClick = keyboard)
             }
             if (twoRows) {
-                androidx.compose.runtime.key(group) {
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
-                        actions(group)
-                    }
-                }
+                ToolStrip(Modifier.fillMaxWidth(), remember(group) { ScrollState(0) }) { actions(group) }
             }
         }
     }
 }
 
 @Composable
+private fun ToolStrip(modifier: Modifier, scroll: ScrollState, content: @Composable RowScope.() -> Unit) {
+    val paper = MaterialTheme.colorScheme.surfaceContainer
+    val clear = paper.copy(alpha = 0f)
+    Row(modifier.drawWithContent {
+        drawContent()
+        val edge = 14.dp.toPx()
+        if (scroll.canScrollBackward) drawRect(Brush.horizontalGradient(listOf(paper, clear), endX = edge))
+        if (scroll.canScrollForward) drawRect(Brush.horizontalGradient(listOf(clear, paper), startX = size.width - edge))
+    }.horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically, content = content)
+}
+
+@Composable
 internal fun ToolLabel(@StringRes title: Int, enabled: Boolean = true, active: Boolean = false, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    TextButton(onClick, Modifier.heightIn(min = 48.dp).semantics { if (active) selected = true },
+    TextButton(onClick, Modifier.defaultMinSize(minWidth = 48.dp).heightIn(min = 48.dp)
+        .semantics { if (active) selected = true }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
         enabled = enabled, colors = ButtonDefaults.textButtonColors(
             contentColor = if (active) colors.primary else colors.onSurface,
             containerColor = if (active) colors.primaryContainer else Color.Transparent,

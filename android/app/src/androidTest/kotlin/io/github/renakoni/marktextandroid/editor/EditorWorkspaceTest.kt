@@ -11,11 +11,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.descendants
@@ -172,5 +179,129 @@ class EditorWorkspaceTest {
         compose.onNodeWithText(compose.activity.getString(R.string.editor_continue_copy)).performClick()
         await { editor.ready }
         awaitText("又是春天\n")
+    }
+
+    private fun label(id: Int, vararg args: Any) = compose.activity.getString(id, *args)
+
+    private fun expectText(value: String) {
+        compose.waitUntil(10_000) { compose.onAllNodesWithText(value).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun openPanel(id: Int) {
+        click(R.string.editor_actions)
+        val value = label(id)
+        expectText(value)
+        compose.onNodeWithText(value).performScrollTo().performClick()
+    }
+
+    private fun findOption(id: Int) {
+        click(R.string.editor_search_options)
+        compose.onNodeWithText(label(id)).performClick()
+    }
+
+    @Test fun readingThenSourceReplaceAllAndUndoPreserveTheOriginalLineEndings() {
+        val initial = "# spring\r\n\r\n第二个 spring"
+        launch(initial)
+        val web = onMain { browser() }
+        click(R.string.editor_read)
+        await { editor.state.mode == EditorMode.Read }
+        compose.onNodeWithContentDescription(label(R.string.editor_undo)).assertDoesNotExist()
+        assertTrue(onMain { runCatching { editor.command("insertText", "text" to "不可写") }.isFailure })
+        openPanel(R.string.editor_source)
+        await { editor.state.mode == EditorMode.Source }
+        assertEquals(EditorCopy(1, 0, initial), onMain { editor.snapshot() })
+        click(R.string.editor_search)
+        compose.onNodeWithContentDescription(label(R.string.editor_search)).performTextInput("spring")
+        expectText(label(R.string.editor_count, 1, 2))
+        findOption(R.string.editor_replace)
+        compose.onNodeWithContentDescription(label(R.string.editor_replace_with)).performClick().performTextInput("春天")
+        expectText("春天")
+        compose.onNodeWithText(label(R.string.editor_replace_all)).performClick()
+        expectText(label(R.string.editor_confirm_replace, 2))
+        assertEquals(initial, onMain { editor.snapshot().markdown })
+        compose.onAllNodesWithText(label(R.string.editor_replace_all)).onLast().performClick()
+        awaitText("# 春天\n\n第二个 春天")
+        click(R.string.editor_close)
+        click(R.string.editor_undo)
+        awaitText(initial)
+        click(R.string.editor_edit)
+        await { editor.state.mode == EditorMode.Edit }
+        assertEquals(initial, onMain { editor.snapshot().markdown })
+        assertTrue(onMain { web === browser() })
+    }
+
+    @Test fun nativeFindKeepsFocusAndReplacesOnlyTheMatchingWord() {
+        val initial = "River river riverbank\n"
+        launch(initial)
+        click(R.string.editor_search)
+        val field = compose.onNodeWithContentDescription(label(R.string.editor_search))
+        field.performTextInput("river")
+        expectText(label(R.string.editor_count, 1, 3))
+        click(R.string.editor_next)
+        expectText(label(R.string.editor_count, 2, 3))
+        click(R.string.editor_previous)
+        expectText(label(R.string.editor_count, 1, 3))
+        field.assertIsFocused()
+        findOption(R.string.editor_match_case)
+        expectText(label(R.string.editor_count, 1, 2))
+        findOption(R.string.editor_whole_word)
+        expectText(label(R.string.editor_count, 1, 1))
+        findOption(R.string.editor_replace)
+        compose.onNodeWithContentDescription(label(R.string.editor_replace_with)).performClick().performTextInput("河")
+        expectText("河")
+        compose.onNodeWithText(label(R.string.editor_replace)).performClick()
+        awaitText("River 河 riverbank\n")
+        click(R.string.editor_close)
+        click(R.string.editor_undo)
+        awaitText(initial)
+    }
+
+    @Test fun firstEditTailSearchOutlineAndExportSeeTheSameLongDocument() {
+        val original = "文首\n\n" + "这一段一直沿着河岸往前走。**微风**，芦苇。\n\n".repeat(360) +
+            "## 白塔\n\n文末的标记\n"
+        launch(original)
+        onMain {
+            editor.command("focus")
+            editor.command("insertText", "text" to "新")
+        }
+        awaitText("新$original")
+        click(R.string.editor_search)
+        compose.onNodeWithContentDescription(label(R.string.editor_search)).performTextInput("文末的标记")
+        expectText(label(R.string.editor_count, 1, 1))
+        await { browser()!!.scrollY > 0 }
+        click(R.string.editor_close)
+        openPanel(R.string.editor_outline)
+        expectText("白塔")
+        compose.onNodeWithText("白塔").performClick()
+        await { browser()!!.scrollY > 0 }
+        val exported = onMain { editor.export(editor.snapshot().revision, print = true) }
+        assertEquals("新$original", exported.copy.markdown)
+        assertTrue(exported.html!!.contains("文末的标记"))
+    }
+
+    @Test fun imageReferencesUseTheOriginalOffsetsInMountedAndDetachedExports() {
+        val src = "marktext-image://local/river.png"
+        val original = "🌱![图]($src)\r\n\r\n" + "![桥](photos/bridge.jpg)\r\n"
+        launch(original)
+        val exported = onMain { editor.export(editor.snapshot().revision, print = true) }
+        assertEquals(original, exported.copy.markdown)
+        assertEquals(listOf(src, "photos/bridge.jpg"), exported.images.map { original.substring(it.start, it.end) })
+        assertTrue(exported.html!!.contains("https://print.marktext.invalid/image/"))
+        val detached = onMain { inspectImages(compose.activity.applicationContext, original) }
+        assertEquals(exported.images, detached)
+    }
+
+    @Test fun linkFormRetainsItsOriginalSelection() {
+        launch("河岸\n")
+        val input = connection()
+        input.ime { setSelection(0, 2) }
+        await { editor.state.selection == "text" }
+        compose.onNodeWithContentDescription(label(R.string.editor_link)).performScrollTo().performClick()
+        expectText(label(R.string.editor_url))
+        compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("https://example.org/walk")
+        compose.onNodeWithText(label(R.string.editor_insert)).performScrollTo().performClick()
+        awaitText("[河岸](https://example.org/walk)\n")
+        click(R.string.editor_undo)
+        awaitText("河岸\n")
     }
 }
