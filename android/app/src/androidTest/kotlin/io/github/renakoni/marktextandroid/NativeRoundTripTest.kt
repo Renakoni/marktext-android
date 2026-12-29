@@ -29,6 +29,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeNotNull
 import org.junit.Rule
@@ -89,6 +90,12 @@ class NativeRoundTripTest {
                 "Open failed in $phase: notice=${model.notice}, opening=${model.opening}, picker=${model.files != null}"
             }.editor.controller
             compose.waitUntil(30_000) { editor.ready || editor.problem != null }
+            if (edit) {
+                scenario.recreate()
+                scenario.onActivity { assertSame(model, it.workspace) }
+                compose.waitUntil(30_000) { editor.ready || editor.problem != null }
+                assertEquals(SaveStatus.CLEAN, model.session.state.value?.status)
+            }
             runBlocking {
                 val text = withContext(Dispatchers.Main) {
                     withTimeout(30_000) { checkWorkspace(model, edit, fallback) }

@@ -1,29 +1,14 @@
-Closes #
-
 ## Summary
 
-<!-- What changed and why. Keep this Android-focused. -->
+<!-- Describe the Android behavior that changes and the modules involved. -->
 
-## Type of change
+## Verification
 
-- [ ] Bug fix
-- [ ] New feature
-- [ ] UI/UX change
-- [ ] Android native integration
-- [ ] CI/build/documentation
-
-## Test plan
-
-- [ ] `pnpm build`
-- [ ] `pnpm android:sync`
-- [ ] Android debug build
-- [ ] MuMu/emulator install and launch, if UI or native Android behavior changed
-- [ ] Screenshot or screen recording attached, if UI changed
+- [ ] Run the JVM tests, lint and debug build.
+- [ ] Check the APK against the pinned Muyu manifest and licenses.
+- [ ] Exercise the changed flow on a clean debug install.
+- [ ] Include screenshots or a recording for UI changes using sample content.
 
 ## Android notes
 
-<!-- Mention file permissions, content URI handling, intent/share/open-with behavior, or known device limits. -->
-
-## Reviewer notes
-
-<!-- Known limitations, follow-up work, or upstream MarkText/Muya behavior referenced. -->
+<!-- Record API, WebView and IME versions where relevant. Mention grants, session changes, cancellation, failure behavior and any untested devices or accounts. Keep document text, tokens and private URIs out of logs. -->

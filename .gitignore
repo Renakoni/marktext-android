@@ -1,11 +1,6 @@
 # Logs
-logs
+logs/
 *.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
 
 # Local agent handoff notes
 HANDOFF.md
@@ -25,21 +20,19 @@ dist
 dist-ssr
 *.local
 
-# Playwright MCP output
+# Local output from older worktrees
 .playwright-mcp/
 playwright-report/
 test-results/
 
-# Capacitor generated web assets
-android/app/src/main/assets/public/
-android/app/src/main/assets/capacitor.config.json
+# Stale generated assets can remain when switching branches.
+android/app/src/main/assets/
 
 # Android / Gradle outputs
 android/.gradle/
 android/local.properties
 android/build/
 android/app/build/
-android/capacitor-cordova-android-plugins/build/
 android/.idea/
 android/*.iml
 android/**/.cxx/
@@ -53,7 +46,6 @@ keystore.properties
 
 # Editor directories and files
 .vscode/*
-!.vscode/extensions.json
 .idea
 .DS_Store
 *.suo

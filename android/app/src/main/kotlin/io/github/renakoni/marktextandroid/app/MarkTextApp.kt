@@ -3,13 +3,12 @@ package io.github.renakoni.marktextandroid.app
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,11 +31,13 @@ import io.github.renakoni.marktextandroid.document.DocumentKind
 import io.github.renakoni.marktextandroid.document.DocumentSummary
 import io.github.renakoni.marktextandroid.document.IncomingChoice
 import io.github.renakoni.marktextandroid.document.IncomingPrompt
+import io.github.renakoni.marktextandroid.ui.Confirmation
 import io.github.renakoni.marktextandroid.ui.DocumentSort
 import io.github.renakoni.marktextandroid.ui.HomeActions
 import io.github.renakoni.marktextandroid.ui.HomeDocument
 import io.github.renakoni.marktextandroid.ui.HomeKind
 import io.github.renakoni.marktextandroid.ui.HomeScreen
+import io.github.renakoni.marktextandroid.ui.PageButton
 import io.github.renakoni.marktextandroid.ui.SettingsScreen
 import io.github.renakoni.marktextandroid.ui.rememberUiSettings
 import io.github.renakoni.marktextandroid.ui.theme.MarkTextTheme
@@ -98,7 +99,7 @@ internal fun MarkTextApp(model: WorkspaceModel) {
                 if (model.notice == code) model.notice = null
             }
         }
-        prompt?.let { IncomingDialog(model, it) }
+        prompt?.let { key(it) { IncomingDialog(model, it) } }
     }
 }
 
@@ -144,19 +145,32 @@ private fun LibraryPage(model: WorkspaceModel, sort: DocumentSort, browse: () ->
 @Composable
 private fun IncomingDialog(model: WorkspaceModel, prompt: IncomingPrompt) {
     fun resolve(choice: IncomingChoice) = model.resolve(prompt, choice)
-    AlertDialog(
-        onDismissRequest = { resolve(IncomingChoice.CANCEL) },
-        title = { Text(stringResource(R.string.workspace_incoming, prompt.title)) },
-        text = { Text(stringResource(if (prompt.recovered) R.string.workspace_recovery else R.string.workspace_at_risk)) },
-        confirmButton = {
-            TextButton({ resolve(IncomingChoice.CANCEL) }) { Text(stringResource(R.string.workspace_stay)) }
-        },
-        dismissButton = {
-            if (prompt.recovered) {
-                TextButton({ resolve(IncomingChoice.KEEP_RECOVERY) }) { Text(stringResource(R.string.workspace_keep)) }
-            } else {
-                TextButton({ resolve(IncomingChoice.DISCARD) }) { Text(stringResource(R.string.workspace_discard)) }
-            }
-        },
+    UnsavedChanges(
+        message = stringResource(R.string.workspace_incoming, prompt.title),
+        recovered = prompt.recovered,
+        onStay = { resolve(IncomingChoice.CANCEL) },
+        onLeave = { resolve(if (prompt.recovered) IncomingChoice.KEEP_RECOVERY else IncomingChoice.DISCARD) },
     )
+}
+
+@Composable
+internal fun UnsavedChanges(
+    message: String,
+    recovered: Boolean,
+    onStay: () -> Unit,
+    onLeave: () -> Unit,
+    saveAs: (() -> Unit)? = null,
+) {
+    Confirmation(
+        title = stringResource(R.string.workspace_dirty),
+        action = stringResource(if (recovered) R.string.workspace_keep else R.string.workspace_discard),
+        onConfirm = onLeave,
+        onDismiss = onStay,
+        destructive = !recovered,
+        dismissLabel = stringResource(R.string.workspace_stay),
+    ) {
+        Text(message)
+        Text(stringResource(if (recovered) R.string.workspace_recovery else R.string.workspace_at_risk))
+        if (saveAs != null) PageButton(stringResource(R.string.ui_save_as), saveAs, Modifier.fillMaxWidth())
+    }
 }

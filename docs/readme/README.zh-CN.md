@@ -20,191 +20,32 @@
   </sub>
 </p>
 
-<p align="center">
-  <em>安静、随心的 Markdown。</em>
-</p>
-
-<p align="center">
-  <sub>一款精简的 Android Markdown 编辑器。</sub>
-</p>
-
-<p align="center">
-  <img src="https://img.shields.io/badge/License-MIT-4c566a?style=flat-square" alt="许可证：MIT">
-  &nbsp;
-  <img src="https://img.shields.io/badge/Android-7.0%2B-4c8492?style=flat-square&logo=android&logoColor=white" alt="Android 7.0+">
-  &nbsp;
-  <a href="https://github.com/Renakoni/marktext-android/releases/latest"><img src="https://img.shields.io/github/v/release/Renakoni/marktext-android?style=flat-square&color=c98a4b&label=release" alt="最新发布版本"></a>
-</p>
-
-<p align="center">
-  <a href="#亮点">亮点</a> ·
-  <a href="#从源码构建">从源码构建</a> ·
-  <a href="#许可证与署名">许可证</a>
-</p>
-
-<p align="center">
-  <img src="../screenshots/editor-light.webp" alt="浅色主题下编辑 Markdown 文档" width="240">
-  &emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;
-  <img src="../screenshots/editor-dark.webp" alt="同一文档的深色主题效果" width="240">
-</p>
-
-<p align="center">
-  <sub>☀&nbsp; 浅色 &nbsp;·&nbsp; 深色 &nbsp;☾&nbsp; —— 跟随系统的偏好</sub>
-</p>
-
-> [!NOTE]
-> **非官方社区移植版** —— 与 MarkText 团队没有隶属关系，未获其认可，也不由其
-> 维护。它基于 MarkText 的开源编辑器核心（Muya）并加以修改，使其运行于
-> Android；详见[许可证与署名](#许可证与署名)。
-
-## 它是什么
-
-MarkText for Android 把 MarkText 的实时预览 Markdown 编辑带到了手机上。
-它的编辑器是 Muya —— MarkText 的开源核心，并为移动端做了深度适配：
-大文档更快、按手机宽度重新排版，还补上了触摸选择与工具栏。你写下的内容
-以与桌面端相同的保真度渲染，呈现在一个为单手打造的界面里。
-
-## 亮点
-
-### 轻量的 Markdown 编辑器，一字不丢
-
-<table width="100%">
-<tr>
-<td valign="middle">
-
-- 真正的实时预览（所见即所得）编辑。
-
-- 完整支持 CommonMark 与 GitHub Flavored Markdown：公式（KaTeX）、表格、
-  脚注、前置元数据、图表，以及带语法高亮的代码。
-
-- 文档大纲与编辑器内搜索，在长文件中依然流畅。
-
-- 导出 **PDF**，公式、代码高亮与字体全部内嵌。
-
-- **绝不丢失你的内容**。自动保存、恢复草稿与原子化写入，留住每一次修改。
-
-- **默认私密**。无账号、无云端、无遥测；一切都留在设备上。
-
-- **轻量**。Vue + Capacitor 外壳让整个应用仅约 7.8 MB —— 小巧轻盈，
-  功能却一应俱全。
-
-</td>
-<td width="220" valign="top"><img src="../screenshots/editor-rich.webp" alt="输入时实时渲染表格、代码与公式" width="200"></td>
-</tr>
-</table>
-
-### 随心定制
-
-<table width="100%">
-<tr>
-<td width="220" valign="middle"><img src="../screenshots/makeityours.webp" alt="编辑时显示的底部停靠格式工具栏与自定义的选择（粘贴）栏" width="200"></td>
-<td valign="middle">
-
-- **打造你自己的工具栏**。从命令池中自由组合底部快捷栏，并拖动排序。
-  就连选择工具栏也能装入你自己的命令。
-
-<br>
-
-- **主题与外观**。浅色、深色与 30+ 款自定义主题，外观细节随你调整。
-
-<br>
-
-- **合你口味的 Markdown**。从列表标记到前置元数据，书写与渲染方式都可细调。
-
-<br>
-
-- **文件级控制**。逐文档设置编码、换行符与末尾换行处理。
-
-</td>
-</tr>
-</table>
-
-### 为手机而生，为每个人打磨
-
-<table width="100%">
-<tr>
-<td width="220" valign="top"><img src="../screenshots/cjk.webp" alt="中文界面下显示中文文档的编辑器" width="200"></td>
-<td valign="middle">
-
-- **你的文件留在原地**。通过系统选择器直接编辑任意存储提供方中的 `.md`
-  文件，并借助分享面板与其他应用互传文档。
-
-<br>
-
-- **为拇指而设计**。舒适的单手可及范围，沉静、以编辑器为先的布局。
-
-<br>
-
-- **无障碍且克制**。安静的石墨色设计符合 WCAG 2.2 AA，焦点顺序清晰，
-  动效轻而不扰。
-
-<br>
-
-- **十种语言，**根据你的系统自动选择：英语、德语、西班牙语、法语、日语、
-  韩语、葡萄牙语、土耳其语，以及简体中文与繁体中文。
-
-</td>
-</tr>
-</table>
-
----
-
-## 项目状态
+在 Android 上离线写 Markdown。首页、导航、文件选择和设置使用 Kotlin 与 Jetpack Compose，正文编辑区通过 Android WebView 加载随包发布的 [Muyu Mobile](https://github.com/Renakoni/muyu-mobile)。
 
 > [!IMPORTANT]
-> 已提供签名的公开发布版本。每个发布 APK 均由仓库的发布工作流构建，固定
-> 使用官方发布证书，并在发布前通过全新安装与同密钥升级检查。
+> 这个开发分支采用全新的本地数据库，只支持全新安装。移除旧应用前，请将需要保留的文稿和附件另存到独立位置。新版不导入旧版私有数据。
 
-已签名的构建可在
-[Releases](https://github.com/Renakoni/marktext-android/releases/latest) 页面下载。
+## 写作与交付
+
+- 新建草稿，或通过系统文件选择器打开 Markdown 文稿。常用文稿可以置顶。
+- 在编辑、源码和阅读模式间切换，查找文字、跳转到标题，按需调节字号和行距。
+- 将文稿保存到设备，也可以连接 OneDrive 或 Google 云端硬盘。遇到写入冲突时可另存一份副本。
+- 直接分享 Markdown、将本地图片打包进 ZIP，或导出 PDF。相对路径图片需要选择文稿所在文件夹。是否附带已授权的外部图片由你决定。
 
 ## 从源码构建
 
-你需要 [Node.js](https://nodejs.org/) 与 [pnpm](https://pnpm.io/)，以及
-[Android Studio](https://developer.android.com/studio)（Android SDK 与 JDK；
-应用最低支持 API 24，面向 API 36 构建）。
+准备 JDK 21 和 Android SDK 36，在仓库根目录运行以下命令。调试版有独立包名，可以与正式版共存。
 
 ```sh
-pnpm install          # 安装依赖
-pnpm dev              # 在浏览器中预览 Web 外壳
-pnpm android:sync     # 构建 Web 应用并同步到 Android 工程
-pnpm android:open     # 在 Android Studio 中打开，然后在设备或模拟器上运行
+./android/gradlew -p android :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-其他脚本（`test`、`lint`、`typecheck`、`build`）见 `package.json`。
-发布维护者请遵循 [`docs/RELEASING.md`](../RELEASING.md)。
+最低支持 Android 7.0，正文编辑需要兼容的 WebView。开发与验证步骤见[原生工程指南](../NATIVE.zh-CN.md)和[发布清单](../RELEASING.md)。
 
-> [!TIP]
-> Markdown 编辑器核心是 `@muyajs/core`（Muya）的一份内置且经过**修改**的副本，
-> 位于 `third_party/muya`。如果你改动了它，请在构建前把修改同步到
-> `node_modules/@muyajs/core/src/**` —— 有契约测试会捕获两者的偏差。
-
-## 参与贡献
-
-欢迎提交 issue 与 pull request。每次改动只做一件事，并在合适的地方补充测试。
-
-## 许可证与署名
-
-MarkText for Android 基于 [MIT 许可证](../../LICENSE)发布。
-
-这是一个**非官方**移植版，构建于 MarkText 的开源成果之上，与 MarkText 项目
-没有隶属关系，也未获其认可：
-
-- **MarkText** —— 本移植版所遵循的桌面编辑器与设计。版权所有 © Luo Ran
-  及 MarkText 贡献者，MIT 许可。
-- **Muya**（`@muyajs/core`）—— 编辑器核心，以内置形式收录并修改于
-  `third_party/muya`，其原始 MIT 许可证得以保留
-  （[`third_party/muya/LICENSE`](../../third_party/muya/LICENSE)）。
-
-## 致谢
-
-MarkText for Android 站在大量开源工作的肩膀上：
-[MarkText](https://github.com/marktext/marktext) 编辑器及其
-[贡献者](https://github.com/marktext/marktext/graphs/contributors)、
-[Muya](https://github.com/marktext/muya) 编辑引擎，以及
-[Vue](https://vuejs.org/)、[Vite](https://vite.dev/) 和
-[Capacitor](https://capacitorjs.com/)。感谢每一位构建它们的人。
+`android/app/build/outputs/apk/debug/app-debug.apk`
 
 ---
 
-<p align="center"><sub><em>安静、随心的 Markdown。</em></sub></p>
+本项目由社区独立维护，设计灵感来自 [MarkText](https://github.com/marktext/marktext)，与其官方团队无隶属关系。Muyu 基于 [Muya](https://github.com/marktext/muya) 开发。
+
+[MIT](../../LICENSE) · [Muyu](../../android/editor/README.md) · [ICU4J](../../third_party/icu4j-charset-detector/LICENSE) · [Lucide](../../android/app/src/main/res/raw/ui_lucide_license.txt) · [已发布版本](https://github.com/Renakoni/marktext-android/releases)

@@ -172,6 +172,7 @@ internal fun Confirmation(
     onDismiss: () -> Unit,
     destructive: Boolean = false,
     enabled: Boolean = true,
+    dismissLabel: String = stringResource(R.string.ui_cancel),
     content: @Composable () -> Unit,
 ) {
     Dialog(onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -188,7 +189,7 @@ internal fun Confirmation(
                     content()
                     PageButton(action, onConfirm, Modifier.fillMaxWidth(), enabled, destructive = destructive)
                     TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.ui_cancel))
+                        Text(dismissLabel)
                     }
                 }
             }

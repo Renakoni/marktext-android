@@ -4,9 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -125,24 +122,19 @@ internal fun EditorPage(
         onChooseImageFolder = chooseFolder,
     )
     blocked?.let { request ->
-        AlertDialog(
-            onDismissRequest = { blocked = null },
-            title = { Text(stringResource(request.statusMessage())) },
-            text = { Text(stringResource(if (request.recovered) R.string.workspace_recovery else R.string.workspace_at_risk)) },
-            confirmButton = {
-                TextButton({ blocked = null; saveAs() }) { Text(stringResource(R.string.ui_save_as)) }
-            },
-            dismissButton = {
-                TextButton({
-                    blocked = null
-                    if (request.recovered) leave(keep = true)
-                    else scope.launch {
-                        if (!model.session.discard(request.sessionId, request.revision)) {
-                            model.notice = R.string.workspace_save_failed
-                        }
+        UnsavedChanges(
+            message = stringResource(if (request.status == SaveStatus.CLEAN) R.string.editor_failed else request.statusMessage()),
+            recovered = request.recovered,
+            onStay = { blocked = null },
+            saveAs = { blocked = null; saveAs() },
+            onLeave = {
+                blocked = null
+                if (request.recovered) leave(keep = true)
+                else scope.launch {
+                    if (!model.session.discard(request.sessionId, request.revision)) {
+                        model.notice = R.string.workspace_save_failed
                     }
-                }) { Text(stringResource(if (request.recovered) R.string.workspace_keep else R.string.workspace_discard)) }
-                TextButton({ blocked = null }) { Text(stringResource(R.string.workspace_stay)) }
+                }
             },
         )
     }
