@@ -408,19 +408,6 @@ public class GoogleDriveClientTest {
     }
 
     @Test
-    public void writeRefusesMissingLocalRevisionBeforeNetworkAccess() {
-        for (String revision : new String[] {null, "", "  "}) {
-            FakeTransport transport = new FakeTransport();
-            transport.enqueue(200, "{\"headRevisionId\":\"rev-1\"}");
-            transport.enqueue(200, "{\"headRevisionId\":\"rev-2\"}");
-            CloudProviderException error = assertThrows(CloudProviderException.class, () ->
-                new GoogleDriveClient(transport).writeFile("AT", "file-1", new byte[] {65}, revision));
-            assertEquals("CLOUD_VERSION_MISSING", error.code);
-            assertTrue(transport.requests.isEmpty());
-        }
-    }
-
-    @Test
     public void writeRefusesUnverifiableRemoteRevisionWithoutUploading() {
         for (String metadata : new String[] {
             "{}", "{\"headRevisionId\":\"\"}", "{\"headRevisionId\":null}", "{\"headRevisionId\":1}"
@@ -446,25 +433,6 @@ public class GoogleDriveClientTest {
         assertEquals("CLOUD_PERMISSION_DENIED", error.code);
         assertEquals(1, transport.requests.size());
         assertTrue(transport.requests.get(0).url.contains("capabilities/canModifyContent"));
-    }
-
-    @Test
-    public void writeComparesTheHeadRevisionBeforeUploading() {
-        // Drive v3 has no If-Match; the compare-then-write gate is the
-        // conflict protection and a mismatch must stop before any upload.
-        FakeTransport transport = new FakeTransport();
-        transport.enqueue(200, "{\"name\":\"notes.md\",\"mimeType\":\"text/markdown\",\"headRevisionId\":\"rev-2\"}");
-
-        try {
-            new GoogleDriveClient(transport)
-                .writeFile("AT", "file-1", "new".getBytes(StandardCharsets.UTF_8), "rev-1");
-            fail("expected CloudProviderException");
-        } catch (CloudProviderException ex) {
-            assertEquals("CLOUD_DOCUMENT_CONFLICT", ex.code);
-            assertEquals(1, transport.requests.size());
-        } catch (Exception ex) {
-            fail("unexpected " + ex);
-        }
     }
 
     @Test

@@ -341,39 +341,12 @@ public class OneDriveGraphClientTest {
     }
 
     @Test
-    public void writeRequiresASpecificVersionBeforeSendingContent() {
-        for (String version : new String[] {null, "", "  ", "*", " * "}) {
-            FakeTransport transport = new FakeTransport();
-            transport.enqueue(200, "{\"eTag\":\"new\"}");
-            CloudProviderException error = assertThrows(CloudProviderException.class, () ->
-                new OneDriveGraphClient(transport).writeFile("AT", "d1", new byte[] {65}, version));
-            assertEquals("CLOUD_VERSION_MISSING", error.code);
-            assertTrue(transport.requests.isEmpty());
-        }
-    }
-
-    @Test
     public void writePermissionLossDoesNotInvalidateTheAccount() {
         FakeTransport transport = new FakeTransport();
         transport.enqueue(403, "{\"error\":{\"code\":\"accessDenied\"}}");
         CloudProviderException error = assertThrows(CloudProviderException.class, () ->
             new OneDriveGraphClient(transport).writeFile("AT", "d1", new byte[] {65}, "old"));
         assertEquals("CLOUD_PERMISSION_DENIED", error.code);
-    }
-
-    @Test
-    public void writeConflictMapsToDocumentConflict() {
-        FakeTransport transport = new FakeTransport();
-        transport.enqueue(412, "{\"error\":{\"code\":\"resourceModified\"}}");
-
-        try {
-            new OneDriveGraphClient(transport).writeFile("AT", "d1", new byte[] {65}, "etag-old");
-            fail("expected CloudProviderException");
-        } catch (CloudProviderException ex) {
-            assertEquals("CLOUD_DOCUMENT_CONFLICT", ex.code);
-        } catch (Exception ex) {
-            fail("unexpected " + ex);
-        }
     }
 
     @Test

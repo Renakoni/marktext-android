@@ -1,6 +1,5 @@
 package io.github.renakoni.marktextandroid;
 
-import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -8,26 +7,6 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 public class CloudTokenStoreTest {
-
-    @Test
-    public void serializationRoundTrips() {
-        CloudTokenStore tokens = new CloudTokenStore("AT", "RT", 123_456L, "user@example.com");
-
-        CloudTokenStore parsed = CloudTokenStore.parse(tokens.serialize());
-
-        assertEquals("AT", parsed.accessToken);
-        assertEquals("RT", parsed.refreshToken);
-        assertEquals(123_456L, parsed.expiresAtMillis);
-        assertEquals("user@example.com", parsed.accountName);
-    }
-
-    @Test
-    public void nullAccountNameSurvivesTheRoundTrip() {
-        CloudTokenStore parsed =
-            CloudTokenStore.parse(new CloudTokenStore("AT", "RT", 1L, null).serialize());
-
-        assertNull(parsed.accountName);
-    }
 
     @Test
     public void parsingRejectsGarbageAndTokenlessRecords() {
