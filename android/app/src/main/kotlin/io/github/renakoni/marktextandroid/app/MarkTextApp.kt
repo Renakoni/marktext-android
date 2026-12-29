@@ -163,16 +163,19 @@ internal fun UnsavedChanges(
     onLeave: () -> Unit,
     saveAs: (() -> Unit)? = null,
 ) {
+    val title = stringResource(R.string.workspace_dirty)
     Confirmation(
-        title = stringResource(R.string.workspace_dirty),
+        title = title,
         action = stringResource(if (recovered) R.string.workspace_keep else R.string.workspace_discard),
         onConfirm = onLeave,
         onDismiss = onStay,
         destructive = !recovered,
         dismissLabel = stringResource(R.string.workspace_stay),
     ) {
-        Text(message)
-        Text(stringResource(if (recovered) R.string.workspace_recovery else R.string.workspace_at_risk))
-        if (saveAs != null) PageButton(stringResource(R.string.ui_save_as), saveAs, Modifier.fillMaxWidth())
+        if (message != title) Text(message)
+        if (!recovered) Text(stringResource(R.string.workspace_at_risk))
+        if (saveAs != null) {
+            PageButton(stringResource(R.string.ui_save_as), saveAs, Modifier.fillMaxWidth(), secondary = recovered)
+        }
     }
 }

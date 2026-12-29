@@ -14,7 +14,6 @@
     <string name="workspace_image_failed">Impossible d’ouvrir l’image. Vérifiez les autorisations du fichier.</string>
     <string name="workspace_incoming">Ouvrir « %1$s » ?</string>
     <string name="workspace_at_risk">Les changements abandonnés seront perdus.</string>
-    <string name="workspace_recovery">Le fichier d’origine n’a pas été mis à jour. Vous pouvez conserver une copie de récupération sur la page d’accueil.</string>
     <string name="workspace_stay">Poursuivre l’édition</string>
     <string name="workspace_keep">Conserver la copie</string>
     <string name="workspace_discard">Abandonner les modifications</string>

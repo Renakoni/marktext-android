@@ -14,7 +14,6 @@
     <string name="workspace_image_failed">Não foi possível abrir a imagem. Verifique as permissões do arquivo.</string>
     <string name="workspace_incoming">Abrir “%1$s”?</string>
     <string name="workspace_at_risk">As alterações descartadas não podem ser recuperadas.</string>
-    <string name="workspace_recovery">O arquivo original não foi atualizado. Você pode manter uma cópia de recuperação na tela inicial.</string>
     <string name="workspace_stay">Continuar editando</string>
     <string name="workspace_keep">Manter cópia</string>
     <string name="workspace_discard">Descartar alterações</string>
