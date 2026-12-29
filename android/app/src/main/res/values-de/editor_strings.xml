@@ -20,6 +20,7 @@
     <string name="editor_show_tools">Formatierung erweitern</string>
     <string name="editor_hide_tools">Formatierung einklappen</string>
     <string name="editor_loading">Dokument wird geöffnet…</string>
+    <string name="editor_typing">Eingabe</string>
     <string name="editor_composing">Schließe zuerst die Eingabe ab</string>
     <string name="editor_stale">Die Auswahl hat sich geändert. Wähle den Text erneut aus.</string>
     <string name="editor_failed">Aktion fehlgeschlagen. Versuche es erneut.</string>

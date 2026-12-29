@@ -20,6 +20,7 @@
     <string name="editor_show_tools">展開格式工具</string>
     <string name="editor_hide_tools">收合格式工具</string>
     <string name="editor_loading">正在開啟文件…</string>
+    <string name="editor_typing">正在組字</string>
     <string name="editor_composing">請先完成輸入法選字</string>
     <string name="editor_stale">選取範圍已變更，請重新選取。</string>
     <string name="editor_failed">無法完成操作，請再試一次。</string>

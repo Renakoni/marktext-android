@@ -201,6 +201,7 @@ fun EditorWorkspace(
                             !controller.ready -> status
                             mode == EditorMode.Read -> stringResource(R.string.editor_read)
                             mode == EditorMode.Source -> stringResource(R.string.editor_source)
+                            controller.composing -> stringResource(R.string.editor_typing)
                             else -> status
                         }
                         if (line.isNotBlank()) Text(line, style = MaterialTheme.typography.bodySmall,

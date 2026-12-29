@@ -20,6 +20,7 @@
     <string name="editor_show_tools">More formatting tools</string>
     <string name="editor_hide_tools">Collapse formatting tools</string>
     <string name="editor_loading">Opening document…</string>
+    <string name="editor_typing">Typing</string>
     <string name="editor_composing">Finish composing before continuing</string>
     <string name="editor_stale">The selection has changed. Select the text again.</string>
     <string name="editor_failed">Could not complete this action. Try again.</string>
