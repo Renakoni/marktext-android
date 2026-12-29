@@ -28,8 +28,9 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import io.github.renakoni.marktextandroid.R
 import java.text.SimpleDateFormat
@@ -69,7 +70,7 @@ internal fun DocumentRow(
     enabled: Boolean,
     onOpen: () -> Unit,
     onSelect: (() -> Unit)?,
-    more: @Composable () -> Unit,
+    more: (@Composable () -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
@@ -87,10 +88,11 @@ internal fun DocumentRow(
             Modifier.weight(1f)
                 .combinedClickable(
                     enabled = enabled, role = if (selecting) Role.Checkbox else Role.Button,
-                    onLongClick = onSelect, onLongClickLabel = stringResource(R.string.ui_select),
+                    onLongClick = if (selecting) null else onSelect,
+                    onLongClickLabel = stringResource(R.string.ui_select),
                     onClick = if (selecting && onSelect != null) onSelect else onOpen,
                 )
-                .semantics { if (selecting) selected = checked }
+                .semantics { if (selecting) toggleableState = ToggleableState(checked) }
                 .padding(start = 20.dp, end = 8.dp, top = if (resume) 18.dp else 14.dp,
                     bottom = if (resume) 20.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -148,7 +150,7 @@ internal fun DocumentRow(
                 Text(documentDetails(document), style = type.bodySmall, color = colors.onSurfaceVariant)
             }
         }
-        if (!selecting && onSelect != null) {
+        if (!selecting && more != null) {
             Box(Modifier.padding(end = 6.dp, top = if (resume) 12.dp else 0.dp)) { more() }
         }
     }

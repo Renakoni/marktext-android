@@ -127,7 +127,14 @@ private val PaperShapes = Shapes(
 )
 
 @Composable
-internal fun PaperSystemBars(lightPaper: Boolean) {
+internal fun PaperDialogBars() {
+    if (LocalView.current.parent is DialogWindowProvider) {
+        PaperSystemBars(MaterialTheme.colorScheme.surface.luminance() > .5f)
+    }
+}
+
+@Composable
+private fun PaperSystemBars(lightPaper: Boolean) {
     val view = LocalView.current
     val window = (view.parent as? DialogWindowProvider)?.window ?: LocalActivity.current?.window ?: return
     DisposableEffect(window, lightPaper) {

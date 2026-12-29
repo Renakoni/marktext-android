@@ -54,17 +54,16 @@ fun HomeScreen(
     onRecover: (() -> Unit)? = null,
     sort: DocumentSort = DocumentSort.RECENT,
 ) {
+    val enabled = !busy && !loading
     var search by rememberSaveable { mutableStateOf<String?>(null) }
-    var selection by remember { mutableStateOf(emptySet<String>()) }
-    var remove by remember { mutableStateOf(emptyList<HomeDocument>()) }
-    var rename by remember { mutableStateOf<HomeDocument?>(null) }
+    var selection by remember(actions.canSelect) { mutableStateOf(emptySet<String>()) }
+    var remove by remember(enabled) { mutableStateOf(emptyList<HomeDocument>()) }
+    var rename by remember(enabled) { mutableStateOf<HomeDocument?>(null) }
     val selected = remember(selection, documents) { documents.filter { it.id in selection } }
     val library = remember(documents, search, sort) { documents.library(search.orEmpty(), sort) }
     val list = rememberLazyListState()
-    val enabled = !busy && !loading
     val focus = LocalFocusManager.current
     val clear = { selection = emptySet<String>() }
-    val canSelect = actions.onPin != null || actions.onRemove != null || actions.onShare != null
 
     BackHandler(selected.isNotEmpty() || search != null) {
         if (selected.isNotEmpty()) clear() else search = null
@@ -72,20 +71,26 @@ fun HomeScreen(
     LaunchedEffect(search, notice) {
         if (search != null || notice != null) list.scrollToItem(0)
     }
+    LaunchedEffect(documents) {
+        if (selected.size != selection.size) selection = selected.mapTo(mutableSetOf()) { it.id }
+        if (!documents.containsAll(remove)) remove = emptyList()
+        rename = rename?.takeIf { it in documents }
+    }
 
     val row: @Composable (HomeDocument, Boolean) -> Unit = { doc, resume ->
         val toggle = {
             focus.clearFocus()
             selection = if (doc.id in selection) selection - doc.id else selection + doc.id
         }
-        val showMenu = canSelect || (doc.canRename && actions.onRename != null)
+        val showMenu = actions.canSelect || (doc.canRename && actions.onRename != null)
         DocumentRow(
-            doc, resume, selected.isNotEmpty(), doc.id in selection, enabled,
+            doc, resume && selected.isEmpty(), selected.isNotEmpty(), doc.id in selection, enabled,
             onOpen = { onOpenDocument(doc.id) },
-            onSelect = if (showMenu) toggle else null,
-        ) {
-            DocumentMenu(doc, actions, enabled, toggle, { rename = doc }, { remove = listOf(doc) })
-        }
+            onSelect = if (actions.canSelect) toggle else null,
+            more = if (!showMenu) null else {{
+                DocumentMenu(doc, actions, enabled, toggle, { rename = doc }, { remove = listOf(doc) })
+            }},
+        )
     }
 
     Surface(modifier.fillMaxSize()) {

@@ -1,11 +1,17 @@
 package io.github.renakoni.marktextandroid.ui
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -15,10 +21,16 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.renakoni.marktextandroid.ui.theme.MarkTextTheme
 import io.github.renakoni.marktextandroid.ui.theme.Paper
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,6 +38,27 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class AppearanceTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test fun narrowChineseTitleWrapsWithoutShrinkingOrHidingTheActions() {
+        val title = "山地城市的公共空间与步行路线观察记录（冬季补充）"
+        val draft = HomeDocument("a", title, HomeKind.DRAFT, 2)
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                MarkTextTheme(UiSettings(paper = Paper.CADMIUM, language = UiLanguage.SIMPLIFIED)) {
+                    HomeScreen(listOf(draft), {}, {}, {}, {}, Modifier.width(320.dp),
+                        actions = HomeActions(onShare = {}))
+                }
+            }
+        }
+        val layout = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(title, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layout) }
+        assertTrue(layout.single().lineCount > 1)
+        assertFalse(layout.single().hasVisualOverflow)
+        assertEquals(title.length, layout.single().getLineEnd(layout.single().lineCount - 1))
+        compose.onNodeWithText("打开").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithText("新建").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+    }
 
     @Test fun selectingLanguageAndThemeUpdatesTheCurrentScreen() {
         var settings by mutableStateOf(UiSettings(language = UiLanguage.SIMPLIFIED))

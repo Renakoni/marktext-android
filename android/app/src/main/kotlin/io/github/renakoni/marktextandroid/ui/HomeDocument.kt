@@ -22,7 +22,9 @@ data class HomeActions(
     val onShare: ((Set<String>) -> Unit)? = null,
     /** Only remove external files from Recents. Drafts and recovery copies live in the app. */
     val onRemove: ((Set<String>) -> Unit)? = null,
-)
+) {
+    internal val canSelect get() = onPin != null || onRemove != null || onShare != null
+}
 
 internal data class Library(
     val resume: HomeDocument?,

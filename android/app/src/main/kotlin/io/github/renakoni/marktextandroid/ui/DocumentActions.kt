@@ -1,5 +1,6 @@
 package io.github.renakoni.marktextandroid.ui
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -16,8 +17,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import io.github.renakoni.marktextandroid.R
 
@@ -30,9 +33,10 @@ internal fun DocumentMenu(
     onRename: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    var expanded by remember(item.id) { mutableStateOf(false) }
+    var expanded by remember(item.id, enabled) { mutableStateOf(false) }
+    val title = item.title.ifBlank { stringResource(R.string.ui_untitled) }
     ActionIcon(
-        R.drawable.ui_ellipsis, stringResource(R.string.ui_more, item.title),
+        R.drawable.ui_ellipsis, stringResource(R.string.ui_more, title),
         { expanded = true }, enabled = enabled, tint = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     DropdownMenu(expanded && enabled, onDismissRequest = { expanded = false }) {
@@ -58,7 +62,7 @@ internal fun DocumentMenu(
                 onClick = { expanded = false; share(setOf(item.id)) },
             )
         }
-        if (actions.onPin != null || actions.onShare != null || actions.onRemove != null) {
+        if (actions.canSelect) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.ui_select)) },
                 leadingIcon = { Glyph(R.drawable.ui_list_checks) },
@@ -90,11 +94,15 @@ internal fun SelectionHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ActionIcon(R.drawable.ui_x, stringResource(R.string.ui_end_selection), onClear)
-        Text(
-            stringResource(R.string.ui_selected, ids.size),
-            Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
-            style = MaterialTheme.typography.titleMedium,
-        )
+        val label = stringResource(R.string.ui_selected, ids.size)
+        BoxWithConstraints(Modifier.weight(1f).clearAndSetSemantics {
+            liveRegion = LiveRegionMode.Polite
+            contentDescription = label
+        }) {
+            val style = MaterialTheme.typography.titleMedium
+            val width = rememberTextMeasurer().measure(label, style, softWrap = false).size.width
+            Text(if (width <= constraints.maxWidth) label else ids.size.toString(), style = style)
+        }
         actions.onPin?.let { pin ->
             val pinned = selected.all { it.pinnedAt != null }
             ActionIcon(

@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.renakoni.marktextandroid.R
+import io.github.renakoni.marktextandroid.ui.theme.PaperDialogBars
 
 @Composable
 fun FilesScreen(
@@ -35,6 +36,7 @@ fun FilesScreen(
     onAction: (FileAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    PaperDialogBars()
     BackHandler(onBack = onBack)
     val folder = state.folder
     val account = state.folderAccount

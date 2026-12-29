@@ -39,14 +39,17 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import io.github.renakoni.marktextandroid.R
 import io.github.renakoni.marktextandroid.ui.theme.Paper
+import io.github.renakoni.marktextandroid.ui.theme.PaperDialogBars
 import io.github.renakoni.marktextandroid.ui.theme.colors
 import kotlin.math.roundToInt
 
@@ -63,6 +66,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     onRecover: (() -> Unit)? = null,
 ) {
+    PaperDialogBars()
     var page by rememberSaveable { mutableStateOf(Page.SETTINGS) }
     val index = rememberLazyListState()
     val back = { if (page == Page.SETTINGS) onBack() else page = Page.SETTINGS }
@@ -163,9 +167,9 @@ private fun Sample(settings: UiSettings) {
     ) {
         Text(
             stringResource(R.string.ui_sample_title), fontWeight = FontWeight.Bold,
-            fontSize = (size + 10).sp, lineHeight = ((size + 10) * 1.45f).sp,
+            fontSize = (size + 10).sp, lineHeight = 1.45.em,
         )
-        Text(stringResource(R.string.ui_sample_body), fontSize = size.sp, lineHeight = (size * settings.lineHeight).sp)
+        Text(stringResource(R.string.ui_sample_body), fontSize = size.sp, lineHeight = settings.lineHeight.em)
     }
 }
 
@@ -243,7 +247,7 @@ private fun Choice(label: String, checked: Boolean, paper: Paper? = null, onClic
             val sample = remember(paper) { paper.colors() }
             val shape = MaterialTheme.shapes.small
             Box(
-                Modifier.widthIn(min = 58.dp).heightIn(min = 40.dp)
+                Modifier.widthIn(min = 58.dp).heightIn(min = 40.dp).clearAndSetSemantics {}
                     .background(sample.surface, shape).border(1.dp, colors.outlineVariant, shape).padding(5.dp),
                 contentAlignment = Alignment.Center,
             ) {
