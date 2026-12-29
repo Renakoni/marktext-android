@@ -3,6 +3,7 @@ package io.github.renakoni.marktextandroid;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -43,6 +44,20 @@ public class CloudAuthFlowTest {
         assertFalse(flow.cancel("A", false));
         assertNull(flow.consume("first"));
         assertEquals("B", flow.consume("next").getString("requestId"));
+    }
+
+    @Test
+    public void failedExchangeMarkerRetiresTheCallbackAndAllowsAnotherLogin() throws Exception {
+        CloudAuthFlow browser = new CloudAuthFlow(() -> saved, value -> {
+            if ("A".equals(value)) throw new IllegalStateException("credential write failed");
+            saved = value;
+        });
+        browser.start("A", "first", "pkce", "DOCUMENT");
+        assertThrows(IllegalStateException.class, () -> browser.consume("first"));
+        assertNull(browser.consume("first"));
+        assertTrue(browser.start("B", "next", "other", "SIGN_IN"));
+        assertEquals("B", browser.consume("next").getString("requestId"));
+        assertTrue(browser.finish("B", () -> {}));
     }
 
     @Test
