@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -20,6 +22,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -76,6 +79,7 @@ internal fun SearchBar(
     var matches by remember(query, caseSensitive, wholeWord) { mutableStateOf<Matches?>(null) }
     var matchRevision by remember { mutableLongStateOf(-1L) }
     var busy by remember { mutableStateOf(false) }
+    var waiting by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val scale = LocalDensity.current.fontScale
@@ -112,11 +116,16 @@ internal fun SearchBar(
         failed = false
         if (controller.composing) return@LaunchedEffect
         if (query.isNotEmpty()) delay(140)
+        waiting = query.isNotEmpty()
         try {
             matches = controller.command("search", "query" to query, "caseSensitive" to caseSensitive,
                 "wholeWord" to wholeWord).matches()
             matchRevision = controller.revision
-        } catch (_: EditorFailure) { failed = true }
+        } catch (_: EditorFailure) {
+            failed = true
+        } finally {
+            waiting = false
+        }
     }
     val navigation: @Composable RowScope.() -> Unit = {
         val result = matches
@@ -190,7 +199,11 @@ internal fun SearchBar(
                 }
             }
         }
-        HorizontalDivider()
+        // Searching the unrendered tail can take seconds. Keep the viewport stable and input live.
+        Box(Modifier.fillMaxWidth().height(2.dp)) {
+            HorizontalDivider()
+            if (waiting) LinearProgressIndicator(Modifier.fillMaxSize())
+        }
     }
     if (confirm) {
         AlertDialog(

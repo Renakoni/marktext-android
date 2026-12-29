@@ -100,6 +100,6 @@
     <string name="editor_untitled_heading">Título sem nome</string>
     <string name="editor_heading">Título de nível %1$d</string>
     <string name="editor_cancel">Cancelar</string>
-    <string name="editor_confirm_replace">Substituir todas as ocorrências (%1$d)?</string>
+    <string name="editor_confirm_replace">Substituir tudo (%1$d)?</string>
     <string name="editor_choose_image_folder">Escolher pasta do documento para carregar imagens</string>
 </resources>

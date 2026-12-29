@@ -100,6 +100,6 @@
     <string name="editor_untitled_heading">Encabezado sin título</string>
     <string name="editor_heading">Encabezado de nivel %1$d</string>
     <string name="editor_cancel">Cancelar</string>
-    <string name="editor_confirm_replace">¿Reemplazar todas las coincidencias (%1$d)?</string>
+    <string name="editor_confirm_replace">¿Reemplazar todo (%1$d)?</string>
     <string name="editor_choose_image_folder">Elegir la carpeta del documento para cargar imágenes</string>
 </resources>
