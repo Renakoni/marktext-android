@@ -27,7 +27,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -41,7 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.renakoni.marktextandroid.R
-import io.github.renakoni.marktextandroid.ui.theme.PaperSystemBars
+import io.github.renakoni.marktextandroid.ui.theme.PaperDialogBars
 import kotlin.math.roundToInt
 
 private const val MaxZoom = 8f
@@ -80,7 +79,7 @@ fun ImagePreview(
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        PaperSystemBars(MaterialTheme.colorScheme.surface.luminance() > .5f)
+        PaperDialogBars()
         key(id) {
             Surface(modifier.fillMaxSize()) {
                 BoxWithConstraints(Modifier.safeDrawingPadding()) {

@@ -1,17 +1,26 @@
 package io.github.renakoni.marktextandroid.ui
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.renakoni.marktextandroid.R
@@ -80,6 +89,61 @@ class LibraryFlowTest {
             assertEquals(listOf(file.id), opened)
             assertTrue(removed.isEmpty())
         }
+    }
+
+    @Test fun mixedSelectionAnnouncesBothKindsOfRemovalBeforeDispatch() {
+        val removed = mutableListOf<Set<String>>()
+        compose.setContent {
+            MarkTextTheme {
+                HomeScreen(listOf(draft, file), {}, {}, {}, {}, actions = HomeActions(
+                    onPin = { _, _ -> }, onShare = {}, onRemove = { removed += it },
+                ))
+            }
+        }
+        compose.onNodeWithContentDescription(context.getString(R.string.ui_more, draft.title)).performClick()
+        compose.onNodeWithText(label(R.string.ui_select)).performClick()
+        compose.onNodeWithText(draft.title).assertIsOn()
+        compose.onNodeWithText(file.title).assertIsOff().performClick().assertIsOn()
+        compose.onNodeWithContentDescription(context.getString(R.string.ui_selected, 2)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(label(R.string.ui_delete)).performClick()
+        compose.onNodeWithText(context.getString(R.string.ui_delete_drafts, 1)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.ui_remove_files, 1)).performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { assertTrue(removed.isEmpty()) }
+        compose.onNodeWithText(label(R.string.ui_delete_mixed)).performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(listOf(setOf(draft.id, file.id)), removed) }
+    }
+
+    @Test fun renameAloneDoesNotOfferAnEmptySelectionModeOrReopenAfterLoading() {
+        val busy = mutableStateOf(false)
+        compose.setContent {
+            MarkTextTheme {
+                HomeScreen(listOf(draft), {}, {}, {}, {}, busy = busy.value,
+                    actions = HomeActions(onRename = { _, _ -> }))
+            }
+        }
+        compose.onNodeWithText(draft.title).assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnLongClick))
+        compose.onNodeWithContentDescription(context.getString(R.string.ui_more, draft.title)).performClick()
+        compose.onNodeWithText(label(R.string.ui_rename)).performClick()
+        compose.onNode(hasSetTextAction()).assertExists()
+        compose.runOnIdle { busy.value = true }
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        compose.runOnIdle { busy.value = false }
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+    }
+
+    @Test fun saveAsChecksNamesAndReturnsTheOriginalAccountAndFolder() {
+        val actions = mutableListOf<FileAction>()
+        val state = root.copy(folder = folder, saveAsName = note.name)
+        compose.setContent {
+            MarkTextTheme { FilesScreen(state, {}, { actions += it }) }
+        }
+        compose.onNodeWithText(label(R.string.ui_save_here)).performClick()
+        val input = compose.onNode(hasSetTextAction())
+        input.performTextReplacement("../Bank.md")
+        compose.onNodeWithText(label(R.string.ui_save)).assertIsNotEnabled()
+        input.performTextReplacement("  北岸.md  ")
+        input.performImeAction()
+        compose.runOnIdle { assertEquals(listOf(FileAction.Save(folder, "北岸.md")), actions) }
     }
 
     @Test fun busyAndStaleCloudResultsCannotSelectAFileOrSaveInThePreviousAccount() {
