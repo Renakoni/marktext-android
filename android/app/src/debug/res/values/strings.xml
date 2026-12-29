@@ -2,5 +2,5 @@
 <resources>
     <!-- Debug installs carry their own launcher label so the coexisting
          release app stays unmistakable on device. -->
-    <string name="app_name">MarkText Debug</string>
+    <string name="app_name" translatable="false">MarkText Debug</string>
 </resources>

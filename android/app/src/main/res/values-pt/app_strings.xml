@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_new">Novo documento</string>
+    <string name="app_untitled">Sem título</string>
+    <string name="app_home">Início</string>
+</resources>
