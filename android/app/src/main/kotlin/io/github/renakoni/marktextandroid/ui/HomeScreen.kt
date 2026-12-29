@@ -1,0 +1,274 @@
+package io.github.renakoni.marktextandroid.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.renakoni.marktextandroid.R
+
+@Composable
+fun HomeScreen(
+    documents: List<HomeDocument>,
+    onNew: () -> Unit,
+    onOpenFile: () -> Unit,
+    onOpenDocument: (String) -> Unit,
+    onSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+    actions: HomeActions = HomeActions(),
+    busy: Boolean = false,
+    loading: Boolean = false,
+    notice: String? = null,
+    onRetry: (() -> Unit)? = null,
+    onRecover: (() -> Unit)? = null,
+    sort: DocumentSort = DocumentSort.RECENT,
+) {
+    var search by rememberSaveable { mutableStateOf<String?>(null) }
+    var selection by remember { mutableStateOf(emptySet<String>()) }
+    var remove by remember { mutableStateOf(emptyList<HomeDocument>()) }
+    var rename by remember { mutableStateOf<HomeDocument?>(null) }
+    val selected = remember(selection, documents) { documents.filter { it.id in selection } }
+    val library = remember(documents, search, sort) { documents.library(search.orEmpty(), sort) }
+    val list = rememberLazyListState()
+    val enabled = !busy && !loading
+    val focus = LocalFocusManager.current
+    val clear = { selection = emptySet<String>() }
+    val canSelect = actions.onPin != null || actions.onRemove != null || actions.onShare != null
+
+    BackHandler(selected.isNotEmpty() || search != null) {
+        if (selected.isNotEmpty()) clear() else search = null
+    }
+    LaunchedEffect(search, notice) {
+        if (search != null || notice != null) list.scrollToItem(0)
+    }
+
+    val row: @Composable (HomeDocument, Boolean) -> Unit = { doc, resume ->
+        val toggle = {
+            focus.clearFocus()
+            selection = if (doc.id in selection) selection - doc.id else selection + doc.id
+        }
+        val showMenu = canSelect || (doc.canRename && actions.onRename != null)
+        DocumentRow(
+            doc, resume, selected.isNotEmpty(), doc.id in selection, enabled,
+            onOpen = { onOpenDocument(doc.id) },
+            onSelect = if (showMenu) toggle else null,
+        ) {
+            DocumentMenu(doc, actions, enabled, toggle, { rename = doc }, { remove = listOf(doc) })
+        }
+    }
+
+    Surface(modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+            val scale = LocalDensity.current.fontScale
+            val short = maxHeight < 400.dp
+            val compactHeader = maxWidth / scale < 250.dp
+            val split = maxWidth >= 720.dp && maxWidth / scale >= 580.dp &&
+                library.resume != null && documents.size > 1 && search == null
+            val showButtons = selected.isEmpty() && search == null
+            Column(Modifier.widthIn(max = if (split) 1120.dp else 700.dp).fillMaxSize()) {
+                when {
+                    selected.isNotEmpty() -> SelectionHeader(selected, actions, enabled, clear) { remove = selected }
+                    search != null -> DocumentSearch(search.orEmpty(), { search = it }, { search = null })
+                    else -> BrandHeader(compactHeader, { search = "" }, onSettings)
+                }
+
+                Row(Modifier.weight(1f)) {
+                    if (split) {
+                        Column(Modifier.fillMaxHeight().weight(.42f)) {
+                            LazyColumn(Modifier.weight(1f)) {
+                                item { row(requireNotNull(library.resume), true) }
+                            }
+                            if (showButtons) HomeButtons(onNew, onOpenFile, enabled, false)
+                        }
+                    }
+                    LazyColumn(
+                        Modifier.weight(if (split) .58f else 1f).fillMaxHeight(), state = list,
+                        contentPadding = PaddingValues(bottom = 18.dp),
+                        verticalArrangement = if (documents.isEmpty() && notice == null && onRecover == null) {
+                            Arrangement.Center
+                        } else Arrangement.Top,
+                    ) {
+                        if (notice != null) item { Notice(notice, onRetry?.takeIf { enabled }) }
+                        if (onRecover != null) item {
+                            TextButton(
+                                onClick = onRecover, enabled = enabled,
+                                modifier = Modifier.padding(horizontal = 10.dp).heightIn(min = 48.dp),
+                            ) {
+                                Glyph(R.drawable.ui_rotate_ccw)
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.ui_recover))
+                            }
+                        }
+                        if (loading || busy) item { Loading(stringResource(R.string.ui_loading)) }
+                        if (!split && library.resume != null) {
+                            item(key = "doc:" + library.resume.id) { row(library.resume, true) }
+                        }
+                        if (library.pinned.isNotEmpty()) {
+                            item { SectionTitle(stringResource(R.string.ui_pinned), R.drawable.ui_pin) }
+                        }
+                        items(library.pinned, key = { "doc:" + it.id }) {
+                            Box(Modifier.animateItem(placementSpec = tween(180))) { row(it, false) }
+                        }
+                        if (library.recent.isNotEmpty()) {
+                            item { SectionTitle(stringResource(R.string.ui_recent), R.drawable.ui_clock) }
+                        }
+                        items(library.recent, key = { "doc:" + it.id }) {
+                            Box(Modifier.animateItem(placementSpec = tween(180))) { row(it, false) }
+                        }
+                        if (library.resume == null && library.pinned.isEmpty() && library.recent.isEmpty() &&
+                            !loading && !busy && notice == null
+                        ) {
+                            item {
+                                if (search != null) {
+                                    Text(
+                                        stringResource(R.string.ui_no_matches), Modifier.padding(22.dp),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                } else {
+                                    EmptyLibrary(Modifier.fillParentMaxWidth(), short || scale > 1.6f)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (!split && showButtons) HomeButtons(onNew, onOpenFile, enabled, short)
+            }
+        }
+    }
+
+    if (remove.isNotEmpty() && enabled && documents.containsAll(remove)) {
+        RemoveConfirmation(remove, { remove = emptyList() }) {
+            actions.onRemove?.invoke(remove.mapTo(linkedSetOf()) { it.id })
+            remove = emptyList()
+            clear()
+        }
+    }
+    rename?.takeIf { enabled && documents.contains(it) }?.let { doc ->
+        val label = stringResource(R.string.ui_rename)
+        NameDialog(label, doc.name, label, { rename = null }) {
+            rename = null
+            if (it != doc.name) actions.onRename?.invoke(doc.id, it)
+        }
+    }
+}
+
+@Composable
+private fun BrandHeader(compact: Boolean, onSearch: () -> Unit, onSettings: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(if (compact) Modifier.semantics { contentDescription = "MarkText"; heading() } else Modifier) { Mark() }
+        Spacer(Modifier.width(9.dp))
+        if (!compact) {
+            Text(
+                "MarkText", Modifier.semantics { heading() },
+                style = MaterialTheme.typography.headlineMedium, letterSpacing = (-.8).sp,
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        ActionIcon(R.drawable.ui_search, stringResource(R.string.ui_search), onSearch)
+        ActionIcon(R.drawable.ui_settings, stringResource(R.string.ui_settings), onSettings)
+    }
+}
+
+@Composable
+private fun DocumentSearch(query: String, onQuery: (String) -> Unit, onClose: () -> Unit) {
+    val requester = remember { FocusRequester() }
+    val focus = LocalFocusManager.current
+    Row(Modifier.padding(start = 4.dp, end = 16.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        ActionIcon(R.drawable.ui_arrow_left, stringResource(R.string.ui_back), onClose)
+        OutlinedTextField(
+            value = query, onValueChange = onQuery, singleLine = true, shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.weight(1f).focusRequester(requester),
+            label = { Text(stringResource(R.string.ui_search)) },
+            trailingIcon = {
+                if (query.isNotEmpty()) ActionIcon(R.drawable.ui_x, stringResource(R.string.ui_clear), { onQuery("") })
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+        )
+    }
+    LaunchedEffect(Unit) { requester.requestFocus() }
+}
+
+@Composable
+private fun HomeButtons(onNew: () -> Unit, onOpen: () -> Unit, enabled: Boolean, compact: Boolean) {
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compact) 6.dp else 12.dp),
+    ) {
+        val open = stringResource(R.string.ui_open)
+        val new = stringResource(R.string.ui_new)
+        val measurer = rememberTextMeasurer()
+        val style = MaterialTheme.typography.labelLarge
+        val label = with(LocalDensity.current) {
+            listOf(open, new).maxOf { measurer.measure(it, style, softWrap = false).size.width }.toDp()
+        }
+        val available = (maxWidth - 12.dp) / 2 - 28.dp
+        if (label > available) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PageButton(open, onOpen, Modifier.fillMaxWidth(), enabled, secondary = true)
+                PageButton(new, onNew, Modifier.fillMaxWidth(), enabled)
+            }
+        } else {
+            val showIcons = label + 31.dp <= available
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PageButton(open, onOpen, Modifier.weight(1f), enabled,
+                    R.drawable.ui_folder_open.takeIf { showIcons }, secondary = true)
+                PageButton(new, onNew, Modifier.weight(1f), enabled, R.drawable.ui_square_pen.takeIf { showIcons })
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyLibrary(modifier: Modifier, short: Boolean) {
+    Column(
+        modifier.padding(horizontal = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        if (!short) BlankPages()
+        Text(
+            stringResource(R.string.ui_empty_title), Modifier.padding(top = 16.dp, bottom = 8.dp),
+            textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge,
+        )
+        Text(
+            stringResource(R.string.ui_empty_body), Modifier.widthIn(max = 310.dp),
+            textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
