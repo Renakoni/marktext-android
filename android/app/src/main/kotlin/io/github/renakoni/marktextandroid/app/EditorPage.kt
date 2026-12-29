@@ -74,7 +74,7 @@ internal fun EditorPage(
                     folderVersion++
                     if (!editor.controller.reloadImages()) model.notice = R.string.workspace_image_failed
                 } else if (selection != null) {
-                    val image = model.storage.pickImage(data)
+                    val image = model.storage.pickImage(data, link = request.link)
                     if (!isActive()) return@launch
                     editor.images.allow(image)
                     if (!editor.controller.insertImage(selection, image.src, image.displayName)) {
@@ -88,7 +88,7 @@ internal fun EditorPage(
     }
     fun pick(intent: Intent, selection: EditorSelection? = null) {
         if (editor.imageRequest != null) return
-        editor.imageRequest = EditorBinding.ImageRequest(selection)
+        editor.imageRequest = EditorBinding.ImageRequest(selection, link = !settings.copyImages)
         try {
             picker.launch(intent)
         } catch (_: ActivityNotFoundException) {

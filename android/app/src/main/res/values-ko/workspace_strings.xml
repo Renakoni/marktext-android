@@ -20,4 +20,5 @@
     <string name="workspace_stay">계속 편집</string>
     <string name="workspace_keep">복구용 사본 보관</string>
     <string name="workspace_discard">변경 사항 버리기</string>
+    <string name="workspace_exported">초안을 JSON 파일로 내보냈습니다.</string>
 </resources>

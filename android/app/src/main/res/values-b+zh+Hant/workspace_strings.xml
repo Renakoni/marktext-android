@@ -20,4 +20,5 @@
     <string name="workspace_stay">繼續編輯</string>
     <string name="workspace_keep">保留復原副本</string>
     <string name="workspace_discard">捨棄變更</string>
+    <string name="workspace_exported">草稿已匯出為 JSON 檔案。</string>
 </resources>

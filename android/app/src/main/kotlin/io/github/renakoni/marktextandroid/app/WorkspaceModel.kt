@@ -10,6 +10,8 @@ import androidx.lifecycle.viewModelScope
 import io.github.renakoni.marktextandroid.AndroidDelivery
 import io.github.renakoni.marktextandroid.NativeStorage
 import io.github.renakoni.marktextandroid.R
+import io.github.renakoni.marktextandroid.SafAccess
+import io.github.renakoni.marktextandroid.contentUri
 import io.github.renakoni.marktextandroid.document.DocumentInput
 import io.github.renakoni.marktextandroid.document.DocumentKind
 import io.github.renakoni.marktextandroid.document.DocumentSession
@@ -26,7 +28,10 @@ import io.github.renakoni.marktextandroid.editor.EditorController
 import io.github.renakoni.marktextandroid.editor.EditorSelection
 import io.github.renakoni.marktextandroid.storage.OpenedFile
 import io.github.renakoni.marktextandroid.storage.StorageException
+import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
@@ -39,7 +44,7 @@ internal class EditorBinding(state: SessionState, session: DocumentSession, stor
     val controller = EditorController(state.sessionId, state.initialMarkdown, session::changed)
     val images = storage.images(state.initialMarkdown, state.target)
 
-    class ImageRequest(val selection: EditorSelection?)
+    class ImageRequest(val selection: EditorSelection?, val link: Boolean)
     var imageRequest: ImageRequest? = null
 
     init {
@@ -72,6 +77,8 @@ internal class WorkspaceModel(private val app: Application) : AndroidViewModel(a
     var importing by mutableStateOf(false)
         private set
     var importIncomplete by mutableStateOf(false)
+        private set
+    var exporting by mutableStateOf(false)
         private set
     var libraryBusy by mutableStateOf(false)
         private set
@@ -185,6 +192,37 @@ internal class WorkspaceModel(private val app: Application) : AndroidViewModel(a
                 notice = R.string.workspace_library_failed
             } finally {
                 libraryBusy = false
+            }
+        }
+    }
+
+    fun exportDrafts(data: Intent) {
+        if (exporting) return
+        exporting = true
+        viewModelScope.launch {
+            try {
+                val active = session.state.value
+                if (active != null && active.target == null) check(session.save() == SaveResult.SAVED)
+                withContext(Dispatchers.IO) {
+                    val uri = contentUri(data.dataString)
+                    val file = File.createTempFile("drafts-", ".json", app.cacheDir)
+                    try {
+                        file.outputStream().use { store.exportDrafts(it) }
+                        SafAccess(app).requireEmptyDocument(uri, data.flags)
+                        checkNotNull(app.contentResolver.openOutputStream(uri, "wt")).use { output ->
+                            file.inputStream().use { it.copyTo(output) }
+                        }
+                    } finally {
+                        file.delete()
+                    }
+                }
+                notice = R.string.workspace_exported
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                notice = R.string.workspace_save_failed
+            } finally {
+                exporting = false
             }
         }
     }

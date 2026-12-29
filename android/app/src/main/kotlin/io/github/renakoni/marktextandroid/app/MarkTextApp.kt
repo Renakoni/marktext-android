@@ -1,6 +1,11 @@
 package io.github.renakoni.marktextandroid.app
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -53,6 +58,19 @@ internal fun MarkTextApp(model: WorkspaceModel) {
     val workspace by model.current.collectAsStateWithLifecycle()
     val prompt by model.session.incoming.blocked.collectAsStateWithLifecycle()
     val messages = remember { SnackbarHostState() }
+    val backup = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) result.data?.let(model::exportDrafts)
+    }
+    fun exportDrafts() {
+        nav.popBackStack()
+        try {
+            backup.launch(Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("application/json")
+                .putExtra(Intent.EXTRA_TITLE, "MarkText-drafts.json"))
+        } catch (_: ActivityNotFoundException) {
+            model.notice = R.string.workspace_location_failed
+        }
+    }
     fun browse(saveAs: Boolean) {
         model.browse(saveAs)
         if (model.files != null) nav.navigate("files") { launchSingleTop = true }
@@ -83,7 +101,7 @@ internal fun MarkTextApp(model: WorkspaceModel) {
                         SettingsScreen(settings, { settings = it }, { nav.popBackStack() }, onRecover = {
                             nav.popBackStack()
                             model.recover()
-                        })
+                        }, onExportDrafts = if (model.exporting) null else ::exportDrafts)
                     }
                     dialog("files", dialogProperties = page) {
                         val browser = model.files

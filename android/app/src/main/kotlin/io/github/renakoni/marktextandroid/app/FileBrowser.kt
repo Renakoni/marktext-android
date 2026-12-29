@@ -64,8 +64,12 @@ internal class FileBrowser(
     private val parents = mutableListOf<CloudFolder?>()
 
     private fun accounts() = listOf("onedrive" to "OneDrive", "googledrive" to "Google Drive").map { (id, name) ->
-        val account = storage.cloud.state(id)
-        CloudAccount(id, name, account.available, account.accountName, account.accountSession)
+        try {
+            val account = storage.cloud.state(id)
+            CloudAccount(id, name, account.available, account.accountName, account.accountSession)
+        } catch (_: StorageException) {
+            CloudAccount(id, name, available = false)
+        }
     }
 
     fun act(action: FileAction, activity: Activity, launch: (Intent) -> Unit) {
@@ -104,7 +108,7 @@ internal class FileBrowser(
                 }
                 is FileAction.Save -> choice.complete(Destination.Cloud(action.folder, action.name))
                 FileAction.Retry -> Unit
-                else -> launch(title?.let(StorageIntents::createDocument) ?: StorageIntents.openDocument())
+                FileAction.Device -> launch(title?.let(StorageIntents::createDocument) ?: StorageIntents.openDocument())
             }
         } catch (_: ActivityNotFoundException) {
             loginFailed()

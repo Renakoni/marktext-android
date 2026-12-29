@@ -20,4 +20,5 @@
     <string name="workspace_stay">編集を続ける</string>
     <string name="workspace_keep">復元用コピーを残す</string>
     <string name="workspace_discard">変更を破棄</string>
+    <string name="workspace_exported">下書きを JSON ファイルに書き出しました。</string>
 </resources>

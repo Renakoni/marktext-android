@@ -20,4 +20,5 @@
     <string name="workspace_stay">Seguir editando</string>
     <string name="workspace_keep">Conservar copia</string>
     <string name="workspace_discard">Descartar cambios</string>
+    <string name="workspace_exported">Borradores exportados a JSON.</string>
 </resources>

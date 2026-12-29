@@ -20,4 +20,5 @@
     <string name="workspace_stay">Weiterbearbeiten</string>
     <string name="workspace_keep">Sicherung behalten</string>
     <string name="workspace_discard">Änderungen verwerfen</string>
+    <string name="workspace_exported">Entwürfe als JSON exportiert.</string>
 </resources>
