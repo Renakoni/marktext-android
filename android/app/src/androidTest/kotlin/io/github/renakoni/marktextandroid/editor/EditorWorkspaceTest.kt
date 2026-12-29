@@ -115,7 +115,7 @@ class EditorWorkspaceTest {
     }
 
     @Test fun composingAcrossParagraphsUndoCloseAndReopen() {
-        val initial = "甲乙丙\n\n丁戊己\n"
+        val initial = "甲乙丙\r\n\r\n丁戊己"
         launch(initial)
         val input = compositionInput()
         input.ime {
@@ -127,13 +127,17 @@ class EditorWorkspaceTest {
         input.ime { setComposingText("h", 1) }
         input.ime { setComposingText("ha", 1) }
         input.ime { setComposingText("hao", 1) }
+        // composing can be reported as soon as the first "h" reaches the editor.
+        input.ime { getTextBeforeCursor(3, 0).toString() == "hao" }
         await { editor.composing }
         assertFalse(onMain { editor.close(0) })
         assertTrue(onMain { runCatching { editor.snapshot() }.isFailure })
         assertEquals(initial, editor.copy.markdown)
         input.ime { commitText("好", 1) }
         val updated = "甲好戊己\n"
-        awaitText(updated)
+        await { editor.revision > 0 && !editor.unconfirmed }
+        assertEquals(updated, editor.copy.markdown)
+        assertEquals(updated, onMain { editor.snapshot().markdown })
         click(R.string.editor_undo)
         awaitText(initial)
         click(R.string.editor_redo)
@@ -148,7 +152,7 @@ class EditorWorkspaceTest {
     }
 
     @Test fun keyboardButtonPreservesSelectionAndKeepsTheToolbarAboveTheIme() {
-        launch("河岸🌿\n")
+        launch("河岸🌿  \n")
         val input = connection()
         input.ime { setSelection(1, 2) }
         input.ime { getSelectedText(0).toString() == "岸" }
@@ -165,7 +169,21 @@ class EditorWorkspaceTest {
         click(R.string.editor_keyboard)
         await { imeVisible() }
         input.ime { commitText("畔", 1) }
-        awaitText("河畔🌿\n")
+        val line = "河畔🌿"
+        awaitText("$line  \n")
+
+        // A soft break before trailing spaces must survive IME updates to the next line.
+        click(R.string.editor_hide_keyboard)
+        await { !imeVisible() }
+        input.ime { setSelection(line.length, line.length) }
+        input.ime { getTextBeforeCursor(line.length, 0).toString() == line }
+        compose.onNodeWithContentDescription(label(R.string.editor_line_break)).performScrollTo().performClick()
+        awaitText("$line\n  \n")
+        for (text in listOf("h", "ha", "hao")) input.ime { setComposingText(text, 1) }
+        input.ime { commitText("好", 1) }
+        awaitText("$line\n好  \n")
+        click(R.string.editor_undo)
+        awaitText("$line\n  \n")
     }
 
     @Test fun recreationImmediatelyAfterAnEditPreservesTheLastCommit() {

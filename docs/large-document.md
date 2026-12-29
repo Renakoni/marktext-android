@@ -29,4 +29,19 @@ val markdown = "开头\n\n" + (paragraph.repeat(5) + "\n\n").repeat(1200) + "## 
 
 四次检查均保留首段修改和文末内容，搜索命中后末段滚动到可视区域。rc.3 缩短了首段输入等待，首次尾搜仍需等候后续段落加载。测试期间主机负载有波动，每版仅测两次，数据仅用于定位等待发生在哪一步。打印一列测到生成打印内容为止，接收端的 PDF 另按[交付步骤](MARKDOWN_DELIVERY.md)复核。
 
+## 清单尚在加载时关稿
+
+在 Android 15 模拟器和 WebView 124 上，用以下一万项清单复核首段编辑和关稿。各时刻均从编辑器就绪起累计，单位为毫秒。
+
+```kotlin
+val markdown = "开头\n\n" + "- [ ] 早上好\n".repeat(10_000) + "\n## 终点\n\n结尾🌱\n"
+```
+
+| Muyu | 文首插入“新” | 取得全文 | 首次关稿 | 重开并核对全文 | 搜索文末、核对大纲与清单并再次关稿 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [rc.6](https://github.com/Renakoni/muyu-mobile/commit/4656ba022a4b55e7068d1326fabc058ae807a09e) | 304 | 426 | 451 | 1577 | 24179 |
+| [rc.9](https://github.com/Renakoni/muyu-mobile/commit/d8bf55c4f6d1ee599b333f132345df95951fb652) | 69 | 380 | 424 | 1739 | 27689 |
+
+两次首次关稿时，清单仍在加载，页面尚未挂载任何列表项。关稿前和重开后的全文都与 `"新" + markdown` 逐字相同。最后一列包含等待清单加载的时间。核对文末只有一处“结尾”、大纲含“终点”、清单共一万项，确认正文未变后再次关稿。每个版本只测一次，数据仅供复测参考。
+
 [编辑器设备用例](../android/app/src/androidTest/kotlin/io/github/renakoni/marktextandroid/editor/)验证 Android 宿主与离线编辑器。正文渲染和分段策略在 [Muyu Mobile](https://github.com/Renakoni/muyu-mobile) 维护。旧界面测量保留在[历史记录](../refs/large-document-performance-2026-07-14.md)，不同负载下的时间不能直接比较。
