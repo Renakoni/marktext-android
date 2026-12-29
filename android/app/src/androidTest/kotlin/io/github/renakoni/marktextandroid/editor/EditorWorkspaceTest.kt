@@ -55,7 +55,9 @@ class EditorWorkspaceTest {
 
     @Composable
     private fun Workspace() {
-        MaterialTheme { EditorWorkspace(editor, "测试.md", "本机", {}, {}) }
+        MaterialTheme {
+            EditorWorkspace(editor, "测试.md", "本机", onBack = { assertFalse(editor.composing) }, onSave = {})
+        }
     }
 
     private fun browser(): WebView? = (compose.activity.window.decorView as ViewGroup)
@@ -130,6 +132,10 @@ class EditorWorkspaceTest {
         // composing can be reported as soon as the first "h" reaches the editor.
         input.ime { getTextBeforeCursor(3, 0).toString() == "hao" }
         await { editor.composing }
+        click(R.string.editor_actions)
+        compose.onNodeWithText(label(R.string.editor_source)).assertDoesNotExist()
+        click(R.string.editor_back)
+        input.ime { getTextBeforeCursor(3, 0).toString() == "hao" }
         assertFalse(onMain { editor.close(0) })
         assertTrue(onMain { runCatching { editor.snapshot() }.isFailure })
         assertEquals(initial, editor.copy.markdown)

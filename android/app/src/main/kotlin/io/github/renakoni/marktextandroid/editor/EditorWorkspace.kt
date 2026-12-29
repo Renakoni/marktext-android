@@ -146,7 +146,15 @@ fun EditorWorkspace(
         controller.command("search", "query" to "")
     }
     fun endSearch() = run { clearSearch() }
-    fun back() {
+
+    // Hiding the keyboard or moving focus to a sheet can commit unfinished pinyin.
+    fun whenNotComposing(action: () -> Unit) {
+        if (controller.composing) {
+            Toast.makeText(context, resources.getText(R.string.editor_composing), Toast.LENGTH_SHORT).show()
+        } else action()
+    }
+    fun documentActions() = whenNotComposing { panel = Panel.Document }
+    fun back() = whenNotComposing {
         when {
             panel != null -> panel = null
             imeVisible -> hideKeyboard()
@@ -195,7 +203,7 @@ fun EditorWorkspace(
                     EditorButton(Glyph.Back, R.string.editor_back, onClick = ::back)
                     Column(
                         Modifier.weight(1f).heightIn(min = 48.dp)
-                            .clickable(role = Role.Button) { panel = Panel.Document }
+                            .clickable(role = Role.Button, onClick = ::documentActions)
                             .padding(vertical = 6.dp, horizontal = 4.dp),
                         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
                     ) {
@@ -225,10 +233,10 @@ fun EditorWorkspace(
                             EditorButton(Glyph.Edit, R.string.editor_edit, enabled) { changeMode(EditorMode.Edit) }
                         }
                     }
-                    EditorButton(Glyph.More, R.string.editor_actions) { panel = Panel.Document }
+                    EditorButton(Glyph.More, R.string.editor_actions, onClick = ::documentActions)
                 }
                 if (warning) {
-                    Text(status, Modifier.fillMaxWidth().clickable(role = Role.Button) { panel = Panel.Document }
+                    Text(status, Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = ::documentActions)
                         .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
                         .semantics { liveRegion = LiveRegionMode.Polite },
                         style = MaterialTheme.typography.bodySmall, color = colors.error,
@@ -267,7 +275,7 @@ fun EditorWorkspace(
                 (!searching || available >= 360.dp)) {
                 EditorToolbar(
                     controller, expanded, { expanded = !expanded }, imeVisible, available,
-                    { if (imeVisible) hideKeyboard() else run { host?.showKeyboard() } },
+                    { if (imeVisible) whenNotComposing(::hideKeyboard) else run { host?.showKeyboard() } },
                     run, onPickImage, ::clearSearch, { panel = it },
                 )
             }
