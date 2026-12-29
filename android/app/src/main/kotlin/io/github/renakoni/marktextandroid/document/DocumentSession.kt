@@ -74,16 +74,16 @@ class DocumentSession(
 
     suspend fun open(load: suspend () -> DocumentInput): OpenResult {
         val request = ++transition
+        val atRead = active?.ui
         val input = attempt { load() } ?: return if (request == transition) OpenResult.FAILED else OpenResult.SUPERSEDED
         return switching.withLock {
             if (request != transition) return OpenResult.SUPERSEDED
             val previous = active
-            // A candidate read before flushing this same file can already be out of date.
-            if (previous != null && previous.ui.document.id == input.source.summary.id &&
-                previous.ui.revision != previous.ui.savedRevision
-            ) return OpenResult.BLOCKED
-            val left = leave(request, keepRecovery = false)
-            if (request != transition) return OpenResult.SUPERSEDED
+            val sameSource = atRead?.takeIf { it.document.id == input.source.summary.id }
+            val left = leave(request, keepRecovery = false, sameSource)
+            if (request != transition || (sameSource != null && sameSource.savedRevision != previous?.ui?.savedRevision)) {
+                return OpenResult.SUPERSEDED
+            }
             if (!left) return OpenResult.BLOCKED
             activate(input)
             OpenResult.OPENED
@@ -94,7 +94,9 @@ class DocumentSession(
         val edit = Editing(input)
         active = edit
         current.value = edit.ui
-        if (input.needsCommit) save()
+        // A temporary grant or shared text can be our only copy. Its first commit must not
+        // depend on the state collector having mounted a functioning renderer.
+        if (input.needsCommit) checkpoint(edit, initial = true)
         else if (input.target != null || input.source.token != null) remember(edit)
     }
 
@@ -219,9 +221,13 @@ class DocumentSession(
 
     // Local commits are serialized independently of slow providers. A pending cloud write must
     // never prevent a newer recovery from reaching Room before the process is killed.
-    private suspend fun checkpoint(edit: Editing, writing: Boolean = false): EditorSnapshot? = edit.local.withLock {
+    private suspend fun checkpoint(
+        edit: Editing,
+        writing: Boolean = false,
+        initial: Boolean = false,
+    ): EditorSnapshot? = edit.local.withLock {
         if (active !== edit) return null
-        val copy = snapshot() ?: return null
+        val copy = if (initial) EditorSnapshot(edit.ui.sessionId, 0, edit.ui.initialMarkdown) else snapshot() ?: return null
         val revision = copy.revision
         val before = edit.ui
         if (before.savedRevision == revision) {
@@ -229,7 +235,7 @@ class DocumentSession(
             return copy
         }
         if (writing || before.target == null) edit.ui = before.copy(status = SaveStatus.SAVING)
-        edit.latest = copy
+        if (before.target != null) edit.latest = copy
         if (edit.checkpointRevision == revision) return copy
         val now = System.currentTimeMillis()
         val summary = if (before.target == null) before.document.copy(
@@ -290,7 +296,7 @@ class DocumentSession(
         return switching.withLock { leave(request, keepRecovery) }
     }
 
-    private suspend fun leave(request: Long, keepRecovery: Boolean): Boolean {
+    private suspend fun leave(request: Long, keepRecovery: Boolean, sameSource: SessionState? = null): Boolean {
         val edit = active ?: return request == transition
         while (request == transition && active === edit) {
             val before = edit.ui.revision
@@ -300,6 +306,9 @@ class DocumentSession(
             if (request != transition || edit.ui.pendingComposition) return false
             if (before != edit.ui.revision) continue
             if (!safeToClose) return false
+            // Even a clean-looking file can receive an edit during the read or final snapshot.
+            // Do not unmount it in favor of bytes read before its most recent commit.
+            if (sameSource != null && sameSource.savedRevision != before) return false
             return close(edit, before)
         }
         return false

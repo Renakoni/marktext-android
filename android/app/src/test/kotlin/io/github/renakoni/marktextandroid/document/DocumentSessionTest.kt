@@ -102,6 +102,33 @@ class DocumentSessionTest {
         assertTrue(store.history.none { it.sourceUri == target.uri })
     }
 
+    @Test fun aReadOfTheSameTargetThatOverlapsASaveMustNotRestoreTheOldBytes() = runTest {
+        val session = session { file, _ -> file.copy(version = "new") }
+        session.open { file }
+        val editor = Editor(session)
+        val reply = CompletableDeferred<DocumentInput>()
+        val reopen = async { session.open { reply.await() } }
+        runCurrent()
+        editor.edit(1, "已经保存的新版")
+        assertEquals(SaveResult.SAVED, session.save())
+        reply.complete(file)
+        assertEquals(OpenResult.SUPERSEDED, reopen.await())
+        assertFalse(editor.closed)
+        assertEquals("new", session.state.value!!.target?.version)
+        assertEquals("已经保存的新版", session.snapshot()!!.markdown)
+    }
+
+    @Test fun finalCaptureCanRevealAnEditThatArrivedBeforeItsChangeNotification() = runTest {
+        val session = session { file, _ -> file.copy(version = "new") }
+        session.open { file }
+        val editor = Editor(session)
+        editor.copy = EditorSnapshot(editor.id, 1, "迟到的编辑")
+        assertEquals(OpenResult.SUPERSEDED, session.open { file })
+        assertFalse(editor.closed)
+        assertEquals("迟到的编辑", session.snapshot()!!.markdown)
+        assertEquals("new", session.state.value!!.target?.version)
+    }
+
     @Test fun delayedFileWriteCoalescesAndOnlyAdvancesItsOwnBaseVersion() = runTest {
         val writes = mutableListOf<Pair<FileTarget, String>>()
         val release = CompletableDeferred<Unit>()
