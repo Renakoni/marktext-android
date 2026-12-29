@@ -38,7 +38,6 @@ data class FilesState(
 
 sealed interface FileAction {
     data object Device : FileAction
-    data object BrowseAll : FileAction
     data class Cloud(val account: CloudAccount) : FileAction
     data class Disconnect(val account: CloudAccount) : FileAction
     data class Open(val folder: CloudFolder, val entry: FileEntry) : FileAction

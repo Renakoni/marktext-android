@@ -40,7 +40,6 @@
     <string name="ui_choose_folder">Choose a folder</string>
     <string name="ui_locations">Locations</string>
     <string name="ui_device">This device</string>
-    <string name="ui_device_hint">Open a file from local storage</string>
     <string name="ui_save_device">Save a copy on this device</string>
     <string name="ui_unavailable">Unavailable in this version</string>
     <string name="ui_sign_in">Sign in to browse files</string>
@@ -48,7 +47,6 @@
     <string name="ui_disconnect">Sign out of %1$s</string>
     <string name="ui_sign_out">Sign out</string>
     <string name="ui_disconnect_hint">Sign in again to open or save files in this account.</string>
-    <string name="ui_browse_all">Browse all locations</string>
     <string name="ui_browse_hint">Use the system file picker</string>
     <string name="ui_account_changed">The account changed. Go back and choose a location again.</string>
     <string name="ui_empty_folder">No folders or Markdown files here.</string>
@@ -80,4 +78,10 @@
     <string name="ui_zoom_in">Zoom in</string>
     <string name="ui_fit">Fit to screen</string>
     <string name="ui_choose_image_folder">Choose the document folder</string>
+    <string name="ui_documents">Documents</string>
+    <string name="ui_copy_images">Copy inserted images</string>
+    <string name="ui_copy_images_on">The app keeps a copy even if you move the original.</string>
+    <string name="ui_copy_images_off">Only a link is kept. Moving the original or revoking access can break it.</string>
+    <string name="ui_export_drafts">Export drafts</string>
+    <string name="ui_export_hint">Save drafts and recovery copies as JSON without attachments.</string>
 </resources>

@@ -40,7 +40,6 @@
     <string name="ui_choose_folder">フォルダを選択</string>
     <string name="ui_locations">場所</string>
     <string name="ui_device">この端末</string>
-    <string name="ui_device_hint">端末のファイルを開く</string>
     <string name="ui_save_device">この端末にコピーを保存</string>
     <string name="ui_unavailable">このバージョンでは利用できません</string>
     <string name="ui_sign_in">ログインしてファイルを参照</string>
@@ -48,7 +47,6 @@
     <string name="ui_disconnect">%1$s からログアウト</string>
     <string name="ui_sign_out">ログアウト</string>
     <string name="ui_disconnect_hint">このアカウントでファイルを開いたり保存したりするには、再度ログインしてください。</string>
-    <string name="ui_browse_all">すべての場所を参照</string>
     <string name="ui_browse_hint">システムのファイル選択画面を使う</string>
     <string name="ui_account_changed">アカウントが変更されました。戻って場所を選び直してください。</string>
     <string name="ui_empty_folder">フォルダや Markdown ファイルはありません。</string>
@@ -80,4 +78,10 @@
     <string name="ui_zoom_in">拡大</string>
     <string name="ui_fit">画面に合わせる</string>
     <string name="ui_choose_image_folder">書類があるフォルダを選択</string>
+    <string name="ui_documents">文書</string>
+    <string name="ui_copy_images">挿入する画像をコピー</string>
+    <string name="ui_copy_images_on">元の画像を移動しても、アプリ内のコピーを表示できます。</string>
+    <string name="ui_copy_images_off">元の画像へのリンクのみを保存します。画像の移動や権限の取り消しで表示できなくなる場合があります。</string>
+    <string name="ui_export_drafts">下書きをエクスポート</string>
+    <string name="ui_export_hint">下書きと復元用コピーを添付ファイルなしの JSON で保存します。</string>
 </resources>

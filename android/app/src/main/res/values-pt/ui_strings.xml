@@ -40,7 +40,6 @@
     <string name="ui_choose_folder">Escolher pasta</string>
     <string name="ui_locations">Locais</string>
     <string name="ui_device">Este dispositivo</string>
-    <string name="ui_device_hint">Abrir um arquivo local</string>
     <string name="ui_save_device">Salvar uma cópia neste dispositivo</string>
     <string name="ui_unavailable">Indisponível nesta versão</string>
     <string name="ui_sign_in">Entre para ver os arquivos</string>
@@ -48,7 +47,6 @@
     <string name="ui_disconnect">Sair de %1$s</string>
     <string name="ui_sign_out">Sair</string>
     <string name="ui_disconnect_hint">Entre novamente para abrir ou salvar arquivos nesta conta.</string>
-    <string name="ui_browse_all">Explorar todos os locais</string>
     <string name="ui_browse_hint">Usar o seletor de arquivos do sistema</string>
     <string name="ui_account_changed">A conta mudou. Volte e escolha o local novamente.</string>
     <string name="ui_empty_folder">Não há pastas nem arquivos Markdown aqui.</string>
@@ -80,4 +78,10 @@
     <string name="ui_zoom_in">Ampliar</string>
     <string name="ui_fit">Ajustar à tela</string>
     <string name="ui_choose_image_folder">Escolher a pasta do documento</string>
+    <string name="ui_documents">Documentos</string>
+    <string name="ui_copy_images">Copiar imagens inseridas</string>
+    <string name="ui_copy_images_on">O aplicativo mantém uma cópia mesmo se você mover o original.</string>
+    <string name="ui_copy_images_off">Só o link é salvo. A imagem pode deixar de aparecer se você mover o original ou revogar o acesso.</string>
+    <string name="ui_export_drafts">Exportar rascunhos</string>
+    <string name="ui_export_hint">Salve rascunhos e cópias de recuperação em JSON, sem anexos.</string>
 </resources>

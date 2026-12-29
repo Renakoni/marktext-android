@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -22,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -65,6 +67,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onRecover: (() -> Unit)? = null,
+    onExportDrafts: (() -> Unit)? = null,
 ) {
     PaperDialogBars()
     var page by rememberSaveable { mutableStateOf(Page.SETTINGS) }
@@ -103,6 +106,7 @@ fun SettingsScreen(
                                 }
                                 item { TextControls(settings, onChange) }
                                 item { HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
+                                item { SectionTitle(stringResource(R.string.ui_documents)) }
                                 item {
                                     NavigationRow(
                                         stringResource(R.string.ui_sort), stringResource(settings.sort.label()),
@@ -110,17 +114,27 @@ fun SettingsScreen(
                                     ) { page = Page.SORT }
                                 }
                                 item {
-                                    NavigationRow(
-                                        stringResource(R.string.ui_language),
-                                        settings.language?.label ?: stringResource(R.string.ui_system),
-                                        R.drawable.ui_languages, true,
-                                    ) { page = Page.LANGUAGE }
+                                    CopyImages(settings.copyImages) { onChange(settings.copy(copyImages = it)) }
                                 }
                                 if (onRecover != null) item {
                                     NavigationRow(
                                         stringResource(R.string.ui_recover), null,
                                         R.drawable.ui_rotate_ccw, true, onClick = onRecover,
                                     )
+                                }
+                                if (onExportDrafts != null) item {
+                                    NavigationRow(
+                                        stringResource(R.string.ui_export_drafts), stringResource(R.string.ui_export_hint),
+                                        R.drawable.ui_download, true, onClick = onExportDrafts,
+                                    )
+                                }
+                                item { HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
+                                item {
+                                    NavigationRow(
+                                        stringResource(R.string.ui_language),
+                                        settings.language?.label ?: stringResource(R.string.ui_system),
+                                        R.drawable.ui_languages, true,
+                                    ) { page = Page.LANGUAGE }
                                 }
                                 item {
                                     NavigationRow(
@@ -152,6 +166,26 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CopyImages(checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Glyph(R.drawable.ui_image, MaterialTheme.colorScheme.primary)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(stringResource(R.string.ui_copy_images), style = MaterialTheme.typography.titleMedium)
+            Text(
+                stringResource(if (checked) R.string.ui_copy_images_on else R.string.ui_copy_images_off),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked, onCheckedChange = null)
     }
 }
 

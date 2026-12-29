@@ -40,7 +40,6 @@
     <string name="ui_choose_folder">選擇資料夾</string>
     <string name="ui_locations">儲存位置</string>
     <string name="ui_device">此裝置</string>
-    <string name="ui_device_hint">開啟本機上的檔案</string>
     <string name="ui_save_device">在本機儲存副本</string>
     <string name="ui_unavailable">此版本尚未支援</string>
     <string name="ui_sign_in">登入後瀏覽檔案</string>
@@ -48,7 +47,6 @@
     <string name="ui_disconnect">登出 %1$s 帳戶</string>
     <string name="ui_sign_out">登出</string>
     <string name="ui_disconnect_hint">下次開啟或儲存此帳戶的檔案時，需要重新登入。</string>
-    <string name="ui_browse_all">瀏覽所有位置</string>
     <string name="ui_browse_hint">使用系統檔案選擇器</string>
     <string name="ui_account_changed">帳戶已切換，請返回並重新選擇位置。</string>
     <string name="ui_empty_folder">這裡沒有資料夾或 Markdown 檔案。</string>
@@ -80,4 +78,10 @@
     <string name="ui_zoom_in">放大</string>
     <string name="ui_fit">符合螢幕大小</string>
     <string name="ui_choose_image_folder">選擇文件所在的資料夾</string>
+    <string name="ui_documents">文件</string>
+    <string name="ui_copy_images">插入圖片時保留副本</string>
+    <string name="ui_copy_images_on">副本保存在應用程式內，移動原圖後仍能顯示。</string>
+    <string name="ui_copy_images_off">只連結原圖。移動原圖或撤銷授權後，圖片可能無法顯示。</string>
+    <string name="ui_export_drafts">匯出草稿</string>
+    <string name="ui_export_hint">將草稿和復原副本儲存為 JSON 檔案，不含附件。</string>
 </resources>

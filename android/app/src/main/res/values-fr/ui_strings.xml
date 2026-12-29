@@ -40,7 +40,6 @@
     <string name="ui_choose_folder">Choisir un dossier</string>
     <string name="ui_locations">Emplacements</string>
     <string name="ui_device">Cet appareil</string>
-    <string name="ui_device_hint">Ouvrir un fichier sur cet appareil</string>
     <string name="ui_save_device">Enregistrer une copie sur cet appareil</string>
     <string name="ui_unavailable">Indisponible dans cette version</string>
     <string name="ui_sign_in">Se connecter pour parcourir les fichiers</string>
@@ -48,7 +47,6 @@
     <string name="ui_disconnect">Se déconnecter de %1$s</string>
     <string name="ui_sign_out">Se déconnecter</string>
     <string name="ui_disconnect_hint">Pour ouvrir ou enregistrer des fichiers sur ce compte, vous devrez vous reconnecter.</string>
-    <string name="ui_browse_all">Parcourir tous les emplacements</string>
     <string name="ui_browse_hint">Utiliser le sélecteur de fichiers du système</string>
     <string name="ui_account_changed">Le compte a changé. Revenez en arrière et choisissez à nouveau un emplacement.</string>
     <string name="ui_empty_folder">Aucun dossier ou fichier Markdown ici.</string>
@@ -80,4 +78,10 @@
     <string name="ui_zoom_in">Agrandir</string>
     <string name="ui_fit">Ajuster à l’écran</string>
     <string name="ui_choose_image_folder">Choisir le dossier du document</string>
+    <string name="ui_documents">Documents</string>
+    <string name="ui_copy_images">Copier les images insérées</string>
+    <string name="ui_copy_images_on">Une copie reste dans l’application même si vous déplacez l’original.</string>
+    <string name="ui_copy_images_off">Seul le lien est conservé. Déplacer l’original ou retirer l’autorisation peut le rendre inutilisable.</string>
+    <string name="ui_export_drafts">Exporter les brouillons</string>
+    <string name="ui_export_hint">Enregistrez les brouillons et les copies de récupération au format JSON, sans pièces jointes.</string>
 </resources>
