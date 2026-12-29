@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -130,12 +131,10 @@ internal fun RemoveConfirmation(items: List<HomeDocument>, onDismiss: () -> Unit
         drafts == 0 -> R.string.ui_remove
         else -> R.string.ui_delete_mixed
     }
-    Confirmation(
-        stringResource(R.string.ui_selected, items.size), stringResource(label),
-        onConfirm, onDismiss, destructive = drafts > 0,
-    ) {
-        if (items.size == 1) Text(items.single().title, style = MaterialTheme.typography.titleMedium)
-        if (drafts > 0) Text(stringResource(R.string.ui_delete_drafts, drafts))
-        if (files > 0) Text(stringResource(R.string.ui_remove_files, files))
+    val title = items.singleOrNull()?.title?.ifBlank { stringResource(R.string.ui_untitled) }
+        ?: stringResource(R.string.ui_selected, items.size)
+    Confirmation(title, stringResource(label), onConfirm, onDismiss, destructive = drafts > 0) {
+        if (drafts > 0) Text(pluralStringResource(R.plurals.ui_delete_drafts, drafts, drafts))
+        if (files > 0) Text(pluralStringResource(R.plurals.ui_remove_files, files, files))
     }
 }

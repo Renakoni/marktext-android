@@ -53,7 +53,7 @@ class LibraryFlowTest {
             MarkTextTheme {
                 val state = files.value
                 if (state == null) {
-                    HomeScreen(listOf(draft, file), {}, { files.value = root }, {}, {})
+                    HomeScreen(emptyList(), {}, { files.value = root }, {}, {})
                 } else {
                     FilesScreen(state, { files.value = null }, { action ->
                         actions += action
@@ -62,6 +62,8 @@ class LibraryFlowTest {
                 }
             }
         }
+        compose.onNodeWithContentDescription(label(R.string.ui_search)).assertDoesNotExist()
+        compose.onNodeWithText(label(R.string.ui_new)).assertIsDisplayed()
         compose.onNodeWithText(label(R.string.ui_open)).performClick()
         compose.onNodeWithText(account.displayName).performClick()
         compose.onNodeWithText(note.name).performClick()
@@ -89,7 +91,7 @@ class LibraryFlowTest {
         compose.onNodeWithText(file.title).performClick()
         compose.onNodeWithContentDescription(context.getString(R.string.ui_more, file.title)).performClick()
         compose.onNodeWithText(label(R.string.ui_remove)).performClick()
-        compose.onNodeWithText(context.getString(R.string.ui_remove_files, 1)).assertIsDisplayed()
+        compose.onNodeWithText(context.resources.getQuantityString(R.plurals.ui_remove_files, 1, 1)).assertIsDisplayed()
         compose.onNodeWithText(label(R.string.ui_cancel)).performClick()
         compose.onNodeWithContentDescription(label(R.string.ui_back)).performClick()
         compose.onNodeWithText(label(R.string.ui_continue)).assertExists()
@@ -114,8 +116,10 @@ class LibraryFlowTest {
         compose.onNodeWithText(file.title).assertIsOff().performClick().assertIsOn()
         compose.onNodeWithContentDescription(context.getString(R.string.ui_selected, 2)).assertIsDisplayed()
         compose.onNodeWithContentDescription(label(R.string.ui_delete)).performClick()
-        compose.onNodeWithText(context.getString(R.string.ui_delete_drafts, 1)).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText(context.getString(R.string.ui_remove_files, 1)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(context.resources.getQuantityString(R.plurals.ui_delete_drafts, 1, 1))
+            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(context.resources.getQuantityString(R.plurals.ui_remove_files, 1, 1))
+            .performScrollTo().assertIsDisplayed()
         compose.runOnIdle { assertTrue(removed.isEmpty()) }
         compose.onNodeWithText(label(R.string.ui_delete_mixed)).performScrollTo().performClick()
         compose.runOnIdle { assertEquals(listOf(setOf(draft.id, file.id)), removed) }

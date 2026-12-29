@@ -66,12 +66,9 @@ fun FilesScreen(
                         if (!accepting) item { Loading(state.progress ?: stringResource(R.string.ui_loading)) }
                         when {
                             folder == null -> {
-                                item { SectionTitle(stringResource(R.string.ui_locations)) }
                                 item {
                                     NavigationRow(
-                                        stringResource(R.string.ui_device),
-                                        stringResource(if (saveAs == null) R.string.ui_browse_hint else R.string.ui_save_device),
-                                        R.drawable.ui_smartphone, accepting,
+                                        stringResource(R.string.ui_device), null, R.drawable.ui_smartphone, accepting,
                                     ) { onAction(FileAction.Device) }
                                 }
                                 items(state.accounts, key = { it.provider }) { cloud ->
@@ -114,9 +111,9 @@ fun FilesScreen(
                                     HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                                 }
                                 if (state.notice == null) {
-                                    if (folder.entries.isEmpty() && accepting) item {
+                                    if (folder.entries.isEmpty() && accepting && saveAs == null) item {
                                         Text(
-                                            stringResource(if (saveAs == null) R.string.ui_empty_folder else R.string.ui_save_hint),
+                                            stringResource(R.string.ui_empty_folder),
                                             Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
@@ -149,8 +146,7 @@ fun FilesScreen(
                 stringResource(R.string.ui_sign_out),
                 { disconnect = null; onAction(FileAction.Disconnect(cloud)) }, { disconnect = null },
             ) {
-                Text(cloud.accountName ?: cloud.displayName, style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.ui_disconnect_hint))
+                cloud.accountName?.let { Text(it) }
             }
         }
         if (naming && canSave && folder != null) {
@@ -195,10 +191,19 @@ internal fun NavigationRow(
     ) {
         val colors = MaterialTheme.colorScheme
         Glyph(icon, if (enabled) colors.primary else colors.outline)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium,
-                color = if (enabled) colors.onSurface else colors.onSurfaceVariant)
-            if (detail != null) Text(detail, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        FlowRow(
+            Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                title, Modifier.alignByBaseline().padding(end = if (detail == null) 0.dp else 12.dp),
+                style = MaterialTheme.typography.titleMedium,
+                color = if (enabled) colors.onSurface else colors.onSurfaceVariant,
+            )
+            if (detail != null) Text(
+                detail, Modifier.alignByBaseline(), color = colors.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
         if (enabled && arrow) Glyph(R.drawable.ui_chevron_right, colors.outline)
     }

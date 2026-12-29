@@ -102,8 +102,8 @@ class AppearanceTest {
             assertEquals(23, settings.fontSize)
             assertEquals(1.8f, settings.lineHeight, .001f)
         }
-        list.performScrollToNode(hasText("恢复默认字号和行高"))
-        compose.onNodeWithText("恢复默认字号和行高").performClick()
+        list.performScrollToNode(hasText("恢复默认排版"))
+        compose.onNodeWithText("恢复默认排版").performClick()
         compose.runOnIdle { assertEquals(UiSettings(language = UiLanguage.SIMPLIFIED), settings) }
     }
 
@@ -116,8 +116,27 @@ class AppearanceTest {
         }
         val list = compose.onNode(hasScrollToIndexAction())
         list.performScrollToNode(hasText("插入图片时保存副本"))
+        val warning = compose.onNode(hasText("权限失效", substring = true))
+        warning.assertDoesNotExist()
         compose.onNodeWithText("插入图片时保存副本").assertIsOn().performClick().assertIsOff()
+        warning.assertExists()
         compose.runOnIdle { assertFalse(settings.copyImages) }
+    }
+
+    @Test fun iconLicensesOpenOnDemandAndReturnToAbout() {
+        val settings = UiSettings(language = UiLanguage.SIMPLIFIED)
+        compose.setContent {
+            MarkTextTheme(settings) { SettingsScreen(settings, {}, {}) }
+        }
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("关于 MarkText"))
+        compose.onNodeWithText("关于 MarkText").performClick()
+        val license = compose.onNode(hasText("ISC License", substring = true))
+        license.assertDoesNotExist()
+        compose.onNodeWithText("图标许可").performClick()
+        license.assertIsDisplayed()
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithText("Lucide · Feather").assertIsDisplayed()
+        license.assertDoesNotExist()
     }
 
     @Test fun missingImageOnlyOffersRecoveryActions() {
