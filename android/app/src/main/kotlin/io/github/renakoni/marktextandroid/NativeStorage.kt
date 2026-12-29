@@ -104,10 +104,8 @@ class NativeStorage(context: Context) {
         if (!access.supportsWrite(uri)) throw StorageException("DOCUMENT_WRITE_PERMISSION_MISSING")
         val target = FileTarget(uri.toString(), access.name(uri), encoding, hasBom, null, true, false, lineEnding = lineEnding)
         val bytes = encodeDocument(target, markdown)
-        val io = ContentResolverDocumentIo(resolver, uri)
-        // ACTION_CREATE_DOCUMENT should return a new file. A stale result must not overwrite an existing one.
-        if (io.readBytes().isNotEmpty()) throw StorageException("DOCUMENT_CONFLICT")
-        SafeDocumentWriter.write(io, bytes, false)
+        access.requireEmptyDocument(uri, data.flags)
+        SafeDocumentWriter.write(ContentResolverDocumentIo(resolver, uri), bytes, false)
         access.persistDocument(uri, data.flags)
         withAccess(target.copy(version = localVersion(bytes)), uri, pickedWrite = true)
     }
@@ -123,8 +121,11 @@ class NativeStorage(context: Context) {
         if (target.version != localVersion(ContentResolverDocumentIo(resolver, uri).readBytes())) {
             throw StorageException("DOCUMENT_CONFLICT")
         }
-        val renamed = DocumentsContract.renameDocument(resolver, uri, markdownName(name))
+        val suggested = markdownName(name)
+        val renamed = DocumentsContract.renameDocument(resolver, uri, suggested)
             ?: throw StorageException("DOCUMENT_RENAME_FAILED")
+        attachments.folders.renamed(uri, renamed)
+        val changed = target.copy(uri = renamed.toString(), displayName = suggested, persisted = false, canWrite = false)
         var modes = Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
         if (access.hasPermission(renamed, Intent.FLAG_GRANT_READ_URI_PERMISSION)) {
             modes = modes or Intent.FLAG_GRANT_READ_URI_PERMISSION
@@ -133,7 +134,12 @@ class NativeStorage(context: Context) {
             modes = modes or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         }
         access.persistDocument(renamed, modes)
-        return withAccess(target.copy(uri = renamed.toString(), displayName = access.name(renamed)), renamed)
+        return try {
+            withAccess(changed.copy(displayName = access.name(renamed)), renamed)
+        } catch (_: SecurityException) {
+            // The rename already succeeded. The UI must retire the old URI and request a new grant.
+            changed
+        }
     }
 
     /** Temporary streams and shared text must become named drafts before the original grant can vanish. */

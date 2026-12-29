@@ -17,7 +17,11 @@ internal class ImageFolders(context: Context, private val access: SafAccess) {
     fun bind(target: FileTarget, data: Intent) {
         val doc = contentUri(target.uri)
         val tree = contentUri(data.dataString)
-        val documentId = DocumentsContract.getDocumentId(doc)
+        val documentId = try {
+            DocumentsContract.getDocumentId(doc)
+        } catch (_: IllegalArgumentException) {
+            throw StorageException("INVALID_IMAGE_FOLDER")
+        }
         if (!DocumentsContract.isTreeUri(tree) || tree.authority != doc.authority ||
             children(tree, DocumentsContract.getTreeDocumentId(tree)).none { it.id == documentId }) {
             throw StorageException("INVALID_IMAGE_FOLDER")
@@ -25,6 +29,13 @@ internal class ImageFolders(context: Context, private val access: SafAccess) {
         resolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         if (access.persisted(tree)?.isReadPermission != true) throw StorageException("IMAGE_PERMISSION_LOST")
         prefs.edit().putString("folder:" + target.uri, tree.toString()).apply()
+    }
+
+    fun renamed(previous: Uri, current: Uri) {
+        if (previous == current || previous.authority != current.authority) return
+        val tree = prefs.all["folder:$previous"] as? String ?: return
+        // resolve() still verifies that the new provider ID is a direct child of this tree.
+        prefs.edit().remove("folder:$previous").putString("folder:$current", tree).apply()
     }
 
     fun resolve(target: FileTarget, src: String): Uri? {

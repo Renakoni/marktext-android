@@ -164,6 +164,8 @@ class NativeStorageInstrumentationTest {
         val other = opened.target.copy(uri = DocumentsContract.buildDocumentUri(authority, "other.md").toString())
         fails(StorageFailure.UNSUPPORTED) { storage.bindImageFolder(other, grant) }
         storage.bindImageFolder(opened.target, grant)
+        val renamed = DocumentsContract.buildDocumentUri(authority, TestDocumentProvider.TREE_RENAMED)
+        val moved = storage.images(text, opened.target.copy(uri = renamed.toString()))
         try {
             val expected = DocumentsContract.buildDocumentUriUsingTree(tree, TestDocumentProvider.TREE_IMAGE)
             assertEquals(expected, images.uri(source))
@@ -173,10 +175,41 @@ class NativeStorageInstrumentationTest {
             val reopened = NativeStorage(app).images(text, opened.target)
             reopened.open(source)!!.use { assertArrayEquals(bytes, it.stream.readBytes()) }
             assertEquals(text, storage.read(doc.toString()).markdown)
+            assertNull(moved.uri(source))
+            ImageFolders(app, SafAccess(app)).renamed(doc, renamed)
+            assertNull(images.uri(source))
+            assertEquals(expected, moved.uri(source))
         } finally {
             resolver.releasePersistableUriPermission(tree, read)
         }
-        assertNull(images.uri(source))
+        assertNull(moved.uri(source))
+    }
+
+    @Test
+    fun aProviderCanMaterializeAnEmptyDocumentOnFirstWrite() = runBlocking {
+        val uri = TestDocumentProvider.uriFor("n6-first-write.md")
+        seeded.add(uri)
+        resolver.delete(uri, null, null)
+        fails(StorageFailure.NOT_FOUND) { storage.createPicked(result(uri, read), "stale") }
+        val created = storage.createPicked(result(uri), "笔记")
+        assertEquals(localVersion("笔记".toByteArray()), created.version)
+        assertEquals("笔记", storage.read(uri.toString()).markdown)
+    }
+
+    @Test
+    fun corruptLedgerTypeLeavesDocumentsReadableWithoutTakingNewImageGrants() = runBlocking {
+        val picked = seed(TestDocumentProvider.PICKED_READ_ONLY, "kept".toByteArray())
+        resolver.call(picked, "grantDocument", null, null)
+        val image = seed("linked.png", png())
+        resolver.call(image, "grantLinkedImage", null, null)
+        ledger.edit().putInt("ledger", 1).commit()
+        val file = storage.openPicked(result(picked, read or persist))
+        assertTrue(file.target.persisted)
+        assertEquals("kept", file.markdown)
+        assertTrue(storage.linkedImages().isEmpty())
+        fails(StorageFailure.IO) { storage.pickImage(result(image, read or persist), link = true) }
+        assertFalse(resolver.persistedUriPermissions.any { it.uri == image })
+        assertEquals(1, ledger.getInt("ledger", -1))
     }
 
     @Test

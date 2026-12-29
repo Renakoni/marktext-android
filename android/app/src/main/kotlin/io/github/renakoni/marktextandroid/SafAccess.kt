@@ -11,6 +11,7 @@ import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.provider.OpenableColumns
 import io.github.renakoni.marktextandroid.storage.StorageException
+import java.io.FileNotFoundException
 
 internal fun contentUri(value: String?): Uri {
     if (value.isNullOrBlank() || value != value.trim() || value.any { it.isISOControl() }) {
@@ -53,6 +54,25 @@ internal class SafAccess(private val context: Context) {
     fun supportsRename(uri: Uri): Boolean = DocumentsContract.isDocumentUri(context, uri) &&
         (flags(uri) ?: 0) and Document.FLAG_SUPPORTS_RENAME != 0
 
+    /** A stale create result may point at a large, non-empty document. Probe only the first byte. */
+    fun requireEmptyDocument(uri: Uri, flags: Int) {
+        val empty = try {
+            resolver.openInputStream(uri)?.use { it.read() == -1 }
+                ?: throw StorageException("DOCUMENT_WRITE_FAILED")
+        } catch (missing: FileNotFoundException) {
+            // Some providers allocate the file on first write. Require both an explicit write
+            // grant and a reported zero size before trusting an unreadable create result.
+            if (flags and FLAG_GRANT_WRITE_URI_PERMISSION == 0) throw missing
+            val size = OpenableColumns.SIZE
+            resolver.query(uri, arrayOf(size), null, null, null)?.use {
+                val index = it.getColumnIndex(size)
+                if (index < 0 || !it.moveToFirst() || it.isNull(index)) throw missing
+                it.getLong(index) == 0L
+            } ?: throw missing
+        }
+        if (!empty) throw StorageException("DOCUMENT_CONFLICT")
+    }
+
     fun hasPermission(uri: Uri, mode: Int): Boolean =
         context.checkUriPermission(uri, Process.myPid(), Process.myUid(), mode) == PackageManager.PERMISSION_GRANTED
 
@@ -76,28 +96,35 @@ internal class SafAccess(private val context: Context) {
                 return
             }
         }
-        record(uri, DocumentGrantPolicy.Kind.DOCUMENT)
+        synchronized(DocumentGrantPolicy::class.java) {
+            val ledger = completeLedger() ?: return
+            record(ledger, uri, DocumentGrantPolicy.Kind.DOCUMENT)
+        }
     }
 
-    fun persistImage(uri: Uri) {
+    fun persistImage(uri: Uri) = synchronized(DocumentGrantPolicy::class.java) {
+        val ledger = completeLedger() ?: throw StorageException("INVALID_GRANT_LEDGER")
         try {
             resolver.takePersistableUriPermission(uri, FLAG_GRANT_READ_URI_PERMISSION)
         } catch (_: SecurityException) {
             throw StorageException("IMAGE_PERMISSION_LOST")
         }
         if (persisted(uri)?.isReadPermission != true) throw StorageException("IMAGE_PERMISSION_LOST")
-        record(uri, DocumentGrantPolicy.Kind.IMAGE)
+        record(ledger, uri, DocumentGrantPolicy.Kind.IMAGE)
     }
 
-    fun linkedImages(): Map<String, Uri> =
-        SharePreparation.readableImageLinks(resolver, DocumentGrantPolicy.parseLedger(prefs.getString("ledger", "")))
+    private fun serializedLedger(): String? = try {
+        prefs.getString("ledger", "")
+    } catch (_: ClassCastException) {
+        null
+    }
 
-    private fun record(uri: Uri, kind: DocumentGrantPolicy.Kind) = synchronized(DocumentGrantPolicy::class.java) {
-        val ledger = DocumentGrantPolicy.parseCompleteLedger(prefs.getString("ledger", "").orEmpty())
-        if (ledger == null) {
-            if (kind == DocumentGrantPolicy.Kind.IMAGE) throw StorageException("INVALID_GRANT_LEDGER")
-            return@synchronized
-        }
+    private fun completeLedger() = serializedLedger()?.let { DocumentGrantPolicy.parseCompleteLedger(it) }
+
+    fun linkedImages(): Map<String, Uri> =
+        SharePreparation.readableImageLinks(resolver, DocumentGrantPolicy.parseLedger(serializedLedger()))
+
+    private fun record(ledger: MutableMap<String, DocumentGrantPolicy.Entry>, uri: Uri, kind: DocumentGrantPolicy.Kind) {
         DocumentGrantPolicy.recordTaken(ledger, uri.toString(), kind, System.currentTimeMillis())
         prefs.edit().putString("ledger", DocumentGrantPolicy.serializeLedger(ledger)).apply()
     }

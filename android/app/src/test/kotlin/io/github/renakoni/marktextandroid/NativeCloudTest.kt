@@ -122,6 +122,22 @@ class NativeCloudTest {
     }
 
     @Test
+    fun oneDriveRenameRejectsShortcutsAndChangedVersionsBeforeSendingAPatch() = runBlocking {
+        val session = connect(one)
+        val file = target(one, session, "A")
+        reply("""{"id":"id","name":"doc.md","file":{},"remoteItem":{},"eTag":"A"}""")
+        fails(StorageFailure.READ_ONLY) { cloud.rename(file, "copy") }
+        reply("""{"id":"id","name":"doc.md","file":{},"eTag":"B"}""")
+        fails(StorageFailure.CONFLICT) { cloud.rename(file, "copy") }
+        reply("""{"id":"id","name":"doc.md","file":{},"eTag":"A"}""")
+        reply("""{"id":"id","name":"copy.md","eTag":"C"}""")
+        val renamed = cloud.rename(file, "copy")
+        assertEquals(listOf("GET", "GET", "GET", "PATCH"), requests.map { it.method })
+        assertEquals("A", requests.last().headers["If-Match"])
+        assertEquals(file.copy(displayName = "copy.md", version = "C"), renamed)
+    }
+
+    @Test
     fun listIsBoundToItsLoginAndOrdersFoldersFirst() = runBlocking {
         val session = connect(one)
         reply("""{"value":[{"id":"d","name":"z.md","size":4},{"id":"f","name":"Folder","folder":{}},

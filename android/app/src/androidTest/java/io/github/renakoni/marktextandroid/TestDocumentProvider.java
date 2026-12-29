@@ -30,6 +30,7 @@ public final class TestDocumentProvider extends ContentProvider {
     static final String PICKED_READ_ONLY = "picked-readonly.md";
     static final String TREE_ROOT = "root-42";
     static final String TREE_DOCUMENT = "opaque-doc.md";
+    static final String TREE_RENAMED = "opaque-renamed.md";
     static final String TREE_IMAGE = "opaque-image.png";
 
     /** A content URI whose last path segment is the backing file name. */
@@ -70,6 +71,7 @@ public final class TestDocumentProvider extends ContentProvider {
             switch (DocumentsContract.getDocumentId(uri)) {
                 case TREE_ROOT:
                     children.addRow(new Object[] { TREE_DOCUMENT, "Note.md", "text/markdown" });
+                    children.addRow(new Object[] { TREE_RENAMED, "Renamed.md", "text/markdown" });
                     children.addRow(new Object[] { "folder-17", "assets", DocumentsContract.Document.MIME_TYPE_DIR });
                     break;
                 case "folder-17":

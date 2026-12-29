@@ -277,8 +277,14 @@ class NativeCloud internal constructor(
         if (!target.canWrite) throw StorageException("CLOUD_PERMISSION_DENIED")
         val (auth, fileId) = parse(target.uri)
         return authorized(auth, target.accountSession) { token ->
-            val item = if (auth == one) graph.renameFile(token, fileId, markdownName(name), target.version)
-                else drive.renameFile(token, fileId, markdownName(name), target.version)
+            val item = if (auth == one) {
+                CloudDocumentVersion.require(target.version)
+                val current = graph.getRenameTarget(token, fileId)
+                if (current.version != target.version) throw StorageException("CLOUD_DOCUMENT_CONFLICT")
+                graph.renameFile(token, fileId, markdownName(name), target.version)
+            } else {
+                drive.renameFile(token, fileId, markdownName(name), target.version)
+            }
             target.copy(displayName = item.name, version = item.version.ifBlank { null })
         }
     }
