@@ -127,13 +127,17 @@ class EditorWorkspaceTest {
         input.ime { setComposingText("h", 1) }
         input.ime { setComposingText("ha", 1) }
         input.ime { setComposingText("hao", 1) }
+        // composing can be reported as soon as the first "h" reaches the editor.
+        input.ime { getTextBeforeCursor(3, 0).toString() == "hao" }
         await { editor.composing }
         assertFalse(onMain { editor.close(0) })
         assertTrue(onMain { runCatching { editor.snapshot() }.isFailure })
         assertEquals(initial, editor.copy.markdown)
         input.ime { commitText("好", 1) }
         val updated = "甲好戊己\n"
-        awaitText(updated)
+        await { editor.revision > 0 && !editor.unconfirmed }
+        assertEquals(updated, editor.copy.markdown)
+        assertEquals(updated, onMain { editor.snapshot().markdown })
         click(R.string.editor_undo)
         awaitText(initial)
         click(R.string.editor_redo)
