@@ -1,5 +1,8 @@
 package io.github.renakoni.marktextandroid.ui
 
+import java.text.Collator
+import java.util.Locale
+
 enum class HomeKind { DRAFT, FILE, RECOVERY }
 
 data class HomeDocument(
@@ -32,7 +35,9 @@ internal data class Library(
     val recent: List<HomeDocument>,
 )
 
-internal fun List<HomeDocument>.library(query: String, sort: DocumentSort): Library {
+internal fun List<HomeDocument>.library(
+    query: String, sort: DocumentSort, locale: Locale = Locale.getDefault(),
+): Library {
     val term = query.trim()
     val matching = if (term.isEmpty()) this else filter {
         it.title.contains(term, ignoreCase = true) || it.name.contains(term, ignoreCase = true) ||
@@ -46,7 +51,7 @@ internal fun List<HomeDocument>.library(query: String, sort: DocumentSort): Libr
         when (sort) {
             DocumentSort.RECENT -> recent.sortedByDescending { it.openedAt }
             DocumentSort.MODIFIED -> recent.sortedByDescending { it.updatedAt }
-            DocumentSort.NAME -> recent.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+            DocumentSort.NAME -> recent.sortedWith(compareBy(Collator.getInstance(locale)) { it.title })
         },
     )
 }

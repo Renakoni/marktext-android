@@ -32,7 +32,6 @@
     <string name="ui_clear">Borrar búsqueda</string>
     <string name="ui_no_matches">No hay documentos que coincidan</string>
     <string name="ui_loading">Cargando…</string>
-    <string name="ui_recover">Recuperar borradores de una versión anterior</string>
     <string name="ui_untitled">Sin título</string>
     <string name="ui_empty_title">Empieza a escribir</string>
     <string name="ui_empty_body">Crea un borrador local o abre un archivo Markdown. Aquí verás tus documentos recientes.</string>
@@ -82,6 +81,4 @@
     <string name="ui_copy_images">Copiar imágenes insertadas</string>
     <string name="ui_copy_images_on">La aplicación guarda una copia aunque muevas el original.</string>
     <string name="ui_copy_images_off">Solo se guarda un enlace. Si mueves el original o revocas el acceso, la imagen podría dejar de verse.</string>
-    <string name="ui_export_drafts">Exportar borradores</string>
-    <string name="ui_export_hint">Guarda los borradores y las copias de recuperación en JSON, sin archivos adjuntos.</string>
 </resources>
