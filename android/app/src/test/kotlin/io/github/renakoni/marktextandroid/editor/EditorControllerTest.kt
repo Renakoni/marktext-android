@@ -139,7 +139,10 @@ class EditorControllerTest {
     @Test fun snapshotIsRequiredAndCloseCanBeRejectedByALastEdit() = runTest {
         open()
         assertFalse(controller.close(0))
-        onRequest = { answer(it, 0, "normalized") }
+        onRequest = { answer(it, 0, "changed without a new revision") }
+        fails("INVALID_SNAPSHOT") { controller.snapshot() }
+        assertFalse(controller.close(0))
+        onRequest = { answer(it) }
         assertEquals(initial, controller.snapshot().markdown)
         onRequest = {
             change(1, false)

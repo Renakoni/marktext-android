@@ -93,6 +93,7 @@ fun EditorWorkspace(
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
     var host by remember { mutableStateOf<EditorView?>(null) }
+    var painted by remember(host) { mutableStateOf(false) }
     var panel by remember { mutableStateOf<Panel?>(null) }
     var searching by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
@@ -170,16 +171,17 @@ fun EditorWorkspace(
     // Preserve one AndroidView across typing, panel changes, search and mode switches.
     BoxWithConstraints(modifier.fillMaxSize().background(colors.surface).safeDrawingPadding().imePadding()) {
         val available = maxHeight
+        val width = maxWidth
         val compact = available < 220.dp
-        val narrow = maxWidth < 360.dp
-        val inlineReplace = compact && maxWidth >= 620.dp && LocalDensity.current.fontScale <= 1.35f
+        val scale = LocalDensity.current.fontScale
+        // Reserve the two edge buttons, padding and enough space to distinguish document names.
+        val actionSpace = width - 104.dp - 112.dp * scale
         Column(Modifier.fillMaxSize()) {
             if (searching && controller.ready) {
-                SearchBar(controller, compact, inlineReplace, run, ::endSearch)
+                SearchBar(controller, compact, width, run, ::endSearch)
             } else if (!compact || !imeVisible || problem != null) {
                 Row(
-                    Modifier.fillMaxWidth().heightIn(max = (available * 0.42f).coerceAtLeast(48.dp))
-                        .verticalScroll(rememberScrollState()).padding(horizontal = 4.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     EditorButton(Glyph.Back, R.string.editor_back, onClick = ::back)
@@ -192,21 +194,19 @@ fun EditorWorkspace(
                         Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
                         val line = when {
-                            warning || !controller.ready -> status
+                            warning -> ""
+                            !controller.ready -> status
                             mode == EditorMode.Read -> stringResource(R.string.editor_read)
                             mode == EditorMode.Source -> stringResource(R.string.editor_source)
                             else -> status
                         }
-                        if (line.isNotBlank()) Text(line,
-                            Modifier.semantics { if (warning) liveRegion = LiveRegionMode.Polite },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (warning) colors.error else colors.onSurfaceVariant,
-                            maxLines = if (warning) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
+                        if (line.isNotBlank()) Text(line, style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    if (!narrow && controller.supports("outline") && mode != EditorMode.Source) {
+                    if (!warning && actionSpace >= 144.dp && controller.supports("outline") && mode != EditorMode.Source) {
                         EditorButton(Glyph.Outline, R.string.editor_outline, enabled) { panel = Panel.Outline }
                     }
-                    if (controller.supports("search")) {
+                    if (actionSpace >= 96.dp && controller.supports("search")) {
                         EditorButton(Glyph.Search, R.string.editor_search, enabled) { searching = true }
                     }
                     if (controller.supports("mode")) {
@@ -217,6 +217,13 @@ fun EditorWorkspace(
                         }
                     }
                     EditorButton(Glyph.More, R.string.editor_actions) { panel = Panel.Document }
+                }
+                if (warning) {
+                    Text(status, Modifier.fillMaxWidth().clickable(role = Role.Button) { panel = Panel.Document }
+                        .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.bodySmall, color = colors.error,
+                        maxLines = if (available >= 320.dp) 2 else 1, overflow = TextOverflow.Ellipsis)
                 }
                 HorizontalDivider(color = colors.outlineVariant)
             }
@@ -236,9 +243,11 @@ fun EditorWorkspace(
                             if (host === it) host = null
                         },
                     )
-                    if (!controller.ready) {
+                    if (!painted) {
                         val loading = stringResource(R.string.editor_loading)
-                        LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = loading })
+                        Box(Modifier.fillMaxSize().background(colors.surface)) {
+                            LinearProgressIndicator(Modifier.fillMaxWidth().semantics { contentDescription = loading })
+                        }
                     }
                 }
             }
@@ -267,11 +276,19 @@ fun EditorWorkspace(
         }
     }
     val cssSize = with(LocalDensity.current) { fontSize.sp.toDp().value }
-    LaunchedEffect(controller.ready, cssSize, lineHeight, colors) {
-        if (controller.supports("style")) run {
-            controller.command("style", "fontSize" to cssSize, "lineHeight" to lineHeight,
-                "dark" to (colors.surface.luminance() < 0.5f), "background" to colors.surface.hex(),
-                "foreground" to colors.onSurface.hex(), "accent" to colors.primary.hex())
+    LaunchedEffect(host, controller.ready, cssSize, lineHeight, colors) {
+        val view = host ?: return@LaunchedEffect
+        if (controller.ready) run {
+            try {
+                if (controller.supports("style")) {
+                    controller.command("style", "fontSize" to cssSize, "lineHeight" to lineHeight,
+                        "dark" to (colors.surface.luminance() < 0.5f), "background" to colors.surface.hex(),
+                        "foreground" to colors.onSurface.hex(), "accent" to colors.primary.hex())
+                }
+            } finally {
+                // The JS acknowledgement precedes the first frame with the chosen paper color.
+                if (!painted) view.afterPaint { painted = true }
+            }
         }
     }
     // Keep only an in-memory recovery copy. DocumentSession owns all durable writes.

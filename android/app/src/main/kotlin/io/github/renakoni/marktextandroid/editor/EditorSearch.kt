@@ -5,6 +5,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -34,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -41,6 +43,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.renakoni.marktextandroid.R
 import kotlinx.coroutines.delay
@@ -59,7 +62,7 @@ private fun JSONObject.matches(): Matches {
 internal fun SearchBar(
     controller: EditorController,
     compact: Boolean,
-    inlineReplace: Boolean,
+    width: Dp,
     run: RunCommand,
     close: () -> Unit,
 ) {
@@ -75,6 +78,9 @@ internal fun SearchBar(
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
+    val scale = LocalDensity.current.fontScale
+    val inlineReplace = compact && width >= 620.dp && scale <= 1.35f
+    val split = !compact && width < 192.dp + 160.dp * scale
     val editable = controller.state.mode != EditorMode.Read && controller.supports("replace")
     val swapField = editable && replacing && compact && !inlineReplace
     val enabled = !busy && !controller.composing && matchRevision == controller.revision && (matches?.count ?: 0) > 0
@@ -112,6 +118,27 @@ internal fun SearchBar(
             matchRevision = controller.revision
         } catch (_: EditorFailure) { failed = true }
     }
+    val navigation: @Composable RowScope.() -> Unit = {
+        val result = matches
+        val label = when {
+            query.isEmpty() -> ""
+            failed -> stringResource(R.string.editor_failed)
+            result == null -> ""
+            result.count == 0 -> stringResource(R.string.editor_no_matches)
+            else -> stringResource(R.string.editor_count, result.index + 1, result.count)
+        }
+        if (split || label.isNotEmpty()) {
+            val space = if (split) Modifier.weight(1f) else Modifier.widthIn(max = 76.dp)
+            Text(label, space.padding(start = if (split) 16.dp else 6.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+                maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
+                color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (!swapField) {
+            EditorButton(Glyph.Up, R.string.editor_previous, enabled) { action("find", "direction" to "previous") }
+            EditorButton(Glyph.Down, R.string.editor_next, enabled, onClick = ::next)
+        }
+    }
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             EditorButton(Glyph.Close, R.string.editor_close, onClick = close)
@@ -122,22 +149,7 @@ internal fun SearchBar(
                 SearchField(query, { query = it }, stringResource(R.string.editor_search),
                     Modifier.weight(1f).focusRequester(focus), ::next)
             }
-            val result = matches
-            if (query.isNotEmpty() && (result != null || failed)) {
-                val label = when {
-                    failed -> stringResource(R.string.editor_failed)
-                    result == null || result.count == 0 -> stringResource(R.string.editor_no_matches)
-                    else -> stringResource(R.string.editor_count, result.index + 1, result.count)
-                }
-                Text(label, Modifier.widthIn(max = 76.dp).padding(start = 6.dp)
-                    .semantics { liveRegion = LiveRegionMode.Polite },
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
-                    color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (!swapField) {
-                EditorButton(Glyph.Up, R.string.editor_previous, enabled) { action("find", "direction" to "previous") }
-                EditorButton(Glyph.Down, R.string.editor_next, enabled, onClick = ::next)
-            }
+            if (!split) navigation()
             if (editable && replacing && compact) {
                 if (inlineReplace) SearchField(replacement, { replacement = it },
                     stringResource(R.string.editor_replace_with), Modifier.weight(1f)) { replace(false) }
@@ -167,6 +179,7 @@ internal fun SearchBar(
                 }
             }
         }
+        if (split) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, content = navigation)
         if (editable && replacing && !compact) {
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 SearchField(replacement, { replacement = it }, stringResource(R.string.editor_replace_with),

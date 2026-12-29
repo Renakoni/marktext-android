@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -24,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -139,40 +141,40 @@ internal fun EditorPanel(
                             color = if (warning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                         HorizontalDivider()
                         if (controller.supports("mode")) {
-                            if (mode != EditorMode.Edit) Action(R.string.editor_edit, editable) {
+                            if (mode != EditorMode.Edit) Action(Glyph.Edit, R.string.editor_edit, editable) {
                                 leave { changeMode(EditorMode.Edit) }
                             }
-                            if (mode != EditorMode.Read) Action(R.string.editor_read, editable) {
+                            if (mode != EditorMode.Read) Action(Glyph.Read, R.string.editor_read, editable) {
                                 leave { changeMode(EditorMode.Read) }
                             }
-                            if (mode != EditorMode.Source) Action(R.string.editor_source, editable) {
+                            if (mode != EditorMode.Source) Action(Glyph.Source, R.string.editor_source, editable) {
                                 leave { changeMode(EditorMode.Source) }
                             }
                         }
-                        if (controller.supports("search")) Action(R.string.editor_search, editable) { leave(search) }
+                        if (controller.supports("search")) Action(Glyph.Search, R.string.editor_search, editable) { leave(search) }
                         if (mode != EditorMode.Source && controller.supports("outline")) {
-                            Action(R.string.editor_outline, editable) { show(Panel.Outline) }
+                            Action(Glyph.Outline, R.string.editor_outline, editable) { show(Panel.Outline) }
                         }
                         HorizontalDivider()
-                        Action(R.string.editor_save, handoff) { leave(onSave) }
-                        if (onSaveAs != null) Action(R.string.editor_save_as, handoff) { leave(onSaveAs) }
-                        if (onShare != null) Action(R.string.editor_share, handoff) { leave(onShare) }
-                        if (onExportPdf != null) Action(R.string.editor_pdf, editable) { leave(onExportPdf) }
+                        Action(Glyph.Save, R.string.editor_save, handoff) { leave(onSave) }
+                        if (onSaveAs != null) Action(Glyph.SaveAs, R.string.editor_save_as, handoff) { leave(onSaveAs) }
+                        if (onShare != null) Action(Glyph.Share, R.string.editor_share, handoff) { leave(onShare) }
+                        if (onExportPdf != null) Action(Glyph.Print, R.string.editor_pdf, editable) { leave(onExportPdf) }
                         if (onChooseImageFolder != null && controller.supports("reloadImages")) {
-                            Action(R.string.editor_choose_image_folder, editable) { leave(onChooseImageFolder) }
+                            Action(Glyph.Folder, R.string.editor_choose_image_folder, editable) { leave(onChooseImageFolder) }
                         }
-                        if (onSettings != null) Action(R.string.editor_settings) { leave(onSettings) }
+                        if (onSettings != null) Action(Glyph.Settings, R.string.editor_settings) { leave(onSettings) }
                     }
                     is Panel.Insert -> InsertForm(panel, controller, run) { show(null) }
                     is Panel.Link -> {
                         if (panel.failed) Text(stringResource(R.string.editor_link_failed),
                             color = MaterialTheme.colorScheme.error)
                         SelectionContainer { Text(panel.href, Modifier.padding(vertical = 12.dp)) }
-                        Action(R.string.editor_open_link) {
+                        Action(Glyph.External, R.string.editor_open_link) {
                             if (openExternalLink(context, panel.href)) show(null)
                             else show(panel.copy(failed = true))
                         }
-                        Action(R.string.editor_copy_link) { leave { copy(panel.href) } }
+                        Action(Glyph.Copy, R.string.editor_copy_link) { leave { copy(panel.href) } }
                     }
                     Panel.Outline -> Unit
                 }
@@ -182,11 +184,14 @@ internal fun EditorPanel(
 }
 
 @Composable
-private fun Action(label: Int, enabled: Boolean = true, onClick: () -> Unit) {
+private fun Action(icon: Glyph, label: Int, enabled: Boolean = true, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val tint = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = 0.38f)
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled, role = Role.Button, onClick = onClick)
-        .padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(label), color = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = 0.38f))
+        .padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Icon(icon.vector, null, Modifier.size(22.dp), tint = if (enabled) colors.onSurfaceVariant else tint)
+        Text(stringResource(label), color = tint)
     }
 }
 
