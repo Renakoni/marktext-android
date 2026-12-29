@@ -27,8 +27,8 @@ internal enum class EditorMode(val wire: String) { Edit("edit"), Read("read"), S
 
 internal data class EditingState(
     val mode: EditorMode = EditorMode.Edit,
-    val canUndo: Boolean = true,
-    val canRedo: Boolean = true,
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
     val inTable: Boolean = false,
     val selection: String = "none",
     val formats: Set<String> = emptySet(),
@@ -181,17 +181,18 @@ class EditorController(
         val text = message.opt("markdown") as? String ?: throw EditorFailure("INVALID_SNAPSHOT")
         if (composing || message.opt("pendingComposition") != false) throw EditorFailure("COMPOSITION_PENDING")
         if (base + local < revision) throw EditorFailure("STALE_REVISION")
-        // Preserve the original spelling and line endings on an untouched mount.
-        return if (local == 0L) copy else EditorCopy(sessionId, base + local, text)
+        val result = EditorCopy(sessionId, base + local, text)
+        if (result.revision == copy.revision && result.markdown != copy.markdown) {
+            throw EditorFailure("INVALID_SNAPSHOT")
+        }
+        return result
     }
 
     suspend fun export(revision: Long, print: Boolean = false): EditorExport {
         if (revision != this.revision || captured != revision) throw EditorFailure("STALE_REVISION")
         val message = command("export", "revision" to revision - base, "print" to print)
         val result = readCopy(message)
-        if (result != copy || result.revision != revision || message.opt("markdown") != copy.markdown) {
-            throw EditorFailure("STALE_REVISION")
-        }
+        if (result != copy || result.revision != revision) throw EditorFailure("STALE_REVISION")
         val images = message.optJSONArray("images") ?: throw EditorFailure("INVALID_EXPORT")
         var previousEnd = 0
         val ranges = List(images.length()) { i ->
