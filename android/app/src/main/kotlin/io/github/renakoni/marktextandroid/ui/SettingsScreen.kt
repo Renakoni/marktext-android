@@ -66,7 +66,7 @@ import kotlin.math.roundToInt
 
 private enum class Page(val title: Int) {
     SETTINGS(R.string.ui_settings), THEME(R.string.ui_theme), LANGUAGE(R.string.ui_language),
-    SORT(R.string.ui_sort), ABOUT(R.string.ui_about),
+    SORT(R.string.ui_sort), ABOUT(R.string.ui_about), ICONS(R.string.ui_icon_licenses),
 }
 
 @Composable
@@ -79,11 +79,18 @@ fun SettingsScreen(
     PaperDialogBars()
     var page by rememberSaveable { mutableStateOf(Page.SETTINGS) }
     val index = rememberLazyListState()
-    val back = { if (page == Page.SETTINGS) onBack() else page = Page.SETTINGS }
+    val back = {
+        when (page) {
+            Page.SETTINGS -> onBack()
+            Page.ICONS -> page = Page.ABOUT
+            else -> page = Page.SETTINGS
+        }
+    }
     BackHandler(onBack = back)
     Surface(modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
-            val split = maxWidth >= 720.dp && maxWidth / LocalDensity.current.fontScale >= 580.dp
+            val split = maxWidth >= 720.dp && maxWidth / LocalDensity.current.fontScale >= 580.dp &&
+                (page == Page.SETTINGS || page == Page.THEME)
             Row(Modifier.widthIn(max = if (split) 1080.dp else 680.dp).fillMaxSize()) {
                 if (split) {
                     Column(Modifier.weight(.44f).fillMaxHeight().verticalScroll(rememberScrollState())) {
@@ -163,7 +170,8 @@ fun SettingsScreen(
                                     }
                                 }
                             }
-                            Page.ABOUT -> About()
+                            Page.ABOUT -> About { page = Page.ICONS }
+                            Page.ICONS -> IconLicenses()
                         }
                     }
                 }
@@ -183,10 +191,12 @@ private fun CopyImages(checked: Boolean, onChange: (Boolean) -> Unit) {
         Glyph(R.drawable.ui_image, MaterialTheme.colorScheme.primary)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(stringResource(R.string.ui_copy_images), style = MaterialTheme.typography.titleMedium)
-            Text(
-                stringResource(if (checked) R.string.ui_copy_images_on else R.string.ui_copy_images_off),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (!checked) {
+                Text(
+                    stringResource(R.string.ui_copy_images_off), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         Switch(checked, onCheckedChange = null)
     }
@@ -341,21 +351,35 @@ internal fun DocumentSort.label() = when (this) {
 }
 
 @Composable
-private fun About() {
+private fun About(onLicenses: () -> Unit) {
     val context = LocalContext.current
     val version = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
-    val license = remember(context) {
-        context.resources.openRawResource(R.raw.ui_lucide_license).bufferedReader().use { it.readText() }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Mark()
+            Text("MarkText for Android", textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge)
+            Text(version.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        HorizontalDivider(Modifier.padding(horizontal = 20.dp))
+        NavigationRow(
+            stringResource(R.string.ui_icon_licenses), "Lucide · Feather", R.drawable.ui_file_text, true,
+            onClick = onLicenses,
+        )
     }
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Mark()
-        Text("MarkText for Android", style = MaterialTheme.typography.titleLarge)
-        Text(version.orEmpty(), style = MaterialTheme.typography.bodyMedium)
-        HorizontalDivider()
-        Text("Lucide · Feather", style = MaterialTheme.typography.titleMedium)
-        Text(license, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun IconLicenses() {
+    val resources = LocalResources.current
+    val license = remember(resources) {
+        resources.openRawResource(R.raw.ui_lucide_license).bufferedReader().use { it.readText() }
     }
+    Text(
+        license, Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        style = MaterialTheme.typography.bodyMedium,
+    )
 }

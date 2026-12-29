@@ -7,6 +7,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.edit
 import io.github.renakoni.marktextandroid.ui.theme.Paper
 
 enum class DocumentSort { RECENT, MODIFIED, NAME }
@@ -52,14 +53,14 @@ fun rememberUiSettings(): MutableState<UiSettings> {
     }
     val current = settings.value
     LaunchedEffect(current) {
-        prefs.edit()
-            .putString("paper", current.paper?.name)
-            .putInt("size", current.fontSize)
-            .putFloat("lineHeight", current.lineHeight)
-            .putString("sort", current.sort.name)
-            .putString("language", current.language?.tag)
-            .putBoolean("copyImages", current.copyImages)
-            .apply()
+        prefs.edit {
+            putString("paper", current.paper?.name)
+            putInt("size", current.fontSize)
+            putFloat("lineHeight", current.lineHeight)
+            putString("sort", current.sort.name)
+            putString("language", current.language?.tag)
+            putBoolean("copyImages", current.copyImages)
+        }
     }
     return settings
 }

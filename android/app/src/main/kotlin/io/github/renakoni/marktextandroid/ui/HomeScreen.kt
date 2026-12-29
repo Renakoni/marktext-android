@@ -107,7 +107,7 @@ fun HomeScreen(
                 when {
                     selected.isNotEmpty() -> SelectionHeader(selected, actions, enabled, clear) { remove = selected }
                     search != null -> DocumentSearch(search.orEmpty(), { search = it }, { search = null })
-                    else -> BrandHeader(compactHeader, { search = "" }, onSettings)
+                    else -> BrandHeader(compactHeader, if (documents.isEmpty()) null else {{ search = "" }}, onSettings)
                 }
 
                 Row(Modifier.weight(1f)) {
@@ -154,7 +154,7 @@ fun HomeScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 } else {
-                                    EmptyLibrary(Modifier.fillParentMaxWidth(), short || scale > 1.6f)
+                                    EmptyLibrary(Modifier.fillParentMaxWidth(), short)
                                 }
                             }
                         }
@@ -182,7 +182,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun BrandHeader(compact: Boolean, onSearch: () -> Unit, onSettings: () -> Unit) {
+private fun BrandHeader(compact: Boolean, onSearch: (() -> Unit)?, onSettings: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(start = 20.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -196,7 +196,7 @@ private fun BrandHeader(compact: Boolean, onSearch: () -> Unit, onSettings: () -
             )
         }
         Spacer(Modifier.weight(1f))
-        ActionIcon(R.drawable.ui_search, stringResource(R.string.ui_search), onSearch)
+        if (onSearch != null) ActionIcon(R.drawable.ui_search, stringResource(R.string.ui_search), onSearch)
         ActionIcon(R.drawable.ui_settings, stringResource(R.string.ui_settings), onSettings)
     }
 }
@@ -271,11 +271,6 @@ private fun EmptyLibrary(modifier: Modifier, short: Boolean) {
         Text(
             stringResource(R.string.ui_empty_title), Modifier.padding(top = 16.dp, bottom = 8.dp),
             textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge,
-        )
-        Text(
-            stringResource(R.string.ui_empty_body), Modifier.widthIn(max = 310.dp),
-            textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
