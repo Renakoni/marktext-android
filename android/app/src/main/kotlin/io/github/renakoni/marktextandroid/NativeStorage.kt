@@ -156,7 +156,12 @@ class NativeStorage(context: Context) {
         storageOperation("IMAGE_IMPORT_FAILED") { attachments.pick(data, link) }
     }
 
-    fun images(markdown: String): DocumentImages = DocumentImages(markdown, attachments::open)
+    suspend fun bindImageFolder(target: FileTarget, data: Intent): Unit = withContext(Dispatchers.IO) {
+        storageOperation("IMAGE_FOLDER_UNAVAILABLE") { attachments.folders.bind(target, data) }
+    }
+
+    fun images(markdown: String, target: FileTarget? = null): DocumentImages =
+        DocumentImages(markdown, resolver::openInputStream) { src -> attachments.resolve(src, target) }
 
     /** Called from a worker thread by ZIP, print and original-image delivery. */
     fun linkedImages(): Map<String, Uri> = access.linkedImages()

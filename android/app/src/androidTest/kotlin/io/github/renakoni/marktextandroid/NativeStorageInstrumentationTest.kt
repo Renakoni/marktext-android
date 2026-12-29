@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.renakoni.marktextandroid.storage.StorageException
@@ -72,6 +73,7 @@ class NativeStorageInstrumentationTest {
         assertEquals(saved.version, reopened.target.version)
         assertArrayEquals(("\uFEFF" + text.replace("早晨", "夜")).toByteArray(), bytes(uri))
         val images = storage.images(reopened.markdown)
+        assertEquals("file", images.uri(image.src)!!.scheme)
         images.open(image.src)!!.use {
             assertEquals("image/png", it.mimeType)
             assertArrayEquals(bytes, it.stream.readBytes())
@@ -133,11 +135,48 @@ class NativeStorageInstrumentationTest {
         val picked = storage.pickImage(result(uri, read or persist), link = true)
         assertTrue(picked.src.startsWith("marktext-image://android/"))
         val images = NativeStorage(app).images("![](" + picked.src + ")")
+        assertEquals(uri, images.uri(picked.src))
         images.open(picked.src)!!.use { assertArrayEquals(bytes, it.stream.readBytes()) }
         assertEquals(uri, storage.linkedImages()[uri.toString()])
         resolver.releasePersistableUriPermission(uri, read)
         assertNull(images.open(picked.src))
         assertTrue(storage.linkedImages().isEmpty())
+    }
+
+    @Test
+    fun relativeOriginalRequiresTheSelectedDocumentParentAndALiveReadGrant() = runBlocking {
+        val source = "assets/%E8%8A%B1%20+%201.png"
+        val text = "![花]($source)\n![bad](assets/ambiguous.png)\n![bad](../outside.png)"
+        val bytes = png()
+        seed(TestDocumentProvider.TREE_IMAGE, bytes)
+        seed(TestDocumentProvider.TREE_DOCUMENT, text.toByteArray())
+        val authority = TestDocumentProvider.AUTHORITY
+        val doc = DocumentsContract.buildDocumentUri(authority, TestDocumentProvider.TREE_DOCUMENT)
+        val opened = storage.openPicked(result(doc))
+        val picker = StorageIntents.imageFolder(opened.target)
+        assertEquals(Intent.ACTION_OPEN_DOCUMENT_TREE, picker.action)
+        assertEquals(0, picker.flags and write)
+        val tree = DocumentsContract.buildTreeDocumentUri(authority, TestDocumentProvider.TREE_ROOT)
+        val images = storage.images(opened.markdown, opened.target)
+        assertNull(images.uri(source))
+        resolver.call(doc, "grantImageFolder", null, null)
+        val grant = result(tree, read or persist or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
+        val other = opened.target.copy(uri = DocumentsContract.buildDocumentUri(authority, "other.md").toString())
+        fails(StorageFailure.UNSUPPORTED) { storage.bindImageFolder(other, grant) }
+        storage.bindImageFolder(opened.target, grant)
+        try {
+            val expected = DocumentsContract.buildDocumentUriUsingTree(tree, TestDocumentProvider.TREE_IMAGE)
+            assertEquals(expected, images.uri(source))
+            assertNull(images.uri("assets/ambiguous.png"))
+            assertNull(images.uri("../outside.png"))
+            assertNull(storage.images(text, other).uri(source))
+            val reopened = NativeStorage(app).images(text, opened.target)
+            reopened.open(source)!!.use { assertArrayEquals(bytes, it.stream.readBytes()) }
+            assertEquals(text, storage.read(doc.toString()).markdown)
+        } finally {
+            resolver.releasePersistableUriPermission(tree, read)
+        }
+        assertNull(images.uri(source))
     }
 
     @Test

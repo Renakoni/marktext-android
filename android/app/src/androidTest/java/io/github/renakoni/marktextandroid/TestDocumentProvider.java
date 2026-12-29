@@ -28,6 +28,9 @@ public final class TestDocumentProvider extends ContentProvider {
 
     static final String AUTHORITY = "io.github.renakoni.marktextandroid.test.documents";
     static final String PICKED_READ_ONLY = "picked-readonly.md";
+    static final String TREE_ROOT = "root-42";
+    static final String TREE_DOCUMENT = "opaque-doc.md";
+    static final String TREE_IMAGE = "opaque-image.png";
 
     /** A content URI whose last path segment is the backing file name. */
     static Uri uriFor(String fileName) {
@@ -59,6 +62,24 @@ public final class TestDocumentProvider extends ContentProvider {
     @Override
     public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
         String name = uri.getLastPathSegment();
+        if (DocumentsContract.isTreeUri(uri) && "children".equals(name)) {
+            MatrixCursor children = new MatrixCursor(new String[] {
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID, OpenableColumns.DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE
+            });
+            switch (DocumentsContract.getDocumentId(uri)) {
+                case TREE_ROOT:
+                    children.addRow(new Object[] { TREE_DOCUMENT, "Note.md", "text/markdown" });
+                    children.addRow(new Object[] { "folder-17", "assets", DocumentsContract.Document.MIME_TYPE_DIR });
+                    break;
+                case "folder-17":
+                    children.addRow(new Object[] { TREE_IMAGE, "花 + 1.png", "image/png" });
+                    children.addRow(new Object[] { "a", "ambiguous.png", "image/png" });
+                    children.addRow(new Object[] { "b", "ambiguous.png", "image/png" });
+                    break;
+            }
+            return children;
+        }
         if ("readonly.md".equals(name) || PICKED_READ_ONLY.equals(name)) {
             MatrixCursor cursor = new MatrixCursor(new String[] {
                 OpenableColumns.DISPLAY_NAME, DocumentsContract.Document.COLUMN_FLAGS
@@ -75,13 +96,19 @@ public final class TestDocumentProvider extends ContentProvider {
     @Override
     public Bundle call(String method, String arg, Bundle extras) {
         boolean document = "grantDocument".equals(method);
-        if (!document && !"grantLinkedImage".equals(method)) {
+        boolean tree = "grantImageFolder".equals(method);
+        if (!document && !tree && !"grantLinkedImage".equals(method)) {
             return super.call(method, arg, extras);
         }
         String caller = getCallingPackage();
         long identity = Binder.clearCallingIdentity();
         try {
             int flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION;
+            if (tree) {
+                Uri folder = DocumentsContract.buildTreeDocumentUri(AUTHORITY, TREE_ROOT);
+                getContext().grantUriPermission(caller, folder, flags | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+                return Bundle.EMPTY;
+            }
             if (document) flags |= Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
             getContext().grantUriPermission(caller, uriFor(document ? PICKED_READ_ONLY : "linked.png"), flags);
             return Bundle.EMPTY;

@@ -2,6 +2,9 @@ package io.github.renakoni.marktextandroid.storage
 
 import android.app.Activity
 import android.content.Intent
+import android.os.Build
+import android.provider.DocumentsContract
+import io.github.renakoni.marktextandroid.contentUri
 import io.github.renakoni.marktextandroid.markdownName
 
 data class IncomingDocument(val displayName: String, val markdown: String, val target: FileTarget?)
@@ -32,6 +35,15 @@ object StorageIntents {
             "image/jpeg", "image/png", "image/gif", "image/webp", "image/svg+xml",
         ))
         .addFlags(READ)
+
+    fun imageFolder(target: FileTarget): Intent {
+        val doc = contentUri(target.uri)
+        return Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+            .addFlags(READ or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
+            .apply {
+                if (Build.VERSION.SDK_INT >= 26) putExtra(DocumentsContract.EXTRA_INITIAL_URI, doc)
+            }
+    }
 
     fun result(resultCode: Int, data: Intent?): Intent? {
         if (resultCode != Activity.RESULT_OK) return null

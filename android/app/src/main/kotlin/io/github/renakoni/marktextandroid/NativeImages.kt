@@ -4,7 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Xml
-import io.github.renakoni.marktextandroid.storage.OriginalImage
+import io.github.renakoni.marktextandroid.storage.FileTarget
+import io.github.renakoni.marktextandroid.storage.ImageSource
 import io.github.renakoni.marktextandroid.storage.PickedImage
 import io.github.renakoni.marktextandroid.storage.StorageException
 import org.xmlpull.v1.XmlPullParser
@@ -15,6 +16,7 @@ import java.util.UUID
 internal class NativeImages(private val app: Context, private val access: SafAccess) {
     private val resolver = app.contentResolver
     private val directory = File(app.filesDir, ImageFiles.IMPORTED_IMAGE_DIRECTORY)
+    val folders = ImageFolders(app, access)
 
     fun pick(data: Intent, link: Boolean): PickedImage {
         val uri = contentUri(data.dataString)
@@ -52,24 +54,11 @@ internal class NativeImages(private val app: Context, private val access: SafAcc
         throw StorageException("UNSUPPORTED_IMAGE")
     }
 
-    fun open(src: String): OriginalImage? {
-        try {
-            val uri = SharePreparation.originalImageUri(app, src, access::linkedImages) ?: return null
-            val type = when {
-                uri.scheme == "file" -> when (uri.lastPathSegment?.substringAfterLast('.')?.lowercase()) {
-                    "jpg", "jpeg" -> "image/jpeg"
-                    "png" -> "image/png"
-                    "gif" -> "image/gif"
-                    "webp" -> "image/webp"
-                    "svg" -> "image/svg+xml"
-                    else -> return null
-                }
-                else -> inspect(uri, access.mime(uri), access.name(uri))
-            }
-            return resolver.openInputStream(uri)?.let { OriginalImage(type, it) }
-        } catch (_: Exception) {
-            // A removed file or a revoked grant leaves the Markdown reference editable.
-            return null
-        }
+    fun resolve(src: String, target: FileTarget?): ImageSource? {
+        val uri = SharePreparation.originalImageUri(app, src, access::linkedImages)
+            ?: target?.let { folders.resolve(it, src) }
+            ?: return null
+        val name = if (uri.scheme == "file") uri.lastPathSegment.orEmpty() else access.name(uri)
+        return ImageSource(uri, inspect(uri, access.mime(uri), name))
     }
 }
