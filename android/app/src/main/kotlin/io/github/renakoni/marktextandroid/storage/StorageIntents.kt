@@ -7,7 +7,7 @@ import android.provider.DocumentsContract
 import io.github.renakoni.marktextandroid.contentUri
 import io.github.renakoni.marktextandroid.markdownName
 
-data class IncomingDocument(val displayName: String, val markdown: String, val target: FileTarget?)
+data class IncomingDocument(val displayName: String?, val markdown: String, val target: FileTarget?)
 
 /** Keep the document snapshot in the owning session. Only a suggested name goes to DocumentsUI. */
 object StorageIntents {

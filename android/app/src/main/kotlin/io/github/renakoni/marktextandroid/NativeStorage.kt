@@ -131,7 +131,7 @@ class NativeStorage(context: Context) {
         when (parsed.kind) {
             IncomingIntentParser.Kind.IGNORED -> null
             IncomingIntentParser.Kind.SHARE_TEXT -> IncomingDocument(
-                markdownName(parsed.rawTitle), normalizeNewlines(parsed.text), null,
+                parsed.rawTitle?.let(::markdownName), normalizeNewlines(parsed.text), null,
             )
             IncomingIntentParser.Kind.DOCUMENT -> {
                 val opened = open(contentUri(parsed.uri.toString()), intent, external = true)

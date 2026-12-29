@@ -147,18 +147,10 @@ final class IncomingIntentParser {
         return Result.shareText(markdown, getSharedTextRawTitle(intent));
     }
 
-    /** EXTRA_TITLE, then EXTRA_SUBJECT, then a fixed fallback — un-normalized. */
+    /** Leave unnamed shares to the same title policy as other drafts. */
     private static String getSharedTextRawTitle(Intent intent) {
-        CharSequence titleValue = getOptionalCharSequenceExtra(intent, Intent.EXTRA_TITLE);
-        String title = titleValue == null ? "" : titleValue.toString();
-        CharSequence subjectValue = getOptionalCharSequenceExtra(intent, Intent.EXTRA_SUBJECT);
-        if (title.trim().length() == 0 && subjectValue != null) {
-            title = subjectValue.toString();
-        }
-        if (title == null || title.trim().length() == 0) {
-            title = "Shared Markdown";
-        }
-        return title;
+        String title = optionalTitle(intent, Intent.EXTRA_TITLE);
+        return title != null ? title : optionalTitle(intent, Intent.EXTRA_SUBJECT);
     }
 
     // ------------------------------------------------------- classification
@@ -218,9 +210,12 @@ final class IncomingIntentParser {
         }
     }
 
-    private static CharSequence getOptionalCharSequenceExtra(Intent intent, String key) {
+    private static String optionalTitle(Intent intent, String key) {
         try {
-            return intent.getCharSequenceExtra(key);
+            CharSequence value = intent.getCharSequenceExtra(key);
+            if (value == null) return null;
+            String title = value.toString().trim();
+            return title.isEmpty() ? null : title;
         } catch (RuntimeException ex) {
             Log.w(TAG, "Ignored malformed Android share text metadata");
             return null;
