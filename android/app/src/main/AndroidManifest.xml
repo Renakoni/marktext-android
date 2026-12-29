@@ -13,7 +13,7 @@
         android:theme="@style/AppTheme">
 
         <activity
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|fontScale|uiMode"
             android:name=".MainActivity"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/AppLaunchTheme"

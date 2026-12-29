@@ -20,6 +20,7 @@ import io.github.renakoni.marktextandroid.document.IncomingChoice
 import io.github.renakoni.marktextandroid.document.IncomingPrompt
 import io.github.renakoni.marktextandroid.document.OpenResult
 import io.github.renakoni.marktextandroid.document.SaveResult
+import io.github.renakoni.marktextandroid.document.SaveStatus
 import io.github.renakoni.marktextandroid.document.SessionEditor
 import io.github.renakoni.marktextandroid.document.SessionState
 import io.github.renakoni.marktextandroid.editor.EditorController
@@ -187,7 +188,10 @@ internal class WorkspaceModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun saveInBackground() {
-        if (session.state.value != null && files == null) viewModelScope.launch { session.save() }
+        val state = session.state.value ?: return
+        // A clean editor may be detaching for a configuration change. A passive pause
+        // must not turn its cancelled snapshot request into a failed write.
+        if (files == null && state.status != SaveStatus.CLEAN) viewModelScope.launch { session.save() }
     }
 
     fun save() {
