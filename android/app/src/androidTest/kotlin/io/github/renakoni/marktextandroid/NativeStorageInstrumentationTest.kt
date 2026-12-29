@@ -36,14 +36,14 @@ class NativeStorageInstrumentationTest {
     private val storage = NativeStorage(app)
     private val seeded = mutableSetOf<Uri>()
     private val imports = mutableListOf<File>()
-    private val ledger = app.getSharedPreferences("document_grants", Context.MODE_PRIVATE)
+    private val grants = app.getSharedPreferences("document_grants", Context.MODE_PRIVATE)
     private val read = Intent.FLAG_GRANT_READ_URI_PERMISSION
     private val write = Intent.FLAG_GRANT_WRITE_URI_PERMISSION
     private val persist = Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
 
     @After
     fun tearDown() {
-        ledger.edit().clear().commit()
+        grants.edit().clear().commit()
         resolver.persistedUriPermissions.filter { it.uri in seeded }.forEach {
             val flags = (if (it.isReadPermission) read else 0) or (if (it.isWritePermission) write else 0)
             resolver.releasePersistableUriPermission(it.uri, flags)
@@ -112,17 +112,14 @@ class NativeStorageInstrumentationTest {
     }
 
     @Test
-    fun damagedLedgerAndTemporaryImageAccessCannotAuthorizeLinks() = runBlocking {
+    fun temporaryImageAndDocumentOnlyGrantsCannotAuthorizeLinks() = runBlocking {
         val temporary = seed("n6-temporary.png", png())
         fails(StorageFailure.PERMISSION_LOST) { storage.pickImage(result(temporary, read), link = true) }
         val picked = seed(TestDocumentProvider.PICKED_READ_ONLY, "old".toByteArray())
         resolver.call(picked, "grantDocument", null, null)
-        val damaged = "document|1|$picked\nbad"
-        ledger.edit().putString("ledger", damaged).commit()
         val opened = storage.openPicked(result(picked, read or write or persist))
         assertTrue(opened.target.persisted)
         assertFalse(opened.target.canWrite)
-        assertEquals(damaged, ledger.getString("ledger", ""))
         assertEquals("old", NativeStorage(app).read(picked.toString()).markdown)
         assertTrue(storage.linkedImages().isEmpty())
     }
@@ -134,6 +131,7 @@ class NativeStorageInstrumentationTest {
         resolver.call(uri, "grantLinkedImage", null, null)
         val picked = storage.pickImage(result(uri, read or persist), link = true)
         assertTrue(picked.src.startsWith("marktext-image://android/"))
+        assertEquals(setOf(uri.toString()), grants.getStringSet("image_uris", null))
         val images = NativeStorage(app).images("![](" + picked.src + ")")
         assertEquals(uri, images.uri(picked.src))
         images.open(picked.src)!!.use { assertArrayEquals(bytes, it.stream.readBytes()) }
@@ -197,19 +195,19 @@ class NativeStorageInstrumentationTest {
     }
 
     @Test
-    fun corruptLedgerTypeLeavesDocumentsReadableWithoutTakingNewImageGrants() = runBlocking {
+    fun damagedImageSelectionLeavesDocumentsReadableWithoutTakingNewGrants() = runBlocking {
         val picked = seed(TestDocumentProvider.PICKED_READ_ONLY, "kept".toByteArray())
         resolver.call(picked, "grantDocument", null, null)
         val image = seed("linked.png", png())
         resolver.call(image, "grantLinkedImage", null, null)
-        ledger.edit().putInt("ledger", 1).commit()
+        grants.edit().putInt("image_uris", 1).commit()
         val file = storage.openPicked(result(picked, read or persist))
         assertTrue(file.target.persisted)
         assertEquals("kept", file.markdown)
         assertTrue(storage.linkedImages().isEmpty())
         fails(StorageFailure.IO) { storage.pickImage(result(image, read or persist), link = true) }
         assertFalse(resolver.persistedUriPermissions.any { it.uri == image })
-        assertEquals(1, ledger.getInt("ledger", -1))
+        assertEquals(1, grants.getInt("image_uris", -1))
     }
 
     @Test

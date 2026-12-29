@@ -115,15 +115,12 @@ final class SharePreparation {
         readableLinks = links;
     }
 
-    static Map<String, Uri> readableImageLinks(
-        ContentResolver resolver, Map<String, DocumentGrantPolicy.Entry> ledger
-    ) {
-        if (ledger.isEmpty()) return Collections.emptyMap();
+    static Map<String, Uri> readableImageLinks(ContentResolver resolver, Set<String> selectedImages) {
+        if (selectedImages.isEmpty()) return Collections.emptyMap();
         Map<String, Uri> readableLinks = new LinkedHashMap<>();
         for (UriPermission permission : resolver.getPersistedUriPermissions()) {
             Uri uri = permission.getUri();
-            DocumentGrantPolicy.Entry entry = ledger.get(uri.toString());
-            if (entry != null && entry.kind == DocumentGrantPolicy.Kind.IMAGE &&
+            if (selectedImages.contains(uri.toString()) &&
                 permission.isReadPermission() && ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())) {
                 readableLinks.put(uri.toString(), uri);
             }

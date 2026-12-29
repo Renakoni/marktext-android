@@ -10,6 +10,8 @@ import android.os.Process
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.provider.OpenableColumns
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import io.github.renakoni.marktextandroid.storage.StorageException
 import java.io.FileNotFoundException
 
@@ -17,7 +19,7 @@ internal fun contentUri(value: String?): Uri {
     if (value.isNullOrBlank() || value != value.trim() || value.any { it.isISOControl() }) {
         throw StorageException("INVALID_SOURCE_URI")
     }
-    val uri = Uri.parse(value)
+    val uri = value.toUri()
     if (uri.scheme != "content" || uri.authority.isNullOrBlank()) throw StorageException("INVALID_SOURCE_URI")
     return uri
 }
@@ -96,36 +98,26 @@ internal class SafAccess(private val context: Context) {
                 return
             }
         }
-        synchronized(DocumentGrantPolicy::class.java) {
-            val ledger = completeLedger() ?: return
-            record(ledger, uri, DocumentGrantPolicy.Kind.DOCUMENT)
-        }
     }
 
-    fun persistImage(uri: Uri) = synchronized(DocumentGrantPolicy::class.java) {
-        val ledger = completeLedger() ?: throw StorageException("INVALID_GRANT_LEDGER")
+    fun persistImage(uri: Uri) = synchronized(SafAccess::class.java) {
+        val images = selectedImages() ?: throw StorageException("IMAGE_GRANTS_UNAVAILABLE")
         try {
             resolver.takePersistableUriPermission(uri, FLAG_GRANT_READ_URI_PERMISSION)
         } catch (_: SecurityException) {
             throw StorageException("IMAGE_PERMISSION_LOST")
         }
         if (persisted(uri)?.isReadPermission != true) throw StorageException("IMAGE_PERMISSION_LOST")
-        record(ledger, uri, DocumentGrantPolicy.Kind.IMAGE)
+        prefs.edit { putStringSet("image_uris", images + uri.toString()) }
     }
 
-    private fun serializedLedger(): String? = try {
-        prefs.getString("ledger", "")
+    // A document read grant alone never authorizes the URI as an image attachment.
+    private fun selectedImages(): Set<String>? = try {
+        prefs.getStringSet("image_uris", emptySet())
     } catch (_: ClassCastException) {
         null
     }
 
-    private fun completeLedger() = serializedLedger()?.let { DocumentGrantPolicy.parseCompleteLedger(it) }
-
     fun linkedImages(): Map<String, Uri> =
-        SharePreparation.readableImageLinks(resolver, DocumentGrantPolicy.parseLedger(serializedLedger()))
-
-    private fun record(ledger: MutableMap<String, DocumentGrantPolicy.Entry>, uri: Uri, kind: DocumentGrantPolicy.Kind) {
-        DocumentGrantPolicy.recordTaken(ledger, uri.toString(), kind, System.currentTimeMillis())
-        prefs.edit().putString("ledger", DocumentGrantPolicy.serializeLedger(ledger)).apply()
-    }
+        SharePreparation.readableImageLinks(resolver, selectedImages().orEmpty())
 }

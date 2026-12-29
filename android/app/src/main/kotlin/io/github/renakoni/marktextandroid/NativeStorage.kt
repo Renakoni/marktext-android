@@ -26,21 +26,7 @@ class NativeStorage(context: Context) {
     private val resolver = app.contentResolver
     private val access = SafAccess(app)
     private val attachments = NativeImages(app, access)
-    private val settings = app.getSharedPreferences("markdown_settings", Context.MODE_PRIVATE)
-    val cloud by lazy { NativeCloud(app, ::decode) }
-
-    fun configureEncoding(defaultEncoding: String, autoDetect: Boolean) {
-        settings.edit()
-            .putString("defaultEncoding", MarkdownCodec.normalizeEncoding(defaultEncoding))
-            .putBoolean("autoDetectEncoding", autoDetect)
-            .apply()
-    }
-
-    private fun decode(bytes: ByteArray, target: FileTarget): OpenedFile = decodeDocument(
-        bytes, target,
-        settings.getString("defaultEncoding", "utf8") ?: "utf8",
-        settings.getBoolean("autoDetectEncoding", true),
-    )
+    val cloud by lazy { NativeCloud(app) }
 
     private suspend fun <T> local(failure: String, action: () -> T): T = withContext(Dispatchers.IO) {
         safLock.withLock { storageOperation(failure, action) }
@@ -57,14 +43,11 @@ class NativeStorage(context: Context) {
     private fun open(uri: Uri, data: Intent? = null, external: Boolean = false): OpenedFile {
         val name = access.name(uri)
         val mime = access.mime(uri, data?.type)
-        val supported = when {
-            !external -> IncomingIntentParser.isMarkdownCandidate(name, mime)
-            data?.action == Intent.ACTION_SEND -> IncomingIntentParser.isSharedStreamMarkdownCandidate(uri, name, mime)
-            else -> IncomingIntentParser.isOpenWithMarkdownCandidate(uri, name, mime)
-        }
+        val supported = if (external) IncomingIntentParser.isExternalMarkdown(uri, name, mime)
+            else IncomingIntentParser.isMarkdownCandidate(name, mime)
         if (!supported) throw StorageException("UNSUPPORTED_DOCUMENT")
         val bytes = ContentResolverDocumentIo(resolver, uri).readBytes()
-        val opened = decode(bytes, FileTarget(uri.toString(), name, "utf8", false, null, false, false))
+        val opened = decodeDocument(bytes, FileTarget(uri.toString(), name, "utf8", false, null, false, false))
         // Only acquire durable access after accepting and decoding the file.
         if (data != null) access.persistDocument(uri, data.flags)
         val trustedWrite = !external && data != null && data.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION != 0
@@ -154,7 +137,7 @@ class NativeStorage(context: Context) {
                 val opened = open(contentUri(parsed.uri.toString()), intent, external = true)
                 IncomingDocument(opened.target.displayName, opened.markdown, opened.target.takeIf { it.persisted })
             }
-            else -> throw StorageException(parsed.code)
+            IncomingIntentParser.Kind.REJECTED -> throw StorageException(parsed.code)
         }
     }
 
