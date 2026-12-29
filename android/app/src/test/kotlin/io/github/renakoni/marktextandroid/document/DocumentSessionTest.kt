@@ -339,6 +339,14 @@ class DocumentSessionTest {
         assertEquals("", store.local.values.single().markdown)
     }
 
+    @Test fun oversizedSharedTextTitleDoesNotPreventTheFirstLocalCommit() = runTest {
+        val session = session()
+        val text = "# 正文\n" + "长".repeat(40_000)
+        session.open { DocumentInput.imported(text, text) }
+        assertEquals("正文", store.local.values.single().summary.title)
+        assertEquals(text, store.local.values.single().markdown)
+    }
+
     @Test fun boundedAutosaveDoesNotStarveDuringContinuousEditsAndNeverWritesComposition() = runTest {
         val session = session()
         session.autosaveDelayMillis = 500

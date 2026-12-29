@@ -119,6 +119,8 @@ class DocumentDatabaseTest {
         reopen()
         assertEquals(text, store.read("large")!!.markdown)
         assertEquals(1, store.documents.first().size)
+        assertFalse(store.renameDraft("large", text))
+        assertEquals("large", store.documents.first().single().title)
         val sql = db.openHelper.writableDatabase
         sql.execSQL("""CREATE TEMP TRIGGER protect_prefix BEFORE INSERT ON document_parts
             WHEN NEW.documentId = 'large' AND NEW.part = 0 BEGIN SELECT RAISE(ABORT, 'rewrote prefix'); END""")

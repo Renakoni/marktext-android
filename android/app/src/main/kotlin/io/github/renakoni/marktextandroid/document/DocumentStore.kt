@@ -106,7 +106,8 @@ class DocumentStore internal constructor(private val db: DocumentDatabase) : Ses
     }
 
     suspend fun renameDraft(id: String, name: String): Boolean = transaction {
-        name.isNotBlank() && dao.rename(id, name.trim()) == 1
+        val trimmed = name.trim()
+        trimmed.isNotEmpty() && trimmed.indexable() && dao.rename(id, trimmed) == 1
     }
 
     /** Apply a successful provider rename. A moved URI must not orphan pins or coalesce drafts. */

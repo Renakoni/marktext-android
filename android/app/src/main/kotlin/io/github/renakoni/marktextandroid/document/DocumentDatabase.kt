@@ -24,7 +24,13 @@ internal class DocumentRow(
     @Embedded val summary: DocumentSummary,
     val token: String?,
     val checksum: ByteArray?,
-)
+) {
+    init {
+        with(summary) {
+            require(listOfNotNull(id, title, sourceUri, displayName, accountSession).all { it.indexable() })
+        }
+    }
+}
 
 @Entity(
     tableName = "document_parts",
