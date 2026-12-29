@@ -10,9 +10,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,10 +25,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -58,7 +61,7 @@ fun HomeScreen(
     var rename by remember(enabled) { mutableStateOf<HomeDocument?>(null) }
     val selected = remember(selection, documents) { documents.filter { it.id in selection } }
     val locale = LocalResources.current.configuration.locales[0]
-    val library = remember(documents, search, sort, locale) { documents.library(search.orEmpty(), sort, locale) }
+    val library = remember(documents, search, sort, locale) { documents.library(search, sort, locale) }
     val list = rememberLazyListState()
     val focus = LocalFocusManager.current
     val clear = { selection = emptySet<String>() }
@@ -197,14 +200,23 @@ private fun BrandHeader(compact: Boolean, onSearch: () -> Unit, onSettings: () -
 private fun DocumentSearch(query: String, onQuery: (String) -> Unit, onClose: () -> Unit) {
     val requester = remember { FocusRequester() }
     val focus = LocalFocusManager.current
+    val hint = stringResource(R.string.ui_search)
+    val colors = MaterialTheme.colorScheme
     Row(Modifier.padding(start = 4.dp, end = 16.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         ActionIcon(R.drawable.ui_arrow_left, stringResource(R.string.ui_back), onClose)
-        OutlinedTextField(
-            value = query, onValueChange = onQuery, singleLine = true, shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.weight(1f).focusRequester(requester),
-            label = { Text(stringResource(R.string.ui_search)) },
+        TextField(
+            value = query, onValueChange = onQuery, singleLine = true, shape = MaterialTheme.shapes.extraLarge,
+            modifier = Modifier.weight(1f).focusRequester(requester).semantics { contentDescription = hint },
+            placeholder = { Text(hint, Modifier.clearAndSetSemantics {}) },
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = colors.surfaceContainer, unfocusedContainerColor = colors.surfaceContainer,
+                focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+            ),
             trailingIcon = {
-                if (query.isNotEmpty()) ActionIcon(R.drawable.ui_x, stringResource(R.string.ui_clear), { onQuery("") })
+                if (query.isNotEmpty()) ActionIcon(R.drawable.ui_x, stringResource(R.string.ui_clear), {
+                    onQuery("")
+                    requester.requestFocus()
+                })
             },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),

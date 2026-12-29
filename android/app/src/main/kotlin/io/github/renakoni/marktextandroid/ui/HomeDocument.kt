@@ -36,14 +36,14 @@ internal data class Library(
 )
 
 internal fun List<HomeDocument>.library(
-    query: String, sort: DocumentSort, locale: Locale = Locale.getDefault(),
+    query: String?, sort: DocumentSort, locale: Locale = Locale.getDefault(),
 ): Library {
-    val term = query.trim()
+    val term = query.orEmpty().trim()
     val matching = if (term.isEmpty()) this else filter {
         it.title.contains(term, ignoreCase = true) || it.name.contains(term, ignoreCase = true) ||
             it.location?.contains(term, ignoreCase = true) == true
     }
-    val resume = if (term.isBlank()) matching.maxByOrNull { it.openedAt } else null
+    val resume = if (query == null) matching.maxByOrNull { it.openedAt } else null
     val (pinned, recent) = matching.filterNot { it.id == resume?.id }.partition { it.pinnedAt != null }
     return Library(
         resume,

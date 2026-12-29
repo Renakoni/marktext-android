@@ -79,6 +79,6 @@
     <string name="ui_choose_image_folder">選擇文件所在的資料夾</string>
     <string name="ui_documents">文件</string>
     <string name="ui_copy_images">插入圖片時保留副本</string>
-    <string name="ui_copy_images_on">副本保存在應用程式內，移動原圖後仍能顯示。</string>
+    <string name="ui_copy_images_on">移動原圖後仍可使用副本。</string>
     <string name="ui_copy_images_off">只連結原圖。移動原圖或撤銷授權後，圖片可能無法顯示。</string>
 </resources>

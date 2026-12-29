@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -203,9 +204,12 @@ private fun Sample(settings: UiSettings) {
     ) {
         Text(
             stringResource(R.string.ui_sample_title), fontWeight = FontWeight.Bold,
-            fontSize = (size + 10).sp, lineHeight = 1.45.em,
+            fontSize = (size + 10).sp, lineHeight = 1.45.em, style = MaterialTheme.typography.titleLarge,
         )
-        Text(stringResource(R.string.ui_sample_body), fontSize = size.sp, lineHeight = settings.lineHeight.em)
+        Text(
+            stringResource(R.string.ui_sample_body), fontSize = size.sp, lineHeight = settings.lineHeight.em,
+            style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Heading),
+        )
     }
 }
 
@@ -222,20 +226,21 @@ private fun TextControls(settings: UiSettings, onChange: (UiSettings) -> Unit) {
         }
         val labelWidth = label.takeIf { maxWidth - label - with(LocalDensity.current) { 40.sp.toDp() } >= 176.dp }
         Column {
-            TextScale(size, settings.fontSize.toString(), settings.fontSize, 12..32, labelWidth) {
-                onChange(settings.copy(fontSize = it))
+            TextScale(size, settings.fontSize.toString(), settings.fontSize.toFloat(), 12f..32f, 19, labelWidth) {
+                onChange(settings.copy(fontSize = it.roundToInt()))
             }
             TextScale(
                 height, String.format(locale, "%.1f", settings.lineHeight),
-                (settings.lineHeight * 10).roundToInt(), 12..20, labelWidth,
-            ) { onChange(settings.copy(lineHeight = it / 10f)) }
+                settings.lineHeight, 1.2f..2f, 7, labelWidth,
+            ) { onChange(settings.copy(lineHeight = (it * 10).roundToInt() / 10f)) }
         }
     }
 }
 
 @Composable
 private fun TextScale(
-    title: String, display: String, value: Int, range: IntRange, labelWidth: Dp?, change: (Int) -> Unit,
+    title: String, display: String, value: Float, range: ClosedFloatingPointRange<Float>, steps: Int,
+    labelWidth: Dp?, change: (Float) -> Unit,
 ) {
     val description = Modifier.semantics {
         contentDescription = title
@@ -244,30 +249,32 @@ private fun TextScale(
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         val label = if (labelWidth == null) Modifier.weight(1f) else Modifier.width(labelWidth)
         Text(title, label.clearAndSetSemantics {}, style = MaterialTheme.typography.bodyMedium)
-        if (labelWidth != null) ScaleSlider(value, range, change, Modifier.weight(1f).then(description))
+        if (labelWidth != null) ScaleSlider(value, range, steps, change, Modifier.weight(1f).then(description))
         Text(
             display, Modifier.width(with(LocalDensity.current) { 40.sp.toDp() }).clearAndSetSemantics {},
             color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall,
             textAlign = TextAlign.End,
         )
     }
-    if (labelWidth == null) ScaleSlider(value, range, change, description.fillMaxWidth())
+    if (labelWidth == null) ScaleSlider(value, range, steps, change, description.fillMaxWidth())
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ScaleSlider(value: Int, range: IntRange, change: (Int) -> Unit, modifier: Modifier) {
+private fun ScaleSlider(
+    value: Float, range: ClosedFloatingPointRange<Float>, steps: Int, change: (Float) -> Unit, modifier: Modifier,
+) {
     val colors = MaterialTheme.colorScheme
     val interactions = remember { MutableInteractionSource() }
     Slider(
-        value = value.toFloat(), onValueChange = { change(it.roundToInt()) },
-        valueRange = range.first.toFloat()..range.last.toFloat(), steps = range.last - range.first - 1,
+        value = value, onValueChange = change, valueRange = range, steps = steps,
         interactionSource = interactions,
         thumb = {
             Box(Modifier.size(18.dp, 48.dp), contentAlignment = Alignment.Center) {
                 Box(
                     Modifier.size(18.dp).indication(interactions, ripple(false, 20.dp, colors.primary))
-                        .shadow(2.dp, CircleShape).background(colors.primary).border(2.dp, colors.surface, CircleShape),
+                        .shadow(2.dp, CircleShape).background(colors.surface).padding(2.dp)
+                        .background(colors.primary, CircleShape),
                 )
             }
         },

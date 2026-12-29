@@ -79,6 +79,6 @@
     <string name="ui_choose_image_folder">选择文稿所在文件夹</string>
     <string name="ui_documents">文稿</string>
     <string name="ui_copy_images">插入图片时保存副本</string>
-    <string name="ui_copy_images_on">副本保存在应用内，移动原图后仍能显示。</string>
+    <string name="ui_copy_images_on">原图移走后，副本仍可用。</string>
     <string name="ui_copy_images_off">只引用原图。移动原图或撤销授权后，图片可能无法显示。</string>
 </resources>

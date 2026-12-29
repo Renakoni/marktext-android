@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogWindowProvider
@@ -109,8 +110,8 @@ private fun type(size: Int, height: Int, weight: FontWeight = FontWeight.Normal)
 private val WritingType = Typography(
     headlineLarge = type(30, 38, FontWeight.Bold),
     headlineMedium = type(26, 34, FontWeight.Bold),
-    titleLarge = type(21, 29, FontWeight.SemiBold),
-    titleMedium = type(16, 22, FontWeight.SemiBold),
+    titleLarge = type(21, 29, FontWeight.SemiBold).copy(lineBreak = LineBreak.Heading),
+    titleMedium = type(16, 22, FontWeight.SemiBold).copy(lineBreak = LineBreak.Heading),
     titleSmall = type(14, 20, FontWeight.SemiBold),
     bodyLarge = type(16, 25),
     bodyMedium = type(15, 22),

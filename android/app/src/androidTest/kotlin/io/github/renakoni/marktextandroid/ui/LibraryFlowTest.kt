@@ -79,7 +79,12 @@ class LibraryFlowTest {
             }
         }
         compose.onNodeWithContentDescription(label(R.string.ui_search)).performClick()
-        compose.onNodeWithText(label(R.string.ui_search)).performTextInput("Field")
+        compose.onNodeWithText(label(R.string.ui_continue)).assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).performTextInput("Field")
+        compose.onNodeWithText(draft.title).assertDoesNotExist()
+        compose.onNodeWithContentDescription(label(R.string.ui_clear)).performClick()
+        compose.onNodeWithText(draft.title).assertExists()
+        compose.onNode(hasSetTextAction()).performTextInput("Field")
         compose.onNodeWithText(file.title).performClick()
         compose.onNodeWithContentDescription(context.getString(R.string.ui_more, file.title)).performClick()
         compose.onNodeWithText(label(R.string.ui_remove)).performClick()

@@ -21,7 +21,7 @@ class UiModelTest {
 
     @Test fun mostRecentlyOpenedAppearsOnceEvenWhenPinned() {
         val pinned = draft.copy(pinnedAt = 8)
-        val home = listOf(file, pinned, copy).library("", DocumentSort.MODIFIED)
+        val home = listOf(file, pinned, copy).library(null, DocumentSort.MODIFIED)
         assertEquals(pinned, home.resume)
         assertEquals(listOf(copy), home.pinned)
         assertEquals(listOf(file), home.recent)
@@ -30,6 +30,9 @@ class UiModelTest {
     }
 
     @Test fun searchUsesNamesAndLocationsAndKeepsDuplicateTitlesDistinct() {
+        val emptySearch = documents.library("", DocumentSort.RECENT)
+        assertNull(emptySearch.resume)
+        assertEquals(listOf(draft, file), emptySearch.recent)
         val found = documents.library(" river ", DocumentSort.RECENT)
         assertNull(found.resume)
         assertEquals(listOf(copy), found.pinned)
@@ -42,8 +45,8 @@ class UiModelTest {
         val a = file.copy(title = "Äpfel")
         val z = copy.copy(title = "Zug", pinnedAt = null)
         val items = listOf(draft, z, a)
-        assertEquals(listOf(a, z), items.library("", DocumentSort.NAME, Locale.GERMAN).recent)
-        assertEquals(listOf(z, a), items.library("", DocumentSort.NAME, Locale.forLanguageTag("sv")).recent)
+        assertEquals(listOf(a, z), items.library(null, DocumentSort.NAME, Locale.GERMAN).recent)
+        assertEquals(listOf(z, a), items.library(null, DocumentSort.NAME, Locale.forLanguageTag("sv")).recent)
     }
 
     @Test fun folderIsValidOnlyInTheOriginalAccountSession() {
