@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -84,7 +85,12 @@ class EditorWorkspaceTest {
     }
 
     private fun click(label: Int) {
-        compose.onNodeWithContentDescription(compose.activity.getString(label)).performClick()
+        val description = compose.activity.getString(label)
+        // WindowInsets can change a frame before Compose swaps the keyboard button.
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription(description).performClick()
     }
 
     private fun InputConnection.ime(action: InputConnection.() -> Boolean) {
@@ -136,13 +142,13 @@ class EditorWorkspaceTest {
         val input = connection()
         input.ime { setSelection(1, 2) }
         input.ime { getSelectedText(0).toString() == "岸" }
-        onMain {
+        await {
             val web = checkNotNull(browser())
             val decor = compose.activity.window.decorView
             val bottom = ViewCompat.getRootWindowInsets(decor)!!.getInsets(WindowInsetsCompat.Type.ime()).bottom
             val location = IntArray(2)
             web.getLocationInWindow(location)
-            assertTrue(web.height > 0 && location[1] + web.height <= decor.height - bottom)
+            bottom > 0 && web.height > 0 && location[1] + web.height <= decor.height - bottom
         }
         click(R.string.editor_hide_keyboard)
         await { !imeVisible() }
