@@ -50,11 +50,17 @@ class DocumentBytesTest {
     @Test
     fun encodingFailureCannotTruncateTheFile() {
         val io = MemoryFile("original".toByteArray())
-        val target = decodeDocument(io.bytes, format).target.copy(encoding = "ascii", hasBom = false)
-        val error = assertThrows(StorageException::class.java) {
-            storageOperation("DOCUMENT_WRITE_FAILED") { replaceDocument(io, target, text) }
+        val original = decodeDocument(io.bytes, format).target
+        for (target in listOf(
+            original.copy(encoding = "ascii"),
+            original.copy(encoding = "unknown"),
+            original.copy(encoding = "shiftjis", hasBom = true),
+        )) {
+            val error = assertThrows(StorageException::class.java) {
+                storageOperation("DOCUMENT_WRITE_FAILED") { replaceDocument(io, target, text) }
+            }
+            assertEquals(StorageFailure.ENCODING, error.kind)
         }
-        assertEquals(StorageFailure.ENCODING, error.kind)
         assertEquals(0, io.opens)
     }
 
