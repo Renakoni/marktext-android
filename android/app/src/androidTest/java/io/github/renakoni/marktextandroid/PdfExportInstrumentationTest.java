@@ -97,7 +97,7 @@ public final class PdfExportInstrumentationTest {
 
     @Test
     public void delayedReceiverRendersTheRightImagesAndPagesAfterCancellationAndRetry() throws Exception {
-        File imports = new File(context.getFilesDir(), AndroidDocumentsPlugin.IMPORTED_IMAGE_DIRECTORY);
+        File imports = new File(context.getFilesDir(), ImageFiles.IMPORTED_IMAGE_DIRECTORY);
         assertTrue(imports.isDirectory() || imports.mkdirs());
         File image = File.createTempFile("print (1) ", ".png", imports);
         String local = "marktext-image://local/" + Uri.encode(image.getName());

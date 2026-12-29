@@ -45,7 +45,7 @@ final class MarkdownDelivery {
         JSONObject first = documents.getJSONObject(0);
         String firstName = SharePreparation.normalizeSuggestedMarkdownName(first.optString("suggestedName"));
         File directory = SharePreparation.createShareDirectory(context);
-        File imports = new File(context.getFilesDir(), AndroidDocumentsPlugin.IMPORTED_IMAGE_DIRECTORY);
+        File imports = new File(context.getFilesDir(), ImageFiles.IMPORTED_IMAGE_DIRECTORY);
         SharePreparation share = new SharePreparation(directory, imports);
         if (attachImages && linkedImages != null) {
             share.includeLinkedImages(context.getContentResolver(), linkedImages);

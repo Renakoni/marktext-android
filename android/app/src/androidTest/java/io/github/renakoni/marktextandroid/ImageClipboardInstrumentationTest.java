@@ -26,7 +26,7 @@ public final class ImageClipboardInstrumentationTest {
 
     @Test
     public void selectedImportHasReadableImageAndOriginalMarkdownInOneItem() throws Exception {
-        File dir = new File(context.getFilesDir(), AndroidDocumentsPlugin.IMPORTED_IMAGE_DIRECTORY);
+        File dir = new File(context.getFilesDir(), ImageFiles.IMPORTED_IMAGE_DIRECTORY);
         assertTrue(dir.isDirectory() || dir.mkdirs());
         File file = File.createTempFile("clip test", ".png", dir);
         try {

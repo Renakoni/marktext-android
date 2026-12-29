@@ -13,7 +13,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
-public class NativeLoggerPluginTest {
+public class DiagnosticArchiveTest {
     @Rule
     public TemporaryFolder temporaryFolder = new TemporaryFolder();
 
@@ -27,7 +27,7 @@ public class NativeLoggerPluginTest {
         Files.write(new File(logs, current).toPath(), "draft save failed".getBytes(StandardCharsets.UTF_8));
 
         File archive = temporaryFolder.newFile("diagnostics.zip");
-        assertEquals(3, NativeLoggerPlugin.writeLogZip(archive, logs, "androidApi=35", "{}"));
+        assertEquals(3, DiagnosticArchive.writeLogZip(archive, logs, "androidApi=35", "{}"));
         try (ZipFile zip = new ZipFile(archive)) {
             assertEquals(3, zip.size());
             assertNotNull(zip.getEntry("manifest.txt"));
