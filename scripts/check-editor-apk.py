@@ -27,6 +27,9 @@ def verify(apk_path):
         if (manifest["version"], manifest["protocol"], manifest["entry"]) != (pin["version"], 1, "index.html"):
             raise ValueError("Unexpected editor version, protocol or entry point")
         assets = manifest["assets"]
+        index = json.dumps(assets, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        if sha256(index).hexdigest() != manifest["digest"]:
+            raise ValueError("Invalid editor asset index digest")
         if not {"index.html", "licenses/Muya.txt", "licenses/dependencies.json"} <= assets.keys():
             raise ValueError("Editor page or licenses missing")
         names = sorted([*assets, "manifest.json"])
