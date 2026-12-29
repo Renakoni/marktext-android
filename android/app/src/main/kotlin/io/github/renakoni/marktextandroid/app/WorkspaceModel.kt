@@ -200,16 +200,14 @@ internal class WorkspaceModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun browse(saveAs: Boolean) {
-        if (files != null) return
+    fun browse(saveAsName: String?) {
+        if (files != null || (saveAsName != null && session.state.value == null)) return
         cancelOpen()
-        val current = session.state.value
-        val title = if (saveAs) current?.document?.title ?: return else null
-        val browser = FileBrowser(storage, viewModelScope, title)
+        val browser = FileBrowser(storage, viewModelScope, saveAsName)
         files = browser
         viewModelScope.launch {
             try {
-                if (saveAs) {
+                if (saveAsName != null) {
                     val result = session.saveAs { snapshot, target ->
                         browser.save(snapshot.markdown, target)
                     }

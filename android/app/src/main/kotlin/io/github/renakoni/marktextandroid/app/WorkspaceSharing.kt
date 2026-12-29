@@ -28,13 +28,17 @@ import kotlinx.coroutines.withContext
 
 private fun List<EditorImageRange>.ranges() = map { it.start until it.end }
 
-internal suspend fun WorkspaceModel.share(workspace: Workspace, format: ShareFormat, linked: Boolean): PreparedShare {
+internal suspend fun WorkspaceModel.share(
+    workspace: Workspace,
+    title: String,
+    format: ShareFormat,
+    linked: Boolean,
+): PreparedShare {
     val snapshot = checkNotNull(session.snapshot())
     check(snapshot.sessionId == workspace.state.sessionId)
     val export = if (format == ShareFormat.Markdown) null
         else workspace.editor.controller.export(snapshot.revision, print = format == ShareFormat.Pdf)
     check(session.isCurrent(snapshot))
-    val title = workspace.state.document.title
     val images = storage.images(snapshot.markdown, workspace.state.target)
     if (format == ShareFormat.Pdf) return delivery.pdf(title, checkNotNull(export?.html), images::uri)
     val document = DeliveryDocument(title, snapshot.markdown, export?.images.orEmpty().ranges(), images::uri)
@@ -44,6 +48,7 @@ internal suspend fun WorkspaceModel.share(workspace: Workspace, format: ShareFor
 /** Reading a recent file for sharing must never refresh an active editor's write version. */
 internal suspend fun WorkspaceModel.share(
     selected: List<DocumentSummary>,
+    untitled: String,
     format: ShareFormat,
     linked: Boolean,
 ): PreparedShare {
@@ -54,7 +59,7 @@ internal suspend fun WorkspaceModel.share(
         } else null
         val text = file?.markdown ?: checkNotNull(store.read(summary.id)).markdown
         val ranges = if (attach) inspectImages(getApplication(), text).ranges() else emptyList()
-        DeliveryDocument(summary.title, text, ranges, storage.images(text, file?.target)::uri)
+        DeliveryDocument(summary.title.ifBlank { untitled }, text, ranges, storage.images(text, file?.target)::uri)
     }
     return delivery.markdown(documents, attach, format == ShareFormat.Zip, linked)
 }
@@ -63,6 +68,7 @@ internal suspend fun WorkspaceModel.share(
 internal fun PreviewPage(
     model: WorkspaceModel,
     workspace: Workspace,
+    title: String,
     src: String,
     folderVersion: Int,
     chooseFolder: (() -> Unit)?,
@@ -79,7 +85,7 @@ internal fun PreviewPage(
         failed = bitmap == null
     }
     ImagePreview(
-        "${workspace.state.sessionId}:$src", workspace.state.document.title, bitmap?.asImageBitmap(), close,
+        "${workspace.state.sessionId}:$src", title, bitmap?.asImageBitmap(), close,
         error = if (failed) stringResource(R.string.workspace_image_failed) else null,
         onRetry = { retry++ },
         onSharePng = { shareOriginal = false },

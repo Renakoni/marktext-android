@@ -7,8 +7,7 @@
     <string name="delivery_linked">Include linked images you granted access to</string>
     <string name="delivery_preparing">Preparing a copy…</string>
     <string name="delivery_no_receiver">No app is available to share this file.</string>
-    <string name="delivery_failed">Couldn’t prepare a copy. Finish typing and try again.</string>
+    <string name="delivery_failed">Couldn’t prepare a copy. Try again.</string>
     <string name="delivery_missing">Some images are missing</string>
-    <string name="delivery_missing_details">The copy won’t include every image. Your original document is unchanged.</string>
     <string name="delivery_continue">Share anyway</string>
 </resources>

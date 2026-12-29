@@ -7,13 +7,9 @@ import android.net.Uri;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.concurrent.TimeUnit;
 
 /** A receiver gets only a read grant for this copy, never the source URI. */
 final class ImageShare {
-    private static final String ROOT = "shared-images";
-    private static final long RETENTION = TimeUnit.DAYS.toMillis(7);
-
     final File file;
     final String mimeType;
 
@@ -46,7 +42,7 @@ final class ImageShare {
             throw new IOException("Image is no longer available");
         }
         ContentResolver resolver = context.getContentResolver();
-        File directory = createDirectory(context);
+        File directory = SharePreparation.createShareDirectory(context);
         File pending = new File(directory, "Image.pending");
         try {
             ImageFiles.copyImage(resolver, source, pending);
@@ -64,33 +60,6 @@ final class ImageShare {
             pending.delete();
             directory.delete();
             throw ex;
-        }
-    }
-
-    static File createDirectory(Context context) throws IOException {
-        File root = new File(context.getCacheDir(), ROOT);
-        expireCopies(root, System.currentTimeMillis() - RETENTION);
-        return SharePreparation.createShareDirectory(context, ROOT);
-    }
-
-    // Only this cache owns these files. Never recurse into a document or import directory.
-    private static void expireCopies(File root, long cutoff) {
-        File[] previous = root.listFiles();
-        if (previous == null) return;
-        for (File directory : previous) {
-            if (!directory.isDirectory() || directory.lastModified() >= cutoff ||
-                !SharePreparation.isFileInDirectory(directory, root)) {
-                continue;
-            }
-            File[] files = directory.listFiles();
-            if (files == null) continue;
-            for (File file : files) {
-                if (file.getName().matches("Image\\.(jpg|png|gif|webp|pending)") &&
-                    file.isFile() && file.lastModified() < cutoff) {
-                    file.delete();
-                }
-            }
-            directory.delete();
         }
     }
 }

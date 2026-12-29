@@ -7,8 +7,7 @@
     <string name="delivery_linked">Incluir imágenes vinculadas con acceso autorizado</string>
     <string name="delivery_preparing">Preparando una copia…</string>
     <string name="delivery_no_receiver">No hay ninguna aplicación para compartir este archivo.</string>
-    <string name="delivery_failed">No se pudo preparar la copia. Termina de escribir y vuelve a intentarlo.</string>
+    <string name="delivery_failed">No se pudo preparar la copia. Vuelve a intentarlo.</string>
     <string name="delivery_missing">Faltan algunas imágenes</string>
-    <string name="delivery_missing_details">La copia no incluirá todas las imágenes. El original no ha cambiado.</string>
     <string name="delivery_continue">Compartir de todos modos</string>
 </resources>

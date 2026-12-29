@@ -73,7 +73,6 @@ internal fun SharePanel(
         partial != null -> AlertDialog(
             onDismissRequest = onDismiss,
             title = { Text(stringResource(R.string.delivery_missing)) },
-            text = { Text(stringResource(R.string.delivery_missing_details)) },
             confirmButton = {
                 TextButton({ send(checkNotNull(partial)) }) { Text(stringResource(R.string.delivery_continue)) }
             },

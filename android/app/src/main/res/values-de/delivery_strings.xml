@@ -7,8 +7,7 @@
     <string name="delivery_linked">Verknüpfte Bilder mit erteiltem Zugriff einbeziehen</string>
     <string name="delivery_preparing">Kopie wird erstellt…</string>
     <string name="delivery_no_receiver">Es gibt keine App zum Teilen dieser Datei.</string>
-    <string name="delivery_failed">Kopie konnte nicht erstellt werden. Eingabe abschließen und erneut versuchen.</string>
+    <string name="delivery_failed">Kopie konnte nicht erstellt werden. Versuche es erneut.</string>
     <string name="delivery_missing">Einige Bilder fehlen</string>
-    <string name="delivery_missing_details">Die Kopie enthält nicht alle Bilder. Das Original bleibt unverändert.</string>
     <string name="delivery_continue">Trotzdem teilen</string>
 </resources>

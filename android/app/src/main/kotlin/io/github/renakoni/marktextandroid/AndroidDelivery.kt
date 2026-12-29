@@ -75,7 +75,7 @@ internal class AndroidDelivery(
         require(html.isNotBlank())
         val output = withContext(Dispatchers.IO) {
             val name = SharePreparation.normalizeSuggestedMarkdownName(title).substringBeforeLast('.')
-            File(SharePreparation.createPdfExportDirectory(context), SharePreparation.normalizeSuggestedPdfName(name))
+            File(SharePreparation.createShareDirectory(context), SharePreparation.normalizeSuggestedPdfName(name))
         }
         val missing = withContext(Dispatchers.Main.immediate) {
             suspendCancellableCoroutine<Boolean> { result ->

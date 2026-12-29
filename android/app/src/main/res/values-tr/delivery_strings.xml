@@ -7,8 +7,7 @@
     <string name="delivery_linked">Erişim verdiğiniz bağlantılı görselleri dahil et</string>
     <string name="delivery_preparing">Kopya hazırlanıyor…</string>
     <string name="delivery_no_receiver">Bu dosyayı paylaşabilecek bir uygulama yok.</string>
-    <string name="delivery_failed">Kopya hazırlanamadı. Yazmayı bitirip tekrar deneyin.</string>
+    <string name="delivery_failed">Kopya hazırlanamadı. Tekrar deneyin.</string>
     <string name="delivery_missing">Bazı görseller eksik</string>
-    <string name="delivery_missing_details">Kopya tüm görselleri içermeyecek. Özgün belge değişmedi.</string>
     <string name="delivery_continue">Yine de paylaş</string>
 </resources>

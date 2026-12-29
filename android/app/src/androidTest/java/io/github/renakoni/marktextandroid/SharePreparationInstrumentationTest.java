@@ -252,10 +252,12 @@ public final class SharePreparationInstrumentationTest {
     }
 
     @Test
-    public void cleanupOnlyExpiresOldImageCopies() throws Exception {
-        File old = new File(ImageShare.createDirectory(context), "Image.jpg");
-        File recent = new File(ImageShare.createDirectory(context), "Image.png");
-        File unrelated = new File(SharePreparation.createShareDirectory(context), "Image.jpg");
+    public void cleanupOnlyExpiresOldShareCopies() throws Exception {
+        File old = new File(SharePreparation.createShareDirectory(context), "Document.zip");
+        File recent = new File(SharePreparation.createShareDirectory(context), "Image.png");
+        File imports = new File(context.getFilesDir(), java.util.UUID.randomUUID().toString());
+        assertTrue(imports.mkdir());
+        File unrelated = new File(imports, "Image.jpg");
         File next = null;
         try {
             assertTrue(recent.createNewFile());
@@ -265,7 +267,7 @@ public final class SharePreparationInstrumentationTest {
                 assertTrue(file.setLastModified(expired));
                 assertTrue(file.getParentFile().setLastModified(expired));
             }
-            next = ImageShare.createDirectory(context);
+            next = SharePreparation.createShareDirectory(context);
             assertFalse(old.exists());
             assertFalse(old.getParentFile().exists());
             assertTrue(recent.exists());
