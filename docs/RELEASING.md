@@ -35,7 +35,7 @@ On Windows, copy the keystore's Base64 form without printing it:
 
 ```powershell
 [Convert]::ToBase64String(
-  [IO.File]::ReadAllBytes('E:\marktext-signing\marktext-release.jks')
+  [IO.File]::ReadAllBytes($env:ANDROID_RELEASE_KEYSTORE_FILE)
 ) | Set-Clipboard
 ```
 
@@ -44,106 +44,30 @@ high-entropy password. Clear the clipboard after each secret is entered.
 
 ## Release sequence
 
-1. Increment Android `versionCode`.
-2. Set the same semantic version in `android/app/build.gradle`, `package.json`,
-   and `src/lib/appInfo.ts`.
-3. Merge the release candidate after normal pull-request checks pass.
-4. Run the Android Release workflow manually to obtain a signed candidate APK.
-5. Verify clean install and same-key upgrade on devices without losing app data.
-6. Create and push the matching tag, for example `v0.1.0`.
-7. The tag workflow verifies the version, signature, and certificate, then
-   creates a draft GitHub Release containing the APK and SHA-256 checksum.
-8. Inspect the draft notes and assets, then publish the Release manually.
+1. Increment `versionCode` and set `versionName` in [the app build](../android/app/build.gradle). Compose reads the installed application version. The release workflow checks a version tag against the Gradle value.
+2. Verify the [native build and device suite](NATIVE.md) on the release candidate. Review the embedded editor revision, licenses and checksum.
+3. Run Android Release manually on the approved revision. It builds with the release identity, checks the signing certificate and provides the APK and SHA-256 as artifacts.
+4. Verify a clean install on dedicated devices. Use an empty profile. Keep personal documents and production accounts off the test devices.
+5. After release approval, push the matching `vX.Y.Z` tag. Inspect the draft release, APK and checksum, then publish manually.
 
-## Draft retention and recovery
+## Native release acceptance
 
-Run [Android Upgrade](../.github/workflows/android-upgrade.yml) on the candidate.
-It builds the pinned v0.2.1 source and the candidate with one debug identity.
-While both use version code 3, the workflow gives only its disposable candidate
-code 4. It verifies an increase before installing. Each fresh API 24, 25, 35
-and 37 emulator receives the same pair of APKs, seeds synthetic data in the old
-WebView and replaces the APK in place.
+This is a breaking release with a new local database. State clearly in the release notes that previous app-private drafts, credentials, file grants and settings are outside the supported data model. Before changing installations, users should save any documents and attachments they need to independent storage. Never remove a user’s installation as part of an automated test.
 
-On factory engines below Chrome 111, the instrumentation APK verifies the
-update page, raw drafts and metadata at the original WebView origin. It must
-first reopen v0.2.1 in a fresh process before replacing it. Editing on Android 7
-requires a separate check with a compatible WebView. API 35 and 37 must load
-the editor, save a small draft, abort a transaction, retry and survive a
-force-stop after each acknowledged edit. Check the reopened editor,
-untouched drafts, hidden recovery record, pins, reading position, settings and
-image references. The [browser cases](../tests/e2e/mobile-draft-quota.spec.ts)
-also simulate a lost storage marker and conflicting copies.
+- Start offline. Create a draft, edit Chinese text across paragraphs, undo and redo, then close and reopen it.
+- Choose a Markdown file through the system picker. Check encoding, line endings, the saved bytes and image access after a force-stop and a cold external open.
+- Exercise save failure, provider access loss, cloud conflict, account replacement and recovery. Keep the original document open until the user chooses a safe action.
+- Open a delayed share in a separate app and check its Markdown, images, ZIP and PDF. Include missing-image and print cancellation cases.
+- Check API 24 and current target devices. Record the Android, WebView and keyboard versions, locale, font scale and any hardware or account gaps.
 
-The old app takes a persistable read grant from the test provider. Check
-both the grant and the actual bytes after replacement. On modern images
-the last check disables WebView in a separate test process and waits for
-the native fallback message to draw past the splash.
+The app excludes cloud credentials and URI grant metadata from Android backup and device transfer. See [backup rules](../android/app/src/main/res/xml/backup_rules.xml) and [data extraction rules](../android/app/src/main/res/xml/data_extraction_rules.xml). Treat restored account access and file permissions as separate device checks.
 
-Record the build SHAs, API level, WebView version, font scale, IME and pass or
-failure stage. Keep document data, private links and raw logs out of reports.
-For step 5, repeat the upgrade with the release identity and increasing version
-code on dedicated devices, including the oldest supported API and the new
-target. Verify a real imported image and reopen an external file using its
-retained grant. A stored URI alone cannot establish access.
+## Published APKs
 
-Test backup restore and device transfer separately. The manifest enables
-backup without custom extraction rules. Review app-private images, logs,
-account preferences, grant records and any new database against the
-[Android backup rules](https://developer.android.com/identity/data/autobackup).
-Verify restored drafts and sign-in state on the receiving device. The APK
-replacement check does not exercise either transfer mechanism.
+| Version | Commit | Bytes | SHA-256 |
+| --- | --- | ---: | --- |
+| [0.2.1](https://github.com/Renakoni/marktext-android/releases/tag/v0.2.1) | `42335a4` | 8,086,250 | `63b58fc99a486f10f6f7402aadde7f78f4795e5061d0c8a4a45ef164c032e191` |
+| [0.2.0](https://github.com/Renakoni/marktext-android/releases/tag/v0.2.0) | `1c89555` | 8,082,926 | `fcbb19856cd762a22e97dc1db4f921ef84a80e7128ea32f4b0c2de828acb0ccf` |
+| [0.1.0](https://github.com/Renakoni/marktext-android/releases/tag/v0.1.0) | `0cca3ed` | 7,849,488 | `E506604D62377DD448FBA67F0B60F0CE110BC9A27FDFA60D47686953A141E2EB` |
 
-If the storage marker is missing, only a complete snapshot with a matching
-source can replace the old array automatically. Preserve both copies on
-conflict. For rollback, install a compatible follow-up build that understands
-the active snapshot and its recovery metadata. Opening only the old array
-can hide edits made since migration.
-
-## v0.2.1 release record
-
-`v0.2.1` was published on August 13, 2026 (UTC) from commit `42335a4`. The tag
-workflow produced `marktext-android-v0.2.1.apk` and its SHA-256 file. The
-published APK:
-
-- is 8,086,250 bytes;
-- has SHA-256 `63b58fc99a486f10f6f7402aadde7f78f4795e5061d0c8a4a45ef164c032e191`;
-- passed APK Signature Scheme v2 and the pinned release-certificate check; and
-- passed a same-key upgrade over an installed v0.2.0 (versionCode 2 → 3) on an
-  API 35 emulator, retaining a pre-existing local draft and opening it in the
-  editor after the upgrade.
-
-## v0.2.0 release record
-
-`v0.2.0` was published on August 7, 2026 (UTC) from commit `1c89555`. The tag
-workflow produced `marktext-android-v0.2.0.apk` and its SHA-256 file. The
-published APK:
-
-- is 8,082,926 bytes;
-- has SHA-256 `fcbb19856cd762a22e97dc1db4f921ef84a80e7128ea32f4b0c2de828acb0ccf`;
-- passed the pinned release-certificate verification in the tag workflow; and
-- passed same-key upgrade over an installed v0.1.0 (versionCode 1 → 2) with
-  draft retention, About-version, update-checker, and save-as flow checks on
-  an API 35 emulator using the release-signed candidate APK.
-
-Deliberately deferred to post-release testing: the release-client Google
-Drive sign-in and a physical-device pass (the owner chose to publish first
-and verify the real in-app update path — About → Check updates — on the
-v0.1.0 phone install). API 24 runtime coverage remains outstanding as below.
-
-## First release record
-
-`v0.1.0` was published on July 15, 2026 from commit `0cca3ed`. The tag workflow
-produced `marktext-android-v0.1.0.apk` and its SHA-256 file. The published APK:
-
-- is 7,849,488 bytes;
-- has SHA-256 `E506604D62377DD448FBA67F0B60F0CE110BC9A27FDFA60D47686953A141E2EB`;
-- passed APK Signature Scheme v2 and release-certificate verification; and
-- passed clean install, same-key replacement, cold launch, and draft-retention
-  checks on an Android 14 physical device.
-
-Runtime coverage at the declared minimum API 24 was not completed for this
-release and remains part of the compatibility matrix for future updates.
-
-The in-app update checker reads GitHub's latest published release. APK
-installation remains an Android user-confirmed action. AAB delivery is deferred
-until Google Play is selected as a distribution channel.
+The [archived release records](https://github.com/Renakoni/marktext-android/blob/a56d963165954672e10391304e1c20f45ed9a7b6/docs/RELEASING.md) describe these older builds.
