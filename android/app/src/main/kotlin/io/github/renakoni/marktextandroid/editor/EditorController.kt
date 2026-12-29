@@ -218,6 +218,10 @@ class EditorController(
             if (port != null && ready) {
                 port.request("close", "revision" to revision - base)
                 checkCurrent(port)
+                if (unconfirmed || this.revision != revision) {
+                    disconnect(port, EditorProblem.Connection)
+                    return false
+                }
             }
             closed = true
             if (port != null) disconnect(port)

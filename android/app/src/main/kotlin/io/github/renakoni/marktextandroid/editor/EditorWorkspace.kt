@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -88,6 +89,7 @@ fun EditorWorkspace(
     onChooseImageFolder: (() -> Unit)? = null,
 ) = key(controller) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
     var host by remember { mutableStateOf<EditorView?>(null) }
@@ -112,7 +114,7 @@ fun EditorWorkspace(
                         "STALE_REVISION", "STALE_SELECTION" -> R.string.editor_stale
                         else -> R.string.editor_failed
                     }
-                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, resources.getText(message), Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -204,7 +206,7 @@ fun EditorWorkspace(
                     if (!narrow && controller.supports("outline") && mode != EditorMode.Source) {
                         EditorButton(Glyph.Outline, R.string.editor_outline, enabled) { panel = Panel.Outline }
                     }
-                    if (controller.supports("search") && mode != EditorMode.Source) {
+                    if (controller.supports("search")) {
                         EditorButton(Glyph.Search, R.string.editor_search, enabled) { searching = true }
                     }
                     if (controller.supports("mode")) {
@@ -303,7 +305,7 @@ private suspend fun EditorController.checkpoint() {
 
 @Composable
 private fun Recovery(controller: EditorController, problem: EditorProblem, onSaveAs: (() -> Unit)?) {
-    val context = LocalContext.current
+    val copy = rememberCopyText()
     val text = controller.copy.markdown
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -319,7 +321,7 @@ private fun Recovery(controller: EditorController, problem: EditorProblem, onSav
             Text(stringResource(if (controller.unconfirmed) R.string.editor_continue_copy else R.string.editor_retry))
         }
         Row {
-            TextButton({ copyText(context, text) }, enabled = text.isNotEmpty()) {
+            TextButton({ copy(text) }, enabled = text.isNotEmpty()) {
                 Text(stringResource(R.string.editor_copy_all))
             }
             if (onSaveAs != null && !controller.unconfirmed) {

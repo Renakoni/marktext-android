@@ -3,7 +3,6 @@ package io.github.renakoni.marktextandroid.editor
 import android.os.Handler
 import android.os.Looper
 import android.view.ViewGroup
-import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.webkit.WebView
@@ -38,11 +37,8 @@ class EditorWorkspaceTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private var editor by mutableStateOf(EditorController(1, "") { _, _, _ -> })
 
-    private fun launch(text: String, keyboard: Boolean = false) {
-        onMain {
-            if (!keyboard) compose.activity.window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
-            editor = EditorController(1, text) { _, _, _ -> }
-        }
+    private fun launch(text: String) {
+        onMain { editor = EditorController(1, text) { _, _, _ -> } }
         compose.setContent {
             MaterialTheme {
                 EditorWorkspace(editor, "测试.md", "本机", {}, {})
@@ -58,6 +54,8 @@ class EditorWorkspaceTest {
         ?.isVisible(WindowInsetsCompat.Type.ime()) == true
 
     private fun connection(): InputConnection {
+        click(R.string.editor_keyboard)
+        await { imeVisible() }
         var input: InputConnection? = null
         await {
             val view = browser() ?: return@await false
@@ -66,6 +64,15 @@ class EditorWorkspaceTest {
             input != null
         }
         return checkNotNull(input)
+    }
+
+    private fun compositionInput(): InputConnection {
+        val input = connection()
+        // The test acts as the IME. A visible Gboard can finish our composing
+        // region in response to setSelection before the test confirms the word.
+        click(R.string.editor_hide_keyboard)
+        await { !imeVisible() }
+        return input
     }
 
     private fun <T> onMain(action: suspend () -> T): T = runBlocking {
@@ -94,13 +101,15 @@ class EditorWorkspaceTest {
     @Test fun composingAcrossParagraphsUndoCloseAndReopen() {
         val initial = "甲乙丙\n\n丁戊己\n"
         launch(initial)
-        onMain { editor.command("focus") }
-        val input = connection()
+        val input = compositionInput()
         input.ime {
             val end = getTextAfterCursor(40, 0).toString().indexOf('丁')
             check(end > 1)
             setSelection(1, end + 1)
         }
+        input.ime { getSelectedText(0).toString().replace("\n", "") == "乙丙丁" }
+        input.ime { setComposingText("h", 1) }
+        input.ime { setComposingText("ha", 1) }
         input.ime { setComposingText("hao", 1) }
         await { editor.composing }
         assertFalse(onMain { editor.close(0) })
@@ -123,9 +132,7 @@ class EditorWorkspaceTest {
     }
 
     @Test fun keyboardButtonPreservesSelectionAndKeepsTheToolbarAboveTheIme() {
-        launch("河岸🌿\n", keyboard = true)
-        click(R.string.editor_keyboard)
-        await { imeVisible() }
+        launch("河岸🌿\n")
         val input = connection()
         input.ime { setSelection(1, 2) }
         input.ime { getSelectedText(0).toString() == "岸" }
@@ -147,8 +154,7 @@ class EditorWorkspaceTest {
 
     @Test fun rendererFailureOffersLastCommittedCopyAndRequiresExplicitRetry() {
         launch("春天\n")
-        onMain { editor.command("focus") }
-        val input = connection()
+        val input = compositionInput()
         input.ime { commitText("又是", 1) }
         awaitText("又是春天\n")
         input.ime { setComposingText("hou", 1) }

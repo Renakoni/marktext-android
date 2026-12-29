@@ -219,6 +219,19 @@ class EditorControllerTest {
         assertTrue(controller.ready)
     }
 
+    @Test fun aLateCloseReplyCannotConfirmInputThatWasNeverCaptured() = runTest {
+        open()
+        controller.snapshot()
+        onRequest = {
+            change(1, false)
+            answer(it)
+        }
+        assertFalse(controller.close(0))
+        assertFalse(controller.closed)
+        assertEquals(EditorProblem.Connection, controller.problem)
+        fails("UNCONFIRMED") { controller.snapshot() }
+    }
+
     @Test fun linksAllowOnlyAbsoluteSupportedTargets() {
         listOf("https://a.test/wiki/A_(B)?x=a%20b#title", "http://例子.测试/春天", "mailto:hi@a.test",
             "tel:+10000000").forEach { assertTrue(it, isExternalLink(it)) }
