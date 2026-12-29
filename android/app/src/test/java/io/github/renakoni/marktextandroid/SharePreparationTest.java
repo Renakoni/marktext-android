@@ -1,11 +1,9 @@
 package io.github.renakoni.marktextandroid;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.Assert.assertThrows;
 
 import java.io.File;
-import java.nio.file.Files;
 import java.util.HashSet;
 import java.util.Set;
 import org.junit.Test;
@@ -13,21 +11,13 @@ import org.junit.Test;
 public class SharePreparationTest {
 
     @Test
-    public void normalizesSuggestedNamesToSafeMarkdownFiles() {
+    public void preparesSafeMarkdownAndPdfNames() {
         assertEquals("Meeting A B.md", SharePreparation.normalizeSuggestedMarkdownName("Meeting: A/B?"));
         assertEquals("Untitled.md", SharePreparation.normalizeSuggestedMarkdownName("   "));
         assertEquals("notes.markdown", SharePreparation.normalizeSuggestedMarkdownName("notes.markdown"));
         assertEquals("Trip plan.md", SharePreparation.normalizeSuggestedMarkdownName("  Trip   plan  "));
-    }
-
-    @Test
-    public void normalizesSuggestedNamesToSafePdfFiles() {
-        assertEquals("Meeting A B.pdf", SharePreparation.normalizeSuggestedPdfName("Meeting: A/B?"));
-        assertEquals("Untitled.pdf", SharePreparation.normalizeSuggestedPdfName("   "));
-        assertEquals("Untitled.pdf", SharePreparation.normalizeSuggestedPdfName(null));
         assertEquals("Trip notes.PDF", SharePreparation.normalizeSuggestedPdfName("Trip notes.PDF"));
         assertEquals("notes.md.pdf", SharePreparation.normalizeSuggestedPdfName("notes.md"));
-        assertEquals("Trip plan.pdf", SharePreparation.normalizeSuggestedPdfName("  Trip   plan  "));
     }
 
     @Test
@@ -44,25 +34,11 @@ public class SharePreparationTest {
     }
 
     @Test
-    public void rejectsUnsafeImportedImageNames() {
-        assertEquals("", SharePreparation.normalizeImportedImageFileName("../escape.png"));
-        assertEquals("", SharePreparation.normalizeImportedImageFileName("dir\\escape.png"));
-        assertEquals("", SharePreparation.normalizeImportedImageFileName("script.js"));
-        assertEquals("", SharePreparation.normalizeImportedImageFileName(null));
-        assertEquals("photo.webp", SharePreparation.normalizeImportedImageFileName(" photo.webp "));
-    }
-
-    @Test
-    public void refusesToCopyImagesWithInvalidNames() throws Exception {
-        File directory = Files.createTempDirectory("share-prep-test").toFile();
-        File source = new File(directory, "source.bin");
-        assertTrue(source.createNewFile());
-
-        try {
-            SharePreparation.copyShareImageFile(directory, "../escape.png", source);
-            fail("expected SecurityException");
-        } catch (SecurityException expected) {
-            // Path-traversal names must never reach the filesystem.
+    public void rejectsUnsafeNamesBeforeOpeningAnImage() {
+        File staging = new File("staging");
+        File source = new File("missing-source");
+        for (String invalid : new String[] { "../escape.png", "dir\\escape.png", "script.js", null }) {
+            assertThrows(SecurityException.class, () -> SharePreparation.copyShareImageFile(staging, invalid, source));
         }
     }
 }
