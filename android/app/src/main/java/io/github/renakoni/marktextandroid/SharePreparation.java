@@ -131,10 +131,6 @@ final class SharePreparation {
         return links.get().get(Uri.decode(matcher.group(2)));
     }
 
-    String prepareMarkdown(String markdown, List<IntRange> ranges) {
-        return prepareMarkdown(markdown, ranges, "", null);
-    }
-
     String prepareMarkdown(String markdown, List<IntRange> ranges, String imagePrefix, Function<String, Uri> relativeImage) {
         if (ranges.isEmpty()) return markdown;
         StringBuilder rewritten = new StringBuilder();
