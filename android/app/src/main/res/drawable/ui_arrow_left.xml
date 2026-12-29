@@ -1,0 +1,11 @@
+<!-- Lucide 1.96.0, see raw/ui_lucide_license.txt -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"
+    android:autoMirrored="true">
+    <group>
+        <path android:strokeColor="#1C2829" android:strokeWidth="1.8" android:strokeLineCap="round"
+            android:strokeLineJoin="round" android:pathData="m12 19-7-7 7-7"/>
+        <path android:strokeColor="#1C2829" android:strokeWidth="1.8" android:strokeLineCap="round"
+            android:strokeLineJoin="round" android:pathData="M19 12H5"/>
+    </group>
+</vector>
