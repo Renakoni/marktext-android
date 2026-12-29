@@ -5,15 +5,11 @@ on:
   pull_request:
     paths:
       - ".github/workflows/android-upgrade.yml"
-      - "scripts/check-android-upgrade.mjs"
+      - "scripts/check-android-upgrade.sh"
       - "android/app/src/androidTest/**/WebViewUpgradeInstrumentationTest.java"
       - "android/app/build.gradle"
-      - "android/variables.gradle"
       - "android/app/src/main/AndroidManifest.xml"
-      - "capacitor.config.*"
-      - "src/lib/documentStorage.ts"
-      - "src/lib/indexedDrafts.ts"
-      - "src/lib/localDrafts.ts"
+      - "android/app/src/main/**/document/**"
 
 permissions:
   contents: read
@@ -31,7 +27,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -41,11 +36,6 @@ jobs:
       - name: Build candidate
         run: |
           git rev-parse HEAD
-          pnpm exec vite build
-          pnpm exec cap sync android
-          # Until the next release bump, exercise a strictly increasing code in this CI checkout.
-          sed -i 's/^        versionCode 3$/        versionCode 4/' android/app/build.gradle
-          chmod +x android/gradlew
           ./android/gradlew -p android :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
 
       - name: Check out v0.2.1
@@ -55,7 +45,16 @@ jobs:
           path: refs/previous
           persist-credentials: false
 
-      # Keep the legacy build independent of the candidate's Gradle version.
+      # Only the legacy checkout needs the web toolchain.
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: refs/previous/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: refs/previous/pnpm-lock.yaml
+
       - name: Build previous app
         working-directory: refs/previous
         run: |
@@ -90,7 +89,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
       - uses: actions/download-artifact@v8
         with:
           name: upgrade-apks
@@ -109,4 +107,4 @@ jobs:
           arch: x86_64
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: node scripts/check-android-upgrade.mjs
+          script: bash scripts/check-android-upgrade.sh

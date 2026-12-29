@@ -1,11 +1,13 @@
 name: Android Debug Build
 
 on:
+  workflow_dispatch:
   pull_request:
-    types: [opened, synchronize, reopened]
   push:
-    branches:
-      - main
+    branches: [main, rewrite/native]
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -16,29 +18,23 @@ jobs:
     name: Assemble debug APK
     runs-on: ubuntu-latest
     timeout-minutes: 30
-
     steps:
       - uses: actions/checkout@v7
-
-      - uses: ./.github/actions/setup
-
-      - name: Install JDK
-        uses: actions/setup-java@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
           cache: gradle
 
-      - name: Build web shell
-        run: pnpm exec vite build
-
-      - name: Sync Capacitor Android assets
-        run: pnpm exec cap sync android
-
-      - name: Run native unit tests and build debug APK
+      - name: Run JVM tests and build app and instrumentation APKs
         run: |
-          chmod +x android/gradlew
-          ./android/gradlew -p android testDebugUnitTest assembleDebug --no-daemon
+          ./android/gradlew -p android --no-daemon \
+            :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+
+      - name: Verify packaged offline editor and licenses
+        run: python3 scripts/check-editor-apk.py android/app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
@@ -47,3 +43,16 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
           if-no-files-found: error
+
+      - name: Check Android lint
+        run: ./android/gradlew -p android --no-daemon :app:lintDebug
+
+      - name: Upload checks
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-checks
+          path: |
+            android/app/build/reports/tests/
+            android/app/build/reports/lint-results-debug.*
+          retention-days: 7

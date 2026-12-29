@@ -101,7 +101,7 @@ public final class SharePreparationInstrumentationTest {
 
     @Test
     public void offlineCopySharesOneReadOnlyZipWithWorkingRelativeImagesAndIsolatedNames() throws Exception {
-        File imports = new File(context.getFilesDir(), AndroidDocumentsPlugin.IMPORTED_IMAGE_DIRECTORY);
+        File imports = new File(context.getFilesDir(), ImageFiles.IMPORTED_IMAGE_DIRECTORY);
         assertTrue(imports.isDirectory() || imports.mkdirs());
         File first = File.createTempFile("Picture (1) ", ".gif", imports);
         File other = new File(imports, first.getName().toLowerCase(java.util.Locale.US));
@@ -173,7 +173,7 @@ public final class SharePreparationInstrumentationTest {
 
     @Test
     public void delayedReceiverGetsExactAnimationAfterAnotherShareAndSourceDeletion() throws Exception {
-        File imports = new File(context.getFilesDir(), AndroidDocumentsPlugin.IMPORTED_IMAGE_DIRECTORY);
+        File imports = new File(context.getFilesDir(), ImageFiles.IMPORTED_IMAGE_DIRECTORY);
         assertTrue(imports.isDirectory() || imports.mkdirs());
         File original = File.createTempFile("photo", ".jpg", imports);
         String src = "marktext-image://local/" + Uri.encode(original.getName());
@@ -222,7 +222,7 @@ public final class SharePreparationInstrumentationTest {
     public void jpegAndWebpKeepTheirBytesAndActualTypeDespitePngSuffix() throws Exception {
         Bitmap bitmap = Bitmap.createBitmap(4, 3, Bitmap.Config.ARGB_8888);
         bitmap.eraseColor(0xff006699);
-        File imports = new File(context.getFilesDir(), AndroidDocumentsPlugin.IMPORTED_IMAGE_DIRECTORY);
+        File imports = new File(context.getFilesDir(), ImageFiles.IMPORTED_IMAGE_DIRECTORY);
         assertTrue(imports.isDirectory() || imports.mkdirs());
         for (Bitmap.CompressFormat format : new Bitmap.CompressFormat[] {
             Bitmap.CompressFormat.JPEG, Bitmap.CompressFormat.WEBP
