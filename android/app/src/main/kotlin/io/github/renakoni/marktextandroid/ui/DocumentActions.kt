@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -71,10 +72,10 @@ internal fun DocumentMenu(
             )
         }
         if (actions.onRemove != null) {
-            val label = if (item.kind == HomeKind.FILE) R.string.ui_remove else R.string.ui_delete
+            val removal = Removal(listOf(item))
             DropdownMenuItem(
-                text = { Text(stringResource(label), color = MaterialTheme.colorScheme.error) },
-                leadingIcon = { Glyph(R.drawable.ui_trash, MaterialTheme.colorScheme.error) },
+                text = { Text(stringResource(removal.label), color = removal.tint()) },
+                leadingIcon = { Glyph(removal.icon, removal.tint()) },
                 onClick = { expanded = false; onRemove() },
             )
         }
@@ -116,25 +117,38 @@ internal fun SelectionHeader(
             ActionIcon(R.drawable.ui_share_2, stringResource(R.string.ui_share), { it(ids) }, enabled = enabled)
         }
         if (actions.onRemove != null) {
-            val label = if (selected.all { it.kind == HomeKind.FILE }) R.string.ui_remove else R.string.ui_delete
-            ActionIcon(R.drawable.ui_trash, stringResource(label), onRemove, enabled = enabled)
+            val removal = Removal(selected)
+            ActionIcon(removal.icon, stringResource(removal.label), onRemove, enabled = enabled, tint = removal.tint())
         }
     }
 }
 
-@Composable
-internal fun RemoveConfirmation(items: List<HomeDocument>, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+private class Removal(items: List<HomeDocument>) {
     val files = items.count { it.kind == HomeKind.FILE }
     val drafts = items.size - files
+    val destructive = drafts > 0
+    val icon = if (destructive) R.drawable.ui_trash else R.drawable.ui_list_minus
     val label = when {
         files == 0 -> R.string.ui_delete
         drafts == 0 -> R.string.ui_remove
         else -> R.string.ui_delete_mixed
     }
+
+    @Composable
+    fun tint() = if (destructive) MaterialTheme.colorScheme.error else LocalContentColor.current
+}
+
+@Composable
+internal fun RemoveConfirmation(items: List<HomeDocument>, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val removal = Removal(items)
     val title = items.singleOrNull()?.title?.ifBlank { stringResource(R.string.ui_untitled) }
         ?: stringResource(R.string.ui_selected, items.size)
-    Confirmation(title, stringResource(label), onConfirm, onDismiss, destructive = drafts > 0) {
-        if (drafts > 0) Text(pluralStringResource(R.plurals.ui_delete_drafts, drafts, drafts))
-        if (files > 0) Text(pluralStringResource(R.plurals.ui_remove_files, files, files))
+    Confirmation(title, stringResource(removal.label), onConfirm, onDismiss, destructive = removal.destructive) {
+        if (removal.destructive) {
+            Text(pluralStringResource(R.plurals.ui_delete_drafts, removal.drafts, removal.drafts))
+        }
+        if (removal.files > 0) {
+            Text(pluralStringResource(R.plurals.ui_remove_files, removal.files, removal.files))
+        }
     }
 }

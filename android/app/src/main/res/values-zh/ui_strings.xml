@@ -6,7 +6,7 @@
     <string name="ui_invalid_name">请输入有效名称，不能包含斜杠。</string>
     <string name="ui_draft">本地草稿</string>
     <string name="ui_file">Markdown 文件</string>
-    <string name="ui_recovery">恢复副本</string>
+    <string name="ui_recovery">恢复稿</string>
     <string name="ui_read_only">只读</string>
     <string name="ui_continue">继续写作</string>
     <string name="ui_pinned">已置顶</string>
