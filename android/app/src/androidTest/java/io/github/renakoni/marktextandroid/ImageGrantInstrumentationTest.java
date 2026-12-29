@@ -1,17 +1,16 @@
 package io.github.renakoni.marktextandroid;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-import android.content.ClipData;
-import android.content.ClipDescription;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
+import androidx.core.content.FileProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import java.io.File;
@@ -21,11 +20,11 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 @RunWith(AndroidJUnit4.class)
-public final class ImageClipboardInstrumentationTest {
+public final class ImageGrantInstrumentationTest {
     private final Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
 
     @Test
-    public void selectedImportHasReadableImageAndOriginalMarkdownInOneItem() throws Exception {
+    public void onlyTheStagedCopyIsInTheFileProvider() throws Exception {
         File dir = new File(context.getFilesDir(), ImageFiles.IMPORTED_IMAGE_DIRECTORY);
         assertTrue(dir.isDirectory() || dir.mkdirs());
         File file = File.createTempFile("clip test", ".png", dir);
@@ -36,20 +35,14 @@ public final class ImageClipboardInstrumentationTest {
                 assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out));
             }
             String source = "marktext-image://local/" + Uri.encode(file.getName());
-            String markdown = "![alt](" + source + ")";
-            ClipData clip = SharePreparation.buildSelectionClip(context, "test", markdown, source);
-            assertEquals(1, clip.getItemCount());
-            assertTrue(clip.getDescription().hasMimeType("image/png"));
-            assertTrue(clip.getDescription().hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN));
-            assertEquals(markdown, clip.getItemAt(0).coerceToText(context).toString());
-            Uri uri = clip.getItemAt(0).getUri();
-            assertEquals("content", uri.getScheme());
+            assertThrows(IllegalArgumentException.class, () ->
+                FileProvider.getUriForFile(context, context.getPackageName() + ".fileprovider", file));
             ImageShare shared = ImageShare.prepare(context,
                 SharePreparation.originalImageUri(context, source, java.util.Collections::emptyMap));
             try {
                 Intent send = SharePreparation.buildExportIntent(context, shared.file, shared.mimeType);
                 Uri copy = send.getParcelableExtra(Intent.EXTRA_STREAM);
-                assertNotEquals(uri, copy);
+                assertEquals("content", copy.getScheme());
                 assertEquals(file.length(), shared.file.length());
                 try (InputStream in = context.getContentResolver().openInputStream(copy)) {
                     Bitmap decoded = BitmapFactory.decodeStream(in);
@@ -60,18 +53,13 @@ public final class ImageClipboardInstrumentationTest {
                 shared.file.delete();
                 shared.file.getParentFile().delete();
             }
-            try (InputStream in = context.getContentResolver().openInputStream(uri)) {
-                assertEquals(0xffff0000, BitmapFactory.decodeStream(in).getPixel(1, 0));
-            }
-            assertNull(SharePreparation.buildSelectionClip(context, "text", markdown, null).getItemAt(0).getUri());
-            assertNull(SharePreparation.buildSelectionClip(context, "text", markdown, source + " suffix").getItemAt(0).getUri());
         } finally {
             file.delete();
         }
     }
 
     @Test
-    public void linksMissingFilesAndEscapedPathsStayTextOnly() {
+    public void missingLinksAndEscapedPathsCannotSupplyOriginals() {
         for (String source : new String[] {
             "marktext-image://local/..%2Fprivate.png",
             "marktext-image://local/..%5Cprivate.png",
@@ -80,9 +68,7 @@ public final class ImageClipboardInstrumentationTest {
             "https://example.com/photo.png",
             "content://provider/image"
         }) {
-            ClipData.Item item = SharePreparation.buildSelectionClip(context, "test", source, source).getItemAt(0);
-            assertNull(item.getUri());
-            assertEquals(source, item.getText());
+            assertNull(SharePreparation.originalImageUri(context, source, java.util.Collections::emptyMap));
         }
     }
 }

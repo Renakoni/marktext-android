@@ -1,7 +1,6 @@
 package io.github.renakoni.marktextandroid;
 
 import android.content.ClipData;
-import android.content.ClipDescription;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
@@ -19,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -27,8 +27,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import org.json.JSONArray;
-import org.json.JSONObject;
+import kotlin.ranges.IntRange;
 
 /**
  * Prepares Markdown shares: the share-cache directory, temporary Markdown
@@ -141,27 +140,17 @@ final class SharePreparation {
         return links.get().get(Uri.decode(matcher.group(2)));
     }
 
-    String prepareMarkdown(String markdown, JSONArray ranges) {
+    String prepareMarkdown(String markdown, List<IntRange> ranges) {
         return prepareMarkdown(markdown, ranges, "", null);
     }
 
-    String prepareMarkdown(String markdown, JSONArray ranges, String imagePrefix, Function<String, Uri> relativeImage) {
-        if (ranges == null || ranges.length() == 0) {
-            return markdown;
-        }
-
+    String prepareMarkdown(String markdown, List<IntRange> ranges, String imagePrefix, Function<String, Uri> relativeImage) {
+        if (ranges.isEmpty()) return markdown;
         StringBuilder rewritten = new StringBuilder();
         int cursor = 0;
-        for (int index = 0; index < ranges.length(); index++) {
-            JSONObject range = ranges.optJSONObject(index);
-            if (range == null) {
-                continue;
-            }
-            int start = range.optInt("start", -1);
-            int end = range.optInt("end", -1);
-            if (start < cursor || end <= start || end > markdown.length()) {
-                continue;
-            }
+        for (IntRange range : ranges) {
+            int start = range.getFirst();
+            int end = range.getLast() + 1;
             Matcher matcher = MARKTEXT_IMAGE_SOURCE_PATTERN.matcher(markdown).region(start, end);
             File image;
             try {
@@ -369,27 +358,4 @@ final class SharePreparation {
         return isFileInDirectory(file, directory) && file.isFile() ? file : null;
     }
 
-    static ClipData buildSelectionClip(Context context, String label, String text, String imageSource) {
-        // Only attach an explicitly selected, app-owned import. Never scan text
-        // for image references or re-grant a linked document provider URI.
-        if (imageSource != null) {
-            Matcher matcher = MARKTEXT_IMAGE_SOURCE_PATTERN.matcher(imageSource);
-            if (matcher.matches() && "local".equalsIgnoreCase(matcher.group(1))) {
-                File directory = new File(context.getFilesDir(), ImageFiles.IMPORTED_IMAGE_DIRECTORY);
-                File image = importedImageFile(directory, matcher.group(2));
-                if (image != null) {
-                    Uri uri = FileProvider.getUriForFile(context, context.getPackageName() + ".fileprovider", image);
-                    String mime = context.getContentResolver().getType(uri);
-                    if (mime != null && mime.startsWith("image/")) {
-                        return new ClipData(
-                            label,
-                            new String[] { mime, ClipDescription.MIMETYPE_TEXT_PLAIN },
-                            new ClipData.Item(text, null, uri)
-                        );
-                    }
-                }
-            }
-        }
-        return ClipData.newPlainText(label, text);
-    }
 }

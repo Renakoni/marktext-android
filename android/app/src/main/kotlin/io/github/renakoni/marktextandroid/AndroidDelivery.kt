@@ -10,32 +10,30 @@ import android.os.Looper
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.util.function.Function
+import java.util.function.Supplier
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
 
 /** Image ranges are offsets in this exact Markdown snapshot, never a scan of arbitrary text. */
-internal data class DeliveryDocument(
+internal class DeliveryDocument(
     val title: String,
     val markdown: String,
-    val images: List<IntRange> = emptyList(),
-    val resolve: ((String) -> Uri?)? = null,
+    images: List<IntRange> = emptyList(),
+    val resolve: Function<String, Uri?>? = null,
 ) {
-    fun asJson(): JSONObject {
-        val targets = JSONArray()
+    val images: List<IntRange>
+
+    init {
         var end = 0
-        for (range in images) {
+        this.images = images.filter { range ->
             require(!range.isEmpty() && range.first >= end && range.last < markdown.length)
             end = range.last + 1
-            if (!markdown.startsWith("data:", range.first, ignoreCase = true)) {
-                targets.put(JSONObject().put("start", range.first).put("end", end))
-            }
+            !markdown.startsWith("data:", range.first, ignoreCase = true)
         }
-        return JSONObject().put("suggestedName", title).put("markdown", markdown).put("imageRanges", targets)
     }
 }
 
@@ -57,15 +55,8 @@ internal class AndroidDelivery(
         includeLinked: Boolean,
     ): PreparedShare = withContext(Dispatchers.IO) {
         require(documents.isNotEmpty())
-        val input = JSONArray()
-        for (document in documents) input.put(document.asJson())
         val links by lazy(linkedImages)
-        val result = MarkdownDelivery.prepare(
-            context, input, MarkdownWriteOptions("utf8", false), attach,
-            { if (includeLinked) links else emptyMap() }, zip,
-            { index, src -> if (includeLinked) documents[index].resolve?.invoke(src) else null },
-        )
-        PreparedShare(result.intent, result.hasMissingImages)
+        MarkdownDelivery.prepare(context, documents, attach, if (includeLinked) Supplier { links } else null, zip)
     }
 
     suspend fun image(uri: Uri): PreparedShare = withContext(Dispatchers.IO) {

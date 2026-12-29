@@ -15,19 +15,16 @@ class DeliveryDocumentTest {
         val input = DeliveryDocument(
             "Example.md", markdown,
             listOf(target until target + source.length, embedded until embedded + data.length),
-        ).asJson()
-        assertEquals(markdown, input.getString("markdown"))
-        val ranges = input.getJSONArray("imageRanges")
-        assertEquals(1, ranges.length())
-        assertEquals(target, ranges.getJSONObject(0).getInt("start"))
-        assertEquals(target + source.length, ranges.getJSONObject(0).getInt("end"))
+        )
+        assertEquals(markdown, input.markdown)
+        assertEquals(listOf(target until target + source.length), input.images)
     }
 
     @Test
     fun rejectsMalformedOrOverlappingTargetsBeforeReadingAttachments() {
         for (ranges in listOf(listOf(-1..1), listOf(1..0), listOf(0..3), listOf(0..1, 1..2))) {
             assertThrows(IllegalArgumentException::class.java) {
-                DeliveryDocument("Example", "abc", ranges).asJson()
+                DeliveryDocument("Example", "abc", ranges)
             }
         }
     }
