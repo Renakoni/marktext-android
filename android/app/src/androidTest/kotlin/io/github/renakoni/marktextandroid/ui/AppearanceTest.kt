@@ -97,7 +97,7 @@ class AppearanceTest {
                 .performSemanticsAction(SemanticsActions.SetProgress) { it(target) }
         }
         adjust("正文字号", 23f)
-        adjust("行高", 18f)
+        adjust("行高", 1.8f)
         compose.runOnIdle {
             assertEquals(23, settings.fontSize)
             assertEquals(1.8f, settings.lineHeight, .001f)

@@ -9,10 +9,12 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -72,19 +74,28 @@ class LibraryFlowTest {
     @Test fun searchAndSelectionUseTheDocumentIdentity() {
         val opened = mutableListOf<String>()
         val removed = mutableListOf<Set<String>>()
+        val rest = List(24) { HomeDocument("note$it", "Note $it", HomeKind.DRAFT, 1) }
         compose.setContent {
             MarkTextTheme {
-                HomeScreen(listOf(draft, file), {}, {}, { opened += it }, {},
+                HomeScreen(listOf(draft, file) + rest, {}, {}, { opened += it }, {},
                     actions = HomeActions(onRemove = { removed += it }))
             }
         }
+        compose.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToNode(hasText(rest.last().title))
         compose.onNodeWithContentDescription(label(R.string.ui_search)).performClick()
-        compose.onNodeWithText(label(R.string.ui_search)).performTextInput("Field")
+        compose.onNodeWithText(label(R.string.ui_continue)).assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).performTextInput("Field")
+        compose.onNodeWithText(draft.title).assertDoesNotExist()
+        compose.onNodeWithContentDescription(label(R.string.ui_clear)).performClick()
+        compose.onNodeWithText(draft.title).assertExists()
+        compose.onNode(hasSetTextAction()).performTextInput("Field")
         compose.onNodeWithText(file.title).performClick()
         compose.onNodeWithContentDescription(context.getString(R.string.ui_more, file.title)).performClick()
         compose.onNodeWithText(label(R.string.ui_remove)).performClick()
         compose.onNodeWithText(context.getString(R.string.ui_remove_files, 1)).assertIsDisplayed()
         compose.onNodeWithText(label(R.string.ui_cancel)).performClick()
+        compose.onNodeWithContentDescription(label(R.string.ui_back)).performClick()
+        compose.onNodeWithText(rest.last().title).assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(listOf(file.id), opened)
             assertTrue(removed.isEmpty())
@@ -139,6 +150,8 @@ class LibraryFlowTest {
         }
         compose.onNodeWithText(label(R.string.ui_save_here)).performClick()
         val input = compose.onNode(hasSetTextAction())
+        input.performTextInput("River")
+        input.assertTextContains("River.md")
         input.performTextReplacement("../Bank.md")
         compose.onNodeWithText(label(R.string.ui_save)).assertIsNotEnabled()
         input.performTextReplacement("  北岸.md  ")

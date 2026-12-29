@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="workspace_saved">Saved</string>
+    <string name="workspace_saving">Saving…</string>
+    <string name="workspace_dirty">Unsaved changes</string>
+    <string name="workspace_save_failed">Couldn’t save. Try again or save a copy.</string>
+    <string name="workspace_copy_saved">Copy saved. You’re still editing the original.</string>
+    <string name="workspace_conflict">The file changed elsewhere. Save a copy to keep your edits.</string>
+    <string name="workspace_permission">File unavailable. Choose it again or save a copy.</string>
+    <string name="workspace_encoding">Some characters can’t be saved in this encoding.</string>
+    <string name="workspace_read_failed">Couldn’t open the document. Check your access and try again.</string>
+    <string name="workspace_library_failed">Couldn’t update the document list.</string>
+    <string name="workspace_location_failed">Couldn’t reach this location. Check your access and try again.</string>
+    <string name="workspace_image_failed">Couldn’t open the image. Check your access to the file.</string>
+    <string name="workspace_incoming">Open “%1$s”?</string>
+    <string name="workspace_at_risk">The latest changes have no saved copy. Discarding them will lose those changes.</string>
+    <string name="workspace_recovery">The original file wasn’t updated. You can keep a recovery copy in your library.</string>
+    <string name="workspace_stay">Keep editing</string>
+    <string name="workspace_keep">Keep recovery copy</string>
+    <string name="workspace_discard">Discard changes</string>
+</resources>

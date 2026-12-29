@@ -1,7 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">MarkText</string>
-    <string name="app_new">New document</string>
-    <string name="app_untitled">Untitled</string>
-    <string name="app_home">Home</string>
 </resources>

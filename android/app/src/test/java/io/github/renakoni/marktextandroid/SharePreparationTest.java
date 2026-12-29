@@ -1,13 +1,10 @@
 package io.github.renakoni.marktextandroid;
 
-import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.nio.file.Files;
 import java.util.HashSet;
 import java.util.Set;
@@ -50,28 +47,6 @@ public class SharePreparationTest {
         assertEquals("", SharePreparation.normalizeImportedImageFileName("script.js"));
         assertEquals("", SharePreparation.normalizeImportedImageFileName(null));
         assertEquals("photo.webp", SharePreparation.normalizeImportedImageFileName(" photo.webp "));
-    }
-
-    @Test
-    public void recognizesSupportedImageExtensions() {
-        assertTrue(SharePreparation.hasSupportedImageExtension("a.PNG"));
-        assertTrue(SharePreparation.hasSupportedImageExtension("a.svg"));
-        assertFalse(SharePreparation.hasSupportedImageExtension("a.bmp"));
-    }
-
-    @Test
-    public void copiesShareImagesByteForByte() throws Exception {
-        File directory = Files.createTempDirectory("share-prep-test").toFile();
-        File source = new File(directory, "source.bin");
-        byte[] payload = new byte[] { 1, 2, 3, 4, 5 };
-        try (FileOutputStream output = new FileOutputStream(source)) {
-            output.write(payload);
-        }
-
-        File copied = SharePreparation.copyShareImageFile(directory, "picture.png", source);
-
-        assertEquals("picture.png", copied.getName());
-        assertArrayEquals(payload, Files.readAllBytes(copied.toPath()));
     }
 
     @Test

@@ -26,6 +26,14 @@ def prepareEditor = tasks.register('prepareEditor', Sync) {
     inputs.file(editorArchive)
     inputs.property('expectedSha256', editorPin.sha256)
     from(zipTree(editorArchive)) { into 'muyu' }
+    from(rootProject.file('../LICENSE')) {
+        into 'licenses'
+        rename { 'marktext.txt' }
+    }
+    from(rootProject.file('../third_party/icu4j-charset-detector/LICENSE')) {
+        into 'licenses'
+        rename { 'icu4j.txt' }
+    }
     into editorAssets
     doFirst {
         def actual = MessageDigest.getInstance('SHA-256').digest(editorArchive.bytes).encodeHex().toString()

@@ -1,7 +1,6 @@
 package io.github.renakoni.marktextandroid;
 
 import android.content.ClipData;
-import android.content.ClipDescription;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
@@ -19,21 +18,21 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import org.json.JSONArray;
-import org.json.JSONObject;
+import kotlin.ranges.IntRange;
 
 /**
  * Prepares Markdown shares: the share-cache directory, temporary Markdown
  * files, unique in-batch file names, image attachment collection and copying,
- * and the ClipData over the prepared stream URIs. The plugin keeps the final
- * Capacitor handling and the Android share-Intent dispatch.
+ * and the ClipData over the prepared stream URIs.
  */
 final class SharePreparation {
 
@@ -141,37 +140,30 @@ final class SharePreparation {
         return links.get().get(Uri.decode(matcher.group(2)));
     }
 
-    String prepareMarkdown(String markdown, JSONArray ranges) {
-        return prepareMarkdown(markdown, ranges, "");
+    String prepareMarkdown(String markdown, List<IntRange> ranges) {
+        return prepareMarkdown(markdown, ranges, "", null);
     }
 
-    String prepareMarkdown(String markdown, JSONArray ranges, String imagePrefix) {
-        if (ranges == null || ranges.length() == 0) {
-            return markdown;
-        }
-
+    String prepareMarkdown(String markdown, List<IntRange> ranges, String imagePrefix, Function<String, Uri> relativeImage) {
+        if (ranges.isEmpty()) return markdown;
         StringBuilder rewritten = new StringBuilder();
         int cursor = 0;
-        for (int index = 0; index < ranges.length(); index++) {
-            JSONObject range = ranges.optJSONObject(index);
-            if (range == null) {
-                continue;
-            }
-            int start = range.optInt("start", -1);
-            int end = range.optInt("end", -1);
-            if (start < cursor || end <= start || end > markdown.length()) {
-                continue;
-            }
+        for (IntRange range : ranges) {
+            int start = range.getFirst();
+            int end = range.getLast() + 1;
             Matcher matcher = MARKTEXT_IMAGE_SOURCE_PATTERN.matcher(markdown).region(start, end);
-            if (!matcher.matches()) {
-                hasMissingImages = true;
-                continue;
-            }
             File image;
             try {
-                image = "local".equalsIgnoreCase(matcher.group(1))
-                    ? stageImport(matcher.group(2))
-                    : stageLinkedImage(matcher.group(2));
+                if (matcher.matches()) {
+                    image = "local".equalsIgnoreCase(matcher.group(1))
+                        ? stageImport(matcher.group(2))
+                        : stageLinkedImage(readableLinks.get().get(Uri.decode(matcher.group(2))));
+                } else {
+                    // An identical relative path can mean a different file in every document.
+                    String source = markdown.substring(start, end);
+                    image = relativeImage != null && source.indexOf(':') < 0
+                        ? stageLinkedImage(relativeImage.apply(source)) : null;
+                }
             } catch (IOException | RuntimeException ex) {
                 // A missing attachment must not block sharing the remaining files.
                 image = null;
@@ -200,12 +192,11 @@ final class SharePreparation {
         return staged;
     }
 
-    private File stageLinkedImage(String encodedUri) throws IOException {
-        String key = Uri.decode(encodedUri);
-        Uri uri = readableLinks.get().get(key);
-        if (uri == null) {
+    private File stageLinkedImage(Uri uri) throws IOException {
+        if (uri == null || linkedResolver == null || !ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())) {
             return null;
         }
+        String key = uri.toString();
         File staged = images.get(key);
         if (staged == null) {
             String mime = IncomingIntentParser.normalizeMimeType(linkedResolver.getType(uri));
@@ -367,27 +358,4 @@ final class SharePreparation {
         return isFileInDirectory(file, directory) && file.isFile() ? file : null;
     }
 
-    static ClipData buildSelectionClip(Context context, String label, String text, String imageSource) {
-        // Only attach an explicitly selected, app-owned import. Never scan text
-        // for image references or re-grant a linked document provider URI.
-        if (imageSource != null) {
-            Matcher matcher = MARKTEXT_IMAGE_SOURCE_PATTERN.matcher(imageSource);
-            if (matcher.matches() && "local".equalsIgnoreCase(matcher.group(1))) {
-                File directory = new File(context.getFilesDir(), ImageFiles.IMPORTED_IMAGE_DIRECTORY);
-                File image = importedImageFile(directory, matcher.group(2));
-                if (image != null) {
-                    Uri uri = FileProvider.getUriForFile(context, context.getPackageName() + ".fileprovider", image);
-                    String mime = context.getContentResolver().getType(uri);
-                    if (mime != null && mime.startsWith("image/")) {
-                        return new ClipData(
-                            label,
-                            new String[] { mime, ClipDescription.MIMETYPE_TEXT_PLAIN },
-                            new ClipData.Item(text, null, uri)
-                        );
-                    }
-                }
-            }
-        }
-        return ClipData.newPlainText(label, text);
-    }
 }
