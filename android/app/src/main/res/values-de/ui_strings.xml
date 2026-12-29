@@ -40,7 +40,6 @@
     <string name="ui_choose_folder">Ordner auswählen</string>
     <string name="ui_locations">Speicherorte</string>
     <string name="ui_device">Dieses Gerät</string>
-    <string name="ui_device_hint">Lokale Datei öffnen</string>
     <string name="ui_save_device">Kopie auf diesem Gerät speichern</string>
     <string name="ui_unavailable">In dieser Version nicht verfügbar</string>
     <string name="ui_sign_in">Zum Durchsuchen anmelden</string>
@@ -48,7 +47,6 @@
     <string name="ui_disconnect">Bei %1$s abmelden</string>
     <string name="ui_sign_out">Abmelden</string>
     <string name="ui_disconnect_hint">Melde dich wieder an, um Dateien in diesem Konto zu öffnen oder zu speichern.</string>
-    <string name="ui_browse_all">Alle Speicherorte</string>
     <string name="ui_browse_hint">Dateiauswahl des Systems verwenden</string>
     <string name="ui_account_changed">Das Konto hat sich geändert. Gehe zurück und wähle den Speicherort erneut aus.</string>
     <string name="ui_empty_folder">Keine Ordner oder Markdown-Dateien vorhanden.</string>
@@ -80,4 +78,10 @@
     <string name="ui_zoom_in">Vergrößern</string>
     <string name="ui_fit">An Bildschirm anpassen</string>
     <string name="ui_choose_image_folder">Ordner des Dokuments auswählen</string>
+    <string name="ui_documents">Dokumente</string>
+    <string name="ui_copy_images">Eingefügte Bilder kopieren</string>
+    <string name="ui_copy_images_on">Die App behält eine Kopie, auch wenn du das Original verschiebst.</string>
+    <string name="ui_copy_images_off">Nur ein Link wird gespeichert. Verschiebst du das Original oder entziehst du den Zugriff, kann der Link ungültig werden.</string>
+    <string name="ui_export_drafts">Entwürfe exportieren</string>
+    <string name="ui_export_hint">Entwürfe und Wiederherstellungskopien als JSON ohne Anhänge speichern.</string>
 </resources>

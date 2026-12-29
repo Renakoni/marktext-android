@@ -40,7 +40,6 @@
     <string name="ui_choose_folder">Elegir carpeta</string>
     <string name="ui_locations">Ubicaciones</string>
     <string name="ui_device">Este dispositivo</string>
-    <string name="ui_device_hint">Abrir un archivo local</string>
     <string name="ui_save_device">Guardar una copia en este dispositivo</string>
     <string name="ui_unavailable">No disponible en esta versión</string>
     <string name="ui_sign_in">Inicia sesión para ver los archivos</string>
@@ -48,7 +47,6 @@
     <string name="ui_disconnect">Cerrar sesión en %1$s</string>
     <string name="ui_sign_out">Cerrar sesión</string>
     <string name="ui_disconnect_hint">Vuelve a iniciar sesión para abrir o guardar archivos en esta cuenta.</string>
-    <string name="ui_browse_all">Explorar todas las ubicaciones</string>
     <string name="ui_browse_hint">Usar el selector de archivos del sistema</string>
     <string name="ui_account_changed">La cuenta ha cambiado. Vuelve atrás y elige de nuevo una ubicación.</string>
     <string name="ui_empty_folder">No hay carpetas ni archivos Markdown aquí.</string>
@@ -80,4 +78,10 @@
     <string name="ui_zoom_in">Acercar</string>
     <string name="ui_fit">Ajustar a la pantalla</string>
     <string name="ui_choose_image_folder">Elegir la carpeta del documento</string>
+    <string name="ui_documents">Documentos</string>
+    <string name="ui_copy_images">Copiar imágenes insertadas</string>
+    <string name="ui_copy_images_on">La aplicación guarda una copia aunque muevas el original.</string>
+    <string name="ui_copy_images_off">Solo se guarda un enlace. Si mueves el original o revocas el acceso, la imagen podría dejar de verse.</string>
+    <string name="ui_export_drafts">Exportar borradores</string>
+    <string name="ui_export_hint">Guarda los borradores y las copias de recuperación en JSON, sin archivos adjuntos.</string>
 </resources>

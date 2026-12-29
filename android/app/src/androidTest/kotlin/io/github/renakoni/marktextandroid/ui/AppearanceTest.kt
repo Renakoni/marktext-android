@@ -14,6 +14,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -77,6 +79,27 @@ class AppearanceTest {
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Sea Glass"))
         compose.onNodeWithText("Sea Glass").performClick()
         compose.runOnIdle { assertEquals(Paper.SEA_GLASS, settings.paper) }
+    }
+
+    @Test fun copyImagesDefaultsToPrivateCopiesAndExportRequiresAnExplicitAction() {
+        var settings by mutableStateOf(UiSettings(language = UiLanguage.SIMPLIFIED))
+        var requests = 0
+        compose.setContent {
+            MarkTextTheme(settings) {
+                SettingsScreen(settings, { settings = it }, {}, onExportDrafts = { requests++ })
+            }
+        }
+        val list = compose.onNode(hasScrollToIndexAction())
+        list.performScrollToNode(hasText("插入图片时保存副本"))
+        compose.onNodeWithText("插入图片时保存副本").assertIsOn().performClick().assertIsOff()
+        compose.runOnIdle {
+            assertFalse(settings.copyImages)
+            assertEquals(0, requests)
+        }
+        list.performScrollToNode(hasText("导出草稿"))
+        compose.onNodeWithText("将草稿和恢复副本保存为 JSON 文件，不含附件。").assertIsDisplayed()
+        compose.onNodeWithText("导出草稿").performClick()
+        compose.runOnIdle { assertEquals(1, requests) }
     }
 
     @Test fun missingImageOnlyOffersRecoveryActions() {

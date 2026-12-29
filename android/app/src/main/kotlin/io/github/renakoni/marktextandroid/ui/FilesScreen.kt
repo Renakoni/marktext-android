@@ -66,7 +66,7 @@ fun FilesScreen(
                                 item {
                                     NavigationRow(
                                         stringResource(R.string.ui_device),
-                                        stringResource(if (saveAs == null) R.string.ui_device_hint else R.string.ui_save_device),
+                                        stringResource(if (saveAs == null) R.string.ui_browse_hint else R.string.ui_save_device),
                                         R.drawable.ui_smartphone, accepting,
                                     ) { onAction(FileAction.Device) }
                                 }
@@ -89,13 +89,6 @@ fun FilesScreen(
                                             )
                                         }
                                     }
-                                }
-                                item {
-                                    HorizontalDivider(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 14.dp))
-                                    NavigationRow(
-                                        stringResource(R.string.ui_browse_all), stringResource(R.string.ui_browse_hint),
-                                        R.drawable.ui_folder_open, accepting,
-                                    ) { onAction(FileAction.BrowseAll) }
                                 }
                             }
                             account == null -> if (accepting) item {

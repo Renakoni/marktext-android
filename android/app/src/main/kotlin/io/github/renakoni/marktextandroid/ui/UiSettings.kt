@@ -31,6 +31,7 @@ data class UiSettings(
     val lineHeight: Float = 1.6f,
     val sort: DocumentSort = DocumentSort.RECENT,
     val language: UiLanguage? = null,
+    val copyImages: Boolean = true,
 )
 
 @Composable
@@ -45,6 +46,7 @@ fun rememberUiSettings(): MutableState<UiSettings> {
                 lineHeight = prefs.getFloat("lineHeight", 1.6f).coerceIn(1.2f, 2f),
                 sort = DocumentSort.entries.find { it.name == prefs.getString("sort", null) } ?: DocumentSort.RECENT,
                 language = UiLanguage.entries.find { it.tag == prefs.getString("language", null) },
+                copyImages = prefs.getBoolean("copyImages", true),
             )
         )
     }
@@ -56,6 +58,7 @@ fun rememberUiSettings(): MutableState<UiSettings> {
             .putFloat("lineHeight", current.lineHeight)
             .putString("sort", current.sort.name)
             .putString("language", current.language?.tag)
+            .putBoolean("copyImages", current.copyImages)
             .apply()
     }
     return settings
