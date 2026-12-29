@@ -67,6 +67,6 @@ internal fun replaceDocument(io: SafeDocumentWriter.DocumentIo, target: FileTarg
     val bytes = encodeDocument(target, markdown)
     val backup = io.readBytes()
     if (target.version != localVersion(backup)) throw StorageException("DOCUMENT_CONFLICT")
-    SafeDocumentWriter.writeWithBackup(io, bytes, backup)
+    SafeDocumentWriter.write(io, bytes, backup)
     return target.copy(version = localVersion(bytes))
 }

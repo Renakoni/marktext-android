@@ -91,6 +91,9 @@ class NativeStorageInstrumentationTest {
         assertEquals("new", storage.read(uri.toString()).markdown)
         fails(StorageFailure.CONFLICT) { storage.write(editor.target, "overwrite") }
         assertEquals("new", bytes(uri).decodeToString())
+        resolver.delete(uri, null, null)
+        fails(StorageFailure.NOT_FOUND) { storage.write(editor.target, "resurrect") }
+        fails(StorageFailure.NOT_FOUND) { storage.read(uri.toString()) }
     }
 
     @Test
@@ -107,8 +110,6 @@ class NativeStorageInstrumentationTest {
         fails(StorageFailure.PERMISSION_LOST) {
             storage.write(file.target.copy(uri = revoked.toString(), canWrite = true), "edit")
         }
-        resolver.delete(readonly, null, null)
-        fails(StorageFailure.NOT_FOUND) { storage.read(readonly.toString()) }
     }
 
     @Test
@@ -236,10 +237,15 @@ class NativeStorageInstrumentationTest {
         assertEquals("诗.md", imported.displayName)
         assertEquals("第一行\n第二行", imported.markdown)
         assertNull(imported.target)
+        fails(StorageFailure.UNSUPPORTED) { storage.incoming(Intent(shared).setType("image/png")) }
+        // An invalid stream must not silently turn its caption into a document.
+        fails(StorageFailure.UNSUPPORTED) {
+            storage.incoming(Intent(shared).putExtra(Intent.EXTRA_STREAM, Intent()))
+        }
 
         val uri = seed("n6-external.md", "file".toByteArray())
         val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "text/markdown")
-        val stream = Intent(Intent.ACTION_SEND).setType("text/markdown").putExtra(Intent.EXTRA_STREAM, uri)
+        val stream = Intent(shared).setType("text/markdown").putExtra(Intent.EXTRA_STREAM, uri)
         for (intent in listOf(view, stream)) {
             val file = storage.incoming(intent)!!
             assertEquals("file", file.markdown)

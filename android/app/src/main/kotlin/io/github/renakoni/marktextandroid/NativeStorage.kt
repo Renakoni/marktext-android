@@ -88,7 +88,7 @@ class NativeStorage(context: Context) {
         val target = FileTarget(uri.toString(), access.name(uri), encoding, hasBom, null, true, false, lineEnding = lineEnding)
         val bytes = encodeDocument(target, markdown)
         access.requireEmptyDocument(uri, data.flags)
-        SafeDocumentWriter.write(ContentResolverDocumentIo(resolver, uri), bytes, false)
+        SafeDocumentWriter.write(ContentResolverDocumentIo(resolver, uri), bytes, null)
         access.persistDocument(uri, data.flags)
         withAccess(target.copy(version = localVersion(bytes)), uri, pickedWrite = true)
     }
@@ -133,7 +133,7 @@ class NativeStorage(context: Context) {
             IncomingIntentParser.Kind.SHARE_TEXT -> IncomingDocument(
                 markdownName(parsed.rawTitle), normalizeNewlines(parsed.text), null,
             )
-            IncomingIntentParser.Kind.SHARE_STREAM, IncomingIntentParser.Kind.OPEN_WITH_DOCUMENT -> {
+            IncomingIntentParser.Kind.DOCUMENT -> {
                 val opened = open(contentUri(parsed.uri.toString()), intent, external = true)
                 IncomingDocument(opened.target.displayName, opened.markdown, opened.target.takeIf { it.persisted })
             }
