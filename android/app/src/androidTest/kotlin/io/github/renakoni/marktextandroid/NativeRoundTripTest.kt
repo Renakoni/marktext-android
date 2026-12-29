@@ -5,7 +5,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Build
 import android.webkit.WebView
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -38,7 +37,7 @@ import org.junit.runner.RunWith
 class NativeRoundTripTest {
     @get:Rule val compose = createEmptyComposeRule()
     private val app = InstrumentationRegistry.getInstrumentation().targetContext
-    private val uri = TestDocumentProvider.uriFor(TestDocumentProvider.EDITABLE)
+    private val uri = TestDocumentProvider.editableUri()
     private val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
         Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
     private val image = "marktext-image://local/trail.png"
@@ -80,6 +79,12 @@ class NativeRoundTripTest {
                     checkNotNull(model.files).picked(Activity.RESULT_OK, Intent().setData(uri).addFlags(flags))
                 }
             }
+            // Advance Compose frames while the file picker is leaving and the WebView mounts.
+            compose.waitUntil(20_000) { model.current.value != null || model.notice != null }
+            val editor = checkNotNull(model.current.value) {
+                "Open failed in $phase: notice=${model.notice}, opening=${model.opening}, picker=${model.files != null}"
+            }.editor.controller
+            compose.waitUntil(30_000) { editor.ready || editor.problem != null }
             runBlocking {
                 val text = withContext(Dispatchers.Main) {
                     withTimeout(30_000) { checkWorkspace(model, edit, fallback) }
@@ -105,13 +110,12 @@ class NativeRoundTripTest {
     }
 
     private suspend fun checkWorkspace(model: WorkspaceModel, edit: Boolean, fallback: Boolean): String {
-        val workspace = model.current.filterNotNull().first()
+        val workspace = checkNotNull(model.current.value)
         val target = checkNotNull(workspace.state.target)
         assertEquals(uri.toString(), target.uri)
         assertTrue(target.persisted && target.canWrite && target.hasBom)
         assertEquals("crlf", target.lineEnding)
         val editor = workspace.editor.controller
-        snapshotFlow { editor.ready || editor.problem != null }.first { it }
         if (edit) assertEquals(original, workspace.state.initialMarkdown)
         if (fallback) assertTrue(editor.problem != null)
         if (!fallback && Build.VERSION.SDK_INT >= 33) {

@@ -27,7 +27,7 @@
                 android:path="/picked-readonly.md"
                 android:readPermission="android.permission.MANAGE_DOCUMENTS" />
             <path-permission
-                android:path="/native-workspace.md"
+                android:path="/document/native-workspace.md"
                 android:readPermission="android.permission.MANAGE_DOCUMENTS" />
             <path-permission
                 android:pathPrefix="/tree/"

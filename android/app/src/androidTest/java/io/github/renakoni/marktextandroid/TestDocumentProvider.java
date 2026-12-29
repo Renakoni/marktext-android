@@ -39,6 +39,10 @@ public final class TestDocumentProvider extends ContentProvider {
         return new Uri.Builder().scheme("content").authority(AUTHORITY).appendPath(fileName).build();
     }
 
+    static Uri editableUri() {
+        return DocumentsContract.buildDocumentUri(AUTHORITY, EDITABLE);
+    }
+
     private File fileFor(Uri uri) {
         File dir = new File(getContext().getCacheDir(), "test-docs");
         dir.mkdirs();
@@ -72,6 +76,7 @@ public final class TestDocumentProvider extends ContentProvider {
             switch (DocumentsContract.getDocumentId(uri)) {
                 case TREE_ROOT:
                     children.addRow(new Object[] { TREE_DOCUMENT, "Note.md", "text/markdown" });
+                    children.addRow(new Object[] { EDITABLE, EDITABLE, "text/markdown" });
                     children.addRow(new Object[] { TREE_RENAMED, "Renamed.md", "text/markdown" });
                     children.addRow(new Object[] { "folder-17", "assets", DocumentsContract.Document.MIME_TYPE_DIR });
                     break;
@@ -114,8 +119,8 @@ public final class TestDocumentProvider extends ContentProvider {
                 return Bundle.EMPTY;
             }
             if (document || editable) flags |= Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
-            String name = editable ? EDITABLE : document ? PICKED_READ_ONLY : "linked.png";
-            getContext().grantUriPermission(caller, uriFor(name), flags);
+            Uri source = editable ? editableUri() : uriFor(document ? PICKED_READ_ONLY : "linked.png");
+            getContext().grantUriPermission(caller, source, flags);
             return Bundle.EMPTY;
         } finally {
             Binder.restoreCallingIdentity(identity);
