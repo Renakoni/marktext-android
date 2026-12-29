@@ -215,15 +215,14 @@ final class GoogleDriveClient {
             + clientId.substring(0, clientId.length() - suffix.length());
     }
 
-    /** The account label from the Drive about resource — no extra scopes needed. */
-    String getAccountName(String accessToken) throws IOException, CloudProviderException {
-        JSONObject json = driveJson(accessToken, DRIVE + "/about?fields=user");
+    CloudTokenStore identify(CloudTokenStore grant) throws IOException, CloudProviderException {
+        JSONObject json = driveJson(grant.accessToken, DRIVE + "/about?fields=user");
         JSONObject user = json.optJSONObject("user");
-        if (user == null) {
-            return "";
-        }
+        if (user == null) return grant;
         String email = user.optString("emailAddress", "");
-        return email.length() > 0 ? email : user.optString("displayName", "");
+        String name = email.isEmpty() ? user.optString("displayName", "") : email;
+        String userId = user.opt("permissionId") instanceof String id && !id.trim().isEmpty() ? id : null;
+        return grant.withAccount(name, userId);
     }
 
     FileContent readFile(String accessToken, String fileId)

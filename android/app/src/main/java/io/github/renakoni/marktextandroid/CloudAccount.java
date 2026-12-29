@@ -58,20 +58,28 @@ final class CloudAccount {
         // login must win over a late refresh, including an invalid-grant error.
         CloudTokenStore refreshed;
         try {
-            refreshed = refresh.run(tokens, now).withSession(session);
+            refreshed = refresh.run(tokens, now).withSessionOf(tokens);
         } catch (CloudProviderException ex) {
             if ("CLOUD_AUTH_EXPIRED".equals(ex.code)) {
                 synchronized (CloudAccount.class) {
-                    require(session);
+                    requireCurrentGrant(tokens);
                     set(null);
                 }
             }
             throw ex;
         }
         synchronized (CloudAccount.class) {
-            require(session);
+            requireCurrentGrant(tokens);
             set(refreshed);
             return refreshed;
+        }
+    }
+
+    // A new picker grant for the same Drive user keeps the document session but replaces tokens.
+    private void requireCurrentGrant(CloudTokenStore started) throws CloudProviderException {
+        CloudTokenStore current = require(started.accountSession);
+        if (!current.refreshToken.equals(started.refreshToken) || !current.accessToken.equals(started.accessToken)) {
+            throw new CloudProviderException("CLOUD_ACCOUNT_CHANGED", "The cloud authorization changed");
         }
     }
 }

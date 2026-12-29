@@ -186,6 +186,32 @@ class NativeCloudTest {
     }
 
     @Test
+    fun consecutiveGooglePicksKeepRecentFilesOnlyForTheSameDriveUser() = runBlocking {
+        suspend fun pick(id: String, user: String): String {
+            val browser = newCloud()
+            browser.begin(google, CloudPick.DOCUMENT) {}
+            reply("""{"access_token":"$id","refresh_token":"refresh-$id","expires_in":3600}""")
+            reply("""{"user":{"emailAddress":"same@example.org","displayName":"User","permissionId":"$user"}}""")
+            val account = browser.finish(google, pendingState(google), "code", null, id)!!.state
+            assertEquals("same@example.org", account.accountName)
+            return account.accountSession!!
+        }
+
+        val session = pick("first", "one")
+        assertEquals(session, pick("second", "one"))
+        reply("""{"name":"first.md","headRevisionId":"A","capabilities":{"canModifyContent":true}}""")
+        reply("recent")
+        assertEquals("recent", cloud.read("cloud:googledrive:first", session).markdown)
+        assertEquals("Bearer second", requests.last().headers["Authorization"])
+        val other = pick("third", "two")
+        assertNotEquals(session, other)
+        fails(StorageFailure.ACCOUNT) { cloud.read("cloud:googledrive:first", session) }
+        reply("")
+        cloud.disconnect(google, other)
+        assertNotEquals(other, pick("reconnected", "two"))
+    }
+
+    @Test
     fun googleFolderPickerSurvivesRestartAndCommitsExactlyOnce() = runBlocking {
         val oldSession = connect(google)
         val request = cloud.begin(google, CloudPick.FOLDER) { assertTrue(it.contains("trigger_onepick")) }
