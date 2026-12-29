@@ -225,18 +225,6 @@ public class GoogleDriveClientTest {
     }
 
     @Test
-    public void accountNamePrefersTheEmailFromTheAboutResource() throws Exception {
-        FakeTransport transport = new FakeTransport();
-        transport.enqueue(200, "{\"user\":{\"displayName\":\"A. User\",\"emailAddress\":\"a@gmail.com\"}}");
-
-        String name = new GoogleDriveClient(transport).getAccountName("AT");
-
-        assertEquals("a@gmail.com", name);
-        assertTrue(transport.requests.get(0).url.startsWith(GoogleDriveClient.DRIVE + "/about?"));
-        assertEquals("Bearer AT", transport.requests.get(0).headers.get("Authorization"));
-    }
-
-    @Test
     public void readFetchesMetadataThenAllMedia() throws Exception {
         FakeTransport transport = new FakeTransport();
         // Drive v3 serializes size as a string.

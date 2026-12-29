@@ -144,7 +144,7 @@ class NativeCloud internal constructor(
                     val now = System.currentTimeMillis()
                     val grant = if (auth == one) graph.exchangeCode(auth.clientId, auth.redirect, code, verifier, now).tokens
                         else drive.exchangeCode(auth.clientId, auth.redirect, code, verifier, now).tokens
-                    grant.withAccountName(label(auth, grant.accessToken))
+                    identify(auth, grant, pick)
                 }
             }
             tokens to CloudLogin(request, auth.state(tokens), id, pick)
@@ -157,13 +157,20 @@ class NativeCloud internal constructor(
         return if (auth.flow.finish(request) { auth.account.set(result.first) }) result.second else null
     }
 
-    private fun label(auth: Provider, token: String): String? = try {
-        if (auth == one) graph.getAccount(token).let { it.userPrincipalName.ifBlank { it.displayName } }
-        else drive.getAccountName(token)
+    private fun identify(auth: Provider, grant: CloudTokenStore, pick: CloudPick): CloudTokenStore = try {
+        if (auth == one) {
+            val user = graph.getAccount(grant.accessToken)
+            grant.withAccount(user.userPrincipalName.ifBlank { user.displayName }, null)
+        } else {
+            // Each Drive file/folder selection runs OAuth again, even for the current user.
+            val next = drive.identify(grant)
+            val current = if (pick != CloudPick.SIGN_IN && next.driveUserId != null) auth.account.current() else null
+            if (current != null && current.driveUserId == next.driveUserId) next.withSessionOf(current) else next
+        }
     } catch (_: IOException) {
-        null
+        grant
     } catch (_: CloudProviderException) {
-        null
+        grant
     }
 
     suspend fun disconnect(provider: String, accountSession: String) = withContext(Dispatchers.IO) {

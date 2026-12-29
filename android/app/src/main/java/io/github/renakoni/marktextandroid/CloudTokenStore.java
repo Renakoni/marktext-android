@@ -18,19 +18,22 @@ final class CloudTokenStore {
     final String refreshToken;
     final long expiresAtMillis;
     final String accountName;
+    // Only a verified Drive ID can link two picker grants. Kept in the encrypted record.
+    final String driveUserId;
     // Opaque login identity. Neither a provider credential nor an account label.
     final String accountSession;
 
     CloudTokenStore(String accessToken, String refreshToken, long expiresAtMillis, String accountName) {
-        this(accessToken, refreshToken, expiresAtMillis, accountName, UUID.randomUUID().toString());
+        this(accessToken, refreshToken, expiresAtMillis, accountName, null, UUID.randomUUID().toString());
     }
 
     private CloudTokenStore(String accessToken, String refreshToken, long expiresAtMillis,
-                            String accountName, String accountSession) {
+                            String accountName, String driveUserId, String accountSession) {
         this.accessToken = accessToken;
         this.refreshToken = refreshToken;
         this.expiresAtMillis = expiresAtMillis;
         this.accountName = accountName;
+        this.driveUserId = driveUserId;
         this.accountSession = accountSession;
     }
 
@@ -40,12 +43,13 @@ final class CloudTokenStore {
             && nowMillis < expiresAtMillis - EXPIRY_MARGIN_MILLIS;
     }
 
-    CloudTokenStore withAccountName(String nextAccountName) {
-        return new CloudTokenStore(accessToken, refreshToken, expiresAtMillis, nextAccountName, accountSession);
+    CloudTokenStore withAccount(String name, String userId) {
+        return new CloudTokenStore(accessToken, refreshToken, expiresAtMillis, name, userId, accountSession);
     }
 
-    CloudTokenStore withSession(String session) {
-        return new CloudTokenStore(accessToken, refreshToken, expiresAtMillis, accountName, session);
+    CloudTokenStore withSessionOf(CloudTokenStore previous) {
+        return new CloudTokenStore(accessToken, refreshToken, expiresAtMillis, accountName,
+            previous.driveUserId, previous.accountSession);
     }
 
     String serialize() {
@@ -55,6 +59,7 @@ final class CloudTokenStore {
             json.put("refreshToken", refreshToken);
             json.put("expiresAtMillis", expiresAtMillis);
             json.put("accountName", accountName == null ? JSONObject.NULL : accountName);
+            json.put("driveUserId", driveUserId);
             json.put("accountSession", accountSession);
             return json.toString();
         } catch (JSONException ex) {
@@ -78,6 +83,7 @@ final class CloudTokenStore {
                 refreshToken,
                 json.optLong("expiresAtMillis", 0),
                 json.isNull("accountName") ? null : json.optString("accountName", null),
+                json.opt("driveUserId") instanceof String id ? id : null,
                 session
             );
         } catch (JSONException ex) {

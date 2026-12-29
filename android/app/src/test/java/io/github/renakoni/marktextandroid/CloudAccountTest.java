@@ -15,13 +15,14 @@ public class CloudAccountTest {
 
     @Test
     public void refreshAndReopenRetainTheOriginalLoginSession() throws Exception {
-        account.set(first);
+        account.set(first.withAccount("same name", "drive-id"));
         String session = first.accountSession;
         CloudTokenStore refreshed = account.fresh(session, (tokens, now) -> second);
         assertEquals(session, refreshed.accountSession);
         assertEquals("AT2", refreshed.accessToken);
         CloudTokenStore reopened = new CloudAccount(() -> saved, value -> saved = value).current();
         assertEquals(session, reopened.accountSession);
+        assertEquals("drive-id", reopened.driveUserId);
         assertEquals("RT2", reopened.refreshToken);
         assertEquals(second.expiresAtMillis, reopened.expiresAtMillis);
         assertEquals(second.accountName, reopened.accountName);
@@ -61,16 +62,19 @@ public class CloudAccountTest {
 
     @Test
     public void lateSuccessAndExpiredTokenResponsesCannotModifyANewerLogin() {
-        for (boolean expired : new boolean[] {false, true}) {
-            account.set(first);
-            CloudProviderException error = assertThrows(CloudProviderException.class,
-                () -> account.fresh(first.accountSession, (tokens, now) -> {
-                    account.set(second);
-                    if (expired) throw new CloudProviderException("CLOUD_AUTH_EXPIRED", "expired");
-                    return new CloudTokenStore("late", "RT", Long.MAX_VALUE, null);
-                }));
-            assertEquals("CLOUD_ACCOUNT_CHANGED", error.code);
-            assertEquals(second.accountSession, account.current().accountSession);
+        for (CloudTokenStore newer : new CloudTokenStore[] {second, second.withSessionOf(first)}) {
+            for (boolean expired : new boolean[] {false, true}) {
+                account.set(first);
+                CloudProviderException error = assertThrows(CloudProviderException.class,
+                    () -> account.fresh(first.accountSession, (tokens, now) -> {
+                        account.set(newer);
+                        if (expired) throw new CloudProviderException("CLOUD_AUTH_EXPIRED", "expired");
+                        return new CloudTokenStore("late", "RT", Long.MAX_VALUE, null);
+                    }));
+                assertEquals("CLOUD_ACCOUNT_CHANGED", error.code);
+                assertEquals(newer.accountSession, account.current().accountSession);
+                assertEquals(newer.accessToken, account.current().accessToken);
+            }
         }
     }
 
