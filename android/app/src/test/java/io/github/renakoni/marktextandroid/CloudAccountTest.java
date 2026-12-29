@@ -20,8 +20,11 @@ public class CloudAccountTest {
         CloudTokenStore refreshed = account.fresh(session, (tokens, now) -> second);
         assertEquals(session, refreshed.accountSession);
         assertEquals("AT2", refreshed.accessToken);
-        CloudAccount reopened = new CloudAccount(() -> saved, value -> saved = value);
-        assertEquals(session, reopened.current().accountSession);
+        CloudTokenStore reopened = new CloudAccount(() -> saved, value -> saved = value).current();
+        assertEquals(session, reopened.accountSession);
+        assertEquals("RT2", reopened.refreshToken);
+        assertEquals(second.expiresAtMillis, reopened.expiresAtMillis);
+        assertEquals(second.accountName, reopened.accountName);
     }
 
     @Test

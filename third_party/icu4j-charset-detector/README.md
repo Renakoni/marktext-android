@@ -14,9 +14,9 @@ part of the public Android SDK, so the app compiles these sources directly.
   frequency tables in code, so no ICU data files are required.
 - License: Unicode/ICU license, see `LICENSE` (copied from the same jar).
 
-The app consumes this through `MarkdownCodec`'s `CharsetSniffer` seam
-(`IcuCharsetSniffer`); detection guesses are only accepted after the codec's
-own confidence threshold and strict round-trip validation.
+`MarkdownCodec` calls `CharsetDetector.detect()` directly. It accepts the
+top match only when confidence is sufficient and re-encoding the text
+reproduces the original bytes.
 
 If a real `com.ibm.icu:icu4j` dependency is ever added to the Android app,
 delete this directory first — the classes keep their original package name

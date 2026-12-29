@@ -12,7 +12,7 @@ import java.io.IOException;
  * unreachable here. This emulates it at the application layer:
  *
  * <ol>
- *   <li>back up the existing bytes BEFORE anything is truncated,</li>
+ *   <li>the caller captures and checks the original bytes before any truncation,</li>
  *   <li>truncate + write the new bytes, fsync, and verify the written length,</li>
  *   <li>on ANY failure, tell the provider to discard the partial write and
  *       attempt to restore the backup.</li>
@@ -60,19 +60,8 @@ final class SafeDocumentWriter {
 
     private SafeDocumentWriter() {}
 
-    /**
-     * @param protectExisting {@code true} when overwriting an existing document
-     *     (read a backup and roll back on failure); {@code false} when writing a
-     *     freshly created document (nothing to protect yet).
-     */
-    static void write(DocumentIo io, byte[] bytes, boolean protectExisting) throws IOException {
-        // Read the backup FIRST. If the document was moved or deleted out from
-        // under us, this throws here — before a single byte is truncated.
-        writeWithBackup(io, bytes, protectExisting ? io.readBytes() : null);
-    }
-
-    /** Reuse the exact bytes the caller checked against the editor's version. */
-    static void writeWithBackup(DocumentIo io, byte[] bytes, byte[] backup) throws IOException {
+    /** Use the exact bytes verified against the editor version, or null for an empty create target. */
+    static void write(DocumentIo io, byte[] bytes, byte[] backup) throws IOException {
         WriteHandle handle = null;
         try {
             // openWrite() is inside the protected boundary on purpose: opening a

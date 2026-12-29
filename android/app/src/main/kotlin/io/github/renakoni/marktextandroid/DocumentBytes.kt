@@ -30,7 +30,7 @@ internal fun localVersion(bytes: ByteArray): String =
     MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
 internal fun decodeDocument(bytes: ByteArray, target: FileTarget): OpenedFile {
-    val decoded = MarkdownCodec.decode(bytes, "utf8", true, IcuCharsetSniffer())
+    val decoded = MarkdownCodec.decode(bytes)
     val raw = decoded.markdown
     val lineEnding = when {
         '\r' !in raw -> "lf"
@@ -56,11 +56,10 @@ internal fun encodeDocument(target: FileTarget, markdown: String): ByteArray {
         "cr" -> text.replace('\n', '\r')
         else -> throw StorageException("DOCUMENT_ENCODING_UNSUPPORTED")
     }
-    val encoding = MarkdownCodec.normalizeEncoding(target.encoding)
-    if (encoding != target.encoding || (target.hasBom && !encoding.startsWith("utf"))) {
+    if (target.hasBom && !target.encoding.startsWith("utf")) {
         throw StorageException("DOCUMENT_ENCODING_UNSUPPORTED")
     }
-    return MarkdownCodec.encode(output, MarkdownWriteOptions(encoding, target.hasBom))
+    return MarkdownCodec.encode(output, MarkdownWriteOptions(target.encoding, target.hasBom))
 }
 
 // Called under the SAF lock so an older session cannot race a newer one in this process.
@@ -68,6 +67,6 @@ internal fun replaceDocument(io: SafeDocumentWriter.DocumentIo, target: FileTarg
     val bytes = encodeDocument(target, markdown)
     val backup = io.readBytes()
     if (target.version != localVersion(backup)) throw StorageException("DOCUMENT_CONFLICT")
-    SafeDocumentWriter.writeWithBackup(io, bytes, backup)
+    SafeDocumentWriter.write(io, bytes, backup)
     return target.copy(version = localVersion(bytes))
 }
