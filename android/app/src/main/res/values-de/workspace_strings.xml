@@ -12,13 +12,10 @@
     <string name="workspace_library_failed">Dokumentliste konnte nicht aktualisiert werden.</string>
     <string name="workspace_location_failed">Ort nicht erreichbar. Prüfe die Zugriffsrechte und versuche es erneut.</string>
     <string name="workspace_image_failed">Bild konnte nicht geöffnet werden. Prüfe die Zugriffsrechte.</string>
-    <string name="workspace_recovered">Die wiederhergestellten Dokumente findest du auf der Startseite.</string>
-    <string name="workspace_import_failed">Einige ältere Dokumente konnten nicht wiederhergestellt werden. Die Originale bleiben erhalten. Versuche es erneut.</string>
     <string name="workspace_incoming">„%1$s“ öffnen?</string>
     <string name="workspace_at_risk">Die letzten Änderungen sind nicht gesichert. Beim Verwerfen gehen sie verloren.</string>
     <string name="workspace_recovery">Die Originaldatei wurde nicht aktualisiert. Du kannst eine Sicherungskopie auf der Startseite behalten.</string>
     <string name="workspace_stay">Weiterbearbeiten</string>
     <string name="workspace_keep">Sicherung behalten</string>
     <string name="workspace_discard">Änderungen verwerfen</string>
-    <string name="workspace_exported">Entwürfe als JSON exportiert.</string>
 </resources>

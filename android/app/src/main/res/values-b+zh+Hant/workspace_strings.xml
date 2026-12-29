@@ -12,13 +12,10 @@
     <string name="workspace_library_failed">無法更新文件清單。</string>
     <string name="workspace_location_failed">無法存取此位置，請檢查權限後重試。</string>
     <string name="workspace_image_failed">無法開啟圖片，請檢查檔案存取權限。</string>
-    <string name="workspace_recovered">可在首頁查看已取回的文件。</string>
-    <string name="workspace_import_failed">部分舊文件未能取回。原件仍保留，可再試一次。</string>
     <string name="workspace_incoming">要開啟「%1$s」嗎？</string>
     <string name="workspace_at_risk">最近的變更尚未儲存，也沒有復原副本。捨棄後將無法復原。</string>
     <string name="workspace_recovery">原始檔案未能更新。可在首頁保留一份復原副本。</string>
     <string name="workspace_stay">繼續編輯</string>
     <string name="workspace_keep">保留復原副本</string>
     <string name="workspace_discard">捨棄變更</string>
-    <string name="workspace_exported">草稿已匯出為 JSON 檔案。</string>
 </resources>

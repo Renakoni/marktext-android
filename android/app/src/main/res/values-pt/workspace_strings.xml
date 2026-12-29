@@ -12,13 +12,10 @@
     <string name="workspace_library_failed">Não foi possível atualizar a lista de documentos.</string>
     <string name="workspace_location_failed">Não foi possível acessar este local. Verifique as permissões e tente novamente.</string>
     <string name="workspace_image_failed">Não foi possível abrir a imagem. Verifique as permissões do arquivo.</string>
-    <string name="workspace_recovered">Os documentos recuperados estão na tela inicial.</string>
-    <string name="workspace_import_failed">Não foi possível recuperar alguns documentos anteriores. Os originais foram mantidos. Você pode tentar novamente.</string>
     <string name="workspace_incoming">Abrir “%1$s”?</string>
     <string name="workspace_at_risk">Não há cópia das últimas alterações. Se descartá-las, você as perderá.</string>
     <string name="workspace_recovery">O arquivo original não foi atualizado. Você pode manter uma cópia de recuperação na tela inicial.</string>
     <string name="workspace_stay">Continuar editando</string>
     <string name="workspace_keep">Manter cópia</string>
     <string name="workspace_discard">Descartar alterações</string>
-    <string name="workspace_exported">Rascunhos exportados em JSON.</string>
 </resources>

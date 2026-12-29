@@ -12,13 +12,10 @@
     <string name="workspace_library_failed">文書リストを更新できませんでした。</string>
     <string name="workspace_location_failed">この場所にアクセスできません。権限を確認してもう一度お試しください。</string>
     <string name="workspace_image_failed">画像を開けませんでした。ファイルへのアクセス権を確認してください。</string>
-    <string name="workspace_recovered">復元した文書はホームで確認できます。</string>
-    <string name="workspace_import_failed">一部の古い文書を復元できませんでした。元の文書は残っているので再試行できます。</string>
     <string name="workspace_incoming">「%1$s」を開きますか？</string>
     <string name="workspace_at_risk">最新の変更は保存されていません。破棄すると元に戻せません。</string>
     <string name="workspace_recovery">元のファイルは更新されていません。ホームに復元用のコピーを残せます。</string>
     <string name="workspace_stay">編集を続ける</string>
     <string name="workspace_keep">復元用コピーを残す</string>
     <string name="workspace_discard">変更を破棄</string>
-    <string name="workspace_exported">下書きを JSON ファイルに書き出しました。</string>
 </resources>

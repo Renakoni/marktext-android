@@ -12,13 +12,10 @@
     <string name="workspace_library_failed">Couldn’t update the document list.</string>
     <string name="workspace_location_failed">Couldn’t reach this location. Check your access and try again.</string>
     <string name="workspace_image_failed">Couldn’t open the image. Check your access to the file.</string>
-    <string name="workspace_recovered">Recovered documents are in your library.</string>
-    <string name="workspace_import_failed">Some earlier documents couldn’t be recovered. Originals were left in place. You can try again.</string>
     <string name="workspace_incoming">Open “%1$s”?</string>
     <string name="workspace_at_risk">The latest changes have no saved copy. Discarding them will lose those changes.</string>
     <string name="workspace_recovery">The original file wasn’t updated. You can keep a recovery copy in your library.</string>
     <string name="workspace_stay">Keep editing</string>
     <string name="workspace_keep">Keep recovery copy</string>
     <string name="workspace_discard">Discard changes</string>
-    <string name="workspace_exported">Drafts exported to JSON.</string>
 </resources>

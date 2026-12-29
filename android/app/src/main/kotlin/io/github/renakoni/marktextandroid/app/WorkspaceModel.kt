@@ -10,8 +10,6 @@ import androidx.lifecycle.viewModelScope
 import io.github.renakoni.marktextandroid.AndroidDelivery
 import io.github.renakoni.marktextandroid.NativeStorage
 import io.github.renakoni.marktextandroid.R
-import io.github.renakoni.marktextandroid.SafAccess
-import io.github.renakoni.marktextandroid.contentUri
 import io.github.renakoni.marktextandroid.document.DocumentInput
 import io.github.renakoni.marktextandroid.document.DocumentKind
 import io.github.renakoni.marktextandroid.document.DocumentSession
@@ -28,10 +26,7 @@ import io.github.renakoni.marktextandroid.editor.EditorController
 import io.github.renakoni.marktextandroid.editor.EditorSelection
 import io.github.renakoni.marktextandroid.storage.OpenedFile
 import io.github.renakoni.marktextandroid.storage.StorageException
-import java.io.File
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
@@ -60,7 +55,7 @@ internal class EditorBinding(state: SessionState, session: DocumentSession, stor
 
 internal data class Workspace(val state: SessionState, val editor: EditorBinding)
 
-internal class WorkspaceModel(private val app: Application) : AndroidViewModel(app) {
+internal class WorkspaceModel(app: Application) : AndroidViewModel(app) {
     val storage = NativeStorage(app)
     val store = DocumentStore.open(app)
     val session = DocumentSession(viewModelScope, store, storage::write)
@@ -74,12 +69,6 @@ internal class WorkspaceModel(private val app: Application) : AndroidViewModel(a
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     var notice by mutableStateOf<Int?>(null)
-    var importing by mutableStateOf(false)
-        private set
-    var importIncomplete by mutableStateOf(false)
-        private set
-    var exporting by mutableStateOf(false)
-        private set
     var libraryBusy by mutableStateOf(false)
         private set
     var opening by mutableStateOf(false)
@@ -95,7 +84,6 @@ internal class WorkspaceModel(private val app: Application) : AndroidViewModel(a
     private val incoming = Channel<Pair<Long, Intent>>(Channel.CONFLATED)
 
     init {
-        recover()
         viewModelScope.launch {
             for ((owner, intent) in incoming) {
                 try {
@@ -126,17 +114,6 @@ internal class WorkspaceModel(private val app: Application) : AndroidViewModel(a
         } else {
             if (opening) cancelOpen()
             incoming.trySend(request to intent)
-        }
-    }
-
-    fun recover() {
-        if (importing) return
-        importing = true
-        viewModelScope.launch {
-            val report = store.importLegacy(app)
-            importIncomplete = !report.complete
-            if (report.imported > 0) notice = R.string.workspace_recovered
-            importing = false
         }
     }
 
@@ -192,37 +169,6 @@ internal class WorkspaceModel(private val app: Application) : AndroidViewModel(a
                 notice = R.string.workspace_library_failed
             } finally {
                 libraryBusy = false
-            }
-        }
-    }
-
-    fun exportDrafts(data: Intent) {
-        if (exporting) return
-        exporting = true
-        viewModelScope.launch {
-            try {
-                val active = session.state.value
-                if (active != null && active.target == null) check(session.save() == SaveResult.SAVED)
-                withContext(Dispatchers.IO) {
-                    val uri = contentUri(data.dataString)
-                    val file = File.createTempFile("drafts-", ".json", app.cacheDir)
-                    try {
-                        file.outputStream().use { store.exportDrafts(it) }
-                        SafAccess(app).requireEmptyDocument(uri, data.flags)
-                        checkNotNull(app.contentResolver.openOutputStream(uri, "wt")).use { output ->
-                            file.inputStream().use { it.copyTo(output) }
-                        }
-                    } finally {
-                        file.delete()
-                    }
-                }
-                notice = R.string.workspace_exported
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                notice = R.string.workspace_save_failed
-            } finally {
-                exporting = false
             }
         }
     }
