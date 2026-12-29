@@ -23,6 +23,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -32,8 +33,7 @@ import org.json.JSONObject;
 /**
  * Prepares Markdown shares: the share-cache directory, temporary Markdown
  * files, unique in-batch file names, image attachment collection and copying,
- * and the ClipData over the prepared stream URIs. The plugin keeps the final
- * Capacitor handling and the Android share-Intent dispatch.
+ * and the ClipData over the prepared stream URIs.
  */
 final class SharePreparation {
 
@@ -145,10 +145,10 @@ final class SharePreparation {
     }
 
     String prepareMarkdown(String markdown, JSONArray ranges) {
-        return prepareMarkdown(markdown, ranges, "");
+        return prepareMarkdown(markdown, ranges, "", null);
     }
 
-    String prepareMarkdown(String markdown, JSONArray ranges, String imagePrefix) {
+    String prepareMarkdown(String markdown, JSONArray ranges, String imagePrefix, Function<String, Uri> relativeImage) {
         if (ranges == null || ranges.length() == 0) {
             return markdown;
         }
@@ -166,15 +166,18 @@ final class SharePreparation {
                 continue;
             }
             Matcher matcher = MARKTEXT_IMAGE_SOURCE_PATTERN.matcher(markdown).region(start, end);
-            if (!matcher.matches()) {
-                hasMissingImages = true;
-                continue;
-            }
             File image;
             try {
-                image = "local".equalsIgnoreCase(matcher.group(1))
-                    ? stageImport(matcher.group(2))
-                    : stageLinkedImage(matcher.group(2));
+                if (matcher.matches()) {
+                    image = "local".equalsIgnoreCase(matcher.group(1))
+                        ? stageImport(matcher.group(2))
+                        : stageLinkedImage(readableLinks.get().get(Uri.decode(matcher.group(2))));
+                } else {
+                    // An identical relative path can mean a different file in every document.
+                    String source = markdown.substring(start, end);
+                    image = relativeImage != null && source.indexOf(':') < 0
+                        ? stageLinkedImage(relativeImage.apply(source)) : null;
+                }
             } catch (IOException | RuntimeException ex) {
                 // A missing attachment must not block sharing the remaining files.
                 image = null;
@@ -203,12 +206,11 @@ final class SharePreparation {
         return staged;
     }
 
-    private File stageLinkedImage(String encodedUri) throws IOException {
-        String key = Uri.decode(encodedUri);
-        Uri uri = readableLinks.get().get(key);
-        if (uri == null) {
+    private File stageLinkedImage(Uri uri) throws IOException {
+        if (uri == null || linkedResolver == null || !ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())) {
             return null;
         }
+        String key = uri.toString();
         File staged = images.get(key);
         if (staged == null) {
             String mime = IncomingIntentParser.normalizeMimeType(linkedResolver.getType(uri));

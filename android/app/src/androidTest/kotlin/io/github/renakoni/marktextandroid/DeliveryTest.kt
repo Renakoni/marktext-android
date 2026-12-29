@@ -34,7 +34,7 @@ class DeliveryTest {
             val markdown = "🚲 `$src`\n\n![trail]($src)"
             val start = markdown.lastIndexOf(src)
             val document = DeliveryDocument("Note.md", markdown, listOf(start until start + src.length))
-            val original = delivery.image(src)
+            val original = delivery.image(checkNotNull(NativeStorage(app).images(markdown).uri(src)))
             val zip = delivery.markdown(listOf(document), attach = true, zip = true, includeLinked = false)
             assertFalse(zip.missingImages)
             assertEquals(Intent.ACTION_CHOOSER, zip.chooser(app).action)
@@ -58,10 +58,48 @@ class DeliveryTest {
     }
 
     @Test
+    fun identicalRelativePathsInDifferentDocumentsUseTheirOwnGrants() = runBlocking {
+        val src = "photos/route.png"
+        val markdown = "![map]($src)\n\n`$src`"
+        val start = markdown.indexOf(src)
+        var resolved = 0
+        val notes = (1..2).map { number ->
+            val uri = TestDocumentProvider.uriFor("route-$number.png")
+            checkNotNull(app.contentResolver.openOutputStream(uri, "wt")).use {
+                val bitmap = Bitmap.createBitmap(number, 1, Bitmap.Config.ARGB_8888)
+                assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+            DeliveryDocument("Same.md", markdown, listOf(start until start + src.length)) {
+                assertEquals(src, it)
+                resolved++
+                uri
+            }
+        }
+        val excluded = delivery.markdown(notes, attach = true, zip = true, includeLinked = false)
+        assertTrue(excluded.missingImages)
+        assertEquals(0, resolved)
+        val included = delivery.markdown(notes, attach = true, zip = true, includeLinked = true)
+        assertFalse(included.missingImages)
+        assertEquals(2, resolved)
+        ZipInputStream(ByteArrayInputStream(receive(included))).use { input ->
+            assertEquals("Same.md", input.nextEntry.name)
+            assertEquals("![map](assets/Image.png)\n\n`$src`", input.readBytes().decodeToString())
+            assertEquals("Same 2.md", input.nextEntry.name)
+            assertEquals("![map](assets/Image%202.png)\n\n`$src`", input.readBytes().decodeToString())
+            for (width in 1..2) {
+                assertTrue(input.nextEntry.name.startsWith("assets/"))
+                val bytes = input.readBytes()
+                assertEquals(width, BitmapFactory.decodeByteArray(bytes, 0, bytes.size).width)
+            }
+            assertTrue(input.nextEntry == null)
+        }
+    }
+
+    @Test
     fun exportedPngAndPdfAreReadableInTheReceivingApp() = runBlocking {
         val png = receive(delivery.png(Bitmap.createBitmap(11, 8, Bitmap.Config.ARGB_8888)))
         assertEquals(11, BitmapFactory.decodeByteArray(png, 0, png.size).width)
-        val pdf = delivery.pdf("路线.md", "<!doctype html><h1>路线</h1><p>First stop</p>")
+        val pdf = delivery.pdf("路线.md", "<!doctype html><h1>路线</h1><p>First stop</p>") { null }
         assertFalse(pdf.missingImages)
         assertEquals("路线.pdf", pdf.intent.getStringExtra(Intent.EXTRA_TITLE))
         val received = SharePreparationInstrumentationTest.receive(pdf.intent)

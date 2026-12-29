@@ -23,6 +23,7 @@ internal data class DeliveryDocument(
     val title: String,
     val markdown: String,
     val images: List<IntRange> = emptyList(),
+    val resolve: ((String) -> Uri?)? = null,
 ) {
     fun asJson(): JSONObject {
         val targets = JSONArray()
@@ -62,12 +63,12 @@ internal class AndroidDelivery(
         val result = MarkdownDelivery.prepare(
             context, input, MarkdownWriteOptions("utf8", false), attach,
             { if (includeLinked) links else emptyMap() }, zip,
+            { index, src -> if (includeLinked) documents[index].resolve?.invoke(src) else null },
         )
         PreparedShare(result.intent, result.hasMissingImages)
     }
 
-    suspend fun image(source: String): PreparedShare = withContext(Dispatchers.IO) {
-        val uri = SharePreparation.originalImageUri(context, source, linkedImages)
+    suspend fun image(uri: Uri): PreparedShare = withContext(Dispatchers.IO) {
         val copy = ImageShare.prepare(context, uri)
         PreparedShare(SharePreparation.buildExportIntent(context, copy.file, copy.mimeType))
     }
@@ -79,7 +80,7 @@ internal class AndroidDelivery(
         PreparedShare(SharePreparation.buildExportIntent(context, file, "image/png"))
     }
 
-    suspend fun pdf(title: String, html: String): PreparedShare {
+    suspend fun pdf(title: String, html: String, resolve: (String) -> Uri?): PreparedShare {
         require(html.isNotBlank())
         val output = withContext(Dispatchers.IO) {
             val name = SharePreparation.normalizeSuggestedMarkdownName(title).substringBeforeLast('.')
@@ -87,8 +88,7 @@ internal class AndroidDelivery(
         }
         val missing = withContext(Dispatchers.Main.immediate) {
             suspendCancellableCoroutine<Boolean> { result ->
-                val links by lazy(linkedImages)
-                val exporter = PdfExporter(context, output, { links }, object : PdfExporter.Callback {
+                val exporter = PdfExporter(context, output, resolve, object : PdfExporter.Callback {
                     override fun onSuccess(hasMissingImages: Boolean) = result.resume(hasMissingImages)
                     override fun onFailure(code: String, message: String) = result.resumeWithException(IOException(code))
                 })

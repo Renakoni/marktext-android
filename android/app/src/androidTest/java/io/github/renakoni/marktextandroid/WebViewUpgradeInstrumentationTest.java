@@ -167,5 +167,6 @@ public final class WebViewUpgradeInstrumentationTest {
                 });
             }
         }
+        io.github.renakoni.marktextandroid.document.LegacyUpgradeCheck.verify(context);
     }
 }

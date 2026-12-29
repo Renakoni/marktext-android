@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Supplier;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -42,6 +43,13 @@ final class MarkdownDelivery {
         Context context, JSONArray documents, MarkdownWriteOptions options, boolean attachImages,
         Supplier<Map<String, Uri>> linkedImages, boolean archive
     ) throws IOException, JSONException, DocumentReadException {
+        return prepare(context, documents, options, attachImages, linkedImages, archive, null);
+    }
+
+    static MarkdownDelivery prepare(
+        Context context, JSONArray documents, MarkdownWriteOptions options, boolean attachImages,
+        Supplier<Map<String, Uri>> linkedImages, boolean archive, BiFunction<Integer, String, Uri> relativeImage
+    ) throws IOException, JSONException, DocumentReadException {
         JSONObject first = documents.getJSONObject(0);
         String firstName = SharePreparation.normalizeSuggestedMarkdownName(first.optString("suggestedName"));
         File directory = SharePreparation.createShareDirectory(context);
@@ -67,7 +75,9 @@ final class MarkdownDelivery {
                 if (markdown == null) throw new JSONException("Markdown content is required");
                 if (attachImages) {
                     share.hasMissingImages |= document.optBoolean("hasExternalImages");
-                    markdown = share.prepareMarkdown(markdown, document.optJSONArray("imageRanges"), archive ? ASSETS : "");
+                    int position = index;
+                    markdown = share.prepareMarkdown(markdown, document.optJSONArray("imageRanges"), archive ? ASSETS : "",
+                        relativeImage == null ? null : source -> relativeImage.apply(position, source));
                 }
                 byte[] bytes = MarkdownCodec.encode(markdown, options);
                 String name = SharePreparation.uniqueShareFileName(

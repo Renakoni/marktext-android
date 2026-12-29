@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="workspace_saved">Salvo</string>
+    <string name="workspace_saving">Salvando…</string>
+    <string name="workspace_dirty">Alterações não salvas</string>
+    <string name="workspace_save_failed">Não foi possível salvar. Tente novamente ou salve uma cópia.</string>
+    <string name="workspace_copy_saved">Cópia salva. Você continua editando o original.</string>
+    <string name="workspace_conflict">O arquivo foi alterado em outro lugar. Salve uma cópia para manter suas alterações.</string>
+    <string name="workspace_permission">Arquivo indisponível. Selecione-o de novo ou salve uma cópia.</string>
+    <string name="workspace_encoding">Não é possível salvar alguns caracteres com esta codificação.</string>
+    <string name="workspace_read_failed">Não foi possível abrir o documento. Verifique as permissões e tente novamente.</string>
+    <string name="workspace_library_failed">Não foi possível atualizar a lista de documentos.</string>
+    <string name="workspace_location_failed">Não foi possível acessar este local. Verifique as permissões e tente novamente.</string>
+    <string name="workspace_image_failed">Não foi possível abrir a imagem. Verifique as permissões do arquivo.</string>
+    <string name="workspace_recovered">Os documentos recuperados estão na tela inicial.</string>
+    <string name="workspace_import_failed">Não foi possível recuperar alguns documentos anteriores. Os originais foram mantidos. Você pode tentar novamente.</string>
+    <string name="workspace_incoming">Abrir “%1$s”?</string>
+    <string name="workspace_at_risk">Não há cópia das últimas alterações. Se descartá-las, você as perderá.</string>
+    <string name="workspace_recovery">O arquivo original não foi atualizado. Você pode manter uma cópia de recuperação na tela inicial.</string>
+    <string name="workspace_stay">Continuar editando</string>
+    <string name="workspace_keep">Manter cópia</string>
+    <string name="workspace_discard">Descartar alterações</string>
+</resources>

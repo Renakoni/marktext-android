@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="workspace_saved">Kaydedildi</string>
+    <string name="workspace_saving">Kaydediliyor…</string>
+    <string name="workspace_dirty">Kaydedilmemiş değişiklikler</string>
+    <string name="workspace_save_failed">Kaydedilemedi. Tekrar deneyin veya bir kopya kaydedin.</string>
+    <string name="workspace_copy_saved">Kopya kaydedildi. Asıl belgeyi düzenlemeye devam ediyorsunuz.</string>
+    <string name="workspace_conflict">Dosya başka bir yerde değiştirildi. Düzenlemelerinizi korumak için bir kopya kaydedin.</string>
+    <string name="workspace_permission">Dosyaya erişilemiyor. Dosyayı yeniden seçin veya bir kopya kaydedin.</string>
+    <string name="workspace_encoding">Bazı karakterler bu kodlamayla kaydedilemiyor.</string>
+    <string name="workspace_read_failed">Belge açılamadı. Erişim izinlerini kontrol edip tekrar deneyin.</string>
+    <string name="workspace_library_failed">Belge listesi güncellenemedi.</string>
+    <string name="workspace_location_failed">Bu konuma erişilemedi. İzinleri kontrol edip tekrar deneyin.</string>
+    <string name="workspace_image_failed">Görsel açılamadı. Dosya izinlerini kontrol edin.</string>
+    <string name="workspace_recovered">Kurtarılan belgeleri ana ekranda görebilirsiniz.</string>
+    <string name="workspace_import_failed">Önceki belgelerin bazıları kurtarılamadı. Asıl dosyalar korundu. Tekrar deneyebilirsiniz.</string>
+    <string name="workspace_incoming">“%1$s” açılsın mı?</string>
+    <string name="workspace_at_risk">Son değişiklikleriniz kaydedilmedi. Vazgeçerseniz bu değişiklikleri kaybedersiniz.</string>
+    <string name="workspace_recovery">Asıl dosya güncellenmedi. Ana ekranda bir kurtarma kopyası tutabilirsiniz.</string>
+    <string name="workspace_stay">Düzenlemeye devam et</string>
+    <string name="workspace_keep">Kurtarma kopyasını tut</string>
+    <string name="workspace_discard">Değişiklikleri sil</string>
+</resources>

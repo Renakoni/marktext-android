@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="workspace_saved">已保存</string>
+    <string name="workspace_saving">正在保存…</string>
+    <string name="workspace_dirty">有未保存的修改</string>
+    <string name="workspace_save_failed">保存失败，请重试或另存副本。</string>
+    <string name="workspace_copy_saved">副本已保存，当前仍在编辑原稿。</string>
+    <string name="workspace_conflict">文件已在别处修改，请另存副本以保留本次更改。</string>
+    <string name="workspace_permission">无法访问文件，请重新选择文件或另存副本。</string>
+    <string name="workspace_encoding">当前编码无法保存部分字符。</string>
+    <string name="workspace_read_failed">无法打开文稿，请检查访问权限后重试。</string>
+    <string name="workspace_library_failed">无法更新文稿列表。</string>
+    <string name="workspace_location_failed">无法访问此位置，请检查权限后重试。</string>
+    <string name="workspace_image_failed">无法打开图片，请检查文件访问权限。</string>
+    <string name="workspace_recovered">已取回的文稿可在首页查看。</string>
+    <string name="workspace_import_failed">部分旧文稿未能取回。原件仍保留，可重试。</string>
+    <string name="workspace_incoming">要打开“%1$s”吗？</string>
+    <string name="workspace_at_risk">最近的修改尚未保存，也没有恢复副本。放弃后将无法找回。</string>
+    <string name="workspace_recovery">原文件未能更新。可以在首页保留一份恢复稿。</string>
+    <string name="workspace_stay">继续编辑</string>
+    <string name="workspace_keep">保留恢复稿</string>
+    <string name="workspace_discard">放弃修改</string>
+</resources>
