@@ -61,6 +61,17 @@ class LegacyImportTest {
         assertTrue(source.copy(indexed = "[]").parse().issues.isEmpty())
     }
 
+    @Test fun oneMalformedUtf16BodyCannotBlockOtherReadableDrafts() {
+        val source = LegacySource(drafts = """[{"id":"bad","markdown":"\ud800!"},
+            {"id":"good","markdown":"# 另一篇 🚲\r\n"}]""")
+        val parsed = source.parse()
+        assertEquals(setOf(ImportIssue.DRAFTS), parsed.issues)
+        assertEquals("# 另一篇 🚲\r\n", parsed.documents.single().markdown)
+        val retried = source.copy(drafts = source.drafts!!.replace("\\ud800", "修复")).parse()
+        assertTrue(retried.issues.isEmpty())
+        assertEquals(2, retried.documents.size)
+    }
+
     @Test fun afterInterruptedWebMigrationOnlyConfirmedSourceCanBeSuperseded() {
         val updated = old.replace("保留尾部空格", "新稿")
         val source = LegacySource(drafts = old, indexed = updated, migrationSource = sha256(old))

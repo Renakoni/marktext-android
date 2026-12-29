@@ -186,9 +186,9 @@ class DocumentStore internal constructor(private val db: DocumentDatabase) : Ses
             transaction {
                 if (dao.imported(COMPLETE)) return@transaction ImportReport(0, emptySet())
                 var count = 0
-                for ((summary, markdown) in parsed.documents) {
+                for ((summary, markdown, contentHash) in parsed.documents) {
                     // A receipt outlives edits and user deletions during a partial import.
-                    val key = summary.id + ":" + (markdown?.let(::sha256) ?: "file")
+                    val key = summary.id + ":" + (contentHash ?: "file")
                     if (dao.imported(key)) continue
                     val existing = dao.find(summary.id)
                     if (markdown != null) {
