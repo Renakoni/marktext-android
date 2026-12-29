@@ -210,6 +210,7 @@ class DocumentSession(
                     status = if (edit.owns(revision)) SaveStatus.CLEAN else edit.ui.status,
                     recovered = edit.checkpointRevision != revision && edit.ui.recovered, failure = null,
                 )
+                if (edit.latest?.revision == revision) edit.latest = null
                 remember(edit)
                 retireRecovery(edit, revision)
                 if (edit.owns(revision)) SaveResult.SAVED else SaveResult.SUPERSEDED
@@ -260,9 +261,14 @@ class DocumentSession(
         copy
     }
 
-    private suspend fun retireRecovery(edit: Editing, revision: Long) = edit.local.withLock {
+    private suspend fun retireRecovery(edit: Editing, revision: Long, discard: Boolean = false) = edit.local.withLock {
         val token = edit.token ?: return@withLock
-        if (edit.checkpointRevision != revision || edit.ui.target == null) return@withLock
+        // A newer provider write can succeed even if its local checkpoint failed.
+        // Retire only this session's copy, never a revision ahead of the acknowledgement.
+        val checkpoint = edit.checkpointRevision ?: return@withLock
+        if (edit.ui.target == null || checkpoint > revision) return@withLock
+        // A discard confirms only the prompted revision. It does not confirm a provider write.
+        if (discard && checkpoint != revision) return@withLock
         if (attempt { store.removeRecovery(edit.recoveryId, token) } == null) {
             edit.ui = edit.ui.copy(indexFailed = true)
         } else {
@@ -334,7 +340,7 @@ class DocumentSession(
         try {
             if (snapshot()?.revision != revision || !close(edit, revision)) return false
             transition++
-            retireRecovery(edit, revision)
+            retireRecovery(edit, revision, discard = true)
             true
         } finally {
             if (active === edit) schedule()

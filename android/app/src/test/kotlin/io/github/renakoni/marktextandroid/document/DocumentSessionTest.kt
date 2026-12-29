@@ -135,9 +135,10 @@ class DocumentSessionTest {
     @Test fun delayedFileWriteCoalescesAndOnlyAdvancesItsOwnBaseVersion() = runTest {
         val writes = mutableListOf<Pair<FileTarget, String>>()
         val release = CompletableDeferred<Unit>()
+        val latest = CompletableDeferred<Unit>()
         val session = session { file, markdown ->
             writes += file to markdown
-            if (markdown == "七") release.await()
+            if (markdown == "七") release.await() else latest.await()
             file.copy(version = if (markdown == "七") "B" else "C")
         }
         session.open { file }
@@ -158,12 +159,32 @@ class DocumentSessionTest {
         release.complete(Unit)
         assertEquals(SaveResult.SUPERSEDED, first.await())
         assertEquals(SaveResult.SUPERSEDED, duplicate.await())
+        assertEquals("八", store.local.values.single().markdown)
+        assertTrue(session.state.value!!.recovered)
+        latest.complete(Unit)
         assertEquals(SaveResult.SAVED, background.await())
         assertTrue(back.await())
         assertEquals(listOf(target to "七", target.copy(version = "B") to "八"), writes)
         assertTrue(editor.closed)
         assertTrue(store.local.isEmpty())
         assertNull(session.state.value)
+    }
+
+    @Test fun aConfirmedWriteAlsoRetiresAnOlderCheckpointWhenTheLatestLocalCommitFailed() = runTest {
+        val session = session { file, text ->
+            if (text == "旧版") throw IOException()
+            file.copy(version = "B")
+        }
+        session.open { file }
+        val editor = Editor(session)
+        editor.edit(1, "旧版")
+        assertEquals(SaveResult.FAILED, session.save())
+        assertEquals("旧版", store.local.values.single().markdown)
+        store.fail = true
+        editor.edit(2, "最新")
+        assertEquals(SaveResult.SAVED, session.save())
+        assertEquals("B", session.state.value!!.target?.version)
+        assertTrue(store.local.isEmpty())
     }
 
     @Test fun aStalledProviderDoesNotRetainAnExternalWriteForEachBackgroundSave() = runTest {
@@ -396,6 +417,21 @@ class DocumentSessionTest {
         runCurrent()
         assertTrue(editor.closed)
         assertTrue(store.local.isEmpty())
+    }
+
+    @Test fun discardingAnUnsavedRevisionDoesNotDiscardAnEarlierDurableRecovery() = runTest {
+        val session = session { _, _ -> throw IOException() }
+        session.open { file }
+        val editor = Editor(session)
+        editor.edit(1, "已留存")
+        assertEquals(SaveResult.FAILED, session.save())
+        assertTrue(session.state.value!!.recovered)
+        editor.edit(2, "放弃这一版")
+        store.fail = true
+        assertEquals(SaveResult.FAILED, session.save())
+        assertFalse(session.state.value!!.recovered)
+        assertTrue(session.discard(editor.id, 2))
+        assertEquals("已留存", store.local.values.single().markdown)
     }
 
     @Test fun changesWhileConfirmingDiscardKeepTheNewerTextAndRestoreAutosave() = runTest {
