@@ -36,7 +36,7 @@ internal fun draftTitle(markdown: String, name: String?): String {
     // Never copy an entire first line (e.g. an inline image) into the index.
     val head = markdown.take(128).lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
     return head.trimStart { it.isWhitespace() || it == '#' || it == '\uFEFF' || it == '\uFFFE' }
-        .trimEnd { it.isWhitespace() || it.isHighSurrogate() }.ifEmpty { "Untitled" }
+        .trimEnd { it.isWhitespace() || it.isHighSurrogate() }
 }
 
 internal fun fileId(uri: String, accountSession: String? = null): String {

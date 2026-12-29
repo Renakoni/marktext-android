@@ -54,8 +54,8 @@ internal fun MarkTextApp(model: WorkspaceModel) {
     val workspace by model.current.collectAsStateWithLifecycle()
     val prompt by model.session.incoming.blocked.collectAsStateWithLifecycle()
     val messages = remember { SnackbarHostState() }
-    fun browse(saveAs: Boolean) {
-        model.browse(saveAs)
+    fun browse(saveAsName: String?) {
+        model.browse(saveAsName)
         if (model.files != null) nav.navigate("files") { launchSingleTop = true }
     }
     fun showSettings() {
@@ -71,9 +71,9 @@ internal fun MarkTextApp(model: WorkspaceModel) {
                     composable("workspace") {
                         val current = workspace
                         if (current == null) {
-                            LibraryPage(model, settings.sort, { browse(false) }, ::showSettings)
+                            LibraryPage(model, settings.sort, { browse(null) }, ::showSettings)
                         } else key(current.state.sessionId) {
-                            EditorPage(model, current, settings, { browse(true) }, ::showSettings)
+                            EditorPage(model, current, settings, ::browse, ::showSettings)
                         }
                     }
                     dialog("settings", dialogProperties = page) {
@@ -106,20 +106,22 @@ internal fun MarkTextApp(model: WorkspaceModel) {
 @Composable
 private fun LibraryPage(model: WorkspaceModel, sort: DocumentSort, browse: () -> Unit, settings: () -> Unit) {
     val documents by model.documents.collectAsStateWithLifecycle()
+    val untitled = stringResource(R.string.ui_untitled)
     val rows = documents.orEmpty()
     var sharing by remember { mutableStateOf<List<DocumentSummary>?>(null) }
     BackHandler(model.opening) { model.cancelOpen() }
     HomeScreen(
-        documents = remember(rows) {
+        documents = remember(rows, untitled) {
             rows.map {
+                val title = it.title.ifBlank { untitled }
                 HomeDocument(
-                    it.id, it.title, HomeKind.valueOf(it.kind.name), it.updatedAt, it.openedAt, it.pinnedAt,
+                    it.id, title, HomeKind.valueOf(it.kind.name), it.updatedAt, it.openedAt, it.pinnedAt,
                     location = when (it.sourceUri?.substringBeforeLast(':')) {
                         "cloud:onedrive" -> "OneDrive"
                         "cloud:googledrive" -> "Google Drive"
                         else -> null
                     },
-                    name = it.displayName ?: it.title,
+                    name = it.displayName?.takeIf(String::isNotBlank) ?: title,
                 )
             }
         },
@@ -138,7 +140,7 @@ private fun LibraryPage(model: WorkspaceModel, sort: DocumentSort, browse: () ->
         sort = sort,
     )
     sharing?.let { selected ->
-        SharePanel(null, { format, linked -> model.share(selected, format, linked) }) { sharing = null }
+        SharePanel(null, { format, linked -> model.share(selected, untitled, format, linked) }) { sharing = null }
     }
 }
 
@@ -146,7 +148,7 @@ private fun LibraryPage(model: WorkspaceModel, sort: DocumentSort, browse: () ->
 private fun IncomingDialog(model: WorkspaceModel, prompt: IncomingPrompt) {
     fun resolve(choice: IncomingChoice) = model.resolve(prompt, choice)
     UnsavedChanges(
-        message = stringResource(R.string.workspace_incoming, prompt.title),
+        message = stringResource(R.string.workspace_incoming, prompt.title.ifBlank { stringResource(R.string.ui_untitled) }),
         recovered = prompt.recovered,
         onStay = { resolve(IncomingChoice.CANCEL) },
         onLeave = { resolve(if (prompt.recovered) IncomingChoice.KEEP_RECOVERY else IncomingChoice.DISCARD) },

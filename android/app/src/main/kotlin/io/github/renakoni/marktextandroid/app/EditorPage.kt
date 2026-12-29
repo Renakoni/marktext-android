@@ -30,10 +30,11 @@ internal fun EditorPage(
     model: WorkspaceModel,
     workspace: Workspace,
     settings: UiSettings,
-    saveAs: () -> Unit,
+    saveAs: (String) -> Unit,
     showSettings: () -> Unit,
 ) {
     val (state, editor) = workspace
+    val title = state.document.title.ifBlank { stringResource(R.string.ui_untitled) }
     val scope = rememberCoroutineScope()
     var leaving by remember { mutableStateOf(false) }
     var blocked by remember { mutableStateOf<SessionState?>(null) }
@@ -101,13 +102,13 @@ internal fun EditorPage(
     }
     val failed = state.status in setOf(SaveStatus.CONFLICT, SaveStatus.READ_ONLY, SaveStatus.FAILED)
     EditorWorkspace(
-        editor.controller, state.document.title, stringResource(state.statusMessage()),
+        editor.controller, title, stringResource(state.statusMessage()),
         onBack = { leave() },
         onSave = model::save,
         warning = failed || state.indexFailed,
         fontSize = settings.fontSize,
         lineHeight = settings.lineHeight,
-        onSaveAs = saveAs,
+        onSaveAs = { saveAs(title) },
         onSettings = showSettings,
         onShare = { share = true },
         onExportPdf = { pdf = true },
@@ -126,7 +127,7 @@ internal fun EditorPage(
             message = stringResource(if (request.status == SaveStatus.CLEAN) R.string.editor_failed else request.statusMessage()),
             recovered = request.recovered,
             onStay = { blocked = null },
-            saveAs = { blocked = null; saveAs() },
+            saveAs = { blocked = null; saveAs(title) },
             onLeave = {
                 blocked = null
                 if (request.recovered) leave(keep = true)
@@ -141,11 +142,11 @@ internal fun EditorPage(
     if (share || pdf) {
         SharePanel(
             if (pdf) ShareFormat.Pdf else null,
-            { format, linked -> model.share(workspace, format, linked) },
+            { format, linked -> model.share(workspace, title, format, linked) },
         ) { share = false; pdf = false }
     }
     preview?.let { src ->
-        PreviewPage(model, workspace, src, folderVersion, chooseFolder) { preview = null }
+        PreviewPage(model, workspace, title, src, folderVersion, chooseFolder) { preview = null }
     }
 }
 

@@ -113,7 +113,8 @@ class NativeRoundTripTest {
                     checkOfflineExports(model, text)
                 } else if (!edit) {
                     val copy = withContext(Dispatchers.Main) {
-                        model.share(checkNotNull(model.current.value), ShareFormat.Markdown, false)
+                        val current = checkNotNull(model.current.value)
+                        model.share(current, current.state.document.title, ShareFormat.Markdown, false)
                     }
                     val received = SharePreparationInstrumentationTest.receive(copy.intent)
                     assertArrayEquals(text.toByteArray(), received.getByteArray("bytes"))
@@ -173,7 +174,7 @@ class NativeRoundTripTest {
         checkNotNull(workspace.editor.images.open(relative)).use { assertArrayEquals(blue, it.stream.readBytes()) }
         assertTrue(withContext(Dispatchers.Main) { workspace.editor.controller.reloadImages() })
         suspend fun prepare(format: ShareFormat) = withContext(Dispatchers.Main) {
-            model.share(workspace, format, linked = true)
+            model.share(workspace, workspace.state.document.title, format, linked = true)
         }
         val zip = prepare(ShareFormat.Zip)
         val pdf = prepare(ShareFormat.Pdf)
