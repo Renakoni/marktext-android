@@ -20,214 +20,32 @@
   </sub>
 </p>
 
-<p align="center">
-  <em>Markdown, discrètement vôtre.</em>
-</p>
-
-<p align="center">
-  <sub>Un éditeur Markdown épuré pour Android.</sub>
-</p>
-
-<p align="center">
-  <img src="https://img.shields.io/badge/License-MIT-4c566a?style=flat-square" alt="Licence : MIT">
-  &nbsp;
-  <img src="https://img.shields.io/badge/Android-7.0%2B-4c8492?style=flat-square&logo=android&logoColor=white" alt="Android 7.0+">
-  &nbsp;
-  <a href="https://github.com/Renakoni/marktext-android/releases/latest"><img src="https://img.shields.io/github/v/release/Renakoni/marktext-android?style=flat-square&color=c98a4b&label=release" alt="Dernière version"></a>
-</p>
-
-<p align="center">
-  <a href="#points-forts">Points forts</a> ·
-  <a href="#compiler-depuis-les-sources">Compiler depuis les sources</a> ·
-  <a href="#licence-et-attribution">Licence</a>
-</p>
-
-<p align="center">
-  <img src="../screenshots/editor-light.webp" alt="Édition d’un document Markdown — thème clair" width="240">
-  &emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;
-  <img src="../screenshots/editor-dark.webp" alt="Le même document en thème sombre" width="240">
-</p>
-
-<p align="center">
-  <sub>☀&nbsp; Clair &nbsp;·&nbsp; Sombre &nbsp;☾&nbsp; — selon la préférence de votre système</sub>
-</p>
-
-> [!NOTE]
-> **Portage communautaire non officiel** — sans affiliation avec l’équipe
-> MarkText, ni approuvé ou maintenu par elle. Il s’appuie sur le cœur d’édition
-> open source de MarkText (Muya), qu’il modifie pour Android ; voir
-> [Licence et attribution](#licence-et-attribution).
-
-## Ce que c’est
-
-MarkText for Android porte l’édition Markdown en aperçu direct de MarkText sur
-le téléphone. Son éditeur est Muya, le cœur open source de MarkText,
-profondément adapté au mobile : plus rapide sur les grands documents, remis en
-page pour la largeur d’un téléphone, et doté de la sélection tactile et de
-barres d’outils. Ce que vous écrivez s’affiche avec la même fidélité que sur le
-bureau, dans une interface pensée pour une seule main.
-
-## Points forts
-
-### Un éditeur Markdown léger qui ne perd jamais un mot
-
-<table width="100%">
-<tr>
-<td valign="middle">
-
-- Une véritable édition en aperçu direct (WYSIWYG).
-
-- CommonMark et GitHub Flavored Markdown complets : maths (KaTeX), tableaux,
-  notes de bas de page, front matter, diagrammes et code avec coloration
-  syntaxique.
-
-- Un plan du document et une recherche intégrée à l’éditeur qui restent fluides
-  même dans les longs fichiers.
-
-- Export en **PDF** avec les maths, la coloration du code et les polices
-  directement incorporées.
-
-- **Ne perd jamais votre travail.** L’enregistrement automatique, les
-  brouillons de récupération et les écritures atomiques conservent chaque
-  modification.
-
-- **Privé par défaut.** Pas de compte, pas de cloud, pas de télémétrie ; tout
-  reste sur l’appareil.
-
-- **Léger.** Une coque Vue + Capacitor maintient l’application entière autour
-  de 7,8 Mo — petite et légère, mais complète.
-
-</td>
-<td width="220" valign="top"><img src="../screenshots/editor-rich.webp" alt="Tableaux, code et maths rendus en direct pendant la frappe" width="200"></td>
-</tr>
-</table>
-
-### Faites-le vôtre
-
-<table width="100%">
-<tr>
-<td width="220" valign="middle"><img src="../screenshots/makeityours.webp" alt="La barre d’outils de format ancrée et une barre de sélection (coller) personnalisée affichées pendant l’édition" width="200"></td>
-<td valign="middle">
-
-- **Composez vos propres barres d’outils.** Assemblez la barre rapide du bas à
-  partir d’un ensemble de commandes et faites-les glisser pour les réorganiser.
-  Même la barre d’outils de sélection peut accueillir vos propres commandes.
-
-<br>
-
-- **Thèmes et apparence.** Thèmes clair, sombre et plus de 30 thèmes
-  personnalisés ; typographie
-  et mise en page ajustables.
-
-<br>
-
-- **Le Markdown à votre goût.** Ajustez finement l’écriture et le rendu de
-  votre Markdown, des puces de liste au front matter.
-
-<br>
-
-- **Un contrôle au niveau du fichier.** Encodage, fins de ligne et gestion de
-  la nouvelle ligne finale par document.
-
-</td>
-</tr>
-</table>
-
-### Conçu pour le téléphone, soigné pour tous
-
-<table width="100%">
-<tr>
-<td width="220" valign="top"><img src="../screenshots/cjk.webp" alt="L’éditeur affichant un document chinois avec une interface en chinois" width="200"></td>
-<td valign="middle">
-
-- **Vos fichiers restent à leur place.** Modifiez vos `.md` directement depuis
-  n’importe quel fournisseur de stockage via le sélecteur du système, et
-  échangez des documents avec d’autres applications par le menu de partage.
-
-<br>
-
-- **Fait pour le pouce.** Une portée confortable à une main et une mise en page
-  calme, centrée sur l’éditeur.
-
-<br>
-
-- **Accessible et sobre.** Un design graphite discret conforme à WCAG 2.2 AA,
-  avec un ordre de focus clair et des animations douces, réduites au minimum.
-
-<br>
-
-- **Dix langues,** choisies automatiquement selon votre système : anglais,
-  allemand, espagnol, français, japonais, coréen, portugais, turc, ainsi que
-  chinois simplifié et traditionnel.
-
-</td>
-</tr>
-</table>
-
----
-
-## État du projet
+Écrivez en Markdown hors connexion sur Android. La bibliothèque, la navigation et les réglages utilisent Kotlin et Jetpack Compose. Android WebView charge la version intégrée de [Muyu Mobile](https://github.com/Renakoni/muyu-mobile).
 
 > [!IMPORTANT]
-> Des versions publiques signées sont disponibles. Chaque APK de release est
-> construit par le workflow de release du dépôt, épinglé au certificat officiel
-> de release, et passe avant publication les vérifications d’installation
-> propre et de mise à niveau avec la même clé.
+> Cette branche de développement nécessite une nouvelle installation. Enregistrez vos documents et pièces jointes ailleurs avant de désinstaller une ancienne version. La nouvelle base de données ne reprend pas les données privées des versions précédentes.
 
-Téléchargez les builds signés depuis la page
-[Releases](https://github.com/Renakoni/marktext-android/releases/latest).
+## Écrire et partager
 
-## Compiler depuis les sources
+- Créez un brouillon, ouvrez un fichier Markdown avec le sélecteur Android et épinglez vos documents favoris.
+- Passez de la rédaction au code source ou à la lecture. Recherchez du texte, accédez aux titres et réglez la taille des caractères et l’interligne.
+- Enregistrez sur l’appareil ou connectez OneDrive ou Google Drive. En cas de conflit, enregistrez une copie.
+- Partagez le Markdown, une archive ZIP avec les images ou un PDF. Pour les chemins relatifs, sélectionnez le dossier du document. Vous pouvez choisir d’inclure les images liées.
 
-Vous aurez besoin de [Node.js](https://nodejs.org/) avec [pnpm](https://pnpm.io/)
-et d’[Android Studio](https://developer.android.com/studio) (le SDK Android et
-un JDK ; l’application fonctionne sur l’API 24 et versions ultérieures et est
-compilée avec l’API 36).
+## Compiler l’application
+
+Utilisez le JDK 21 et le SDK Android 36 à la racine du dépôt. La version de débogage s’installe séparément.
 
 ```sh
-pnpm install          # installer les dépendances
-pnpm dev              # prévisualiser la coque web dans un navigateur
-pnpm android:sync     # construire l’application web et la synchroniser dans le projet Android
-pnpm android:open     # l’ouvrir dans Android Studio, puis lancer sur un appareil ou un émulateur
+./android/gradlew -p android :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-Les autres scripts (`test`, `lint`, `typecheck`, `build`) se trouvent dans
-`package.json`. Les mainteneurs de release doivent suivre
-[`docs/RELEASING.md`](../RELEASING.md).
+Android 7.0 ou ultérieur est requis. La rédaction nécessite une WebView compatible. Consultez le [guide de développement](../NATIVE.md) et la [procédure de publication](../RELEASING.md).
 
-> [!TIP]
-> Le cœur de l’éditeur Markdown est une copie embarquée et **modifiée** de
-> `@muyajs/core` (Muya) sous `third_party/muya`. Si vous le modifiez,
-> synchronisez vos changements dans `node_modules/@muyajs/core/src/**` avant de
-> compiler — un test de contrat détecte toute dérive.
-
-## Contribuer
-
-Les issues et les pull requests sont les bienvenues. Gardez chaque changement
-ciblé, et ajoutez des tests quand c’est pertinent.
-
-## Licence et attribution
-
-MarkText for Android est publié sous la [licence MIT](../../LICENSE).
-
-C’est un portage **non officiel**, construit sur le travail open source de
-MarkText, sans affiliation avec le projet MarkText ni approbation de sa part :
-
-- **MarkText** — l’éditeur de bureau et le design que suit ce portage.
-  Copyright © Luo Ran et les contributeurs de MarkText, sous licence MIT.
-- **Muya** (`@muyajs/core`) — le cœur de l’éditeur, embarqué et modifié sous
-  `third_party/muya`, avec sa licence MIT d’origine conservée
-  ([`third_party/muya/LICENSE`](../../third_party/muya/LICENSE)).
-
-## Remerciements
-
-MarkText for Android repose sur beaucoup de travail open source : l’éditeur
-[MarkText](https://github.com/marktext/marktext) et ses
-[contributeurs](https://github.com/marktext/marktext/graphs/contributors), le
-moteur d’édition [Muya](https://github.com/marktext/muya), ainsi que
-[Vue](https://vuejs.org/), [Vite](https://vite.dev/) et
-[Capacitor](https://capacitorjs.com/). Merci à tous ceux qui les ont construits.
+`android/app/build/outputs/apk/debug/app-debug.apk`
 
 ---
 
-<p align="center"><sub><em>Markdown, discrètement vôtre.</em></sub></p>
+Ce projet communautaire indépendant s’inspire de [MarkText](https://github.com/marktext/marktext). Muyu s’appuie sur [Muya](https://github.com/marktext/muya).
+
+[MIT](../../LICENSE) · [Muyu](../../android/editor/README.md) · [ICU4J](../../third_party/icu4j-charset-detector/LICENSE) · [Lucide](../../android/app/src/main/res/raw/ui_lucide_license.txt) · [Versions publiées](https://github.com/Renakoni/marktext-android/releases)
