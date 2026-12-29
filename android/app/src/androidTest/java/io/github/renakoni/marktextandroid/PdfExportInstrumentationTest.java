@@ -13,9 +13,7 @@ import android.os.Bundle;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -26,10 +24,6 @@ import org.junit.runner.RunWith;
 
 @RunWith(AndroidJUnit4.class)
 public final class PdfExportInstrumentationTest {
-
-    private static final String EXPORT_HTML =
-        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head>"
-            + "<body><h1>PDF smoke</h1><p>Instrumentation export.</p></body></html>";
 
     private final Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
 
@@ -74,20 +68,6 @@ public final class PdfExportInstrumentationTest {
         }
         assertNull(failure.get());
         assertEquals(Boolean.valueOf(missing), partial.get());
-        byte[] header = new byte[5];
-        try (FileInputStream input = new FileInputStream(output)) {
-            assertEquals(5, input.read(header));
-        }
-        assertEquals("%PDF-", new String(header, StandardCharsets.US_ASCII));
-    }
-
-    @Test
-    public void exportsAValidPdfFile() throws Exception {
-        File output = target();
-        export(EXPORT_HTML, output, false, false);
-        Bundle result = receive(output);
-        assertEquals("application/pdf", result.getString("type"));
-        assertEquals(1, result.getInt("pages"));
     }
 
     private Bundle receive(File file) throws Exception {

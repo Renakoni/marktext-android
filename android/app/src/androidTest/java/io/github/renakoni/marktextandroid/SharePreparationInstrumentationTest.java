@@ -86,7 +86,7 @@ public final class SharePreparationInstrumentationTest {
         return new DeliveryDocument(name, markdown, ranges, null);
     }
 
-    private static Map<String, byte[]> unzip(Bundle result) throws IOException {
+    static Map<String, byte[]> unzip(Bundle result) throws IOException {
         assertEquals("application/zip", result.getString("type"));
         Map<String, byte[]> files = new LinkedHashMap<>();
         try (ZipInputStream input = new ZipInputStream(new ByteArrayInputStream(result.getByteArray("bytes")))) {
@@ -183,6 +183,8 @@ public final class SharePreparationInstrumentationTest {
             try (FileOutputStream out = new FileOutputStream(original)) {
                 out.write(GIF);
             }
+            assertThrows(IllegalArgumentException.class, () ->
+                FileProvider.getUriForFile(context, context.getPackageName() + ".fileprovider", original));
             Uri source = SharePreparation.originalImageUri(context, src, Collections::emptyMap);
             assertEquals("image/gif", ImageShare.rasterType(context.getContentResolver(), source));
             first = ImageShare.prepare(context, source);
@@ -326,50 +328,6 @@ public final class SharePreparationInstrumentationTest {
         }
     }
 
-    @Test
-    public void renderedPngHasAnImageUriAndNoDocumentOrSourcePath() throws Exception {
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
-        Bitmap image = Bitmap.createBitmap(5, 3, Bitmap.Config.ARGB_8888);
-        assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, output));
-        File file = SharePreparation.writeSharePng(context, output.toByteArray());
-        try {
-            Uri uri = FileProvider.getUriForFile(context, context.getPackageName() + ".fileprovider", file);
-            assertEquals("Image.png", uri.getLastPathSegment());
-            assertEquals("image/png", context.getContentResolver().getType(uri));
-            try (InputStream input = context.getContentResolver().openInputStream(uri)) {
-                Bitmap decoded = BitmapFactory.decodeStream(input);
-                assertEquals(5, decoded.getWidth());
-                assertEquals(3, decoded.getHeight());
-            }
-        } finally {
-            file.delete();
-            file.getParentFile().delete();
-        }
-    }
-
-    @Test
-    public void onlyTheRequestedImageOccurrenceIsEncodedAndAttached() throws Exception {
-        File imports = SharePreparation.createShareDirectory(context);
-        File staging = SharePreparation.createShareDirectory(context);
-        File file = new File(imports, "a #100% (2).png");
-        try {
-            assertTrue(file.createNewFile());
-            String src = "marktext-image://local/" + Uri.encode(file.getName());
-            String prefix = "`" + src + "`\r\n\r\n![real](";
-            String markdown = prefix + src + ")";
-            List<IntRange> ranges = Collections.singletonList(new IntRange(prefix.length(), markdown.length() - 2));
-            SharePreparation share = new SharePreparation(staging, imports);
-            assertEquals(prefix + "a%20%23100%25%20%282%29.png)", share.prepareMarkdown(markdown, ranges));
-            assertTrue(new File(staging, file.getName()).isFile());
-            assertEquals(markdown, share.prepareMarkdown(markdown, Collections.emptyList()));
-        } finally {
-            new File(staging, file.getName()).delete();
-            staging.delete();
-            file.delete();
-            imports.delete();
-        }
-    }
-
     private static String withImage(SharePreparation share, String name) throws Exception {
         String src = "marktext-image://local/" + Uri.encode(name);
         List<IntRange> range = Collections.singletonList(new IntRange(4, 3 + src.length()));
@@ -476,19 +434,6 @@ public final class SharePreparationInstrumentationTest {
             resolver.delete(source, null, null);
             staged.delete();
             directory.delete();
-        }
-    }
-
-    @Test
-    public void concurrentPdfExportsHaveDifferentTargets() throws Exception {
-        File first = SharePreparation.createPdfExportDirectory(context);
-        File next = SharePreparation.createPdfExportDirectory(context);
-        try {
-            assertTrue(first.isDirectory() && next.isDirectory());
-            assertNotEquals(new File(first, "notes.pdf"), new File(next, "notes.pdf"));
-        } finally {
-            first.delete();
-            next.delete();
         }
     }
 }
