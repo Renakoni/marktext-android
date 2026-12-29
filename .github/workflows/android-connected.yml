@@ -1,10 +1,6 @@
 name: Android Connected Tests
 
-# Instrumentation (androidTest) smoke that needs a real device: SAF read/write
-# through a live ContentResolver, incoming-intent content URIs, and PDF export
-# through the platform print pipeline. The emulator job is slow (~8-10 min) and
-# occasionally flaky, so it runs on demand and only when native code changes —
-# not on every PR. See issue #157.
+# Use the target SDK by default. Android Host calls this workflow for other system images.
 
 on:
   workflow_dispatch:
@@ -31,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.api-level || 35 }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.api-level || 36 }}
   cancel-in-progress: true
 
 jobs:
@@ -62,7 +58,7 @@ jobs:
       - name: Run instrumentation smoke
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ inputs.api-level || 35 }}
+          api-level: ${{ inputs.api-level || 36 }}
           # google_apis carries a System WebView, which the PDF export test
           # needs; the bare "default" target does not ship one.
           target: google_apis
