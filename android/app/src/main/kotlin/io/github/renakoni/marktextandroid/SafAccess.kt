@@ -10,6 +10,8 @@ import android.os.Process
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.provider.OpenableColumns
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import io.github.renakoni.marktextandroid.storage.StorageException
 import java.io.FileNotFoundException
 
@@ -17,7 +19,7 @@ internal fun contentUri(value: String?): Uri {
     if (value.isNullOrBlank() || value != value.trim() || value.any { it.isISOControl() }) {
         throw StorageException("INVALID_SOURCE_URI")
     }
-    val uri = Uri.parse(value)
+    val uri = value.toUri()
     if (uri.scheme != "content" || uri.authority.isNullOrBlank()) throw StorageException("INVALID_SOURCE_URI")
     return uri
 }
@@ -126,6 +128,6 @@ internal class SafAccess(private val context: Context) {
 
     private fun record(ledger: MutableMap<String, DocumentGrantPolicy.Entry>, uri: Uri, kind: DocumentGrantPolicy.Kind) {
         DocumentGrantPolicy.recordTaken(ledger, uri.toString(), kind, System.currentTimeMillis())
-        prefs.edit().putString("ledger", DocumentGrantPolicy.serializeLedger(ledger)).apply()
+        prefs.edit { putString("ledger", DocumentGrantPolicy.serializeLedger(ledger)) }
     }
 }

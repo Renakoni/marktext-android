@@ -4,8 +4,8 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.core.net.toUri
 import io.github.renakoni.marktextandroid.storage.CloudEntry
 import io.github.renakoni.marktextandroid.storage.CloudLogin
 import io.github.renakoni.marktextandroid.storage.CloudPick
@@ -72,12 +72,18 @@ class NativeCloud internal constructor(
     fun state(provider: String): CloudState {
         if (provider == "webdav") return CloudState(provider, false, null, null)
         val auth = provider(provider)
-        return auth.state(auth.account.current())
+        val tokens = try {
+            auth.account.current()
+        } catch (_: StorageException) {
+            // A failed Keystore migration must leave the local picker usable and the old login intact.
+            null
+        }
+        return auth.state(tokens)
     }
 
     fun start(activity: Activity, provider: String, pick: CloudPick = CloudPick.SIGN_IN): String =
         begin(provider, pick) { url ->
-            CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(activity, Uri.parse(url))
+            CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(activity, url.toUri())
         }
 
     internal fun begin(provider: String, pick: CloudPick, launch: (String) -> Unit): String {
@@ -222,7 +228,6 @@ class NativeCloud internal constructor(
             val target = FileTarget(uri, "", "utf8", false, null, true, true, session)
             if (auth == one) {
                 val file = graph.readFile(token, fileId)
-                if (!OneDriveGraphClient.isListableDocumentName(file.name)) throw StorageException("UNSUPPORTED_DOCUMENT")
                 decode(file.bytes, target.copy(displayName = file.name, version = file.eTag.ifBlank { null }))
             } else {
                 val file = drive.readFile(token, fileId)

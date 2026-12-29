@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
+import androidx.core.content.edit
 import io.github.renakoni.marktextandroid.storage.FileTarget
 import io.github.renakoni.marktextandroid.storage.StorageException
 import io.github.renakoni.marktextandroid.storage.relativeImagePath
@@ -28,14 +29,17 @@ internal class ImageFolders(context: Context, private val access: SafAccess) {
         }
         resolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         if (access.persisted(tree)?.isReadPermission != true) throw StorageException("IMAGE_PERMISSION_LOST")
-        prefs.edit().putString("folder:" + target.uri, tree.toString()).apply()
+        prefs.edit { putString("folder:" + target.uri, tree.toString()) }
     }
 
     fun renamed(previous: Uri, current: Uri) {
         if (previous == current || previous.authority != current.authority) return
         val tree = prefs.all["folder:$previous"] as? String ?: return
         // resolve() still verifies that the new provider ID is a direct child of this tree.
-        prefs.edit().remove("folder:$previous").putString("folder:$current", tree).apply()
+        prefs.edit {
+            remove("folder:$previous")
+            putString("folder:$current", tree)
+        }
     }
 
     fun resolve(target: FileTarget, src: String): Uri? {

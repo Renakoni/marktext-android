@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import androidx.core.content.edit
 import io.github.renakoni.marktextandroid.storage.DocumentImages
 import io.github.renakoni.marktextandroid.storage.FileTarget
 import io.github.renakoni.marktextandroid.storage.IncomingDocument
@@ -30,10 +31,10 @@ class NativeStorage(context: Context) {
     val cloud by lazy { NativeCloud(app, ::decode) }
 
     fun configureEncoding(defaultEncoding: String, autoDetect: Boolean) {
-        settings.edit()
-            .putString("defaultEncoding", MarkdownCodec.normalizeEncoding(defaultEncoding))
-            .putBoolean("autoDetectEncoding", autoDetect)
-            .apply()
+        settings.edit {
+            putString("defaultEncoding", MarkdownCodec.normalizeEncoding(defaultEncoding))
+            putBoolean("autoDetectEncoding", autoDetect)
+        }
     }
 
     private fun decode(bytes: ByteArray, target: FileTarget): OpenedFile = decodeDocument(

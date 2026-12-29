@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.core.content.edit
 import io.github.renakoni.marktextandroid.storage.StorageException
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -54,7 +55,7 @@ internal class AndroidCloudCredentials(context: Context) : CloudCredentials {
 
     override fun write(name: String, value: String?) {
         if (value == null) {
-            prefs.edit().remove(name).apply()
+            prefs.edit { remove(name) }
             return
         }
         val sealed = try {
@@ -66,7 +67,7 @@ internal class AndroidCloudCredentials(context: Context) : CloudCredentials {
         } catch (_: Exception) {
             throw StorageException("CLOUD_AUTH_FAILED")
         }
-        prefs.edit().putString(name, sealed).apply()
+        prefs.edit { putString(name, sealed) }
     }
 
     private companion object {

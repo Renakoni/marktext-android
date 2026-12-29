@@ -122,6 +122,32 @@ class NativeCloudTest {
     }
 
     @Test
+    fun replacedOneDriveDocumentIsRejectedBeforeDownloadingBinaryContent() = runBlocking {
+        val session = connect(one)
+        reply("""{"name":"movie.mp4","eTag":"B"}""")
+        reply("unrelated content")
+        fails(StorageFailure.UNSUPPORTED) { cloud.read("cloud:onedrive:id", session) }
+        assertEquals(1, requests.size)
+    }
+
+    @Test
+    fun failedLegacySessionMigrationCannotBlockTheLocalFileBrowser() {
+        val old = """{"accessToken":"a","refreshToken":"r","expiresAtMillis":123456}"""
+        val locked = NativeCloud(
+            object : CloudCredentials {
+                override fun read(name: String) = old
+                override fun write(name: String, value: String?) { throw StorageException("CLOUD_AUTH_FAILED") }
+            },
+            "test.app", googleId,
+            { throw AssertionError("No network access when listing providers") },
+        ) { _, _ -> throw AssertionError("No document expected") }
+        val state = locked.state(one)
+        assertTrue(state.available)
+        assertNull(state.accountSession)
+        assertNull(state.accountName)
+    }
+
+    @Test
     fun oneDriveRenameRejectsShortcutsAndChangedVersionsBeforeSendingAPatch() = runBlocking {
         val session = connect(one)
         val file = target(one, session, "A")
