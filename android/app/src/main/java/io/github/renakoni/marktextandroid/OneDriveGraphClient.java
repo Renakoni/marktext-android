@@ -260,7 +260,7 @@ final class OneDriveGraphClient {
         byte[] bytes;
         if (redirect.status == 302 || redirect.status == 301 || redirect.status == 307) {
             String location = redirect.header("Location");
-            if (location == null || location.length() == 0) {
+            if (location == null || !location.startsWith("https://")) {
                 throw new CloudProviderException("CLOUD_READ_FAILED", "OneDrive returned no download location");
             }
             HttpTransport.Response download = transport.execute(new HttpTransport.Request(

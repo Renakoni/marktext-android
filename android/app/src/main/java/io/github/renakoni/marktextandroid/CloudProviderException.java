@@ -1,6 +1,6 @@
 package io.github.renakoni.marktextandroid;
 
-/** Cloud provider failure with a stable code the web layer can branch on. */
+/** Cloud provider failure with a stable code for storage and session decisions. */
 class CloudProviderException extends Exception {
 
     final String code;

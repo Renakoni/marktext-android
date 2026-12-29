@@ -1,12 +1,17 @@
 package io.github.renakoni.marktextandroid;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeNotNull;
 
 import android.app.Activity;
 import android.app.Instrumentation;
+import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.net.Uri;
 import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
@@ -14,9 +19,11 @@ import android.webkit.WebView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -57,20 +64,50 @@ public final class WebViewUpgradeInstrumentationTest {
         }
     }
 
+    private static byte[] png(int color) {
+        var bytes = new ByteArrayOutputStream();
+        var bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888);
+        bitmap.eraseColor(color);
+        assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes));
+        bitmap.recycle();
+        return bytes.toByteArray();
+    }
+
+    private void checkImage(String src, byte[] expected) throws Exception {
+        var storage = new NativeStorage(instrumentation.getTargetContext());
+        try (var image = storage.images("![hidden](" + src + ")", null).open(src)) {
+            assertNotNull(image);
+            assertEquals("image/png", image.getMimeType());
+            checkBytes(image.getStream(), expected);
+        }
+    }
+
+    private static void checkBytes(InputStream input, byte[] expected) throws Exception {
+        byte[] actual = new byte[expected.length];
+        new DataInputStream(input).readFully(actual);
+        assertArrayEquals(expected, actual);
+        assertEquals(-1, input.read());
+    }
+
     private void checkGrant(boolean take) throws Exception {
-        var resolver = instrumentation.getTargetContext().getContentResolver();
+        var context = instrumentation.getTargetContext();
+        var resolver = context.getContentResolver();
         var uri = TestDocumentProvider.uriFor("linked.png");
+        byte[] linked = png(0xff6f2244);
         if (take) {
             try (var output = resolver.openOutputStream(uri, "wt")) {
-                output.write(42);
+                output.write(linked);
             }
             resolver.call(uri, "grantLinkedImage", null, null);
             resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            // Seed v0.2.1's typed image entry alongside the actual OS grant.
+            assertTrue(context.getSharedPreferences("document_grants", Context.MODE_PRIVATE).edit()
+                .putString("ledger", "image|" + System.currentTimeMillis() + "|" + uri).commit());
         }
         assertTrue(resolver.getPersistedUriPermissions().stream()
             .anyMatch(grant -> grant.isReadPermission() && uri.equals(grant.getUri())));
         try (var input = resolver.openInputStream(uri)) {
-            assertEquals(42, input.read());
+            checkBytes(input, linked);
         }
         if (!take) {
             resolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -116,7 +153,7 @@ public final class WebViewUpgradeInstrumentationTest {
                 File images = new File(context.getFilesDir(), "images");
                 assertTrue(images.isDirectory() || images.mkdirs());
                 try (var output = new FileOutputStream(new File(images, "hidden.png"))) {
-                    output.write(73);
+                    output.write(png(0xff226f44));
                 }
                 // A separate cold launch below proves Chromium flushed to disk.
                 SystemClock.sleep(6000);
@@ -141,9 +178,9 @@ public final class WebViewUpgradeInstrumentationTest {
 
     private void checkOriginals() throws Exception {
         var context = instrumentation.getTargetContext();
-        try (var input = new FileInputStream(new File(context.getFilesDir(), "images/hidden.png"))) {
-            assertEquals(73, input.read());
-        }
+        checkImage("marktext-image://local/hidden.png", png(0xff226f44));
+        var linked = TestDocumentProvider.uriFor("linked.png");
+        checkImage("marktext-image://android/" + Uri.encode(linked.toString()), png(0xff6f2244));
         // On API 24 a detached WebView may never deliver onPageFinished. Exercise the
         // upgraded launcher and check the same storage predicate used before the upgrade.
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {

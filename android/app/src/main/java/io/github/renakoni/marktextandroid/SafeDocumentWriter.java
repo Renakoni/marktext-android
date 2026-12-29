@@ -68,8 +68,11 @@ final class SafeDocumentWriter {
     static void write(DocumentIo io, byte[] bytes, boolean protectExisting) throws IOException {
         // Read the backup FIRST. If the document was moved or deleted out from
         // under us, this throws here — before a single byte is truncated.
-        byte[] backup = protectExisting ? io.readBytes() : null;
+        writeWithBackup(io, bytes, protectExisting ? io.readBytes() : null);
+    }
 
+    /** Reuse the exact bytes the caller checked against the editor's version. */
+    static void writeWithBackup(DocumentIo io, byte[] bytes, byte[] backup) throws IOException {
         WriteHandle handle = null;
         try {
             // openWrite() is inside the protected boundary on purpose: opening a
@@ -130,7 +133,7 @@ final class SafeDocumentWriter {
                 abort(handle, restoreError);
             }
             // Best-effort: the same failing storage may reject the restore too.
-            // The file may be left truncated; the JS layer still holds the new
+            // The file may be left truncated; the session still holds the new
             // content as a recovery draft. Keep the original write error primary.
             if (restoreError != cause) cause.addSuppressed(restoreError);
         }
