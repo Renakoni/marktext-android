@@ -48,10 +48,16 @@ final class CloudAuthFlow {
                 || !state.equals(pending.optString("state"))
                 || pending.optString("requestId").isEmpty()
                 || pending.optString("verifier").isEmpty()) return null;
-            exchanging = pending.optString("requestId");
-            // Retain ownership across Activity replacement but consume the
-            // secret immediately. A new process can always start a new trip.
-            write.accept(exchanging);
+            String requestId = pending.optString("requestId");
+            try {
+                // Replace the verifier before claiming the exchange across Activity recreation.
+                write.accept(requestId);
+            } catch (Exception failure) {
+                // Removal needs no encryption. A failed claim must not leave a replayable verifier.
+                write.accept(null);
+                throw failure;
+            }
+            exchanging = requestId;
             return pending;
         }
     }
