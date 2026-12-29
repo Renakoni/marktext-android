@@ -13,7 +13,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,6 +26,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -49,9 +49,6 @@ fun HomeScreen(
     actions: HomeActions = HomeActions(),
     busy: Boolean = false,
     loading: Boolean = false,
-    notice: String? = null,
-    onRetry: (() -> Unit)? = null,
-    onRecover: (() -> Unit)? = null,
     sort: DocumentSort = DocumentSort.RECENT,
 ) {
     val enabled = !busy && !loading
@@ -60,7 +57,8 @@ fun HomeScreen(
     var remove by remember(enabled) { mutableStateOf(emptyList<HomeDocument>()) }
     var rename by remember(enabled) { mutableStateOf<HomeDocument?>(null) }
     val selected = remember(selection, documents) { documents.filter { it.id in selection } }
-    val library = remember(documents, search, sort) { documents.library(search.orEmpty(), sort) }
+    val locale = LocalResources.current.configuration.locales[0]
+    val library = remember(documents, search, sort, locale) { documents.library(search.orEmpty(), sort, locale) }
     val list = rememberLazyListState()
     val focus = LocalFocusManager.current
     val clear = { selection = emptySet<String>() }
@@ -68,8 +66,8 @@ fun HomeScreen(
     BackHandler(selected.isNotEmpty() || search != null) {
         if (selected.isNotEmpty()) clear() else search = null
     }
-    LaunchedEffect(search, notice) {
-        if (search != null || notice != null) list.scrollToItem(0)
+    LaunchedEffect(search) {
+        if (search != null) list.scrollToItem(0)
     }
     LaunchedEffect(documents) {
         if (selected.size != selection.size) selection = selected.mapTo(mutableSetOf()) { it.id }
@@ -120,21 +118,8 @@ fun HomeScreen(
                     LazyColumn(
                         Modifier.weight(if (split) .58f else 1f).fillMaxHeight(), state = list,
                         contentPadding = PaddingValues(bottom = 18.dp),
-                        verticalArrangement = if (documents.isEmpty() && notice == null && onRecover == null) {
-                            Arrangement.Center
-                        } else Arrangement.Top,
+                        verticalArrangement = if (documents.isEmpty()) Arrangement.Center else Arrangement.Top,
                     ) {
-                        if (notice != null) item { Notice(notice, onRetry?.takeIf { enabled }) }
-                        if (onRecover != null) item {
-                            TextButton(
-                                onClick = onRecover, enabled = enabled,
-                                modifier = Modifier.padding(horizontal = 10.dp).heightIn(min = 48.dp),
-                            ) {
-                                Glyph(R.drawable.ui_rotate_ccw)
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.ui_recover))
-                            }
-                        }
                         if (loading || busy) item { Loading(stringResource(R.string.ui_loading)) }
                         if (!split && library.resume != null) {
                             item(key = "doc:" + library.resume.id) { row(library.resume, true) }
@@ -152,7 +137,7 @@ fun HomeScreen(
                             Box(Modifier.animateItem(placementSpec = tween(180))) { row(it, false) }
                         }
                         if (library.resume == null && library.pinned.isEmpty() && library.recent.isEmpty() &&
-                            !loading && !busy && notice == null
+                            !loading && !busy
                         ) {
                             item {
                                 if (search != null) {

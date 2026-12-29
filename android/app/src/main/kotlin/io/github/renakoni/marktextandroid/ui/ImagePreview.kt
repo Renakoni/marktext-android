@@ -31,6 +31,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -41,7 +42,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.renakoni.marktextandroid.R
 import io.github.renakoni.marktextandroid.ui.theme.PaperDialogBars
-import kotlin.math.roundToInt
+import java.text.NumberFormat
 
 private const val MaxZoom = 8f
 
@@ -151,7 +152,8 @@ private fun ColumnScope.ZoomableImage(title: String, image: ImageBitmap) {
     var view by remember { mutableStateOf(IntSize.Zero) }
     val dimensions = IntSize(image.width, image.height)
     var transform by remember(image, view) { mutableStateOf(ImageTransform()) }
-    val percent = "${(transform.zoom * 100).roundToInt()}%"
+    val locale = LocalResources.current.configuration.locales[0]
+    val percent = remember(locale) { NumberFormat.getPercentInstance(locale) }.format(transform.zoom.toDouble())
     fun zoom(factor: Float, anchor: Offset = Offset.Zero, pan: Offset = Offset.Zero) {
         transform = transform.move(view, dimensions, factor, anchor, pan)
     }

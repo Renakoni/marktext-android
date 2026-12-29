@@ -32,7 +32,6 @@
     <string name="ui_clear">Limpar pesquisa</string>
     <string name="ui_no_matches">Nenhum documento encontrado</string>
     <string name="ui_loading">Carregando…</string>
-    <string name="ui_recover">Recuperar rascunhos de uma versão anterior</string>
     <string name="ui_untitled">Sem título</string>
     <string name="ui_empty_title">Comece a escrever</string>
     <string name="ui_empty_body">Crie um rascunho local ou abra um arquivo Markdown. Seus documentos recentes aparecerão aqui.</string>
@@ -82,6 +81,4 @@
     <string name="ui_copy_images">Copiar imagens inseridas</string>
     <string name="ui_copy_images_on">O aplicativo mantém uma cópia mesmo se você mover o original.</string>
     <string name="ui_copy_images_off">Só o link é salvo. A imagem pode deixar de aparecer se você mover o original ou revogar o acesso.</string>
-    <string name="ui_export_drafts">Exportar rascunhos</string>
-    <string name="ui_export_hint">Salve rascunhos e cópias de recuperação em JSON, sem anexos.</string>
 </resources>

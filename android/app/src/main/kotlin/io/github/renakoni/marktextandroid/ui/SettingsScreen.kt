@@ -8,6 +8,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -16,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -26,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -46,6 +51,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -66,8 +74,6 @@ fun SettingsScreen(
     onChange: (UiSettings) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    onRecover: (() -> Unit)? = null,
-    onExportDrafts: (() -> Unit)? = null,
 ) {
     PaperDialogBars()
     var page by rememberSaveable { mutableStateOf(Page.SETTINGS) }
@@ -95,7 +101,6 @@ fun SettingsScreen(
                                 state = index, contentPadding = PaddingValues(bottom = 28.dp),
                                 modifier = Modifier.fillMaxSize(),
                             ) {
-                                if (!split) item { Sample(settings) }
                                 item { SectionTitle(stringResource(R.string.ui_appearance)) }
                                 item {
                                     NavigationRow(
@@ -105,6 +110,15 @@ fun SettingsScreen(
                                     ) { page = Page.THEME }
                                 }
                                 item { TextControls(settings, onChange) }
+                                if (!split) item { Sample(settings) }
+                                if (settings.fontSize != 16 || settings.lineHeight != 1.6f) item {
+                                    TextButton(
+                                        onClick = { onChange(settings.copy(fontSize = 16, lineHeight = 1.6f)) },
+                                        modifier = Modifier.padding(horizontal = 12.dp).heightIn(min = 48.dp),
+                                    ) {
+                                        Text(stringResource(R.string.ui_reset_text))
+                                    }
+                                }
                                 item { HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
                                 item { SectionTitle(stringResource(R.string.ui_documents)) }
                                 item {
@@ -115,18 +129,6 @@ fun SettingsScreen(
                                 }
                                 item {
                                     CopyImages(settings.copyImages) { onChange(settings.copy(copyImages = it)) }
-                                }
-                                if (onRecover != null) item {
-                                    NavigationRow(
-                                        stringResource(R.string.ui_recover), null,
-                                        R.drawable.ui_rotate_ccw, true, onClick = onRecover,
-                                    )
-                                }
-                                if (onExportDrafts != null) item {
-                                    NavigationRow(
-                                        stringResource(R.string.ui_export_drafts), stringResource(R.string.ui_export_hint),
-                                        R.drawable.ui_download, true, onClick = onExportDrafts,
-                                    )
                                 }
                                 item { HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
                                 item {
@@ -209,41 +211,73 @@ private fun Sample(settings: UiSettings) {
 
 @Composable
 private fun TextControls(settings: UiSettings, onChange: (UiSettings) -> Unit) {
-    Column(Modifier.padding(horizontal = 20.dp)) {
-        TextScale(
-            stringResource(R.string.ui_size), settings.fontSize.toString(), settings.fontSize, 12..32,
-        ) { onChange(settings.copy(fontSize = it)) }
+    BoxWithConstraints(Modifier.padding(horizontal = 20.dp)) {
+        val size = stringResource(R.string.ui_size)
+        val height = stringResource(R.string.ui_line_height)
         val locale = LocalResources.current.configuration.locales[0]
-        TextScale(
-            stringResource(R.string.ui_line_height), String.format(locale, "%.1f", settings.lineHeight),
-            (settings.lineHeight * 10).roundToInt(), 12..20,
-        ) { onChange(settings.copy(lineHeight = it / 10f)) }
-        if (settings.fontSize != 16 || settings.lineHeight != 1.6f) TextButton(
-            onClick = { onChange(settings.copy(fontSize = 16, lineHeight = 1.6f)) },
-            modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp),
-        ) {
-            Text(stringResource(R.string.ui_reset_text))
+        val measurer = rememberTextMeasurer()
+        val style = MaterialTheme.typography.bodyMedium
+        val label = with(LocalDensity.current) {
+            listOf(size, height).maxOf { measurer.measure(it, style, softWrap = false).size.width }.toDp() + 16.dp
+        }
+        val labelWidth = label.takeIf { maxWidth - label - with(LocalDensity.current) { 40.sp.toDp() } >= 176.dp }
+        Column {
+            TextScale(size, settings.fontSize.toString(), settings.fontSize, 12..32, labelWidth) {
+                onChange(settings.copy(fontSize = it))
+            }
+            TextScale(
+                height, String.format(locale, "%.1f", settings.lineHeight),
+                (settings.lineHeight * 10).roundToInt(), 12..20, labelWidth,
+            ) { onChange(settings.copy(lineHeight = it / 10f)) }
         }
     }
 }
 
+@Composable
+private fun TextScale(
+    title: String, display: String, value: Int, range: IntRange, labelWidth: Dp?, change: (Int) -> Unit,
+) {
+    val description = Modifier.semantics {
+        contentDescription = title
+        stateDescription = display
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        val label = if (labelWidth == null) Modifier.weight(1f) else Modifier.width(labelWidth)
+        Text(title, label.clearAndSetSemantics {}, style = MaterialTheme.typography.bodyMedium)
+        if (labelWidth != null) ScaleSlider(value, range, change, Modifier.weight(1f).then(description))
+        Text(
+            display, Modifier.width(with(LocalDensity.current) { 40.sp.toDp() }).clearAndSetSemantics {},
+            color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall,
+            textAlign = TextAlign.End,
+        )
+    }
+    if (labelWidth == null) ScaleSlider(value, range, change, description.fillMaxWidth())
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TextScale(title: String, display: String, value: Int, range: IntRange, change: (Int) -> Unit) {
-    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        Text(display, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
-    }
+private fun ScaleSlider(value: Int, range: IntRange, change: (Int) -> Unit, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val interactions = remember { MutableInteractionSource() }
     Slider(
         value = value.toFloat(), onValueChange = { change(it.roundToInt()) },
         valueRange = range.first.toFloat()..range.last.toFloat(), steps = range.last - range.first - 1,
+        interactionSource = interactions,
+        thumb = {
+            Box(Modifier.size(18.dp, 48.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.size(18.dp).indication(interactions, ripple(false, 20.dp, colors.primary))
+                        .shadow(2.dp, CircleShape).background(colors.primary).border(2.dp, colors.surface, CircleShape),
+                )
+            }
+        },
         track = { state ->
-            SliderDefaults.Track(state, Modifier.height(6.dp), drawStopIndicator = null, drawTick = { _, _ -> })
+            SliderDefaults.Track(
+                state, Modifier.height(3.dp), colors = SliderDefaults.colors(inactiveTrackColor = colors.outlineVariant),
+                thumbTrackGapSize = 0.dp, drawStopIndicator = null, drawTick = { _, _ -> },
+            )
         },
-        modifier = Modifier.heightIn(min = 48.dp).semantics {
-            contentDescription = title
-            stateDescription = display
-        },
+        modifier = modifier.heightIn(min = 48.dp),
     )
 }
 

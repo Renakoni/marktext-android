@@ -32,7 +32,6 @@
     <string name="ui_clear">Aramayı temizle</string>
     <string name="ui_no_matches">Eşleşen belge yok</string>
     <string name="ui_loading">Yükleniyor…</string>
-    <string name="ui_recover">Önceki sürümdeki taslakları kurtar</string>
     <string name="ui_untitled">Adsız</string>
     <string name="ui_empty_title">Yazmaya başla</string>
     <string name="ui_empty_body">Yerel bir taslak oluşturun veya Markdown dosyası açın. Son açtığınız belgeler burada görünür.</string>
@@ -82,6 +81,4 @@
     <string name="ui_copy_images">Eklenen görselleri kopyala</string>
     <string name="ui_copy_images_on">Orijinal dosyayı taşısanız bile uygulama bir kopyasını saklar.</string>
     <string name="ui_copy_images_off">Yalnızca bağlantı kaydedilir. Orijinal dosyayı taşırsanız veya erişimi kaldırırsanız görsel açılmayabilir.</string>
-    <string name="ui_export_drafts">Taslakları dışa aktar</string>
-    <string name="ui_export_hint">Taslakları ve kurtarma kopyalarını ekler olmadan JSON olarak kaydedin.</string>
 </resources>
