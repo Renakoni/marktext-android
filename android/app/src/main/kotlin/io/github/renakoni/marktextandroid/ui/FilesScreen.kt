@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -40,6 +41,9 @@ fun FilesScreen(
     BackHandler(onBack = onBack)
     val folder = state.folder
     val account = state.folderAccount
+    val context = LocalContext.current
+    val config = LocalResources.current.configuration
+    val localized = remember(context, config) { context.createConfigurationContext(config) }
     val saveAs = state.saveAsName
     val accepting = !state.busy && state.progress == null
     val canSave = accepting && state.notice == null && account != null && saveAs != null
@@ -117,9 +121,8 @@ fun FilesScreen(
                                         )
                                     }
                                     items(folder.entries, key = { it.id }) { entry ->
-                                        val context = LocalContext.current
                                         val size = entry.size?.takeIf { it >= 0L && !entry.folder }?.let {
-                                            Formatter.formatShortFileSize(context, it)
+                                            Formatter.formatShortFileSize(localized, it)
                                         }
                                         NavigationRow(
                                             entry.name, size,

@@ -34,20 +34,20 @@ class CloudAccountInstrumentationTest {
     }
 
     @Test
-    fun upgradeProtectsExistingTokensAndKeepsTheSameSessionAcrossRestart() = runBlocking {
-        val legacy = """{"accessToken":"test-access","refreshToken":"test-refresh","expiresAtMillis":0}"""
-        prefs.edit().putString("onedrive_tokens", legacy).commit()
-        val session = NativeStorage(app).cloud.state(provider).accountSession!!
-        val stored = prefs.getString("onedrive_tokens", "")!!
+    fun newLoginIsEncryptedAndRetainsItsSessionAcrossRestart() = runBlocking {
+        val tokens = CloudTokenStore("test-access", "test-refresh", Long.MAX_VALUE, "account")
+        AndroidCloudCredentials(app).write("onedrive.tokens", tokens.serialize())
+        val session = tokens.accountSession
+        val stored = prefs.getString("onedrive.tokens", "")!!
         assertFalse(stored.contains("test-access"))
         assertFalse(stored.contains("test-refresh"))
         assertTrue(stored.isNotEmpty())
         val reopened = NativeStorage(app).cloud
         assertEquals(session, reopened.state(provider).accountSession)
-        prefs.edit().putString("googledrive_tokens", stored).commit()
+        prefs.edit().putString("googledrive.tokens", stored).commit()
         assertNull(reopened.state("googledrive").accountSession)
         reopened.disconnect(provider, session)
-        assertFalse(prefs.contains("onedrive_tokens"))
+        assertFalse(prefs.contains("onedrive.tokens"))
     }
 
     @Test
@@ -57,7 +57,7 @@ class CloudAccountInstrumentationTest {
         cloud.begin(provider, CloudPick.SIGN_IN) { url ->
             state = Uri.parse(url).getQueryParameter("state")!!
         }
-        val pending = prefs.getString("onedrive_pending_auth", "")!!
+        val pending = prefs.getString("onedrive.pending", "")!!
         assertFalse(pending.contains(state))
         assertFalse(pending.contains("verifier"))
         val reopened = NativeStorage(app).cloud
@@ -76,6 +76,6 @@ class CloudAccountInstrumentationTest {
             assertEquals("CLOUD_AUTH_CANCELED", error.code)
         }
         assertNull(cloud.complete(callback(base + response)))
-        assertFalse(prefs.contains("onedrive_pending_auth"))
+        assertFalse(prefs.contains("onedrive.pending"))
     }
 }

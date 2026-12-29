@@ -21,13 +21,7 @@ import org.junit.runner.RunWith;
  * it with {@link IncomingIntentParser}, and reads the resulting content URI back
  * through the actual ContentResolver.
  *
- * <p>It does NOT launch {@code MainActivity}, pass through the manifest intent
- * filters, or exercise {@code AndroidDocumentsPlugin.handleIncomingIntent} / the
- * plugin's JS event path — so a broken filter, missing {@code onNewIntent}, or a
- * dropped URI grant would NOT be caught here. That dispatch chain is covered by
- * the on-device share-intent verification recorded on #158. What this adds over
- * the JVM {@code IncomingIntentParserTest} is that the parsed URI points at
- * content the real resolver can actually read.
+ * <p>The launcher and manifest filters are exercised separately.
  */
 @RunWith(AndroidJUnit4.class)
 public final class IntentUriResolverReadInstrumentationTest {
@@ -104,7 +98,7 @@ public final class IntentUriResolverReadInstrumentationTest {
 
         IncomingIntentParser.Result result = IncomingIntentParser.parse(intent);
 
-        assertEquals(IncomingIntentParser.Kind.REJECTED_SHARE, result.kind);
+        assertEquals(IncomingIntentParser.Kind.REJECTED, result.kind);
         assertEquals("INVALID_SHARE_INTENT", result.code);
     }
 }

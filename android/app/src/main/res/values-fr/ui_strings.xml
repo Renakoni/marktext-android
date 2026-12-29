@@ -32,7 +32,6 @@
     <string name="ui_clear">Effacer la recherche</string>
     <string name="ui_no_matches">Aucun document correspondant</string>
     <string name="ui_loading">Chargement…</string>
-    <string name="ui_recover">Récupérer les brouillons d’une version précédente</string>
     <string name="ui_untitled">Sans titre</string>
     <string name="ui_empty_title">Commencer à écrire</string>
     <string name="ui_empty_body">Créez un brouillon local ou ouvrez un fichier Markdown. Vos documents récents apparaîtront ici.</string>
@@ -82,6 +81,4 @@
     <string name="ui_copy_images">Copier les images insérées</string>
     <string name="ui_copy_images_on">Une copie reste dans l’application même si vous déplacez l’original.</string>
     <string name="ui_copy_images_off">Seul le lien est conservé. Déplacer l’original ou retirer l’autorisation peut le rendre inutilisable.</string>
-    <string name="ui_export_drafts">Exporter les brouillons</string>
-    <string name="ui_export_hint">Enregistrez les brouillons et les copies de récupération au format JSON, sans pièces jointes.</string>
 </resources>

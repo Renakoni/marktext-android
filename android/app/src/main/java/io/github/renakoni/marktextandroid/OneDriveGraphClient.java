@@ -247,6 +247,10 @@ final class OneDriveGraphClient {
             accessToken,
             GRAPH + "/me/drive/items/" + urlEncode(itemId) + "?$select=name,eTag"
         );
+        String name = metadata.optString("name", "");
+        if (!isListableDocumentName(name)) {
+            throw new CloudProviderException("UNSUPPORTED_DOCUMENT", "This OneDrive file is not a text document");
+        }
 
         // /content answers 302 with a pre-authenticated download URL; fetch it
         // WITHOUT the Authorization header (the URL carries its own token and
@@ -283,7 +287,7 @@ final class OneDriveGraphClient {
             bytes = new byte[0];
         }
         return new FileContent(
-            metadata.optString("name", ""),
+            name,
             CloudDocumentVersion.read(metadata, "eTag"),
             bytes
         );

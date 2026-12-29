@@ -32,7 +32,6 @@
     <string name="ui_clear">清空搜索</string>
     <string name="ui_no_matches">未找到匹配的文稿</string>
     <string name="ui_loading">正在载入…</string>
-    <string name="ui_recover">找回旧版草稿</string>
     <string name="ui_untitled">未命名</string>
     <string name="ui_empty_title">写下第一行</string>
     <string name="ui_empty_body">新建本地草稿，或打开 Markdown 文件。下次可以在这里继续写。</string>
@@ -62,7 +61,7 @@
     <string name="ui_sort_name">按标题</string>
     <string name="ui_about">关于 MarkText</string>
     <string name="ui_sample_title">清晨散步</string>
-    <string name="ui_sample_body">沿河走去，晨光落在芦苇尖上。</string>
+    <string name="ui_sample_body">晨光落在河岸的芦苇尖上。\n一只白鹭掠过水面。</string>
     <string name="ui_system">跟随系统</string>
     <string name="ui_light">浅色</string>
     <string name="ui_dark">深色</string>
@@ -82,6 +81,4 @@
     <string name="ui_copy_images">插入图片时保存副本</string>
     <string name="ui_copy_images_on">副本保存在应用内，移动原图后仍能显示。</string>
     <string name="ui_copy_images_off">只引用原图。移动原图或撤销授权后，图片可能无法显示。</string>
-    <string name="ui_export_drafts">导出草稿</string>
-    <string name="ui_export_hint">将草稿和恢复副本保存为 JSON 文件，不含附件。</string>
 </resources>

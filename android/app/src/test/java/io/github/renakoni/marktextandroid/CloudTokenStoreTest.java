@@ -35,6 +35,8 @@ public class CloudTokenStoreTest {
         assertNull(CloudTokenStore.parse(""));
         assertNull(CloudTokenStore.parse("not json"));
         assertNull(CloudTokenStore.parse("{\"accessToken\":\"AT\"}"));
+        assertNull(CloudTokenStore.parse("{\"refreshToken\":\"RT\",\"accountSession\":null}"));
+        assertNull(CloudTokenStore.parse("{\"refreshToken\":\"RT\",\"accountSession\":\" \"}"));
     }
 
     @Test

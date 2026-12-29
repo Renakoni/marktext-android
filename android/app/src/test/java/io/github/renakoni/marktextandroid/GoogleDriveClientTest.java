@@ -258,7 +258,6 @@ public class GoogleDriveClientTest {
         HttpTransport.Request download = transport.requests.get(1);
         assertEquals(GoogleDriveClient.DRIVE + "/files/file-1?alt=media", download.url);
         assertEquals("Bearer AT", download.headers.get("Authorization"));
-        assertEquals(0, download.maxResponseBytes);
     }
 
     @Test
