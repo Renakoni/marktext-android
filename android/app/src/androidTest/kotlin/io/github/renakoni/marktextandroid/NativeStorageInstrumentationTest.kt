@@ -230,9 +230,10 @@ class NativeStorageInstrumentationTest {
 
     @Test
     fun externalTextAndTemporaryStreamsYieldDraftsWithoutWritableUris() = runBlocking {
-        val shared = Intent(Intent.ACTION_SEND).setType("text/plain")
-            .putExtra(Intent.EXTRA_SUBJECT, "诗")
+        val unnamed = Intent(Intent.ACTION_SEND).setType("text/plain")
             .putExtra(Intent.EXTRA_TEXT, "第一行\r\n第二行")
+        assertNull(storage.incoming(unnamed)!!.displayName)
+        val shared = Intent(unnamed).putExtra(Intent.EXTRA_TITLE, " ").putExtra(Intent.EXTRA_SUBJECT, "诗")
         val imported = storage.incoming(shared)!!
         assertEquals("诗.md", imported.displayName)
         assertEquals("第一行\n第二行", imported.markdown)
