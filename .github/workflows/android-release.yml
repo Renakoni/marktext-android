@@ -22,8 +22,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: ./.github/actions/setup
-
       - name: Install JDK
         uses: actions/setup-java@v6
         with:
@@ -58,25 +56,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          app_version="$(node -p "require('./package.json').version")"
+          app_version="$(sed -n 's/^ *versionName "\([^"]*\)"$/\1/p' android/app/build.gradle)"
+          test -n "$app_version"
           if [[ "$GITHUB_REF_TYPE" == 'tag' && "$GITHUB_REF_NAME" != "v$app_version" ]]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match app version v$app_version"
             exit 1
           fi
           echo "APP_VERSION=$app_version" >> "$GITHUB_ENV"
-
-      - name: Install Muya dependencies
-        run: pnpm --dir third_party/muya install
-
-      - name: Run release source gates
-        run: |
-          pnpm lint
-          pnpm test
-          pnpm test:muya
-          pnpm build
-
-      - name: Sync Capacitor Android assets
-        run: pnpm exec cap sync android
 
       - name: Decode release keystore
         shell: bash
@@ -96,8 +82,7 @@ jobs:
           ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
           ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
         run: |
-          chmod +x android/gradlew
-          ./android/gradlew -p android testDebugUnitTest assembleRelease --no-daemon
+          ./android/gradlew -p android :app:testDebugUnitTest :app:lintRelease :app:assembleRelease --no-daemon
 
       - name: Verify signature and prepare artifacts
         id: artifact
@@ -107,6 +92,7 @@ jobs:
         run: |
           set -euo pipefail
           source_apk='android/app/build/outputs/apk/release/app-release.apk'
+          python3 scripts/check-editor-apk.py "$source_apk"
           apk_name="marktext-android-v${APP_VERSION}.apk"
           artifact_dir='release-artifacts'
           mkdir -p "$artifact_dir"

@@ -1,54 +1,64 @@
 package io.github.renakoni.marktextandroid;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeNotNull;
 
+import android.app.Activity;
+import android.app.Instrumentation;
 import android.content.Intent;
-import android.os.Bundle;
 import android.os.SystemClock;
-import android.util.Base64;
+import android.view.View;
+import android.view.ViewGroup;
 import android.webkit.WebView;
-import android.widget.TextView;
-import androidx.lifecycle.Lifecycle;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
-import java.nio.charset.StandardCharsets;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
-/** Each phase runs in its own debug process, selected by check-android-upgrade.mjs. */
+/** Runs in a new process for each phase, including against the installed v0.2.1 APK. */
 @RunWith(AndroidJUnit4.class)
 public final class WebViewUpgradeInstrumentationTest {
-    private static String evaluate(ActivityScenario<MainActivity> scenario, String expression) throws Exception {
-        CompletableFuture<String> result = new CompletableFuture<>();
-        scenario.onActivity(activity -> activity.getBridge().eval(expression, result::complete));
-        return result.get(10, TimeUnit.SECONDS);
-    }
+    private final Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
 
     @Test
     public void checkUpgradePhase() throws Exception {
-        Bundle args = InstrumentationRegistry.getArguments();
-        String phase = args.getString("upgradePhase");
+        String phase = InstrumentationRegistry.getArguments().getString("upgradePhase");
         assumeNotNull(phase);
-        var instrumentation = InstrumentationRegistry.getInstrumentation();
-        assertTrue(instrumentation.getTargetContext().getPackageName().endsWith(".debug"));
+        var context = instrumentation.getTargetContext();
+        assertEquals("io.github.renakoni.marktextandroid.debug", context.getPackageName());
         switch (phase) {
+            case "seed", "reopen" -> checkLegacyApp(phase.equals("seed"));
             case "takeGrant", "readGrant" -> checkGrant(phase.equals("takeGrant"));
-            case "noWebView" -> checkFallback();
-            case "seed", "reopen", "verify" -> checkStorage(args.getString("upgradeFixture"), phase.equals("seed"));
+            case "verify" -> checkOriginals();
+            case "noWebView" -> {
+                // Only disable the provider inside this instrumentation process.
+                WebView.disableWebView();
+                CountDownLatch drawn = new CountDownLatch(1);
+                try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+                    scenario.onActivity(activity -> {
+                        View content = activity.findViewById(android.R.id.content);
+                        content.getViewTreeObserver().addOnDrawListener(drawn::countDown);
+                        content.invalidate();
+                    });
+                    assertTrue("Native home was not drawn", drawn.await(15, TimeUnit.SECONDS));
+                }
+            }
             default -> throw new IllegalArgumentException("Unknown upgrade phase");
         }
     }
 
     private void checkGrant(boolean take) throws Exception {
-        var resolver = InstrumentationRegistry.getInstrumentation().getTargetContext().getContentResolver();
+        var resolver = instrumentation.getTargetContext().getContentResolver();
         var uri = TestDocumentProvider.uriFor("linked.png");
         if (take) {
             try (var output = resolver.openOutputStream(uri, "wt")) {
@@ -68,54 +78,93 @@ public final class WebViewUpgradeInstrumentationTest {
         }
     }
 
-    private void checkFallback() throws Exception {
-        // Only this process loses WebView. The emulator's provider stays installed.
-        WebView.disableWebView();
-        CountDownLatch drawn = new CountDownLatch(1);
-        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
-            scenario.onActivity(activity -> {
-                assertNull(activity.getBridge());
-                TextView message = activity.findViewById(com.getcapacitor.android.R.id.textView);
-                assertTrue(message.isShown() && message.length() > 0);
-                message.getViewTreeObserver().addOnDrawListener(drawn::countDown);
-                message.invalidate();
-            });
-            assertTrue("Fallback did not draw past the splash", drawn.await(12, TimeUnit.SECONDS));
+    private static WebView webView(View view) {
+        if (view instanceof WebView web) return web;
+        if (view instanceof ViewGroup parent) {
+            for (int i = 0; i < parent.getChildCount(); i++) {
+                WebView child = webView(parent.getChildAt(i));
+                if (child != null) return child;
+            }
+        }
+        return null;
+    }
+
+    private static String probe(boolean seed) throws Exception {
+        String time = "2026-06-20T12:00:00.000Z";
+        JSONArray drafts = new JSONArray();
+        for (String id : new String[]{"edit", "android-recovery:content://test/hidden"}) {
+            drafts.put(new JSONObject().put("id", id).put("displayName", id.equals("edit") ? "山路" : "Recovery")
+                .put("markdown", id.equals("edit") ? "\uFEFF路口  \r\n\r\n末尾 🚲\t\r\n"
+                    : "# Recovery\r\n\r\n![hidden](marktext-image://local/hidden.png)\r\n")
+                .put("createdAt", time).put("updatedAt", time)
+                .put("lastSavedAt", id.equals("edit") ? time : JSONObject.NULL));
+        }
+        String value = JSONObject.quote(drafts.toString());
+        return "(function(){if(location.origin!=='https://localhost'||document.readyState!=='complete')return false;"
+            + "var key='marktext-for-android:drafts',value=" + value + ";"
+            + (seed ? "localStorage.setItem(key,value);" : "")
+            + "return localStorage.getItem(key)===value;})()";
+    }
+
+    // Find the old view at runtime. The native APK has no dependency on its bridge classes.
+    private void checkLegacyApp(boolean seed) throws Exception {
+        var context = instrumentation.getTargetContext();
+        Intent launch = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+        try (ActivityScenario<Activity> scenario = ActivityScenario.launch(launch)) {
+            awaitStorage(scenario, probe(seed));
+            if (seed) {
+                File images = new File(context.getFilesDir(), "images");
+                assertTrue(images.isDirectory() || images.mkdirs());
+                try (var output = new FileOutputStream(new File(images, "hidden.png"))) {
+                    output.write(73);
+                }
+                // A separate cold launch below proves Chromium flushed to disk.
+                SystemClock.sleep(6000);
+            }
         }
     }
 
-    private void checkStorage(String fixture, boolean seed) throws Exception {
-        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
-            int chrome = Integer.parseInt(evaluate(scenario, "parseInt(navigator.userAgent.split('Chrome/')[1], 10)"));
-            Bundle version = new Bundle();
-            version.putString("stream", "WebView Chromium " + chrome + "\n");
-            InstrumentationRegistry.getInstrumentation().sendStatus(0, version);
-            if (chrome >= 111) return; // The driver runs the full editor test on updated images.
+    private static void awaitStorage(ActivityScenario<? extends Activity> scenario, String script) throws Exception {
+        long deadline = SystemClock.elapsedRealtime() + 30000;
+        while (true) {
+            CompletableFuture<String> value = new CompletableFuture<>();
+            scenario.onActivity(activity -> {
+                WebView web = webView(activity.getWindow().getDecorView());
+                if (web == null) value.complete("false");
+                else web.evaluateJavascript(script, value::complete);
+            });
+            if ("true".equals(value.get(10, TimeUnit.SECONDS))) break;
+            assertTrue("Legacy storage check failed", SystemClock.elapsedRealtime() < deadline);
+            SystemClock.sleep(150);
+        }
+    }
 
-            long deadline = SystemClock.elapsedRealtime() + 30000;
-            while (!"true".equals(evaluate(scenario, """
-                Boolean(location.href === 'https://localhost/webview-error.html' && document.body &&
-                  document.body.offsetHeight > 0 && document.body.innerText.indexOf('Chrome 111') >= 0)
-                """))) {
-                assertTrue("Missing WebView update page", SystemClock.elapsedRealtime() < deadline);
-                SystemClock.sleep(100);
-            }
-            JSONObject expected = new JSONObject(new String(Base64.decode(fixture, Base64.DEFAULT), StandardCharsets.UTF_8));
-            String matches = evaluate(scenario, """
-                (function (values, seed) {
-                  return Object.keys(values).every(function (key) {
-                    var name = 'marktext-for-android:' + key;
-                    if (seed) localStorage.setItem(name, values[key]);
-                    return localStorage.getItem(name) === values[key];
-                  });
-                })
-                """ + "(" + expected + "," + seed + ")");
-            assertEquals("Unexpected draft or metadata", "true", matches);
-            if (seed) {
-                // Ending instrumentation kills the process. Give the old WebView time
-                // to flush the fixture, then require a separate cold read before upgrade.
-                scenario.moveToState(Lifecycle.State.CREATED);
-                SystemClock.sleep(6000);
+    private void checkOriginals() throws Exception {
+        var context = instrumentation.getTargetContext();
+        try (var input = new FileInputStream(new File(context.getFilesDir(), "images/hidden.png"))) {
+            assertEquals(73, input.read());
+        }
+        // On API 24 a detached WebView may never deliver onPageFinished. Exercise the
+        // upgraded launcher and check the same storage predicate used before the upgrade.
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                WebView reader = new WebView(activity);
+                reader.getSettings().setJavaScriptEnabled(true);
+                reader.getSettings().setDomStorageEnabled(true);
+                reader.getSettings().setAllowFileAccess(false);
+                reader.getSettings().setAllowContentAccess(false);
+                reader.getSettings().setBlockNetworkLoads(true);
+                activity.addContentView(reader, new ViewGroup.LayoutParams(1, 1));
+                reader.loadDataWithBaseURL("https://localhost/", "<html></html>", "text/html", "UTF-8", null);
+            });
+            try {
+                awaitStorage(scenario, probe(false));
+            } finally {
+                scenario.onActivity(activity -> {
+                    WebView reader = webView(activity.getWindow().getDecorView());
+                    ((ViewGroup) reader.getParent()).removeView(reader);
+                    reader.destroy();
+                });
             }
         }
     }

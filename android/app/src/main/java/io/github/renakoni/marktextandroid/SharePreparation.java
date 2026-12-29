@@ -137,7 +137,7 @@ final class SharePreparation {
             return null;
         }
         if ("local".equalsIgnoreCase(matcher.group(1))) {
-            File imports = new File(context.getFilesDir(), AndroidDocumentsPlugin.IMPORTED_IMAGE_DIRECTORY);
+            File imports = new File(context.getFilesDir(), ImageFiles.IMPORTED_IMAGE_DIRECTORY);
             File file = importedImageFile(imports, matcher.group(2));
             return file == null ? null : Uri.fromFile(file);
         }
@@ -212,12 +212,12 @@ final class SharePreparation {
         File staged = images.get(key);
         if (staged == null) {
             String mime = IncomingIntentParser.normalizeMimeType(linkedResolver.getType(uri));
-            String extension = AndroidDocumentsPlugin.extensionForImageMimeType(mime);
+            String extension = ImageFiles.extensionForImageMimeType(mime);
             if (extension.isEmpty()) {
                 return null;
             }
             staged = new File(directory, uniqueShareFileName("Image" + extension, usedImageNames));
-            AndroidDocumentsPlugin.copyImage(linkedResolver, uri, staged);
+            ImageFiles.copyImage(linkedResolver, uri, staged);
             images.put(key, staged);
         }
         return staged;
@@ -376,7 +376,7 @@ final class SharePreparation {
         if (imageSource != null) {
             Matcher matcher = MARKTEXT_IMAGE_SOURCE_PATTERN.matcher(imageSource);
             if (matcher.matches() && "local".equalsIgnoreCase(matcher.group(1))) {
-                File directory = new File(context.getFilesDir(), AndroidDocumentsPlugin.IMPORTED_IMAGE_DIRECTORY);
+                File directory = new File(context.getFilesDir(), ImageFiles.IMPORTED_IMAGE_DIRECTORY);
                 File image = importedImageFile(directory, matcher.group(2));
                 if (image != null) {
                     Uri uri = FileProvider.getUriForFile(context, context.getPackageName() + ".fileprovider", image);

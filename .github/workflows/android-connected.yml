@@ -25,6 +25,9 @@ on:
       - "android/**"
       - ".github/workflows/android-connected.yml"
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.api-level || 35 }}
   cancel-in-progress: true
@@ -37,8 +40,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
-
-      - uses: ./.github/actions/setup
+        with:
+          persist-credentials: false
 
       - name: Install JDK
         uses: actions/setup-java@v6
@@ -46,14 +49,6 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: gradle
-
-      # The debug APK bundles the built web assets, so produce and sync them
-      # before assembling the app under test.
-      - name: Build web shell
-        run: pnpm exec vite build
-
-      - name: Sync Capacitor Android assets
-        run: pnpm exec cap sync android
 
       # Hardware acceleration for the emulator on the Linux runner.
       - name: Enable KVM
@@ -78,11 +73,6 @@ jobs:
             adb shell dumpsys webviewupdate | sed -n '/Current WebView package/p'
             adb shell settings get system font_scale
             adb shell settings get secure default_input_method
-            chmod +x android/gradlew
-            # Scope to the app module: a bare connectedDebugAndroidTest also
-            # builds the androidTest variant of capacitor-cordova-android-plugins,
-            # whose kotlin-stdlib graph has a duplicate-classes conflict we do
-            # not need to touch — only app carries our instrumentation tests.
             ./android/gradlew -p android :app:connectedDebugAndroidTest --no-daemon
 
       - name: Upload test report

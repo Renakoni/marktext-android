@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_new">新增文件</string>
+    <string name="app_untitled">未命名</string>
+    <string name="app_home">首頁</string>
+</resources>
