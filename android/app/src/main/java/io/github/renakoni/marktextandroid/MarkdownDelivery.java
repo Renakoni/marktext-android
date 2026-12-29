@@ -37,7 +37,8 @@ final class MarkdownDelivery {
         File bundle = null;
         if (archive) {
             String base = firstName.substring(0, firstName.lastIndexOf('.'));
-            bundle = new File(directory, (documents.size() == 1 && !base.isEmpty() ? base : "Documents") + ".zip");
+            String title = documents.size() == 1 && !base.isEmpty() ? base : "Documents";
+            bundle = new File(directory, SharePreparation.cacheName(title, ".zip"));
         }
         ArrayList<Uri> streams = new ArrayList<>();
         Set<String> usedNames = new HashSet<>();

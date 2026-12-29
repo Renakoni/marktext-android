@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import io.github.renakoni.marktextandroid.document.DocumentKind
@@ -108,9 +109,9 @@ class NativeHostTest {
         assertFalse(checkNotNull(prompts.value).recovered)
         compose.runOnIdle { send("second.md") }
         val stay = compose.onNodeWithText(activity.getString(R.string.workspace_stay))
-        stay.performClick()
+        stay.performScrollTo().performClick()
         compose.waitUntil(10_000) { prompts.value?.title == "second.md" }
-        stay.performClick()
+        stay.performScrollTo().performClick()
         compose.waitUntil(10_000) { prompts.value == null }
         onMain {
             assertTrue(original.editor === model.current.value?.editor)

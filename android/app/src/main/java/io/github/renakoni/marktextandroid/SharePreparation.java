@@ -14,6 +14,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -57,54 +58,44 @@ final class SharePreparation {
         this.importedImageDirectory = importedImageDirectory;
     }
 
-    static String normalizeSuggestedMarkdownName(String suggestedName) {
-        String cleaned = suggestedName == null ? "" : suggestedName.trim();
-        cleaned = cleaned.replaceAll("[\\\\/:*?\"<>|\\r\\n]+", " ");
-        cleaned = cleaned.replaceAll("\\s+", " ").trim();
-        if (cleaned.length() == 0) {
-            cleaned = "Untitled";
-        }
+    private static String cleanedName(String suggestion) {
+        String name = suggestion == null ? "" : suggestion.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]+", " ");
+        name = name.replaceAll("\\s+", " ").trim();
+        return name.isEmpty() ? "Untitled" : name;
+    }
 
-        String lowerName = cleaned.toLowerCase(Locale.US);
-        if (
-            lowerName.endsWith(".md") ||
-            lowerName.endsWith(".markdown") ||
-            lowerName.endsWith(".mdown") ||
-            lowerName.endsWith(".mkdn") ||
-            lowerName.endsWith(".mkd")
-        ) {
-            return cleaned;
-        }
-        return cleaned + ".md";
+    static String normalizeSuggestedMarkdownName(String suggestedName) {
+        String name = cleanedName(suggestedName);
+        return IncomingIntentParser.hasMarkdownExtension(name) ? name : name + ".md";
     }
 
     static String normalizeSuggestedPdfName(String suggestedName) {
-        String cleaned = suggestedName == null ? "" : suggestedName.trim();
-        cleaned = cleaned.replaceAll("[\\\\/:*?\"<>|\\r\\n]+", " ");
-        cleaned = cleaned.replaceAll("\\s+", " ").trim();
-        if (cleaned.length() == 0) {
-            cleaned = "Untitled";
+        String name = cleanedName(suggestedName);
+        if (name.toLowerCase(Locale.US).endsWith(".pdf")) {
+            int end = name.length() - 4;
+            return cacheName(name.substring(0, end), name.substring(end));
         }
+        return cacheName(name, ".pdf");
+    }
 
-        if (cleaned.toLowerCase(Locale.US).endsWith(".pdf")) {
-            return cleaned;
-        }
-        return cleaned + ".pdf";
+    // Android's cache filenames have a 255-byte component limit. Reserve the
+    // extension and collision suffix, then cut only on a UTF-8 boundary.
+    static String cacheName(String base, String suffix) {
+        int limit = 255 - suffix.getBytes(StandardCharsets.UTF_8).length;
+        byte[] bytes = base.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length <= limit) return base + suffix;
+        while ((bytes[limit] & 0xc0) == 0x80) limit--;
+        return new String(bytes, 0, limit, StandardCharsets.UTF_8) + suffix;
     }
 
     static String uniqueShareFileName(String fileName, Set<String> usedNames) {
-        if (usedNames.add(fileName.toLowerCase(Locale.US))) {
-            return fileName;
-        }
-
-        int extensionIndex = fileName.lastIndexOf('.');
-        String baseName = extensionIndex > 0 ? fileName.substring(0, extensionIndex) : fileName;
-        String extension = extensionIndex > 0 ? fileName.substring(extensionIndex) : "";
-        for (int counter = 2; ; counter++) {
-            String candidate = baseName + " " + counter + extension;
-            if (usedNames.add(candidate.toLowerCase(Locale.US))) {
-                return candidate;
-            }
+        int dot = fileName.lastIndexOf('.');
+        String base = dot > 0 ? fileName.substring(0, dot) : fileName;
+        String extension = dot > 0 ? fileName.substring(dot) : "";
+        for (int counter = 1; ; counter++) {
+            String suffix = counter == 1 ? extension : " " + counter + extension;
+            String candidate = cacheName(base, suffix);
+            if (usedNames.add(candidate.toLowerCase(Locale.US))) return candidate;
         }
     }
 

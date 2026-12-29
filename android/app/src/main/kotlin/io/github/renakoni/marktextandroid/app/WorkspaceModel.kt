@@ -20,6 +20,7 @@ import io.github.renakoni.marktextandroid.document.IncomingChoice
 import io.github.renakoni.marktextandroid.document.IncomingPrompt
 import io.github.renakoni.marktextandroid.document.OpenResult
 import io.github.renakoni.marktextandroid.document.SaveResult
+import io.github.renakoni.marktextandroid.document.SaveStatus
 import io.github.renakoni.marktextandroid.document.SessionEditor
 import io.github.renakoni.marktextandroid.document.SessionState
 import io.github.renakoni.marktextandroid.editor.EditorController
@@ -35,9 +36,17 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** This binding follows a session, even across a configuration change or a save dialog. */
-internal class EditorBinding(state: SessionState, session: DocumentSession, storage: NativeStorage) : SessionEditor {
+internal class EditorBinding(
+    state: SessionState,
+    session: DocumentSession,
+    private val storage: NativeStorage,
+) : SessionEditor {
     val controller = EditorController(state.sessionId, state.initialMarkdown, session::changed)
-    val images = storage.images(state.initialMarkdown, state.target)
+    private val target = state.target
+    private var imageRevision = state.revision
+    val needsImageSnapshot get() = controller.revision > imageRevision
+    @Volatile var images = storage.images(state.initialMarkdown, target)
+        private set
 
     class ImageRequest(val selection: EditorSelection?, val link: Boolean)
     var imageRequest: ImageRequest? = null
@@ -47,6 +56,11 @@ internal class EditorBinding(state: SessionState, session: DocumentSession, stor
     }
 
     override suspend fun snapshot(): EditorSnapshot = controller.snapshot().let {
+        // The WebView reads on a worker thread. Publish only this session's confirmed references.
+        if (!it.pendingComposition && it.revision > imageRevision) {
+            images = storage.images(it.markdown, target)
+            imageRevision = it.revision
+        }
         EditorSnapshot(it.sessionId, it.revision, it.markdown, it.pendingComposition)
     }
 
@@ -174,7 +188,10 @@ internal class WorkspaceModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun saveInBackground() {
-        if (session.state.value != null && files == null) viewModelScope.launch { session.save() }
+        val state = session.state.value ?: return
+        // A clean editor may be detaching for a configuration change. A passive pause
+        // must not turn its cancelled snapshot request into a failed write.
+        if (files == null && state.status != SaveStatus.CLEAN) viewModelScope.launch { session.save() }
     }
 
     fun save() {

@@ -1,13 +1,11 @@
 package io.github.renakoni.marktextandroid.delivery
 
 import android.content.ActivityNotFoundException
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -18,7 +16,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -83,7 +80,6 @@ internal fun SharePanel(
             dismissButton = { Cancel(onDismiss) },
         )
         else -> {
-            BackHandler(onBack = onDismiss)
             LaunchedEffect(selected) {
                 try {
                     val copy = prepare(selected, linked)
@@ -95,18 +91,18 @@ internal fun SharePanel(
                     error = R.string.delivery_failed
                 }
             }
-            Surface(Modifier.safeDrawingPadding().fillMaxWidth(), tonalElevation = 4.dp) {
-                Column {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(stringResource(R.string.delivery_preparing), Modifier.weight(1f))
-                        Cancel(onDismiss)
-                    }
-                }
+            // ImagePreview already supplies a modal progress state and a close action.
+            if (selected != ShareFormat.Image) {
+                AlertDialog(
+                    onDismissRequest = onDismiss,
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(stringResource(R.string.delivery_preparing))
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                        }
+                    },
+                    confirmButton = { Cancel(onDismiss) },
+                )
             }
         }
     }

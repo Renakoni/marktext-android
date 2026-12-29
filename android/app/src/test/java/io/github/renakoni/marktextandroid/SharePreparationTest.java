@@ -37,7 +37,10 @@ public class SharePreparationTest {
         assertEquals("Trip.md", SharePreparation.uniqueShareFileName("Trip.md", used));
         assertEquals("trip 2.md", SharePreparation.uniqueShareFileName("trip.md", used));
         assertEquals("Trip 3.md", SharePreparation.uniqueShareFileName("Trip.md", used));
-        assertEquals("Other.md", SharePreparation.uniqueShareFileName("Other.md", used));
+        // Different titles can collide once a UTF-8 filename is shortened for Android's cache.
+        String prefix = "江".repeat(83);
+        assertEquals(prefix + ".md", SharePreparation.uniqueShareFileName(prefix + "🌱甲.md", used));
+        assertEquals(prefix + " 2.md", SharePreparation.uniqueShareFileName(prefix + "🚲乙.md", used));
     }
 
     @Test

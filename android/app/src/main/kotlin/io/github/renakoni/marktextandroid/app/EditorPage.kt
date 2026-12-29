@@ -4,9 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +66,8 @@ internal fun EditorPage(
             try {
                 val data = StorageIntents.result(result.resultCode, result.data) ?: return@launch
                 if (selection == null && target != null) {
+                    if (editor.needsImageSnapshot) model.session.snapshot()
+                    if (!isActive()) return@launch
                     model.storage.bindImageFolder(target, data)
                     if (!isActive()) return@launch
                     folderVersion++
@@ -91,7 +90,8 @@ internal fun EditorPage(
         editor.imageRequest = EditorBinding.ImageRequest(selection, link = !settings.copyImages)
         try {
             picker.launch(intent)
-        } catch (_: ActivityNotFoundException) {
+        } catch (failure: RuntimeException) {
+            if (failure !is ActivityNotFoundException && failure !is SecurityException) throw failure
             editor.imageRequest = null
             model.notice = R.string.workspace_location_failed
         }
@@ -112,29 +112,29 @@ internal fun EditorPage(
         onShare = { share = true },
         onExportPdf = { pdf = true },
         onOpenImage = { src -> editor.images.open(src)?.let { EditorImage(it.mimeType, it.stream) } },
-        onPreviewImage = { preview = it },
+        onPreviewImage = { src ->
+            scope.launch {
+                if (editor.needsImageSnapshot) model.session.snapshot()
+                if (isActive()) preview = src
+            }
+        },
         onPickImage = { pick(StorageIntents.pickImage(), it) },
         onChooseImageFolder = chooseFolder,
     )
     blocked?.let { request ->
-        AlertDialog(
-            onDismissRequest = { blocked = null },
-            title = { Text(stringResource(request.statusMessage())) },
-            text = { Text(stringResource(if (request.recovered) R.string.workspace_recovery else R.string.workspace_at_risk)) },
-            confirmButton = {
-                TextButton({ blocked = null; saveAs() }) { Text(stringResource(R.string.ui_save_as)) }
-            },
-            dismissButton = {
-                TextButton({
-                    blocked = null
-                    if (request.recovered) leave(keep = true)
-                    else scope.launch {
-                        if (!model.session.discard(request.sessionId, request.revision)) {
-                            model.notice = R.string.workspace_save_failed
-                        }
+        UnsavedChanges(
+            message = stringResource(if (request.status == SaveStatus.CLEAN) R.string.editor_failed else request.statusMessage()),
+            recovered = request.recovered,
+            onStay = { blocked = null },
+            saveAs = { blocked = null; saveAs() },
+            onLeave = {
+                blocked = null
+                if (request.recovered) leave(keep = true)
+                else scope.launch {
+                    if (!model.session.discard(request.sessionId, request.revision)) {
+                        model.notice = R.string.workspace_save_failed
                     }
-                }) { Text(stringResource(if (request.recovered) R.string.workspace_keep else R.string.workspace_discard)) }
-                TextButton({ blocked = null }) { Text(stringResource(R.string.workspace_stay)) }
+                }
             },
         )
     }
