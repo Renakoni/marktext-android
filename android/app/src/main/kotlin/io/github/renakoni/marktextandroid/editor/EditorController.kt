@@ -80,8 +80,8 @@ class EditorController(
         }.also { channel = it }
     }
 
-    internal suspend fun open(port: MuyuChannel, imageBase: String) {
-        port.open(copy.markdown, imageBase)
+    internal suspend fun open(port: MuyuChannel, imageBase: String, locale: String) {
+        port.open(copy.markdown, imageBase, locale)
         checkCurrent(port)
         ready = true
     }

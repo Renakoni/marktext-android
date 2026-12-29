@@ -53,7 +53,7 @@ suspend fun inspectImages(context: Context, markdown: String): List<EditorImageR
         val editor = EditorController(0, markdown) { _, _, _ -> }
         val view = EditorView(context, editor, null, { _, _ -> }, { false })
         try {
-            view.start()
+            view.start(context.resources.configuration.locales[0].toLanguageTag())
             snapshotFlow { editor.ready || editor.problem != null }.first { it }
             if (!editor.ready) throw EditorFailure("NOT_OPEN")
             val copy = editor.snapshot()
@@ -108,33 +108,34 @@ internal class EditorView(
     @Volatile private var released = false
 
     @SuppressLint("SetJavaScriptEnabled")
-    fun start() {
+    fun start(locale: String) {
         try {
-            if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+                val web = WebView(context)
+                browser = web
+                web.isSaveEnabled = false
+                web.settings.apply {
+                    javaScriptEnabled = true
+                    allowFileAccess = false
+                    allowContentAccess = false
+                    blockNetworkLoads = true
+                    textZoom = 100 // Compose passes the scaled font size via the style command.
+                }
+                web.webViewClient = if (Build.VERSION.SDK_INT >= 26) RendererClient() else LocalClient()
+                WebViewCompat.addWebMessageListener(web, "MarkTextPort", setOf(ORIGIN)) {
+                    view, message, origin, main, reply ->
+                    if (!released && main && origin.toString() == ORIGIN && view.url == PAGE &&
+                        message.type == WebMessageCompat.TYPE_STRING) {
+                        message.data?.let { incoming.trySend(it to reply) }
+                    }
+                }
+                addView(web, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+                web.requestFocus()
+                web.loadUrl(PAGE)
+            } else {
                 release(EditorProblem.Unsupported)
                 return
             }
-            val web = WebView(context)
-            browser = web
-            web.isSaveEnabled = false
-            web.settings.apply {
-                javaScriptEnabled = true
-                allowFileAccess = false
-                allowContentAccess = false
-                blockNetworkLoads = true
-                textZoom = 100 // Compose passes the scaled font size via the style command.
-            }
-            web.webViewClient = if (Build.VERSION.SDK_INT >= 26) RendererClient() else LocalClient()
-            WebViewCompat.addWebMessageListener(web, "MarkTextPort", setOf(ORIGIN)) {
-                view, message, origin, main, reply ->
-                if (!released && main && origin.toString() == ORIGIN && view.url == PAGE &&
-                    message.type == WebMessageCompat.TYPE_STRING) {
-                    message.data?.let { incoming.trySend(it to reply) }
-                }
-            }
-            addView(web, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-            web.requestFocus()
-            web.loadUrl(PAGE)
         } catch (_: LinkageError) {
             // A disabled provider can fail inside AndroidX's lazy class initializer.
             release(EditorProblem.Unsupported)
@@ -155,7 +156,7 @@ internal class EditorView(
         }
         scope.launch {
             try {
-                controller.open(port, imageBase)
+                controller.open(port, imageBase, locale)
             } catch (failure: EditorFailure) {
                 release(if (failure.code == "UNSUPPORTED_PROTOCOL") EditorProblem.Unsupported else EditorProblem.Load)
             }

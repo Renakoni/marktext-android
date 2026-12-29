@@ -50,9 +50,9 @@ internal class MuyuChannel(private val event: (JSONObject) -> Unit) {
         }
     }
 
-    suspend fun open(markdown: String, imageBase: String) {
+    suspend fun open(markdown: String, imageBase: String, locale: String) {
         withTimeoutOrNull(15_000) { ready.await() } ?: throw EditorFailure("TIMEOUT")
-        request("open", "markdown" to markdown, "imageBase" to imageBase)
+        request("open", "markdown" to markdown, "imageBase" to imageBase, "locale" to locale)
     }
 
     suspend fun command(name: String, vararg fields: Pair<String, Any>): JSONObject {

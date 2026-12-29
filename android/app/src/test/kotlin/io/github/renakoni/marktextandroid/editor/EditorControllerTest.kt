@@ -44,7 +44,7 @@ class EditorControllerTest {
         instance++
         port = controller.connect { _, _ -> error("Unexpected navigation") }
         send(message("ready").put("commands", JSONArray(listOf("undo", "export", "state", "image"))))
-        controller.open(port, "/muyu-images/test/")
+        controller.open(port, "/muyu-images/test/", "zh-Hans")
     }
 
     private suspend fun fails(code: String, block: suspend () -> Unit) {
@@ -59,6 +59,7 @@ class EditorControllerTest {
     @Test fun pendingInputAndLateAcknowledgementNeverCloseNewerText() = runTest {
         open()
         assertEquals(initial, sent.single().getString("markdown"))
+        assertEquals("zh-Hans", sent.single().getString("locale"))
         assertEquals("page-1", sent.single().getString("instanceId"))
         change(7, false)
         onRequest = { answer(it, 7, "第七版") }
@@ -177,7 +178,7 @@ class EditorControllerTest {
     @Test fun unsupportedProtocolAndCapabilitiesAreRejected() = runTest {
         port = controller.connect { _, _ -> error("Unexpected navigation") }
         send(message("ready").put("protocol", 2))
-        fails("UNSUPPORTED_PROTOCOL") { controller.open(port, "/test/") }
+        fails("UNSUPPORTED_PROTOCOL") { controller.open(port, "/test/", "en") }
         controller.disconnect(port)
         open()
         fails("UNSUPPORTED_COMMAND") { controller.command("mode") }

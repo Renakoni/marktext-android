@@ -92,6 +92,7 @@ fun EditorWorkspace(
     val context = LocalContext.current
     val activity = LocalActivity.current
     val resources = LocalResources.current
+    val locale = resources.configuration.locales[0].toLanguageTag()
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
     var host by remember { mutableStateOf<EditorView?>(null) }
@@ -240,7 +241,7 @@ fun EditorWorkspace(
                             factory = { ctx ->
                                 EditorView(ctx, controller, onOpenImage,
                                     { kind, target -> handleTarget(kind, target) }, { shortcut(it) })
-                                    .also { host = it; it.start() }
+                                    .also { host = it; it.start(locale) }
                             },
                             onRelease = {
                                 it.unmount(activity?.isChangingConfigurations == true)
@@ -281,12 +282,12 @@ fun EditorWorkspace(
         }
     }
     val cssSize = with(LocalDensity.current) { fontSize.sp.toDp().value }
-    LaunchedEffect(host, controller.ready, cssSize, lineHeight, colors) {
+    LaunchedEffect(host, controller.ready, cssSize, lineHeight, colors, locale) {
         val view = host ?: return@LaunchedEffect
         if (controller.ready) run {
             try {
                 if (controller.supports("style")) {
-                    controller.command("style", "fontSize" to cssSize, "lineHeight" to lineHeight,
+                    controller.command("style", "locale" to locale, "fontSize" to cssSize, "lineHeight" to lineHeight,
                         "dark" to (colors.surface.luminance() < 0.5f), "background" to colors.surface.hex(),
                         "foreground" to colors.onSurface.hex(), "accent" to colors.primary.hex())
                 }
