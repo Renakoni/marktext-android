@@ -148,7 +148,7 @@ class EditorWorkspaceTest {
     }
 
     @Test fun keyboardButtonPreservesSelectionAndKeepsTheToolbarAboveTheIme() {
-        launch("河岸🌿\n")
+        launch("河岸🌿  \n")
         val input = connection()
         input.ime { setSelection(1, 2) }
         input.ime { getSelectedText(0).toString() == "岸" }
@@ -165,7 +165,21 @@ class EditorWorkspaceTest {
         click(R.string.editor_keyboard)
         await { imeVisible() }
         input.ime { commitText("畔", 1) }
-        awaitText("河畔🌿\n")
+        val line = "河畔🌿"
+        awaitText("$line  \n")
+
+        // A soft break before trailing spaces must survive IME updates to the next line.
+        click(R.string.editor_hide_keyboard)
+        await { !imeVisible() }
+        input.ime { setSelection(line.length, line.length) }
+        input.ime { getTextBeforeCursor(line.length, 0).toString() == line }
+        compose.onNodeWithContentDescription(label(R.string.editor_line_break)).performScrollTo().performClick()
+        awaitText("$line\n  \n")
+        for (text in listOf("h", "ha", "hao")) input.ime { setComposingText(text, 1) }
+        input.ime { commitText("好", 1) }
+        awaitText("$line\n好  \n")
+        click(R.string.editor_undo)
+        awaitText("$line\n  \n")
     }
 
     @Test fun recreationImmediatelyAfterAnEditPreservesTheLastCommit() {
