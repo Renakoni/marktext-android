@@ -1,5 +1,6 @@
 package io.github.renakoni.marktextandroid.document
 
+import java.nio.charset.CharacterCodingException
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
@@ -16,7 +17,7 @@ data class ImportReport(val imported: Int, val issues: Set<ImportIssue>) {
     val complete: Boolean get() = issues.isEmpty()
 }
 
-internal data class LegacyDocument(val summary: DocumentSummary, val markdown: String?)
+internal data class LegacyDocument(val summary: DocumentSummary, val markdown: String?, val contentHash: String?)
 internal data class LegacyImport(val documents: List<LegacyDocument>, val issues: Set<ImportIssue>)
 
 /** Values read from the old origin. A missing key is distinct from a failed read. */
@@ -93,26 +94,34 @@ internal data class LegacySource(
                 fileId(uri), name, DocumentKind.FILE, updated, uri, row.time("createdAt") ?: opened,
                 opened, row.time("lastSavedAt"), pinned[fileId(uri)], name,
             )
-            documents += LegacyDocument(summary, null)
+            documents += LegacyDocument(summary, null, null)
         }
 
-        val copies = mutableMapOf<String, MutableList<String>>()
+        // JSON can represent an isolated UTF-16 surrogate. Validate and fingerprint each draft
+        // before taking the database lock, so one unreadable body cannot roll back all the others.
+        fun String.fingerprint() = try {
+            sha256(this)
+        } catch (_: CharacterCodingException) {
+            null
+        }
+
+        val copies = mutableMapOf<String, MutableSet<String>>()
         fun draft(row: JSONObject, reload: Boolean = false) {
             val issue = if (reload) ImportIssue.HANDOFF else ImportIssue.DRAFTS
             val markdown = row.text("markdown")
-            if (markdown == null) {
+            val contentHash = markdown?.fingerprint()
+            if (contentHash == null) {
                 issues += issue
                 return
             }
             val id = row.text("id")?.takeIf { it.isNotBlank() } ?: run {
                 if (!reload) issues += issue
-                "legacy-recovery:" + sha256(markdown)
+                "legacy-recovery:$contentHash"
             }
-            val versions = copies.getOrPut(id) { mutableListOf() }
-            if (markdown in versions) return
-            val conflict = versions.isNotEmpty()
+            val versions = copies.getOrPut(id) { mutableSetOf() }
+            if (!versions.add(contentHash)) return
+            val conflict = versions.size > 1
             if (conflict && !reload && ImportIssue.AMBIGUOUS_SNAPSHOT !in issues) issues += issue
-            versions += markdown
             val from = row.text("sourceUri") ?: id.takeIf { it.startsWith(RECOVERY) }?.removePrefix(RECOVERY)
             val kind = if (reload || conflict || from != null) DocumentKind.RECOVERY else DocumentKind.DRAFT
             val name = row.text("displayName")
@@ -122,7 +131,7 @@ internal data class LegacySource(
                 createdAt = row.time("createdAt") ?: updated, lastSavedAt = row.time("lastSavedAt"),
                 pinnedAt = pinned[id], displayName = name,
             )
-            documents += LegacyDocument(summary, markdown)
+            documents += LegacyDocument(summary, markdown, contentHash)
         }
 
         when {
@@ -136,7 +145,8 @@ internal data class LegacySource(
             }
             else -> {
                 // A WebView process may have died after the IDB commit but before writing its marker.
-                val matches = migrationSource == (drafts?.let(::sha256) ?: "missing")
+                val matches = if (drafts == null) migrationSource == "missing"
+                else migrationSource != null && migrationSource == drafts.fingerprint()
                 if (!matches) issues += ImportIssue.AMBIGUOUS_SNAPSHOT
                 rows(indexed, ImportIssue.DRAFTS) { draft(it) }
                 if (!matches || ImportIssue.DRAFTS in issues) rows(drafts, ImportIssue.DRAFTS) { draft(it) }

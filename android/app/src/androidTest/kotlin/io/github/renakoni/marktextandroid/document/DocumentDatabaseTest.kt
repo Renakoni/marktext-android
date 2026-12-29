@@ -100,6 +100,18 @@ class DocumentDatabaseTest {
         assertEquals(2, store.documents.first().size)
     }
 
+    @Test fun malformedSiblingDoesNotBlockTheFirstCopyOrItsRetry() = runBlocking {
+        val damaged = old.copy(indexed = """[{"id":"bad","markdown":"\ud800!"}]""")
+        assertEquals(ImportReport(1, setOf(ImportIssue.DRAFTS)), store.importOnce { damaged })
+        reopen()
+        assertEquals(old.single, store.read("legacy-draft")!!.markdown)
+        assertNull(store.read("bad"))
+        val repaired = damaged.copy(indexed = """[{"id":"bad","markdown":"已修复 🚲"}]""")
+        assertEquals(ImportReport(1, emptySet()), store.importOnce { repaired })
+        assertEquals("已修复 🚲", store.read("bad")!!.markdown)
+        assertEquals(2, store.documents.first().size)
+    }
+
     @Test fun longBodiesStayOutOfRecentsAndOnlyChangedChunksAreReplaced() = runBlocking {
         val text = "a".repeat(32767) + "🚲\u0000\n![图](data:image/png;base64," + "b".repeat(6_400_000) + ")\r\n"
         val doc = StoredDocument(DocumentSummary("large", "large", DocumentKind.DRAFT, 1), text)
