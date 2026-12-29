@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogWindowProvider
@@ -83,10 +84,10 @@ internal fun Paper.colors(): ColorScheme {
     val surface = lerp(page, ink, .06f)
     val wash = lerp(page, accent, if (dark) .19f else .12f)
     val text = ink.readableOn(surface, dark, 7f)
-    val primary = accent.readableOn(surface, dark, 5f)
     val secondary = lerp(text, page, .22f).readableOn(wash, dark)
     val error = (if (dark) Color(0xFFFFADA4) else Color(0xFFAB3431)).readableOn(surface, dark)
     val alert = lerp(page, error, .12f)
+    val primary = accent.readableOn(surface, dark, 5f).readableOn(alert, dark)
     val scheme = if (dark) darkColorScheme() else lightColorScheme()
     return scheme.copy(
         primary = primary, onPrimary = page, primaryContainer = wash, onPrimaryContainer = text,
@@ -109,8 +110,8 @@ private fun type(size: Int, height: Int, weight: FontWeight = FontWeight.Normal)
 private val WritingType = Typography(
     headlineLarge = type(30, 38, FontWeight.Bold),
     headlineMedium = type(26, 34, FontWeight.Bold),
-    titleLarge = type(21, 29, FontWeight.SemiBold),
-    titleMedium = type(16, 22, FontWeight.SemiBold),
+    titleLarge = type(21, 29, FontWeight.SemiBold).copy(lineBreak = LineBreak.Heading),
+    titleMedium = type(16, 22, FontWeight.SemiBold).copy(lineBreak = LineBreak.Heading),
     titleSmall = type(14, 20, FontWeight.SemiBold),
     bodyLarge = type(16, 25),
     bodyMedium = type(15, 22),

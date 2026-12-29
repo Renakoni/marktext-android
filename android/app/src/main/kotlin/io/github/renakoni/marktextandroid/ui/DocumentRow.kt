@@ -34,6 +34,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import io.github.renakoni.marktextandroid.R
 import java.text.SimpleDateFormat
+import java.util.Calendar
 
 @Composable
 private fun documentDetails(item: HomeDocument): String {
@@ -41,8 +42,12 @@ private fun documentDetails(item: HomeDocument): String {
     val locale = LocalResources.current.configuration.locales[0]
     val date = remember(item.updatedAt, locale, context) {
         if (item.updatedAt <= 0) null else {
+            val calendar = Calendar.getInstance(locale)
+            val year = calendar.get(Calendar.YEAR)
+            calendar.timeInMillis = item.updatedAt
             val skeleton = when {
-                !DateUtils.isToday(item.updatedAt) -> "yMMMd"
+                calendar.get(Calendar.YEAR) != year -> "yMMMd"
+                !DateUtils.isToday(item.updatedAt) -> "MMMd"
                 DateFormat.is24HourFormat(context) -> "Hm"
                 else -> "hm"
             }

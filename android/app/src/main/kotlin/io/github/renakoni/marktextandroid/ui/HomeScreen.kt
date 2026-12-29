@@ -10,10 +10,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,9 +25,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -49,9 +52,6 @@ fun HomeScreen(
     actions: HomeActions = HomeActions(),
     busy: Boolean = false,
     loading: Boolean = false,
-    notice: String? = null,
-    onRetry: (() -> Unit)? = null,
-    onRecover: (() -> Unit)? = null,
     sort: DocumentSort = DocumentSort.RECENT,
 ) {
     val enabled = !busy && !loading
@@ -60,16 +60,18 @@ fun HomeScreen(
     var remove by remember(enabled) { mutableStateOf(emptyList<HomeDocument>()) }
     var rename by remember(enabled) { mutableStateOf<HomeDocument?>(null) }
     val selected = remember(selection, documents) { documents.filter { it.id in selection } }
-    val library = remember(documents, search, sort) { documents.library(search.orEmpty(), sort) }
-    val list = rememberLazyListState()
+    val locale = LocalResources.current.configuration.locales[0]
+    val library = remember(documents, search, sort, locale) { documents.library(search, sort, locale) }
+    val browseList = rememberLazyListState()
+    val list = if (search == null) browseList else rememberLazyListState()
     val focus = LocalFocusManager.current
     val clear = { selection = emptySet<String>() }
 
     BackHandler(selected.isNotEmpty() || search != null) {
         if (selected.isNotEmpty()) clear() else search = null
     }
-    LaunchedEffect(search, notice) {
-        if (search != null || notice != null) list.scrollToItem(0)
+    LaunchedEffect(search) {
+        if (search != null) list.scrollToItem(0)
     }
     LaunchedEffect(documents) {
         if (selected.size != selection.size) selection = selected.mapTo(mutableSetOf()) { it.id }
@@ -120,21 +122,8 @@ fun HomeScreen(
                     LazyColumn(
                         Modifier.weight(if (split) .58f else 1f).fillMaxHeight(), state = list,
                         contentPadding = PaddingValues(bottom = 18.dp),
-                        verticalArrangement = if (documents.isEmpty() && notice == null && onRecover == null) {
-                            Arrangement.Center
-                        } else Arrangement.Top,
+                        verticalArrangement = if (documents.isEmpty()) Arrangement.Center else Arrangement.Top,
                     ) {
-                        if (notice != null) item { Notice(notice, onRetry?.takeIf { enabled }) }
-                        if (onRecover != null) item {
-                            TextButton(
-                                onClick = onRecover, enabled = enabled,
-                                modifier = Modifier.padding(horizontal = 10.dp).heightIn(min = 48.dp),
-                            ) {
-                                Glyph(R.drawable.ui_rotate_ccw)
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.ui_recover))
-                            }
-                        }
                         if (loading || busy) item { Loading(stringResource(R.string.ui_loading)) }
                         if (!split && library.resume != null) {
                             item(key = "doc:" + library.resume.id) { row(library.resume, true) }
@@ -146,13 +135,17 @@ fun HomeScreen(
                             Box(Modifier.animateItem(placementSpec = tween(180))) { row(it, false) }
                         }
                         if (library.recent.isNotEmpty()) {
-                            item { SectionTitle(stringResource(R.string.ui_recent), R.drawable.ui_clock) }
+                            item {
+                                val heading = if (sort == DocumentSort.RECENT) R.string.ui_recent else sort.label()
+                                val icon = if (sort == DocumentSort.NAME) R.drawable.ui_arrow_down_a_z else R.drawable.ui_clock
+                                SectionTitle(stringResource(heading), icon)
+                            }
                         }
                         items(library.recent, key = { "doc:" + it.id }) {
                             Box(Modifier.animateItem(placementSpec = tween(180))) { row(it, false) }
                         }
                         if (library.resume == null && library.pinned.isEmpty() && library.recent.isEmpty() &&
-                            !loading && !busy && notice == null
+                            !loading && !busy
                         ) {
                             item {
                                 if (search != null) {
@@ -212,14 +205,23 @@ private fun BrandHeader(compact: Boolean, onSearch: () -> Unit, onSettings: () -
 private fun DocumentSearch(query: String, onQuery: (String) -> Unit, onClose: () -> Unit) {
     val requester = remember { FocusRequester() }
     val focus = LocalFocusManager.current
+    val hint = stringResource(R.string.ui_search)
+    val colors = MaterialTheme.colorScheme
     Row(Modifier.padding(start = 4.dp, end = 16.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         ActionIcon(R.drawable.ui_arrow_left, stringResource(R.string.ui_back), onClose)
-        OutlinedTextField(
-            value = query, onValueChange = onQuery, singleLine = true, shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.weight(1f).focusRequester(requester),
-            label = { Text(stringResource(R.string.ui_search)) },
+        TextField(
+            value = query, onValueChange = onQuery, singleLine = true, shape = MaterialTheme.shapes.extraLarge,
+            modifier = Modifier.weight(1f).focusRequester(requester).semantics { contentDescription = hint },
+            placeholder = { Text(hint, Modifier.clearAndSetSemantics {}) },
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = colors.surfaceContainer, unfocusedContainerColor = colors.surfaceContainer,
+                focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+            ),
             trailingIcon = {
-                if (query.isNotEmpty()) ActionIcon(R.drawable.ui_x, stringResource(R.string.ui_clear), { onQuery("") })
+                if (query.isNotEmpty()) ActionIcon(R.drawable.ui_x, stringResource(R.string.ui_clear), {
+                    onQuery("")
+                    requester.requestFocus()
+                })
             },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),

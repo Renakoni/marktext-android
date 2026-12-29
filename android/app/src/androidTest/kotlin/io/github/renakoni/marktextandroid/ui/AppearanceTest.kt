@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -81,25 +82,42 @@ class AppearanceTest {
         compose.runOnIdle { assertEquals(Paper.SEA_GLASS, settings.paper) }
     }
 
-    @Test fun copyImagesDefaultsToPrivateCopiesAndExportRequiresAnExplicitAction() {
+    @Test fun smallSlidersKeepFullTouchTargetsAndCanBeAdjustedWithAccessibilityActions() {
         var settings by mutableStateOf(UiSettings(language = UiLanguage.SIMPLIFIED))
-        var requests = 0
         compose.setContent {
             MarkTextTheme(settings) {
-                SettingsScreen(settings, { settings = it }, {}, onExportDrafts = { requests++ })
+                SettingsScreen(settings, { settings = it }, {})
+            }
+        }
+        val list = compose.onNode(hasScrollToIndexAction())
+        fun adjust(label: String, target: Float) {
+            list.performScrollToNode(hasContentDescription(label))
+            compose.onNodeWithContentDescription(label)
+                .assertHeightIsAtLeast(48.dp)
+                .performSemanticsAction(SemanticsActions.SetProgress) { it(target) }
+        }
+        adjust("正文字号", 23f)
+        adjust("行高", 1.8f)
+        compose.runOnIdle {
+            assertEquals(23, settings.fontSize)
+            assertEquals(1.8f, settings.lineHeight, .001f)
+        }
+        list.performScrollToNode(hasText("恢复默认字号和行高"))
+        compose.onNodeWithText("恢复默认字号和行高").performClick()
+        compose.runOnIdle { assertEquals(UiSettings(language = UiLanguage.SIMPLIFIED), settings) }
+    }
+
+    @Test fun copyImagesDefaultsToPrivateCopiesAndAllowsLinks() {
+        var settings by mutableStateOf(UiSettings(language = UiLanguage.SIMPLIFIED))
+        compose.setContent {
+            MarkTextTheme(settings) {
+                SettingsScreen(settings, { settings = it }, {})
             }
         }
         val list = compose.onNode(hasScrollToIndexAction())
         list.performScrollToNode(hasText("插入图片时保存副本"))
         compose.onNodeWithText("插入图片时保存副本").assertIsOn().performClick().assertIsOff()
-        compose.runOnIdle {
-            assertFalse(settings.copyImages)
-            assertEquals(0, requests)
-        }
-        list.performScrollToNode(hasText("导出草稿"))
-        compose.onNodeWithText("将草稿和恢复副本保存为 JSON 文件，不含附件。").assertIsDisplayed()
-        compose.onNodeWithText("导出草稿").performClick()
-        compose.runOnIdle { assertEquals(1, requests) }
+        compose.runOnIdle { assertFalse(settings.copyImages) }
     }
 
     @Test fun missingImageOnlyOffersRecoveryActions() {

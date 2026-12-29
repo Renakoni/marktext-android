@@ -32,7 +32,6 @@
     <string name="ui_clear">Suche löschen</string>
     <string name="ui_no_matches">Keine passenden Dokumente</string>
     <string name="ui_loading">Wird geladen…</string>
-    <string name="ui_recover">Entwürfe aus einer früheren Version wiederherstellen</string>
     <string name="ui_untitled">Ohne Titel</string>
     <string name="ui_empty_title">Schreib los</string>
     <string name="ui_empty_body">Erstelle einen lokalen Entwurf oder öffne eine Markdown-Datei. Deine letzten Dokumente findest du hier.</string>
@@ -82,6 +81,4 @@
     <string name="ui_copy_images">Eingefügte Bilder kopieren</string>
     <string name="ui_copy_images_on">Die App behält eine Kopie, auch wenn du das Original verschiebst.</string>
     <string name="ui_copy_images_off">Nur ein Link wird gespeichert. Verschiebst du das Original oder entziehst du den Zugriff, kann der Link ungültig werden.</string>
-    <string name="ui_export_drafts">Entwürfe exportieren</string>
-    <string name="ui_export_hint">Entwürfe und Wiederherstellungskopien als JSON ohne Anhänge speichern.</string>
 </resources>

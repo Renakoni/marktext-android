@@ -10,11 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Real transport behind the {@link HttpTransport} seam: redirects are
- * handled by the caller, never followed. Shared by the cloud clients and
- * the update checker.
- */
+/** The cloud clients handle redirects so bearer tokens stay on the original host. */
 final class UrlConnectionTransport implements HttpTransport {
 
     @Override
@@ -44,24 +40,15 @@ final class UrlConnectionTransport implements HttpTransport {
                 }
             }
 
-            InputStream stream = status >= 400
-                ? connection.getErrorStream()
-                : connection.getInputStream();
             ByteArrayOutputStream body = new ByteArrayOutputStream();
-            if (stream != null) {
-                // Bounded read: deliver at most maxResponseBytes + 1 so
-                // the caller sees the overflow without this transport
-                // ever buffering an arbitrarily large response.
-                int limit = request.maxResponseBytes > 0
-                    ? request.maxResponseBytes + 1
-                    : Integer.MAX_VALUE;
-                byte[] buffer = new byte[8192];
-                int read;
-                while (body.size() < limit && (read = stream.read(buffer)) != -1) {
-                    int keep = Math.min(read, limit - body.size());
-                    body.write(buffer, 0, keep);
+            try (InputStream stream = status >= 400 ? connection.getErrorStream() : connection.getInputStream()) {
+                if (stream != null) {
+                    byte[] buffer = new byte[8192];
+                    int read;
+                    while ((read = stream.read(buffer)) != -1) {
+                        body.write(buffer, 0, read);
+                    }
                 }
-                stream.close();
             }
             return new Response(status, headers, body.toByteArray());
         } finally {

@@ -32,7 +32,6 @@
     <string name="ui_clear">清除搜尋</string>
     <string name="ui_no_matches">找不到相符的文件</string>
     <string name="ui_loading">載入中…</string>
-    <string name="ui_recover">找回舊版草稿</string>
     <string name="ui_untitled">未命名</string>
     <string name="ui_empty_title">寫下第一行</string>
     <string name="ui_empty_body">新增本機草稿，或開啟 Markdown 檔案。下次可以在這裡繼續寫。</string>
@@ -62,7 +61,7 @@
     <string name="ui_sort_name">依標題</string>
     <string name="ui_about">關於 MarkText</string>
     <string name="ui_sample_title">清晨散步</string>
-    <string name="ui_sample_body">沿河走去，晨光落在蘆葦尖上。</string>
+    <string name="ui_sample_body">晨光落在河岸的蘆葦尖上。\n一隻白鷺掠過水面。</string>
     <string name="ui_system">跟隨系統</string>
     <string name="ui_light">淺色</string>
     <string name="ui_dark">深色</string>
@@ -80,8 +79,6 @@
     <string name="ui_choose_image_folder">選擇文件所在的資料夾</string>
     <string name="ui_documents">文件</string>
     <string name="ui_copy_images">插入圖片時保留副本</string>
-    <string name="ui_copy_images_on">副本保存在應用程式內，移動原圖後仍能顯示。</string>
+    <string name="ui_copy_images_on">移動原圖後仍可使用副本。</string>
     <string name="ui_copy_images_off">只連結原圖。移動原圖或撤銷授權後，圖片可能無法顯示。</string>
-    <string name="ui_export_drafts">匯出草稿</string>
-    <string name="ui_export_hint">將草稿和復原副本儲存為 JSON 檔案，不含附件。</string>
 </resources>

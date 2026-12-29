@@ -12,8 +12,7 @@ import java.util.Locale;
 /**
  * Markdown byte codec: encoding-name normalization, charset lookup, BOM
  * detection and emission, conservative non-BOM charset detection, strict
- * encode/decode. Pure JVM logic — no
- * Capacitor, URI, ContentResolver, or Activity concerns.
+ * encode/decode.
  */
 final class MarkdownCodec {
 
