@@ -13,7 +13,7 @@
     <string name="workspace_location_failed">无法访问此位置，请检查权限后重试。</string>
     <string name="workspace_image_failed">无法打开图片，请检查文件访问权限。</string>
     <string name="workspace_incoming">要打开“%1$s”吗？</string>
-    <string name="workspace_at_risk">最近的修改尚未保存，也没有恢复副本。放弃后将无法找回。</string>
+    <string name="workspace_at_risk">放弃后无法找回这些修改。</string>
     <string name="workspace_recovery">原文件未能更新。可以在首页保留一份恢复稿。</string>
     <string name="workspace_stay">继续编辑</string>
     <string name="workspace_keep">保留恢复稿</string>

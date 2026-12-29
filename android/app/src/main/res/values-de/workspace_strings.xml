@@ -13,7 +13,7 @@
     <string name="workspace_location_failed">Ort nicht erreichbar. Prüfe die Zugriffsrechte und versuche es erneut.</string>
     <string name="workspace_image_failed">Bild konnte nicht geöffnet werden. Prüfe die Zugriffsrechte.</string>
     <string name="workspace_incoming">„%1$s“ öffnen?</string>
-    <string name="workspace_at_risk">Die letzten Änderungen sind nicht gesichert. Beim Verwerfen gehen sie verloren.</string>
+    <string name="workspace_at_risk">Verworfene Änderungen lassen sich nicht wiederherstellen.</string>
     <string name="workspace_recovery">Die Originaldatei wurde nicht aktualisiert. Du kannst eine Sicherungskopie auf der Startseite behalten.</string>
     <string name="workspace_stay">Weiterbearbeiten</string>
     <string name="workspace_keep">Sicherung behalten</string>

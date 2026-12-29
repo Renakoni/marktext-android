@@ -7,8 +7,7 @@
     <string name="delivery_linked">同時附加已授權的連結圖片</string>
     <string name="delivery_preparing">正在準備副本…</string>
     <string name="delivery_no_receiver">沒有可分享此檔案的應用程式。</string>
-    <string name="delivery_failed">無法建立副本，請結束輸入後再試。</string>
+    <string name="delivery_failed">無法建立副本，請重試。</string>
     <string name="delivery_missing">缺少部分圖片</string>
-    <string name="delivery_missing_details">副本無法包含所有圖片，原稿保持不變。</string>
     <string name="delivery_continue">仍要分享</string>
 </resources>

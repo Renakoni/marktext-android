@@ -7,8 +7,7 @@
     <string name="delivery_linked">アクセスを許可したリンク先の画像も含める</string>
     <string name="delivery_preparing">コピーを準備中…</string>
     <string name="delivery_no_receiver">このファイルを共有できるアプリがありません。</string>
-    <string name="delivery_failed">コピーを作成できません。入力を確定してもう一度お試しください。</string>
+    <string name="delivery_failed">コピーを作成できません。もう一度お試しください。</string>
     <string name="delivery_missing">一部の画像がありません</string>
-    <string name="delivery_missing_details">すべての画像をコピーに含めることができません。元の文書は変更されません。</string>
     <string name="delivery_continue">このまま共有</string>
 </resources>

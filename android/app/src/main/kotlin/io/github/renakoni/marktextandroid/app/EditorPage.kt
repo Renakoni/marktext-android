@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -41,7 +42,7 @@ internal fun EditorPage(
     var share by remember { mutableStateOf(false) }
     var pdf by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf<String?>(null) }
-    var folderVersion by remember { mutableStateOf(0) }
+    var folderVersion by remember { mutableIntStateOf(0) }
     val target = state.target?.takeIf { it.uri.startsWith("content://") }
 
     fun isActive() = model.current.value?.editor === editor

@@ -13,7 +13,7 @@
     <string name="workspace_location_failed">Couldn’t reach this location. Check your access and try again.</string>
     <string name="workspace_image_failed">Couldn’t open the image. Check your access to the file.</string>
     <string name="workspace_incoming">Open “%1$s”?</string>
-    <string name="workspace_at_risk">The latest changes have no saved copy. Discarding them will lose those changes.</string>
+    <string name="workspace_at_risk">Discarded changes can’t be recovered.</string>
     <string name="workspace_recovery">The original file wasn’t updated. You can keep a recovery copy in your library.</string>
     <string name="workspace_stay">Keep editing</string>
     <string name="workspace_keep">Keep recovery copy</string>
