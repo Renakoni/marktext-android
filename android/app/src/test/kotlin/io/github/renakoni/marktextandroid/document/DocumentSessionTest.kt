@@ -187,6 +187,44 @@ class DocumentSessionTest {
         assertTrue(store.local.isEmpty())
     }
 
+    @Test fun waitingForALocalCommitDoesNotForceRepeatedCapturesOfTheLatestRevision() = runTest {
+        val session = session()
+        session.open { DocumentInput.blank() }
+        val editor = Editor(session)
+        store.waitFor = CompletableDeferred()
+        val saves = (1L..30L).map { revision ->
+            editor.edit(revision, "r$revision")
+            async { session.save() }.also { runCurrent() }
+        }
+        store.waitFor!!.complete(Unit)
+        assertEquals(List(29) { SaveResult.SUPERSEDED } + SaveResult.SAVED, saves.awaitAll())
+        assertEquals(2, editor.snapshots)
+        assertEquals("r30", store.local.values.single().markdown)
+    }
+
+    @Test fun aLateCheckpointCannotAdvertiseARecoveryAfterTheFileWasSaved() = runTest {
+        val written = CompletableDeferred<Unit>()
+        val session = session { file, _ -> written.await(); file.copy(version = "B") }
+        session.open { file }
+        val editor = Editor(session)
+        editor.copy = EditorSnapshot(editor.id, 1, "先于通知的编辑")
+        store.fail = true
+        val first = async { session.save() }
+        runCurrent()
+        store.fail = false
+        store.waitFor = CompletableDeferred()
+        val retry = async { session.save() }
+        runCurrent()
+        written.complete(Unit)
+        runCurrent()
+        store.waitFor!!.complete(Unit)
+        assertEquals(SaveResult.SAVED, first.await())
+        assertEquals(SaveResult.SAVED, retry.await())
+        assertTrue(store.local.isEmpty())
+        assertEquals(SaveStatus.CLEAN, session.state.value!!.status)
+        assertFalse(session.state.value!!.recovered)
+    }
+
     @Test fun aStalledProviderDoesNotRetainAnExternalWriteForEachBackgroundSave() = runTest {
         val gate = CompletableDeferred<Unit>()
         val requests = mutableListOf<String>()
