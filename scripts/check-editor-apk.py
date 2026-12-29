@@ -7,13 +7,22 @@ from zipfile import ZipFile
 
 
 def verify(apk_path):
-    editor = Path(__file__).resolve().parents[1] / "android" / "editor"
+    root = Path(__file__).resolve().parents[1]
+    editor = root / "android" / "editor"
     pin = dict(line.split("=", 1) for line in (editor / "editor.properties").read_text().splitlines())
     archive = editor / "muyu-editor.zip"
     if sha256(archive.read_bytes()).hexdigest() != pin["sha256"]:
         raise ValueError("Editor archive digest differs from the pin")
 
     with ZipFile(archive) as source, ZipFile(apk_path) as apk:
+        licenses = {
+            "assets/licenses/marktext.txt": root / "LICENSE",
+            "assets/licenses/icu4j.txt": root / "third_party/icu4j-charset-detector/LICENSE",
+            "res/raw/ui_lucide_license.txt": root / "android/app/src/main/res/raw/ui_lucide_license.txt",
+        }
+        for entry, file in licenses.items():
+            if apk.read(entry) != file.read_bytes():
+                raise ValueError(f"Packaged license differs from {file.name}")
         manifest = json.loads(source.read("manifest.json"))
         if (manifest["version"], manifest["protocol"], manifest["entry"]) != (pin["version"], 1, "index.html"):
             raise ValueError("Unexpected editor version, protocol or entry point")

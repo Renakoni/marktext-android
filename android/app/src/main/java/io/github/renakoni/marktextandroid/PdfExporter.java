@@ -23,8 +23,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;
-import java.util.Map;
-import java.util.function.Supplier;
+import java.util.function.Function;
 
 /** One main-thread export owns the detached WebView, adapter and destination until a single terminal callback. */
 final class PdfExporter {
@@ -51,7 +50,7 @@ final class PdfExporter {
 
     private final Context context;
     private final File outputFile;
-    private final Supplier<Map<String, Uri>> loadLinks;
+    private final Function<String, Uri> resolveImage;
     private final Callback callback;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable timeout = () -> fail("PDF_EXPORT_FAILED", "PDF export timed out");
@@ -63,16 +62,15 @@ final class PdfExporter {
     private long readinessDeadline;
     private boolean finished;
 
-    PdfExporter(Context context, File outputFile, Supplier<Map<String, Uri>> loadLinks, Callback callback) {
+    PdfExporter(Context context, File outputFile, Function<String, Uri> resolveImage, Callback callback) {
         this.context = context;
         this.outputFile = outputFile;
-        this.loadLinks = loadLinks;
+        this.resolveImage = resolveImage;
         this.callback = callback;
     }
 
-    // Only the readiness probe runs in this detached WebView. The local Muya
-    // renderer sanitizes the document. No JS interface or Capacitor bridge is
-    // attached, and the WebView cannot load arbitrary file, provider or web URLs.
+    // Only the readiness probe runs in this detached WebView. Muyu supplies sanitized
+    // HTML and the document resolver prevents direct file, provider and network access.
     @SuppressLint("SetJavaScriptEnabled")
     void start(String html) {
         handler.postDelayed(timeout, EXPORT_TIMEOUT_MS);
@@ -133,7 +131,7 @@ final class PdfExporter {
     // never itself a grant, even when some unrelated document is readable.
     private WebResourceResponse openImage(String source) {
         try {
-            Uri uri = SharePreparation.originalImageUri(context, source, loadLinks);
+            Uri uri = resolveImage.apply(source);
             if (uri == null) return null;
             ContentResolver resolver = context.getContentResolver();
             String type;

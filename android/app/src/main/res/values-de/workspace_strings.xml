@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="workspace_saved">Gespeichert</string>
+    <string name="workspace_saving">Wird gespeichert…</string>
+    <string name="workspace_dirty">Ungespeicherte Änderungen</string>
+    <string name="workspace_save_failed">Speichern fehlgeschlagen. Erneut versuchen oder eine Kopie speichern.</string>
+    <string name="workspace_copy_saved">Kopie gespeichert. Du bearbeitest weiterhin das Original.</string>
+    <string name="workspace_conflict">Die Datei wurde anderweitig geändert. Speichere deine Änderungen als Kopie.</string>
+    <string name="workspace_permission">Datei nicht verfügbar. Wähle sie erneut aus oder speichere eine Kopie.</string>
+    <string name="workspace_encoding">Einige Zeichen lassen sich in dieser Kodierung nicht speichern.</string>
+    <string name="workspace_read_failed">Dokument konnte nicht geöffnet werden. Prüfe die Zugriffsrechte und versuche es erneut.</string>
+    <string name="workspace_library_failed">Dokumentliste konnte nicht aktualisiert werden.</string>
+    <string name="workspace_location_failed">Ort nicht erreichbar. Prüfe die Zugriffsrechte und versuche es erneut.</string>
+    <string name="workspace_image_failed">Bild konnte nicht geöffnet werden. Prüfe die Zugriffsrechte.</string>
+    <string name="workspace_incoming">„%1$s“ öffnen?</string>
+    <string name="workspace_at_risk">Die letzten Änderungen sind nicht gesichert. Beim Verwerfen gehen sie verloren.</string>
+    <string name="workspace_recovery">Die Originaldatei wurde nicht aktualisiert. Du kannst eine Sicherungskopie auf der Startseite behalten.</string>
+    <string name="workspace_stay">Weiterbearbeiten</string>
+    <string name="workspace_keep">Sicherung behalten</string>
+    <string name="workspace_discard">Änderungen verwerfen</string>
+</resources>
