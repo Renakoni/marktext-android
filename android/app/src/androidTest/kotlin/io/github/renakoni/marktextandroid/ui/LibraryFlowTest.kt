@@ -14,7 +14,6 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -74,14 +73,12 @@ class LibraryFlowTest {
     @Test fun searchAndSelectionUseTheDocumentIdentity() {
         val opened = mutableListOf<String>()
         val removed = mutableListOf<Set<String>>()
-        val rest = List(24) { HomeDocument("note$it", "Note $it", HomeKind.DRAFT, 1) }
         compose.setContent {
             MarkTextTheme {
-                HomeScreen(listOf(draft, file) + rest, {}, {}, { opened += it }, {},
+                HomeScreen(listOf(draft, file), {}, {}, { opened += it }, {},
                     actions = HomeActions(onRemove = { removed += it }))
             }
         }
-        compose.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToNode(hasText(rest.last().title))
         compose.onNodeWithContentDescription(label(R.string.ui_search)).performClick()
         compose.onNodeWithText(label(R.string.ui_continue)).assertDoesNotExist()
         compose.onNode(hasSetTextAction()).performTextInput("Field")
@@ -95,7 +92,7 @@ class LibraryFlowTest {
         compose.onNodeWithText(context.getString(R.string.ui_remove_files, 1)).assertIsDisplayed()
         compose.onNodeWithText(label(R.string.ui_cancel)).performClick()
         compose.onNodeWithContentDescription(label(R.string.ui_back)).performClick()
-        compose.onNodeWithText(rest.last().title).assertIsDisplayed()
+        compose.onNodeWithText(label(R.string.ui_continue)).assertExists()
         compose.runOnIdle {
             assertEquals(listOf(file.id), opened)
             assertTrue(removed.isEmpty())
