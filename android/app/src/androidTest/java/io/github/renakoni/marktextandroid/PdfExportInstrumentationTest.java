@@ -28,7 +28,7 @@ public final class PdfExportInstrumentationTest {
     private final Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
 
     private File target() throws Exception {
-        return new File(SharePreparation.createPdfExportDirectory(context), "sample.pdf");
+        return new File(SharePreparation.createShareDirectory(context), "sample.pdf");
     }
 
     private void export(String html, File output, boolean cancel, boolean missing) throws Exception {

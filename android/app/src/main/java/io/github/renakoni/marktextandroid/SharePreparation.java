@@ -24,6 +24,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
@@ -38,8 +39,7 @@ import kotlin.ranges.IntRange;
 final class SharePreparation {
 
     private static final String TAG = "MarkTextAndroid";
-    private static final String SHARE_CACHE_DIRECTORY = "shared-markdown";
-    private static final String PDF_EXPORT_CACHE_DIRECTORY = "shared-pdf";
+    private static final long RETENTION = TimeUnit.DAYS.toMillis(7);
     private static final Pattern MARKTEXT_IMAGE_SOURCE_PATTERN = Pattern.compile(
         "marktext-image://(local|android)/([^\\r\\n/?#\"<>]+)",
         Pattern.CASE_INSENSITIVE
@@ -226,21 +226,33 @@ final class SharePreparation {
         return clipData;
     }
 
+    // A receiver may open an earlier URI after another share with the same display name.
     static File createShareDirectory(Context context) throws IOException {
-        return createShareDirectory(context, SHARE_CACHE_DIRECTORY);
-    }
-
-    static File createPdfExportDirectory(Context context) throws IOException {
-        return createShareDirectory(context, PDF_EXPORT_CACHE_DIRECTORY);
-    }
-
-    static File createShareDirectory(Context context, String root) throws IOException {
-        // A receiver may open an earlier URI after another share with the same display name.
-        File directory = new File(new File(context.getCacheDir(), root), UUID.randomUUID().toString());
+        File root = new File(context.getCacheDir(), "shared");
+        expireCopies(root, System.currentTimeMillis() - RETENTION);
+        File directory = new File(root, UUID.randomUUID().toString());
         if (!directory.mkdirs()) {
             throw new IOException("Could not create share cache directory");
         }
         return directory;
+    }
+
+    // Only per-request copies live in this cache. Never descend into nested folders.
+    private static void expireCopies(File root, long cutoff) {
+        File[] previous = root.listFiles();
+        if (previous == null) return;
+        for (File directory : previous) {
+            if (!directory.isDirectory() || directory.lastModified() >= cutoff ||
+                !isFileInDirectory(directory, root)) {
+                continue;
+            }
+            File[] copies = directory.listFiles();
+            if (copies == null) continue;
+            for (File copy : copies) {
+                if (copy.isFile() && copy.lastModified() < cutoff) copy.delete();
+            }
+            directory.delete();
+        }
     }
 
     static File writeSharePng(Context context, byte[] png) throws IOException {
@@ -248,7 +260,7 @@ final class SharePreparation {
         if (png.length == 0) {
             throw new IOException("Image export was empty");
         }
-        File image = new File(ImageShare.createDirectory(context), "Image.png");
+        File image = new File(createShareDirectory(context), "Image.png");
         try (FileOutputStream output = new FileOutputStream(image)) {
             output.write(png);
         }

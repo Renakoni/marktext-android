@@ -12,7 +12,7 @@
 
 [交付服务](../android/app/src/main/kotlin/io/github/renakoni/marktextandroid/AndroidDelivery.kt)为每次分享分配独立目录。重名时只对副本编号。附件打包依据编辑器返回的 UTF-16 范围改写图片目标，保留代码示例和原始文稿。链接图片需要用户选择包含和有效授权。相对路径图片还需要为该文稿选择所在文件夹。缺图时会先提示，用户可以取消或继续。
 
-原始文稿和私有附件不映射到 [FileProvider](../android/app/src/main/res/xml/file_paths.xml)。接收方只能凭本次授权读取临时副本。临时分享目录不能代替长期备份。
+原始文稿和私有附件不映射到 [FileProvider](../android/app/src/main/res/xml/file_paths.xml)。接收方只能凭本次授权读取临时副本。再次分享时，应用会清理超过七天的分享副本。系统也可能提前回收缓存，需要长期保存时请在接收端另存。
 
 ## 交付复核
 
