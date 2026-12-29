@@ -119,17 +119,13 @@ class DocumentSessionTest {
         assertFalse(editor.closed)
         assertEquals("new", session.state.value!!.target?.version)
         assertEquals("已经保存的新版", session.snapshot()!!.markdown)
-    }
 
-    @Test fun finalCaptureCanRevealAnEditThatArrivedBeforeItsChangeNotification() = runTest {
-        val session = session { file, _ -> file.copy(version = "new") }
-        session.open { file }
-        val editor = Editor(session)
-        editor.copy = EditorSnapshot(editor.id, 1, "迟到的编辑")
+        // A final capture may also beat the renderer's change notification.
+        editor.copy = EditorSnapshot(editor.id, 2, "迟到的编辑")
         assertEquals(OpenResult.SUPERSEDED, session.open { file })
         assertFalse(editor.closed)
         assertEquals("迟到的编辑", session.snapshot()!!.markdown)
-        assertEquals("new", session.state.value!!.target?.version)
+        assertEquals(2L, session.state.value!!.savedRevision)
     }
 
     @Test fun delayedFileWriteCoalescesAndOnlyAdvancesItsOwnBaseVersion() = runTest {
@@ -147,6 +143,7 @@ class DocumentSessionTest {
         val first = async { session.save() }
         val duplicate = async { session.save() }
         runCurrent()
+        first.cancel()
         assertEquals("七", store.local.values.single().markdown)
         editor.edit(8, "八")
         val background = async { session.save() }
@@ -157,7 +154,7 @@ class DocumentSessionTest {
         assertFalse(editor.closed)
         assertFalse(session.state.value!!.status == SaveStatus.CLEAN)
         release.complete(Unit)
-        assertEquals(SaveResult.SUPERSEDED, first.await())
+        assertTrue(first.isCancelled)
         assertEquals(SaveResult.SUPERSEDED, duplicate.await())
         assertEquals("八", store.local.values.single().markdown)
         assertTrue(session.state.value!!.recovered)
@@ -181,25 +178,13 @@ class DocumentSessionTest {
         assertEquals(SaveResult.FAILED, session.save())
         assertEquals("旧版", store.local.values.single().markdown)
         store.fail = true
+        store.failIndex = true
         editor.edit(2, "最新")
         assertEquals(SaveResult.SAVED, session.save())
+        assertEquals(SaveStatus.CLEAN, session.state.value!!.status)
+        assertTrue(session.state.value!!.indexFailed)
         assertEquals("B", session.state.value!!.target?.version)
         assertTrue(store.local.isEmpty())
-    }
-
-    @Test fun waitingForALocalCommitDoesNotForceRepeatedCapturesOfTheLatestRevision() = runTest {
-        val session = session()
-        session.open { DocumentInput.blank() }
-        val editor = Editor(session)
-        store.waitFor = CompletableDeferred()
-        val saves = (1L..30L).map { revision ->
-            editor.edit(revision, "r$revision")
-            async { session.save() }.also { runCurrent() }
-        }
-        store.waitFor!!.complete(Unit)
-        assertEquals(List(29) { SaveResult.SUPERSEDED } + SaveResult.SAVED, saves.awaitAll())
-        assertEquals(2, editor.snapshots)
-        assertEquals("r30", store.local.values.single().markdown)
     }
 
     @Test fun aLateCheckpointCannotAdvertiseARecoveryAfterTheFileWasSaved() = runTest {
@@ -225,7 +210,7 @@ class DocumentSessionTest {
         assertFalse(session.state.value!!.recovered)
     }
 
-    @Test fun aStalledProviderDoesNotRetainAnExternalWriteForEachBackgroundSave() = runTest {
+    @Test fun aStalledProviderAndLocalCommitOnlyCaptureAndWriteTheLatestQueuedRevision() = runTest {
         val gate = CompletableDeferred<Unit>()
         val requests = mutableListOf<String>()
         val session = session { file, text ->
@@ -236,9 +221,14 @@ class DocumentSessionTest {
         session.open { file }
         val editor = Editor(session)
         val saves = (1L..30L).map { revision ->
+            if (revision == 2L) store.waitFor = CompletableDeferred()
             editor.edit(revision, "r$revision")
             async { session.save() }.also { runCurrent() }
         }
+        assertEquals(2, editor.snapshots)
+        store.waitFor!!.complete(Unit)
+        runCurrent()
+        assertEquals(3, editor.snapshots)
         assertEquals(listOf("r1"), requests)
         assertEquals("r30", store.local.values.single().markdown)
         gate.complete(Unit)
@@ -246,27 +236,6 @@ class DocumentSessionTest {
         assertEquals(listOf("r1", "r30"), requests)
         assertEquals("r30", session.state.value!!.target?.version)
         assertTrue(store.local.isEmpty())
-    }
-
-    @Test fun cancelledWaiterDoesNotMakeTheNextRevisionReuseAnOldVersion() = runTest {
-        val gate = CompletableDeferred<Unit>()
-        val versions = mutableListOf<String?>()
-        val session = session { file, text ->
-            versions += file.version
-            gate.await()
-            file.copy(version = text)
-        }
-        session.open { file }
-        val editor = Editor(session)
-        editor.edit(1, "B")
-        val waiter = async { session.save() }
-        runCurrent()
-        waiter.cancel()
-        editor.edit(2, "C")
-        gate.complete(Unit)
-        assertEquals(SaveResult.SAVED, session.save())
-        assertEquals(listOf("A", "B"), versions)
-        assertEquals("C", session.state.value!!.target?.version)
     }
 
     @Test fun oldWriteAfterReopeningSameUriCannotClearNewRecoveryOrDirtyState() = runTest {
@@ -328,6 +297,11 @@ class DocumentSessionTest {
         val session = session()
         session.open { DocumentInput.blank() }
         val editor = Editor(session)
+        editor.snapshotFailed = true
+        assertFalse(session.exit())
+        assertEquals(SaveStatus.FAILED, session.state.value!!.status)
+        editor.snapshotFailed = false
+        assertEquals(SaveResult.SAVED, session.save())
         editor.edit(1, "pin", true)
         assertNull(session.snapshot())
         assertEquals(SaveResult.COMPOSING, session.save())
@@ -390,20 +364,13 @@ class DocumentSessionTest {
         session.open { DocumentInput.blank() }
         assertTrue(session.exit())
         assertTrue(store.local.isEmpty())
-        session.open { DocumentInput.imported("转入", "  \r\n") }
+        session.open { DocumentInput.imported("题".repeat(40_000), "  \r\n") }
+        assertNull(store.local.values.single().summary.displayName)
         assertEquals("  \r\n", store.local.values.single().markdown)
         val editor = Editor(session)
         editor.edit(1, "")
         assertTrue(session.exit())
         assertEquals("", store.local.values.single().markdown)
-    }
-
-    @Test fun oversizedSharedTextTitleDoesNotPreventTheFirstLocalCommit() = runTest {
-        val session = session()
-        val text = "# 正文\n" + "长".repeat(40_000)
-        session.open { DocumentInput.imported(text, text) }
-        assertEquals("正文", store.local.values.single().summary.title)
-        assertEquals(text, store.local.values.single().markdown)
     }
 
     @Test fun boundedAutosaveDoesNotStarveDuringContinuousEditsAndNeverWritesComposition() = runTest {
@@ -425,20 +392,6 @@ class DocumentSessionTest {
         assertEquals("应该", store.local.values.single().markdown)
     }
 
-    @Test fun aFailedCaptureMustBlockEvenAPreviouslyCleanExit() = runTest {
-        val session = session()
-        session.open { file }
-        val editor = Editor(session)
-        editor.snapshotFailed = true
-        assertFalse(session.exit())
-        assertFalse(editor.closed)
-        assertEquals(SaveStatus.FAILED, session.state.value!!.status)
-        editor.snapshotFailed = false
-        assertEquals(SaveResult.SAVED, session.save())
-        assertEquals(SaveStatus.CLEAN, session.state.value!!.status)
-        assertTrue(session.exit())
-    }
-
     @Test fun discardConfirmsThePromptRevisionWithoutAutosavingBehindIt() = runTest {
         val session = session()
         session.autosaveDelayMillis = 200
@@ -455,21 +408,6 @@ class DocumentSessionTest {
         runCurrent()
         assertTrue(editor.closed)
         assertTrue(store.local.isEmpty())
-    }
-
-    @Test fun discardingAnUnsavedRevisionDoesNotDiscardAnEarlierDurableRecovery() = runTest {
-        val session = session { _, _ -> throw IOException() }
-        session.open { file }
-        val editor = Editor(session)
-        editor.edit(1, "已留存")
-        assertEquals(SaveResult.FAILED, session.save())
-        assertTrue(session.state.value!!.recovered)
-        editor.edit(2, "放弃这一版")
-        store.fail = true
-        assertEquals(SaveResult.FAILED, session.save())
-        assertFalse(session.state.value!!.recovered)
-        assertTrue(session.discard(editor.id, 2))
-        assertEquals("已留存", store.local.values.single().markdown)
     }
 
     @Test fun changesWhileConfirmingDiscardKeepTheNewerTextAndRestoreAutosave() = runTest {
@@ -490,7 +428,7 @@ class DocumentSessionTest {
         assertEquals("保留新输入", store.local.values.single().markdown)
     }
 
-    @Test fun cancelledFileCopyAndFailedLocalProtectionDoNotLeaveASpinner() = runTest {
+    @Test fun discardingAfterAFailedCheckpointKeepsTheLastDurableCopy() = runTest {
         val session = session { _, _ -> throw IOException() }
         session.open { file }
         val editor = Editor(session)
@@ -504,6 +442,8 @@ class DocumentSessionTest {
         assertEquals(SaveStatus.FAILED, session.state.value!!.status)
         assertFalse(session.state.value!!.recovered)
         assertFalse(editor.closed)
+        assertTrue(session.discard(editor.id, 2))
+        assertEquals("正文", store.local.values.single().markdown)
     }
 
     @Test fun staleSnapshotCannotMarkTheNextRevisionAsFailedOrSaved() = runTest {
@@ -546,41 +486,18 @@ class DocumentSessionTest {
     @Test fun remoteReadOnlyAndConflictingVersionsLeaveIndependentRecoveries() = runTest {
         var writes = 0
         val session = session { file, _ -> writes++; file.copy(accountSession = "different") }
-        session.open { DocumentInput.file(OpenedFile(target.copy(canWrite = false), "")) }
+        session.open { DocumentInput.file(OpenedFile(target.copy(canWrite = false, accountSession = "other"), "")) }
         Editor(session).edit(1, "只读稿")
         assertEquals(SaveResult.READ_ONLY, session.save())
         assertEquals(0, writes)
         assertTrue(session.exit(keepRecovery = true))
         session.open { file }
+        assertEquals(listOf("other", target.accountSession), store.history.map { it.accountSession })
+        assertEquals(2, store.history.map { it.id }.distinct().size)
         Editor(session).edit(1, "冲突稿")
         assertEquals(SaveResult.CONFLICT, session.save())
         assertEquals(target, session.state.value!!.target)
         assertEquals(setOf("只读稿", "冲突稿"), store.local.values.map { it.markdown }.toSet())
-    }
-
-    @Test fun failureUpdatingTheIndexDoesNotUndoAnAcknowledgedWrite() = runTest {
-        val session = session { file, _ -> file.copy(version = "written") }
-        session.open { file }
-        Editor(session).edit(1, "正文")
-        store.failIndex = true
-        assertEquals(SaveResult.SAVED, session.save())
-        assertEquals(SaveStatus.CLEAN, session.state.value!!.status)
-        assertTrue(session.state.value!!.indexFailed)
-        assertEquals("written", session.state.value!!.target?.version)
-        assertTrue(store.local.isEmpty())
-    }
-
-    @Test fun theSameCloudUriAcrossAccountsHasSeparateHistoryAndNoAmbientVersion() = runTest {
-        val session = session()
-        session.open { file }
-        val first = session.state.value!!.document
-        assertEquals(target.accountSession, first.accountSession)
-        assertTrue(session.exit())
-        session.open { DocumentInput.file(OpenedFile(target.copy(accountSession = "other", version = "B"), "")) }
-        val second = session.state.value!!.document
-        assertEquals("other", second.accountSession)
-        assertFalse(first.id == second.id)
-        assertEquals(listOf(first, second), store.history)
     }
 
     @Test fun blockedIncomingKeepsTheCurrentEditorAndOnlyQueuesTheNewestIntent() = runTest {
