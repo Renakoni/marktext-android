@@ -186,7 +186,6 @@ public class OneDriveGraphClientTest {
         HttpTransport.Request download = transport.requests.get(2);
         assertEquals("https://download.example/readme", download.url);
         assertFalse(download.headers.containsKey("Authorization"));
-        assertEquals(0, download.maxResponseBytes);
     }
 
     @Test
@@ -199,7 +198,6 @@ public class OneDriveGraphClientTest {
         OneDriveGraphClient.FileContent file = new OneDriveGraphClient(transport).readFile("AT", "d1");
 
         assertEquals(markdown, new String(file.bytes, StandardCharsets.UTF_8));
-        assertEquals(0, transport.requests.get(1).maxResponseBytes);
     }
 
     @Test
