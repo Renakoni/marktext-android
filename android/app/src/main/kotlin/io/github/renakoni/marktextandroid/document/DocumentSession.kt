@@ -113,7 +113,7 @@ class DocumentSession(
         edit.ui = before.copy(
             revision = revision, pendingComposition = pendingComposition,
             status = if (clean) SaveStatus.CLEAN else SaveStatus.DIRTY,
-            recovered = !pendingComposition && edit.checkpointRevision == revision && before.target != null,
+            recovered = !clean && !pendingComposition && edit.checkpointRevision == revision && before.target != null,
         )
         if (pendingComposition || clean) stopTimers() else schedule()
     }
@@ -171,14 +171,13 @@ class DocumentSession(
         val running = edit.saving
         if (running != null && running.first == revision && !running.second.isCompleted) return running.second.await()
         // A cancelled debounce timer or UI waiter must not cancel a write already in progress.
-        val saving = scope.async(start = CoroutineStart.LAZY) { persist(edit) }
+        val saving = scope.async(start = CoroutineStart.LAZY) { persist(edit, revision) }
         edit.saving = revision to saving
         return saving.await()
     }
 
-    private suspend fun persist(edit: Editing): SaveResult {
-        val startedAt = edit.ui.revision
-        val revision = checkpoint(edit, writing = true)?.revision ?: return unavailable(edit, startedAt)
+    private suspend fun persist(edit: Editing, requested: Long): SaveResult {
+        val revision = checkpoint(edit, requested)?.revision ?: return unavailable(edit, requested)
         if (!edit.owns(revision)) return SaveResult.SUPERSEDED
         if (edit.ui.savedRevision == revision) return SaveResult.SAVED
         val uri = edit.ui.target?.uri ?: return SaveResult.FAILED
@@ -210,6 +209,7 @@ class DocumentSession(
                     status = if (edit.owns(revision)) SaveStatus.CLEAN else edit.ui.status,
                     recovered = edit.checkpointRevision != revision && edit.ui.recovered, failure = null,
                 )
+                if (edit.latest?.revision == revision) edit.latest = null
                 remember(edit)
                 retireRecovery(edit, revision)
                 if (edit.owns(revision)) SaveResult.SAVED else SaveResult.SUPERSEDED
@@ -223,18 +223,19 @@ class DocumentSession(
     // never prevent a newer recovery from reaching Room before the process is killed.
     private suspend fun checkpoint(
         edit: Editing,
-        writing: Boolean = false,
+        requested: Long? = null,
         initial: Boolean = false,
     ): EditorSnapshot? = edit.local.withLock {
-        if (active !== edit) return null
+        // Drop obsolete queued saves before asking the renderer to copy the document again.
+        if (active !== edit || (requested != null && requested != edit.ui.revision)) return null
         val copy = if (initial) EditorSnapshot(edit.ui.sessionId, 0, edit.ui.initialMarkdown) else snapshot() ?: return null
         val revision = copy.revision
         val before = edit.ui
         if (before.savedRevision == revision) {
-            edit.ui = before.copy(status = SaveStatus.CLEAN, failure = null)
+            edit.ui = before.copy(status = SaveStatus.CLEAN, recovered = false, failure = null)
             return copy
         }
-        if (writing || before.target == null) edit.ui = before.copy(status = SaveStatus.SAVING)
+        if (requested != null || before.target == null) edit.ui = before.copy(status = SaveStatus.SAVING)
         if (before.target != null) edit.latest = copy
         if (edit.checkpointRevision == revision) return copy
         val now = System.currentTimeMillis()
@@ -253,16 +254,23 @@ class DocumentSession(
                     document = stored.summary, savedRevision = revision,
                     status = if (edit.owns(revision)) SaveStatus.CLEAN else edit.ui.status, failure = null,
                 )
-            } else if (edit.owns(revision)) edit.ui = edit.ui.copy(recovered = true)
-        } else if ((before.target == null || !writing) && edit.owns(revision)) {
+            } else if (edit.owns(revision) && edit.ui.savedRevision != revision) {
+                edit.ui = edit.ui.copy(recovered = true)
+            }
+        } else if ((before.target == null || requested == null) && edit.owns(revision)) {
             failed(edit, StorageFailure.IO)
         }
         copy
     }
 
-    private suspend fun retireRecovery(edit: Editing, revision: Long) = edit.local.withLock {
+    private suspend fun retireRecovery(edit: Editing, revision: Long, discard: Boolean = false) = edit.local.withLock {
         val token = edit.token ?: return@withLock
-        if (edit.checkpointRevision != revision || edit.ui.target == null) return@withLock
+        // A newer provider write can succeed even if its local checkpoint failed.
+        // Retire only this session's copy, never a revision ahead of the acknowledgement.
+        val checkpoint = edit.checkpointRevision ?: return@withLock
+        if (edit.ui.target == null || checkpoint > revision) return@withLock
+        // A discard confirms only the prompted revision. It does not confirm a provider write.
+        if (discard && checkpoint != revision) return@withLock
         if (attempt { store.removeRecovery(edit.recoveryId, token) } == null) {
             edit.ui = edit.ui.copy(indexFailed = true)
         } else {
@@ -334,7 +342,7 @@ class DocumentSession(
         try {
             if (snapshot()?.revision != revision || !close(edit, revision)) return false
             transition++
-            retireRecovery(edit, revision)
+            retireRecovery(edit, revision, discard = true)
             true
         } finally {
             if (active === edit) schedule()
