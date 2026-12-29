@@ -35,7 +35,7 @@ class NativeCloudTest {
             check(responses.isNotEmpty()) { "Unexpected network operation" }
             responses.removeFirst()()
         },
-    ) { bytes, target -> decodeDocument(bytes, target) }
+    )
 
     @Test
     fun sharingNewerOneDriveContentDoesNotAdvanceTheEditorVersion() = runBlocking {
@@ -119,6 +119,15 @@ class NativeCloudTest {
         }
         fails(StorageFailure.IO) { cloud.read("cloud:onedrive:id", oneSession) }
         assertEquals(4, requests.size)
+    }
+
+    @Test
+    fun replacedOneDriveDocumentIsRejectedBeforeDownloadingBinaryContent() = runBlocking {
+        val session = connect(one)
+        reply("""{"name":"movie.mp4","eTag":"B"}""")
+        reply("unrelated content")
+        fails(StorageFailure.UNSUPPORTED) { cloud.read("cloud:onedrive:id", session) }
+        assertEquals(1, requests.size)
     }
 
     @Test
@@ -249,11 +258,11 @@ class NativeCloudTest {
 
     private fun connect(provider: String, expiresAt: Long = Long.MAX_VALUE): String {
         val tokens = CloudTokenStore("access", "refresh", expiresAt, "name")
-        saved[provider + "_tokens"] = tokens.serialize()
+        saved["$provider.tokens"] = tokens.serialize()
         return tokens.accountSession
     }
 
-    private fun pendingState(provider: String) = JSONObject(saved[provider + "_pending_auth"]!!).getString("state")
+    private fun pendingState(provider: String) = JSONObject(saved["$provider.pending"]!!).getString("state")
 
     private fun response(body: String, status: Int = 200) =
         HttpTransport.Response(status, emptyMap(), body.toByteArray())

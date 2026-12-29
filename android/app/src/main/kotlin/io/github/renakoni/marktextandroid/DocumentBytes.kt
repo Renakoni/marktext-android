@@ -29,13 +29,8 @@ internal fun <T> storageOperation(failure: String, block: () -> T): T = try {
 internal fun localVersion(bytes: ByteArray): String =
     MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
-internal fun decodeDocument(
-    bytes: ByteArray,
-    target: FileTarget,
-    defaultEncoding: String = "utf8",
-    autoDetect: Boolean = true,
-): OpenedFile {
-    val decoded = MarkdownCodec.decode(bytes, defaultEncoding, autoDetect, IcuCharsetSniffer())
+internal fun decodeDocument(bytes: ByteArray, target: FileTarget): OpenedFile {
+    val decoded = MarkdownCodec.decode(bytes, "utf8", true, IcuCharsetSniffer())
     val raw = decoded.markdown
     val lineEnding = when {
         '\r' !in raw -> "lf"

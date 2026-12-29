@@ -69,8 +69,8 @@ final class CloudTokenStore {
         try {
             JSONObject json = new JSONObject(serialized);
             String accessToken = json.optString("accessToken", "");
-            String refreshToken = json.optString("refreshToken", "");
-            if (refreshToken.length() == 0) {
+            if (!(json.opt("refreshToken") instanceof String refreshToken) || refreshToken.trim().isEmpty()
+                || !(json.opt("accountSession") instanceof String session) || session.trim().isEmpty()) {
                 return null;
             }
             return new CloudTokenStore(
@@ -78,7 +78,7 @@ final class CloudTokenStore {
                 refreshToken,
                 json.optLong("expiresAtMillis", 0),
                 json.isNull("accountName") ? null : json.optString("accountName", null),
-                json.isNull("accountSession") ? "" : json.optString("accountSession", "")
+                session
             );
         } catch (JSONException ex) {
             return null;
