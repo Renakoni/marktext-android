@@ -1,5 +1,7 @@
 package io.github.renakoni.marktextandroid.editor
 
+import android.content.res.Configuration
+import android.view.ContextThemeWrapper
 import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -40,6 +43,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -270,7 +275,7 @@ fun EditorWorkspace(
     }
 
     val current = panel
-    if (current != null) {
+    if (current != null) PanelHost {
         EditorPanel(current, controller, title, status, warning, onSave, onSaveAs, onShare, onExportPdf,
             onSettings, onChooseImageFolder, run, ::changeMode, { searching = true }, { panel = it })
     }
@@ -312,6 +317,26 @@ fun EditorWorkspace(
         val currentHost = host
         currentHost?.resume()
         onStopOrDispose { currentHost?.pause() }
+    }
+}
+
+@Composable
+private fun PanelHost(content: @Composable () -> Unit) {
+    val locales = LocalResources.current.configuration.locales
+    if (locales[0] == LocalConfiguration.current.locales[0]) {
+        content()
+        return
+    }
+    // Material 3 gets the sheet's dismiss and drag descriptions from its host View.
+    // Localize only that window, leaving the editor and its input connection intact.
+    val latest by rememberUpdatedState(content)
+    key(locales) {
+        AndroidView(modifier = Modifier.size(0.dp), factory = { base ->
+            val context = ContextThemeWrapper(base, 0).apply {
+                applyOverrideConfiguration(Configuration().apply { setLocales(locales) })
+            }
+            ComposeView(context).apply { setContent { latest() } }
+        })
     }
 }
 
