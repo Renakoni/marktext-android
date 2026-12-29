@@ -13,6 +13,8 @@ import android.os.ResultReceiver;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Collections;
+import java.util.List;
 
 /** Runs under the test APK's UID, outside the app that owns the FileProvider. */
 public final class ImageShareReceiver extends Activity {
@@ -20,32 +22,41 @@ public final class ImageShareReceiver extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         Intent intent = getIntent();
-        Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
         ResultReceiver reply = intent.getParcelableExtra("reply");
-        String provider = getPackageName().replace(".test", ".fileprovider");
-        if (reply == null || uri == null || !provider.equals(uri.getAuthority())) {
+        if (reply == null) {
             finish();
             return;
         }
+        String provider = getPackageName().replace(".test", ".fileprovider");
         Bundle result = new Bundle();
         result.putInt("uid", Process.myUid());
-        result.putBoolean("write", checkUriPermission(uri, Process.myPid(), Process.myUid(),
-            Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED);
         try {
-            result.putString("type", getContentResolver().getType(uri));
-            if ("application/pdf".equals(intent.getType())) {
-                try (ParcelFileDescriptor fd = getContentResolver().openFileDescriptor(uri, "r");
-                     PdfRenderer pdf = new PdfRenderer(fd)) {
-                    result.putInt("pages", pdf.getPageCount());
-                    result.putBoolean("firstBlue", hasBlueImage(pdf, 0));
-                    result.putBoolean("lastBlue", hasBlueImage(pdf, pdf.getPageCount() - 1));
+            boolean multiple = Intent.ACTION_SEND_MULTIPLE.equals(intent.getAction());
+            List<Uri> streams = multiple ? intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
+                : Collections.singletonList(intent.getParcelableExtra(Intent.EXTRA_STREAM));
+            Bundle files = multiple ? new Bundle() : result;
+            if (multiple) result.putBundle("files", files);
+            for (Uri uri : streams) {
+                if (!provider.equals(uri.getAuthority())) throw new IOException("Unexpected provider");
+                if (checkUriPermission(uri, Process.myPid(), Process.myUid(),
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED) {
+                    result.putBoolean("write", true);
                 }
-            } else {
-                try (InputStream input = getContentResolver().openInputStream(uri)) {
-                    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-                    int value;
-                    while ((value = input.read()) != -1) bytes.write(value);
-                    result.putByteArray("bytes", bytes.toByteArray());
+                if (!multiple) result.putString("type", getContentResolver().getType(uri));
+                if ("application/pdf".equals(intent.getType())) {
+                    try (ParcelFileDescriptor fd = getContentResolver().openFileDescriptor(uri, "r");
+                         PdfRenderer pdf = new PdfRenderer(fd)) {
+                        result.putInt("pages", pdf.getPageCount());
+                        result.putBoolean("firstBlue", hasBlueImage(pdf, 0));
+                        result.putBoolean("lastBlue", hasBlueImage(pdf, pdf.getPageCount() - 1));
+                    }
+                } else {
+                    try (InputStream input = getContentResolver().openInputStream(uri)) {
+                        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                        int value;
+                        while ((value = input.read()) != -1) bytes.write(value);
+                        files.putByteArray(multiple ? uri.getLastPathSegment() : "bytes", bytes.toByteArray());
+                    }
                 }
             }
         } catch (IOException | RuntimeException ex) {

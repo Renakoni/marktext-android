@@ -26,7 +26,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -306,136 +305,60 @@ public final class SharePreparationInstrumentationTest {
     }
 
     @Test
-    public void sameNameSharesKeepTheirOwnBytesAndDisplayName() throws Exception {
-        String name = "会议 #2 100%.md";
-        File first = SharePreparation.createShareDirectory(context);
-        File next = SharePreparation.createShareDirectory(context);
-        try {
-            Uri earlier = SharePreparation.writeShareCacheFile(context, first, name, new byte[] { 1 });
-            Uri later = SharePreparation.writeShareCacheFile(context, next, name, new byte[] { 2 });
-            assertNotEquals(earlier, later);
-            assertEquals(name, earlier.getLastPathSegment());
-            assertEquals(name, later.getLastPathSegment());
-            try (InputStream input = context.getContentResolver().openInputStream(earlier)) {
-                assertEquals(1, input.read());
-            }
-            try (InputStream input = context.getContentResolver().openInputStream(later)) {
-                assertEquals(2, input.read());
-            }
-        } finally {
-            new File(first, name).delete();
-            new File(next, name).delete();
-            first.delete();
-            next.delete();
-        }
-    }
-
-    private static String withImage(SharePreparation share, String name) throws Exception {
-        String src = "marktext-image://local/" + Uri.encode(name);
-        List<IntRange> range = Collections.singletonList(new IntRange(4, 3 + src.length()));
-        return share.prepareMarkdown("![](" + src + ")", range);
-    }
-
-    @Test
-    public void batchDeduplicatesImportsAndKeepsMissingReferences() throws Exception {
-        File imports = SharePreparation.createShareDirectory(context);
-        File staging = SharePreparation.createShareDirectory(context);
-        SharePreparation share = new SharePreparation(staging, imports);
-        File first = new File(imports, "Photo.png");
-        File second = new File(imports, "photo.png");
-        try {
-            assertTrue(first.createNewFile());
-            assertTrue(second.createNewFile());
-            assertEquals("![](Photo.png)", withImage(share, "Photo.png"));
-            assertEquals("![](marktext-image://local/missing.png)", withImage(share, "missing.png"));
-            assertEquals("![](photo%202.png)", withImage(share, "photo.png"));
-            assertEquals("![](Photo.png)", withImage(share, "Photo.png"));
-            assertEquals(2, share.images.size());
-        } finally {
-            for (File image : share.images.values()) {
-                image.delete();
-            }
-            first.delete();
-            second.delete();
-            imports.delete();
-            staging.delete();
-        }
-    }
-
-    @Test
     public void linkedImagesRequireBothAnImageGrantAndCurrentReadAccess() throws Exception {
         ContentResolver resolver = context.getContentResolver();
         Uri source = TestDocumentProvider.uriFor("linked.png");
         String src = "marktext-image://android/" + Uri.encode(source.toString());
-        String markdown = "![](" + src + ")";
-        List<IntRange> ranges = Collections.singletonList(new IntRange(4, 3 + src.length()));
-        var images = Collections.singleton(source.toString());
-        File directory = SharePreparation.createShareDirectory(context);
-        File staged = new File(directory, "Image.png");
+        String markdown = "![](" + src + ") ![](" + src + ")";
+        String name = "会议 #2 100%.md";
+        List<DeliveryDocument> documents = Collections.singletonList(document(name, markdown, src, src));
+        Supplier<Map<String, Uri>> links = () ->
+            SharePreparation.readableImageLinks(resolver, Collections.singleton(source.toString()));
+        ImageShare original = null;
         boolean taken = false;
         try {
             try (OutputStream output = resolver.openOutputStream(source, "wt")) {
-                output.write(42);
+                output.write(GIF);
             }
             resolver.call(source, "grantLinkedImage", null, null);
             resolver.takePersistableUriPermission(source, Intent.FLAG_GRANT_READ_URI_PERMISSION);
             taken = true;
             assertNull(SharePreparation.originalImageUri(context, src, Collections::emptyMap));
-            Supplier<Map<String, Uri>> links = () -> SharePreparation.readableImageLinks(resolver, images);
             assertEquals(source, SharePreparation.originalImageUri(context, src, links));
 
-            SharePreparation disabled = new SharePreparation(directory, directory);
-            assertEquals(markdown, disabled.prepareMarkdown(markdown, ranges));
-            disabled.includeLinkedImages(resolver, () -> SharePreparation.readableImageLinks(resolver, Collections.emptySet()));
-            assertEquals(markdown, disabled.prepareMarkdown(markdown, ranges));
-
-            SharePreparation batch = new SharePreparation(directory, directory);
-            batch.includeLinkedImages(resolver, links);
-            assertEquals("![](Image.png)", batch.prepareMarkdown(markdown, ranges));
-            assertEquals("![](Image.png) again", batch.prepareMarkdown(markdown + " again", ranges));
-            assertEquals(1, batch.images.size());
-            assertEquals(staged, batch.images.get(source.toString()));
-
-            try (OutputStream output = resolver.openOutputStream(source, "wt")) {
-                output.write(GIF);
-            }
-            List<DeliveryDocument> documents = Collections.singletonList(document("linked.md", markdown, src));
-            PreparedShare excluded = MarkdownDelivery.prepare(context, documents, true, null, true);
+            PreparedShare excluded = MarkdownDelivery.prepare(context, documents, true, null, false);
             assertTrue(excluded.getMissingImages());
-            Map<String, byte[]> linksOnly = unzip(receive(excluded.getIntent()));
-            assertEquals(1, linksOnly.size());
-            assertEquals(markdown, new String(linksOnly.get("linked.md"), StandardCharsets.UTF_8));
-            PreparedShare included = MarkdownDelivery.prepare(context, documents, true, links, true);
-            assertFalse(included.getMissingImages());
+            PreparedShare attached = MarkdownDelivery.prepare(context, documents, true, links, false);
+            assertFalse(attached.getMissingImages());
+            assertEquals(Intent.ACTION_SEND_MULTIPLE, attached.getIntent().getAction());
+            assertEquals(2, attached.getIntent().getClipData().getItemCount());
+            PreparedShare archive = MarkdownDelivery.prepare(context, documents, true, links, true);
+            assertFalse(archive.getMissingImages());
+            original = ImageShare.prepare(context, SharePreparation.originalImageUri(context, src, links));
 
-            ImageShare copyOfLink = ImageShare.prepare(context, SharePreparation.originalImageUri(context, src, links));
             resolver.releasePersistableUriPermission(source, Intent.FLAG_GRANT_READ_URI_PERMISSION);
             taken = false;
-            try {
-                assertNull(SharePreparation.originalImageUri(context, src, links));
-                Map<String, byte[]> offline = unzip(receive(included.getIntent()));
-                assertEquals("![](assets/Image.png)", new String(offline.get("linked.md"), StandardCharsets.UTF_8));
-                assertArrayEquals(GIF, offline.get("assets/Image.png"));
-                Intent intent = SharePreparation.buildExportIntent(context, copyOfLink.file, copyOfLink.mimeType);
-                assertNotEquals(source, intent.getParcelableExtra(Intent.EXTRA_STREAM));
-                assertArrayEquals(GIF, receive(intent).getByteArray("bytes"));
-            } finally {
-                removeCopy(copyOfLink);
-            }
-            SharePreparation afterRelease = new SharePreparation(directory, directory);
-            afterRelease.includeLinkedImages(resolver, links);
-            assertEquals(markdown, afterRelease.prepareMarkdown(markdown, ranges));
-            Uri copy = FileProvider.getUriForFile(context, context.getPackageName() + ".fileprovider", staged);
-            try (InputStream input = resolver.openInputStream(copy)) {
-                assertEquals(42, input.read());
-            }
+            assertNull(SharePreparation.originalImageUri(context, src, links));
+            assertTrue(MarkdownDelivery.prepare(context, documents, true, links, false).getMissingImages());
+
+            // Open earlier requests only after access to the source has been revoked.
+            Intent intent = SharePreparation.buildExportIntent(context, original.file, original.mimeType);
+            assertNotEquals(source, intent.getParcelableExtra(Intent.EXTRA_STREAM));
+            assertArrayEquals(GIF, receive(intent).getByteArray("bytes"));
+            Map<String, byte[]> offline = unzip(receive(archive.getIntent()));
+            assertEquals("![](assets/Image.png) ![](assets/Image.png)", new String(offline.get(name), StandardCharsets.UTF_8));
+            assertArrayEquals(GIF, offline.get("assets/Image.png"));
+            Bundle files = receive(attached.getIntent()).getBundle("files");
+            assertEquals(2, files.size());
+            assertEquals("![](Image.png) ![](Image.png)", new String(files.getByteArray(name), StandardCharsets.UTF_8));
+            assertArrayEquals(GIF, files.getByteArray("Image.png"));
+            assertArrayEquals(markdown.getBytes(StandardCharsets.UTF_8), receive(excluded.getIntent()).getByteArray("bytes"));
         } finally {
             if (taken) {
                 resolver.releasePersistableUriPermission(source, Intent.FLAG_GRANT_READ_URI_PERMISSION);
             }
             resolver.delete(source, null, null);
-            staged.delete();
-            directory.delete();
+            removeCopy(original);
         }
     }
 }
