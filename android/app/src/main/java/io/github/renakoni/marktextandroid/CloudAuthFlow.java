@@ -5,7 +5,7 @@ import java.util.function.Supplier;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** One browser trip per provider. Only the opaque request id crosses the WebView bridge. */
+/** A browser trip owns its selection mode, including after a cold-start callback. */
 final class CloudAuthFlow {
     private final Supplier<String> read;
     private final Consumer<String> write;
@@ -26,14 +26,14 @@ final class CloudAuthFlow {
         }
     }
 
-    boolean start(String requestId, String state, String verifier, boolean requiresPick) throws JSONException {
+    boolean start(String requestId, String state, String verifier, String pick) throws JSONException {
         synchronized (CloudAuthFlow.class) {
             if (exchanging != null) return false;
             JSONObject pending = new JSONObject();
             pending.put("requestId", requestId);
             pending.put("state", state);
             pending.put("verifier", verifier);
-            pending.put("requiresPick", requiresPick);
+            pending.put("pick", pick);
             write.accept(pending.toString());
             return true;
         }

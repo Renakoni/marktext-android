@@ -27,6 +27,7 @@ class NativeStorage(context: Context) {
     private val access = SafAccess(app)
     private val attachments = NativeImages(app, access)
     private val settings = app.getSharedPreferences("markdown_settings", Context.MODE_PRIVATE)
+    val cloud by lazy { NativeCloud(app, ::decode) }
 
     fun configureEncoding(defaultEncoding: String, autoDetect: Boolean) {
         settings.edit()
@@ -45,9 +46,9 @@ class NativeStorage(context: Context) {
         safLock.withLock { storageOperation(failure, action) }
     }
 
-    suspend fun read(uri: String): OpenedFile = local("DOCUMENT_READ_FAILED") {
-        open(contentUri(uri))
-    }
+    suspend fun read(uri: String, accountSession: String? = null): OpenedFile =
+        if (uri.startsWith("cloud:")) cloud.read(uri, accountSession)
+        else local("DOCUMENT_READ_FAILED") { open(contentUri(uri)) }
 
     suspend fun openPicked(data: Intent): OpenedFile = local("DOCUMENT_READ_FAILED") {
         open(contentUri(data.dataString), data)
@@ -80,13 +81,16 @@ class NativeStorage(context: Context) {
         )
     }
 
-    suspend fun write(target: FileTarget, markdown: String): FileTarget = local("DOCUMENT_WRITE_FAILED") {
-        val uri = contentUri(target.uri)
-        if (!target.canWrite || !access.supportsWrite(uri)) throw StorageException("DOCUMENT_WRITE_PERMISSION_MISSING")
-        if (!IncomingIntentParser.isMarkdownCandidate(access.name(uri), access.mime(uri))) {
-            throw StorageException("UNSUPPORTED_DOCUMENT")
+    suspend fun write(target: FileTarget, markdown: String): FileTarget {
+        if (target.uri.startsWith("cloud:")) return cloud.write(target, markdown)
+        return local("DOCUMENT_WRITE_FAILED") {
+            val uri = contentUri(target.uri)
+            if (!target.canWrite || !access.supportsWrite(uri)) throw StorageException("DOCUMENT_WRITE_PERMISSION_MISSING")
+            if (!IncomingIntentParser.isMarkdownCandidate(access.name(uri), access.mime(uri))) {
+                throw StorageException("UNSUPPORTED_DOCUMENT")
+            }
+            replaceDocument(ContentResolverDocumentIo(resolver, uri), target, markdown)
         }
-        replaceDocument(ContentResolverDocumentIo(resolver, uri), target, markdown)
     }
 
     suspend fun createPicked(
@@ -108,7 +112,11 @@ class NativeStorage(context: Context) {
         withAccess(target.copy(version = localVersion(bytes)), uri, pickedWrite = true)
     }
 
-    suspend fun rename(target: FileTarget, name: String): FileTarget = local("DOCUMENT_RENAME_FAILED") {
+    suspend fun rename(target: FileTarget, name: String): FileTarget =
+        if (target.uri.startsWith("cloud:")) cloud.rename(target, name)
+        else local("DOCUMENT_RENAME_FAILED") { renameLocal(target, name) }
+
+    private fun renameLocal(target: FileTarget, name: String): FileTarget {
         if (name.isBlank()) throw StorageException("INVALID_DOCUMENT_NAME")
         val uri = contentUri(target.uri)
         if (!access.supportsRename(uri)) throw StorageException("DOCUMENT_RENAME_UNSUPPORTED")
@@ -125,7 +133,7 @@ class NativeStorage(context: Context) {
             modes = modes or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         }
         access.persistDocument(renamed, modes)
-        withAccess(target.copy(uri = renamed.toString(), displayName = access.name(renamed)), renamed)
+        return withAccess(target.copy(uri = renamed.toString(), displayName = access.name(renamed)), renamed)
     }
 
     /** Temporary streams and shared text must become named drafts before the original grant can vanish. */
