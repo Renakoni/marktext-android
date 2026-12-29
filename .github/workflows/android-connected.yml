@@ -48,6 +48,11 @@ jobs:
           java-version: "21"
           cache: gradle
 
+      # API 24 has stalled during install-write after a full build on a running emulator.
+      - name: Build both APKs before booting Android 7.0
+        if: inputs.api-level == '24'
+        run: ./android/gradlew -p android :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
+
       # Hardware acceleration for the emulator on the Linux runner.
       - name: Enable KVM
         run: |
