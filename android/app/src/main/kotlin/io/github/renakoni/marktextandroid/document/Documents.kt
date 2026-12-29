@@ -26,13 +26,17 @@ data class StoredDocument(
     val token: String? = null,
 )
 
+// Keep every indexed row small enough for a CursorWindow. UTF-16 bindings also consume
+// leading byte-order marks. Neither restriction applies to the chunked Markdown body.
+internal fun String.indexable() = length <= 32 * 1024 && !startsWith('\uFEFF') && !startsWith('\uFFFE') &&
+    Charsets.UTF_8.newEncoder().canEncode(this)
+
 internal fun draftTitle(markdown: String, name: String?): String {
     if (!name.isNullOrBlank()) return name
     // Never copy an entire first line (e.g. an inline image) into the index.
-    // sqlite3_bind_text16 consumes a leading BOM in a TEXT column. Strip it only from the
-    // derived label. The original UTF-8 bytes, including any BOM, belong in the body BLOB.
-    val head = markdown.take(128).trimStart('\uFEFF').lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
-    return head.trim().trimStart('#').trimStart().trimEnd { it.isHighSurrogate() }.ifEmpty { "Untitled" }
+    val head = markdown.take(128).lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
+    return head.trimStart { it.isWhitespace() || it == '#' || it == '\uFEFF' || it == '\uFFFE' }
+        .trimEnd { it.isWhitespace() || it.isHighSurrogate() }.ifEmpty { "Untitled" }
 }
 
 internal fun fileId(uri: String, accountSession: String? = null) =

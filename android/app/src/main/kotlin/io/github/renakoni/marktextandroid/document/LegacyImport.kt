@@ -73,6 +73,13 @@ internal data class LegacySource(
             }
         }
 
+        fun JSONObject.indexField(key: String, issue: ImportIssue): String? {
+            val value = text(key) ?: return null
+            if (value.indexable()) return value
+            issues += issue
+            return null
+        }
+
         val pinned = mutableMapOf<String, Long>()
         rows(pins, ImportIssue.PINS) { row ->
             val id = row.text("id")
@@ -80,11 +87,11 @@ internal data class LegacySource(
             if (id.isNullOrBlank() || at == null || pinned.put(id, at) != null) issues += ImportIssue.PINS
         }
         rows(recents, ImportIssue.RECENTS) { row ->
-            val uri = row.text("sourceUri")
-            val name = row.text("displayName")
+            val uri = row.indexField("sourceUri", ImportIssue.RECENTS)
+            val name = row.indexField("displayName", ImportIssue.RECENTS)
             val updated = row.time("updatedAt")
             val opened = row.time("lastOpenedAt")
-            if (uri == null || !validSource.matches(uri) || row.text("id") != fileId(uri) ||
+            if (uri == null || !validSource.matches(uri) || row.indexField("id", ImportIssue.RECENTS) != fileId(uri) ||
                 row.text("kind") != "android-document" || name == null || updated == null || opened == null
             ) {
                 issues += ImportIssue.RECENTS
@@ -114,7 +121,7 @@ internal data class LegacySource(
                 issues += issue
                 return
             }
-            val id = row.text("id")?.takeIf { it.isNotBlank() } ?: run {
+            val id = row.indexField("id", issue)?.takeIf { it.isNotBlank() } ?: run {
                 if (!reload) issues += issue
                 "legacy-recovery:$contentHash"
             }
@@ -122,9 +129,9 @@ internal data class LegacySource(
             if (!versions.add(contentHash)) return
             val conflict = versions.size > 1
             if (conflict && !reload && ImportIssue.AMBIGUOUS_SNAPSHOT !in issues) issues += issue
-            val from = row.text("sourceUri") ?: id.takeIf { it.startsWith(RECOVERY) }?.removePrefix(RECOVERY)
+            val from = row.indexField("sourceUri", issue) ?: id.takeIf { it.startsWith(RECOVERY) }?.removePrefix(RECOVERY)
             val kind = if (reload || conflict || from != null) DocumentKind.RECOVERY else DocumentKind.DRAFT
-            val name = row.text("displayName")
+            val name = row.indexField("displayName", issue)
             val updated = row.time("updatedAt") ?: 0L
             val summary = DocumentSummary(
                 id, draftTitle(markdown, name), kind, updated, from,

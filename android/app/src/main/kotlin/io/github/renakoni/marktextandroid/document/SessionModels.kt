@@ -43,7 +43,7 @@ class DocumentInput private constructor(
     companion object {
         fun blank() = draft(null, "", false)
 
-        fun imported(title: String?, markdown: String) = draft(title, markdown, true)
+        fun imported(title: String?, markdown: String) = draft(title?.takeIf { it.indexable() }, markdown, true)
 
         private fun draft(name: String?, text: String, imported: Boolean): DocumentInput {
             val summary = DocumentSummary(
@@ -61,9 +61,10 @@ class DocumentInput private constructor(
         fun file(file: OpenedFile): DocumentInput {
             val target = file.target
             if (!target.persisted) return imported(target.displayName, file.markdown)
+            val name = target.displayName.takeIf { it.indexable() } ?: draftTitle(file.markdown, null)
             val summary = DocumentSummary(
-                fileId(target.uri, target.accountSession), target.displayName, DocumentKind.FILE,
-                System.currentTimeMillis(), target.uri, displayName = target.displayName,
+                fileId(target.uri, target.accountSession), name, DocumentKind.FILE,
+                System.currentTimeMillis(), target.uri, displayName = name,
                 accountSession = target.accountSession,
             )
             return DocumentInput(StoredDocument(summary, file.markdown), target)

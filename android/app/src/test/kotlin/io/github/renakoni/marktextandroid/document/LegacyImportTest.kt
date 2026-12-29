@@ -72,6 +72,20 @@ class LegacyImportTest {
         assertEquals(2, retried.documents.size)
     }
 
+    @Test fun damagedIndexFieldsCannotHideAReadableBodyOrPoisonTheHomeQuery() {
+        val source = LegacySource(drafts = JSONArray()
+            .put(JSONObject().put("id", "large-name").put("displayName", "长".repeat(1_100_000))
+                .put("markdown", "# \uFEFF还能取回"))
+            .put(JSONObject().put("id", "\uFEFFbad").put("markdown", "另一篇"))
+            .toString())
+        val parsed = source.parse()
+        assertEquals(setOf(ImportIssue.DRAFTS), parsed.issues)
+        assertEquals(listOf("# \uFEFF还能取回", "另一篇"), parsed.documents.map { it.markdown })
+        assertEquals("还能取回", parsed.documents.first().summary.title)
+        assertNull(parsed.documents.first().summary.displayName)
+        assertTrue(parsed.documents.last().summary.id.startsWith("legacy-recovery:"))
+    }
+
     @Test fun afterInterruptedWebMigrationOnlyConfirmedSourceCanBeSuperseded() {
         val updated = old.replace("保留尾部空格", "新稿")
         val source = LegacySource(drafts = old, indexed = updated, migrationSource = sha256(old))
