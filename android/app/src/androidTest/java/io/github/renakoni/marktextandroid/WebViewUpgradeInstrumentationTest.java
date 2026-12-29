@@ -11,7 +11,6 @@ import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
-import android.webkit.WebViewClient;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -112,19 +111,7 @@ public final class WebViewUpgradeInstrumentationTest {
         var context = instrumentation.getTargetContext();
         Intent launch = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
         try (ActivityScenario<Activity> scenario = ActivityScenario.launch(launch)) {
-            String script = probe(seed);
-            long deadline = SystemClock.elapsedRealtime() + 30000;
-            while (true) {
-                CompletableFuture<String> value = new CompletableFuture<>();
-                scenario.onActivity(activity -> {
-                    WebView web = webView(activity.getWindow().getDecorView());
-                    if (web == null) value.complete("false");
-                    else web.evaluateJavascript(script, value::complete);
-                });
-                if ("true".equals(value.get(10, TimeUnit.SECONDS))) break;
-                assertTrue("Legacy storage check failed", SystemClock.elapsedRealtime() < deadline);
-                SystemClock.sleep(150);
-            }
+            awaitStorage(scenario, probe(seed));
             if (seed) {
                 File images = new File(context.getFilesDir(), "images");
                 assertTrue(images.isDirectory() || images.mkdirs());
@@ -137,28 +124,48 @@ public final class WebViewUpgradeInstrumentationTest {
         }
     }
 
+    private static void awaitStorage(ActivityScenario<? extends Activity> scenario, String script) throws Exception {
+        long deadline = SystemClock.elapsedRealtime() + 30000;
+        while (true) {
+            CompletableFuture<String> value = new CompletableFuture<>();
+            scenario.onActivity(activity -> {
+                WebView web = webView(activity.getWindow().getDecorView());
+                if (web == null) value.complete("false");
+                else web.evaluateJavascript(script, value::complete);
+            });
+            if ("true".equals(value.get(10, TimeUnit.SECONDS))) break;
+            assertTrue("Legacy storage check failed", SystemClock.elapsedRealtime() < deadline);
+            SystemClock.sleep(150);
+        }
+    }
+
     private void checkOriginals() throws Exception {
         var context = instrumentation.getTargetContext();
         try (var input = new FileInputStream(new File(context.getFilesDir(), "images/hidden.png"))) {
             assertEquals(73, input.read());
         }
-        String script = probe(false);
-        CompletableFuture<String> result = new CompletableFuture<>();
-        instrumentation.runOnMainSync(() -> {
-            WebView web = new WebView(context);
-            web.getSettings().setJavaScriptEnabled(true);
-            web.getSettings().setDomStorageEnabled(true);
-            web.getSettings().setBlockNetworkLoads(true);
-            web.setWebViewClient(new WebViewClient() {
-                @Override public void onPageFinished(WebView view, String url) {
-                    view.evaluateJavascript(script, value -> {
-                        view.destroy();
-                        result.complete(value);
-                    });
-                }
+        // On API 24 a detached WebView may never deliver onPageFinished. Exercise the
+        // upgraded launcher and check the same storage predicate used before the upgrade.
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            scenario.onActivity(activity -> {
+                WebView reader = new WebView(activity);
+                reader.getSettings().setJavaScriptEnabled(true);
+                reader.getSettings().setDomStorageEnabled(true);
+                reader.getSettings().setAllowFileAccess(false);
+                reader.getSettings().setAllowContentAccess(false);
+                reader.getSettings().setBlockNetworkLoads(true);
+                activity.addContentView(reader, new ViewGroup.LayoutParams(1, 1));
+                reader.loadDataWithBaseURL("https://localhost/", "<html></html>", "text/html", "UTF-8", null);
             });
-            web.loadDataWithBaseURL("https://localhost/", "<html></html>", "text/html", "UTF-8", null);
-        });
-        assertEquals("Original drafts changed during upgrade", "true", result.get(15, TimeUnit.SECONDS));
+            try {
+                awaitStorage(scenario, probe(false));
+            } finally {
+                scenario.onActivity(activity -> {
+                    WebView reader = webView(activity.getWindow().getDecorView());
+                    ((ViewGroup) reader.getParent()).removeView(reader);
+                    reader.destroy();
+                });
+            }
+        }
     }
 }
