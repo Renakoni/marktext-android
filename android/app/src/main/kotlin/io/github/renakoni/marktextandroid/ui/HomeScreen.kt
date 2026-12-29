@@ -216,7 +216,7 @@ private fun DocumentSearch(query: String, onQuery: (String) -> Unit, onClose: ()
         TextField(
             value = query, onValueChange = onQuery, singleLine = true, shape = MaterialTheme.shapes.extraLarge,
             modifier = Modifier.weight(1f).focusRequester(requester).semantics { contentDescription = hint },
-            placeholder = { Text(hint, Modifier.clearAndSetSemantics {}) },
+            placeholder = { Text(stringResource(android.R.string.search_go), Modifier.clearAndSetSemantics {}) },
             colors = TextFieldDefaults.colors(
                 focusedContainerColor = colors.surfaceContainer, unfocusedContainerColor = colors.surfaceContainer,
                 focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
