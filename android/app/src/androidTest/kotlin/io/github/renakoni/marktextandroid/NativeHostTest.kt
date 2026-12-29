@@ -3,7 +3,7 @@ package io.github.renakoni.marktextandroid
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -39,7 +39,8 @@ class NativeHostTest {
         newDocument.assertIsDisplayed().performClick()
         compose.waitUntil(15_000) { model.current.value != null }
         val first = checkNotNull(model.current.value)
-        compose.onNodeWithContentDescription(activity.getString(R.string.editor_back)).assertIsDisplayed().performClick()
+        compose.onNodeWithText(activity.getString(R.string.ui_untitled)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(activity.getString(R.string.editor_back)).performClick()
         compose.waitUntil(15_000) { model.current.value == null }
         newDocument.assertIsDisplayed().performClick()
         compose.waitUntil(15_000) { model.current.value != null }
@@ -66,6 +67,7 @@ class NativeHostTest {
         compose.waitUntil(20_000) { model.current.value?.state?.status == SaveStatus.CLEAN }
         val current = checkNotNull(model.current.value)
         assertEquals(DocumentKind.DRAFT, current.state.document.kind)
+        assertEquals("外部文稿 🚲", current.state.document.title)
         assertEquals(text, current.state.initialMarkdown)
         compose.onNodeWithContentDescription(activity.getString(R.string.editor_back)).performClick()
         compose.waitUntil(15_000) { model.current.value == null }
