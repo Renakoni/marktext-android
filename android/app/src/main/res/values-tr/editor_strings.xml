@@ -20,6 +20,7 @@
     <string name="editor_show_tools">Biçimlendirme araçlarını genişlet</string>
     <string name="editor_hide_tools">Biçimlendirme araçlarını daralt</string>
     <string name="editor_loading">Belge açılıyor…</string>
+    <string name="editor_typing">Yazılıyor</string>
     <string name="editor_composing">Devam etmeden önce yazmayı tamamlayın</string>
     <string name="editor_stale">Seçim değişti. Metni yeniden seçin.</string>
     <string name="editor_failed">İşlem tamamlanamadı. Tekrar deneyin.</string>

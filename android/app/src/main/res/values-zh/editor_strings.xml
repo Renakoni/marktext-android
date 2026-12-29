@@ -20,6 +20,7 @@
     <string name="editor_show_tools">展开格式工具</string>
     <string name="editor_hide_tools">收起格式工具</string>
     <string name="editor_loading">正在打开文稿…</string>
+    <string name="editor_typing">正在组词</string>
     <string name="editor_composing">请先完成输入法选词</string>
     <string name="editor_stale">选区已变化，请重新选择。</string>
     <string name="editor_failed">操作未完成，请重试。</string>

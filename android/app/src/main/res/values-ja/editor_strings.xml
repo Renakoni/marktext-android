@@ -20,6 +20,7 @@
     <string name="editor_show_tools">書式ツールを展開</string>
     <string name="editor_hide_tools">書式ツールを折りたたむ</string>
     <string name="editor_loading">文書を開いています…</string>
+    <string name="editor_typing">入力中</string>
     <string name="editor_composing">入力を確定してから続けてください</string>
     <string name="editor_stale">選択範囲が変わりました。もう一度選択してください。</string>
     <string name="editor_failed">操作を完了できませんでした。もう一度お試しください。</string>

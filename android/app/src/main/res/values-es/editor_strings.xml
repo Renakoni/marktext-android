@@ -20,6 +20,7 @@
     <string name="editor_show_tools">Mostrar más herramientas de formato</string>
     <string name="editor_hide_tools">Contraer herramientas de formato</string>
     <string name="editor_loading">Abriendo documento…</string>
+    <string name="editor_typing">Escribiendo</string>
     <string name="editor_composing">Termina de escribir antes de continuar</string>
     <string name="editor_stale">La selección ha cambiado. Vuelve a seleccionar el texto.</string>
     <string name="editor_failed">No se pudo completar la acción. Inténtalo de nuevo.</string>

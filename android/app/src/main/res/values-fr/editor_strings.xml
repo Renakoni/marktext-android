@@ -20,6 +20,7 @@
     <string name="editor_show_tools">Afficher les outils de mise en forme</string>
     <string name="editor_hide_tools">Réduire les outils de mise en forme</string>
     <string name="editor_loading">Ouverture du document…</string>
+    <string name="editor_typing">Saisie en cours</string>
     <string name="editor_composing">Terminez la saisie avant de continuer</string>
     <string name="editor_stale">La sélection a changé. Sélectionnez à nouveau le texte.</string>
     <string name="editor_failed">Cette action a échoué. Réessayez.</string>
