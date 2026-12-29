@@ -110,8 +110,6 @@ public final class WebViewUpgradeInstrumentationTest {
             checkBytes(input, linked);
         }
         if (!take) {
-            String source = "marktext-image://android/" + Uri.encode(uri.toString());
-            checkImage(source, linked);
             resolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
             resolver.delete(uri, null, null);
         }
@@ -181,6 +179,8 @@ public final class WebViewUpgradeInstrumentationTest {
     private void checkOriginals() throws Exception {
         var context = instrumentation.getTargetContext();
         checkImage("marktext-image://local/hidden.png", png(0xff226f44));
+        var linked = TestDocumentProvider.uriFor("linked.png");
+        checkImage("marktext-image://android/" + Uri.encode(linked.toString()), png(0xff6f2244));
         // On API 24 a detached WebView may never deliver onPageFinished. Exercise the
         // upgraded launcher and check the same storage predicate used before the upgrade.
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
