@@ -48,7 +48,7 @@ high-entropy password. Clear the clipboard after each secret is entered.
 2. Verify the [native build and device suite](NATIVE.md) on the release candidate. Review the embedded editor revision, licenses and checksum.
 3. Run Android Release manually on the approved revision. It builds with the release identity, checks the signing certificate and provides the APK and SHA-256 as artifacts.
 4. Verify a clean install on dedicated devices. Use an empty profile. Keep personal documents and production accounts off the test devices.
-5. After release approval, push the matching `vX.Y.Z` tag. Inspect the draft release, APK and checksum, then publish manually.
+5. After release approval, push the matching `vX.Y.Z` tag. Inspect the draft release, APK and checksum, then publish manually. Reruns can refresh a draft. The workflow refuses to replace files on a published release.
 
 ## Native release acceptance
 

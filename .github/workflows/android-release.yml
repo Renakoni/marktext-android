@@ -72,10 +72,10 @@ jobs:
           ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
+          umask 077
           printf '%s' "$ANDROID_RELEASE_KEYSTORE_BASE64" \
             | base64 --decode \
             > "$RUNNER_TEMP/marktext-release.jks"
-          chmod 600 "$RUNNER_TEMP/marktext-release.jks"
 
       - name: Build signed release APK
         env:
@@ -140,7 +140,11 @@ jobs:
           set -euo pipefail
           apk_path="release-artifacts/${{ steps.artifact.outputs.apk_name }}"
           checksum_path="$apk_path.sha256"
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+          if draft="$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null)"; then
+            if [[ "$draft" != "true" ]]; then
+              echo "::error::Refusing to replace assets of a published release"
+              exit 1
+            fi
             gh release upload "$GITHUB_REF_NAME" "$apk_path" "$checksum_path" --clobber
           else
             gh release create "$GITHUB_REF_NAME" \
