@@ -21,11 +21,11 @@
     <string name="ui_rename">Renommer</string>
     <string name="ui_end_selection">Annuler la sélection</string>
     <string name="ui_selected">Sélection : %1$d</string>
-    <string name="ui_delete_mixed">Supprimer les brouillons et retirer les fichiers des récents</string>
+    <string name="ui_delete_mixed">Supprimer les brouillons et les entrées</string>
     <plurals name="ui_delete_drafts">
-        <item quantity="one">%1$d document local sera supprimé définitivement.</item>
-        <item quantity="many">%1$d de documents locaux seront supprimés définitivement.</item>
-        <item quantity="other">%1$d documents locaux seront supprimés définitivement.</item>
+        <item quantity="one">Suppression définitive de %1$d document local.</item>
+        <item quantity="many">Suppression définitive de %1$d de documents locaux.</item>
+        <item quantity="other">Suppression définitive de %1$d documents locaux.</item>
     </plurals>
     <plurals name="ui_remove_files">
         <item quantity="one">%1$d fichier d’origine sera conservé.</item>

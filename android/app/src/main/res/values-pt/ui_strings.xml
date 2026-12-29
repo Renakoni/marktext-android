@@ -21,7 +21,7 @@
     <string name="ui_rename">Renomear</string>
     <string name="ui_end_selection">Cancelar seleção</string>
     <string name="ui_selected">Seleção: %1$d</string>
-    <string name="ui_delete_mixed">Excluir rascunhos e remover arquivos dos recentes</string>
+    <string name="ui_delete_mixed">Excluir rascunhos e registros</string>
     <plurals name="ui_delete_drafts">
         <item quantity="one">%1$d documento local será excluído permanentemente.</item>
         <item quantity="many">%1$d de documentos locais serão excluídos permanentemente.</item>

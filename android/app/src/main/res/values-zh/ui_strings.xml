@@ -21,7 +21,7 @@
     <string name="ui_rename">重命名</string>
     <string name="ui_end_selection">取消选择</string>
     <string name="ui_selected">已选 %1$d 项</string>
-    <string name="ui_delete_mixed">删除草稿并移除文件记录</string>
+    <string name="ui_delete_mixed">删除草稿和记录</string>
     <plurals name="ui_delete_drafts">
         <item quantity="other">永久删除 %1$d 份本地文稿。</item>
     </plurals>
