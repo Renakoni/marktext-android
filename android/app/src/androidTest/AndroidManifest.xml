@@ -26,6 +26,9 @@
             <path-permission
                 android:path="/picked-readonly.md"
                 android:readPermission="android.permission.MANAGE_DOCUMENTS" />
+            <path-permission
+                android:pathPrefix="/tree/"
+                android:readPermission="android.permission.MANAGE_DOCUMENTS" />
         </provider>
     </application>
 </manifest>

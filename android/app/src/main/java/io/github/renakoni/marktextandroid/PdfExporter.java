@@ -12,6 +12,7 @@ import android.print.PdfPrintAdapterDriver;
 import android.print.PrintAttributes;
 import android.util.Log;
 import android.webkit.MimeTypeMap;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -99,6 +100,15 @@ final class PdfExporter {
                         if (response != null) return response;
                     }
                     return new WebResourceResponse("text/plain", "UTF-8", null);
+                }
+
+                @Override
+                public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                    // A terminated renderer must not leave a pending print, or bring down the editor.
+                    webView = null;
+                    view.destroy();
+                    fail("PDF_EXPORT_FAILED", "Print renderer stopped");
+                    return true;
                 }
 
                 @Override
