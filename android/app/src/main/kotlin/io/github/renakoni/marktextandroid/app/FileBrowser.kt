@@ -112,6 +112,8 @@ internal class FileBrowser(
             }
         } catch (_: ActivityNotFoundException) {
             loginFailed()
+        } catch (_: SecurityException) {
+            loginFailed()
         } catch (_: StorageException) {
             loginFailed()
         }

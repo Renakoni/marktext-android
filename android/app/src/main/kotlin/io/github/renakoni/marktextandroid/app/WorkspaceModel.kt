@@ -35,9 +35,17 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** This binding follows a session, even across a configuration change or a save dialog. */
-internal class EditorBinding(state: SessionState, session: DocumentSession, storage: NativeStorage) : SessionEditor {
+internal class EditorBinding(
+    state: SessionState,
+    session: DocumentSession,
+    private val storage: NativeStorage,
+) : SessionEditor {
     val controller = EditorController(state.sessionId, state.initialMarkdown, session::changed)
-    val images = storage.images(state.initialMarkdown, state.target)
+    private val target = state.target
+    private var imageRevision = state.revision
+    val needsImageSnapshot get() = controller.revision > imageRevision
+    @Volatile var images = storage.images(state.initialMarkdown, target)
+        private set
 
     class ImageRequest(val selection: EditorSelection?, val link: Boolean)
     var imageRequest: ImageRequest? = null
@@ -47,6 +55,11 @@ internal class EditorBinding(state: SessionState, session: DocumentSession, stor
     }
 
     override suspend fun snapshot(): EditorSnapshot = controller.snapshot().let {
+        // The WebView reads on a worker thread. Publish only this session's confirmed references.
+        if (!it.pendingComposition && it.revision > imageRevision) {
+            images = storage.images(it.markdown, target)
+            imageRevision = it.revision
+        }
         EditorSnapshot(it.sessionId, it.revision, it.markdown, it.pendingComposition)
     }
 

@@ -69,6 +69,8 @@ internal fun EditorPage(
             try {
                 val data = StorageIntents.result(result.resultCode, result.data) ?: return@launch
                 if (selection == null && target != null) {
+                    if (editor.needsImageSnapshot) model.session.snapshot()
+                    if (!isActive()) return@launch
                     model.storage.bindImageFolder(target, data)
                     if (!isActive()) return@launch
                     folderVersion++
@@ -91,7 +93,8 @@ internal fun EditorPage(
         editor.imageRequest = EditorBinding.ImageRequest(selection, link = !settings.copyImages)
         try {
             picker.launch(intent)
-        } catch (_: ActivityNotFoundException) {
+        } catch (failure: RuntimeException) {
+            if (failure !is ActivityNotFoundException && failure !is SecurityException) throw failure
             editor.imageRequest = null
             model.notice = R.string.workspace_location_failed
         }
@@ -112,7 +115,12 @@ internal fun EditorPage(
         onShare = { share = true },
         onExportPdf = { pdf = true },
         onOpenImage = { src -> editor.images.open(src)?.let { EditorImage(it.mimeType, it.stream) } },
-        onPreviewImage = { preview = it },
+        onPreviewImage = { src ->
+            scope.launch {
+                if (editor.needsImageSnapshot) model.session.snapshot()
+                if (isActive()) preview = src
+            }
+        },
         onPickImage = { pick(StorageIntents.pickImage(), it) },
         onChooseImageFolder = chooseFolder,
     )

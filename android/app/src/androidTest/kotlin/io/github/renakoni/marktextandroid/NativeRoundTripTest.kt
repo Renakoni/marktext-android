@@ -45,7 +45,7 @@ class NativeRoundTripTest {
         Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
     private val image = "marktext-image://local/trail.png"
     private val relative = "assets/%E8%8A%B1%20+%201.png"
-    private val original = "起点\n\n公式 \$x^2\$\n\n![图]($image)\n\n![花]($relative)\n\n`![example]($relative)`\n\n终点\n"
+    private val original = "起点\n\n公式 \$x^2\$\n\n![图]($image)\n\n`![example]($image)`\n\n终点\n"
 
     @Test
     fun writableFileSurvivesForceStopAndColdExternalOpen() {
@@ -102,7 +102,7 @@ class NativeRoundTripTest {
                     assertEquals("image/png", it.mimeType)
                     assertEquals(0x89, it.stream.read())
                 }
-                if (!edit && !fallback && Build.VERSION.SDK_INT >= 33) {
+                if (edit && Build.VERSION.SDK_INT >= 33) {
                     checkOfflineExports(model, text)
                 } else if (!edit) {
                     val copy = withContext(Dispatchers.Main) {
@@ -129,12 +129,14 @@ class NativeRoundTripTest {
             if (edit) {
                 editor.command("focus")
                 editor.command("insertText", "text" to "回程🚲")
+                // Enter a relative reference without picking an image or granting a folder.
+                editor.command("image", "src" to relative, "alt" to "花")
                 model.session.state.filterNotNull().first { it.revision > 0 && !it.pendingComposition }
             }
         }
         val snapshot = checkNotNull(model.session.snapshot())
         val text = snapshot.markdown
-        if (Build.VERSION.SDK_INT >= 33) assertTrue(text.contains("回程🚲"))
+        if (Build.VERSION.SDK_INT >= 33) assertTrue(text.contains("回程🚲") && text.contains(relative))
         else assertEquals(original, text)
         assertTrue(text.contains("起点") && text.contains(image) && text.contains("终点"))
         assertEquals(SaveResult.SAVED, model.session.save())
@@ -159,7 +161,10 @@ class NativeRoundTripTest {
         val read = Intent.FLAG_GRANT_READ_URI_PERMISSION
         val grant = Intent().setData(tree).addFlags(read or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
             Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
+        assertTrue(workspace.editor.images.uri(relative) == null)
         model.storage.bindImageFolder(checkNotNull(workspace.state.target), grant)
+        checkNotNull(workspace.editor.images.open(relative)).use { assertArrayEquals(blue, it.stream.readBytes()) }
+        assertTrue(withContext(Dispatchers.Main) { workspace.editor.controller.reloadImages() })
         suspend fun prepare(format: ShareFormat) = withContext(Dispatchers.Main) {
             model.share(workspace, format, linked = true)
         }
@@ -178,7 +183,8 @@ class NativeRoundTripTest {
         assertArrayEquals(blue, files.getValue("assets/Image.png"))
         val local = File(app.filesDir, ImageFiles.IMPORTED_IMAGE_DIRECTORY + "/trail.png")
         assertArrayEquals(local.readBytes(), files.getValue("assets/trail.png"))
-        val expected = text.replace(image, "assets/trail.png").replace("![花]($relative)", "![花](assets/Image.png)")
+        val expected = text.replace("![图]($image)", "![图](assets/trail.png)")
+            .replace("![花]($relative)", "![花](assets/Image.png)")
         assertEquals(expected, files.getValue(TestDocumentProvider.EDITABLE).decodeToString())
         assertArrayEquals(encoded(text), checkNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
     }
