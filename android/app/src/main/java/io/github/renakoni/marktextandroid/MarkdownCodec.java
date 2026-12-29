@@ -1,32 +1,21 @@
 package io.github.renakoni.marktextandroid;
 
+import com.ibm.icu.text.CharsetDetector;
+import com.ibm.icu.text.CharsetMatch;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 import java.util.Locale;
 
-/**
- * Markdown byte codec: encoding-name normalization, charset lookup, BOM
- * detection and emission, conservative non-BOM charset detection, strict
- * encode/decode.
- */
+/** Strict Markdown byte conversion with BOM and ICU detection. */
 final class MarkdownCodec {
 
-    // Statistical guesses below this confidence are ignored; the decode then
-    // falls back to the user-selected default and its explicit failure.
+    // Replacing a valid UTF-8 reading requires stronger evidence than recovering invalid bytes.
     private static final int DETECTION_CONFIDENCE_THRESHOLD = 50;
-
-    // When the user-selected default encoding itself strictly round-trips the
-    // bytes, it is a viable reading and overriding it needs strong evidence.
-    // The bar sits between two ICU landmarks: a lone UTF-8 multi-byte
-    // sequence (a "©" that is equally plausible cp1252 "Â©") scores 80, while
-    // real UTF-8/UTF-16/UTF-32 documents score 100. Below the bar the user's
-    // explicit choice wins.
-    private static final int VIABLE_DEFAULT_OVERRIDE_CONFIDENCE = 85;
+    private static final int UTF8_OVERRIDE_CONFIDENCE = 85;
 
     private static final byte[] UTF8_BOM = new byte[] { (byte) 0xEF, (byte) 0xBB, (byte) 0xBF };
     private static final byte[] UTF16BE_BOM = new byte[] { (byte) 0xFE, (byte) 0xFF };
@@ -70,55 +59,20 @@ final class MarkdownCodec {
             .encode(CharBuffer.wrap(text));
     }
 
-    static DecodedMarkdown decode(
-        byte[] bytes,
-        String defaultEncoding,
-        boolean autoDetectEncoding
-    ) throws DocumentReadException {
-        return decode(bytes, defaultEncoding, autoDetectEncoding, null);
-    }
-
-    /**
-     * Decodes Markdown bytes. For bytes without a BOM and auto-detect on, the
-     * sniffer's top candidate is accepted only when it maps into the
-     * supported encoding set, clears the confidence bar, and survives a full
-     * decode/re-encode byte round trip. The bar depends on the user's
-     * default: {@link #DETECTION_CONFIDENCE_THRESHOLD} when the default
-     * cannot round-trip the bytes, {@link #VIABLE_DEFAULT_OVERRIDE_CONFIDENCE}
-     * when it can — byte reversibility alone never proves character
-     * semantics, so a viable explicit default is only overridden on strong
-     * statistical evidence. Anything less confident falls back to the
-     * default; if the bytes contain NUL and the default is not a UTF-16/32
-     * family encoding, that fallback fails explicitly instead of silently
-     * embedding NULs (the signature of BOM-less UTF-16/32 read as an
-     * ASCII-compatible charset).
-     */
-    static DecodedMarkdown decode(
-        byte[] bytes,
-        String defaultEncoding,
-        boolean autoDetectEncoding,
-        CharsetSniffer sniffer
-    ) throws DocumentReadException {
-        Bom bom = detectBom(bytes, defaultEncoding);
-        if (!bom.hasBom && autoDetectEncoding) {
-            String detected = detectEncodingWithoutBom(bytes, defaultEncoding, sniffer);
-            if (detected != null) {
-                return new DecodedMarkdown(strictDecode(bytes, 0, detected), detected, false);
-            }
-            if (containsNul(bytes) && !isNulTolerantEncoding(normalizeEncoding(defaultEncoding))) {
-                throw new DocumentReadException(
-                    "DOCUMENT_ENCODING_FAILED",
-                    "Could not decode Markdown with the selected encoding"
-                );
-            }
+    static DecodedMarkdown decode(byte[] bytes) throws DocumentReadException {
+        Bom bom = detectBom(bytes);
+        if (bom != null) {
+            return new DecodedMarkdown(strictDecode(bytes, bom.offset, bom.encoding), bom.encoding, true);
         }
-        boolean useBom = bom.hasBom && (
-            autoDetectEncoding ||
-            normalizeEncoding(defaultEncoding).equals(bom.encoding)
-        );
-        String encoding = useBom ? bom.encoding : normalizeEncoding(defaultEncoding);
-        int offset = useBom ? bom.offset : 0;
-        return new DecodedMarkdown(strictDecode(bytes, offset, encoding), encoding, useBom);
+        String encoding = detectEncodingWithoutBom(bytes);
+        if (encoding == null) {
+            // An unrecognized UTF-16/32 stream must not become UTF-8 with embedded NULs.
+            if (containsNul(bytes)) {
+                throw new DocumentReadException("DOCUMENT_ENCODING_FAILED", "Could not identify Markdown encoding");
+            }
+            encoding = "utf8";
+        }
+        return new DecodedMarkdown(strictDecode(bytes, 0, encoding), encoding, false);
     }
 
     private static String strictDecode(
@@ -142,45 +96,20 @@ final class MarkdownCodec {
         }
     }
 
-    private static String detectEncodingWithoutBom(
-        byte[] bytes,
-        String defaultEncoding,
-        CharsetSniffer sniffer
-    ) {
-        if (bytes.length == 0 || isAscii(bytes)) {
-            // NUL-free ASCII bytes decode identically under every
-            // ASCII-compatible encoding, so the user-selected default stays
-            // authoritative. NUL is deliberately NOT ASCII here: it is the
-            // signature of BOM-less UTF-16/32 and must reach the sniffer.
-            return null;
-        }
-        if (sniffer == null) {
-            return null;
-        }
-        List<CharsetSniffer.Guess> guesses;
+    private static String detectEncodingWithoutBom(byte[] bytes) {
+        if (isAscii(bytes)) return null;
+        CharsetMatch match;
         try {
-            guesses = sniffer.sniff(bytes);
+            match = new CharsetDetector().setText(bytes).detect();
         } catch (RuntimeException ex) {
             return null;
         }
-        if (guesses == null || guesses.isEmpty()) {
-            return null;
-        }
-        // Only the top candidate is considered: accepting a weaker candidate
-        // because a stronger one is unsupported would trade the fail-closed
-        // contract for a statistically worse guess.
-        CharsetSniffer.Guess top = guesses.get(0);
-        int requiredConfidence = roundTrips(bytes, normalizeEncoding(defaultEncoding))
-            ? VIABLE_DEFAULT_OVERRIDE_CONFIDENCE
-            : DETECTION_CONFIDENCE_THRESHOLD;
-        if (top.confidence < requiredConfidence) {
-            return null;
-        }
-        String encoding = supportedEncodingForCharsetName(top.charsetName);
-        if (encoding == null || !roundTrips(bytes, encoding)) {
-            return null;
-        }
-        return encoding;
+        // Only accept the top candidate, and only if saving reproduces the exact input bytes.
+        if (match == null || match.getConfidence() < DETECTION_CONFIDENCE_THRESHOLD) return null;
+        String encoding = supportedEncodingForCharsetName(match.getName());
+        if (encoding == null) return null;
+        if (match.getConfidence() < UTF8_OVERRIDE_CONFIDENCE && roundTrips(bytes, "utf8")) return null;
+        return roundTrips(bytes, encoding) ? encoding : null;
     }
 
     private static boolean isAscii(byte[] bytes) {
@@ -200,18 +129,6 @@ final class MarkdownCodec {
             }
         }
         return false;
-    }
-
-    private static boolean isNulTolerantEncoding(String encoding) {
-        switch (encoding) {
-            case "utf16be":
-            case "utf16le":
-            case "utf32be":
-            case "utf32le":
-                return true;
-            default:
-                return false;
-        }
     }
 
     private static boolean roundTrips(byte[] bytes, String encoding) {
@@ -286,52 +203,7 @@ final class MarkdownCodec {
         }
     }
 
-    static String normalizeEncoding(String encoding) {
-        String normalized = encoding == null ? "" : encoding.trim().toLowerCase(Locale.US);
-        switch (normalized) {
-            case "ascii":
-            case "utf8":
-            case "utf16be":
-            case "utf16le":
-            case "utf32be":
-            case "utf32le":
-            case "latin3":
-            case "iso885915":
-            case "cp1252":
-            case "arabic":
-            case "cp1256":
-            case "latin4":
-            case "cp1257":
-            case "iso88592":
-            case "windows1250":
-            case "cp866":
-            case "iso88595":
-            case "koi8r":
-            case "koi8u":
-            case "cp1251":
-            case "iso885913":
-            case "greek":
-            case "cp1253":
-            case "hebrew":
-            case "cp1255":
-            case "latin5":
-            case "cp1254":
-            case "gb2312":
-            case "gb18030":
-            case "gbk":
-            case "big5":
-            case "big5hkscs":
-            case "shiftjis":
-            case "eucjp":
-            case "euckr":
-            case "latin6":
-                return normalized;
-            default:
-                return "utf8";
-        }
-    }
-
-    static Charset getCharset(String encoding) throws DocumentReadException {
+    private static Charset getCharset(String encoding) throws DocumentReadException {
         try {
             return Charset.forName(charsetName(encoding));
         } catch (IllegalArgumentException ex) {
@@ -343,7 +215,7 @@ final class MarkdownCodec {
     }
 
     private static String charsetName(String encoding) {
-        switch (normalizeEncoding(encoding)) {
+        switch (encoding) {
             case "ascii":
                 return StandardCharsets.US_ASCII.name();
             case "utf8":
@@ -417,7 +289,7 @@ final class MarkdownCodec {
             case "latin6":
                 return "ISO-8859-10";
             default:
-                return StandardCharsets.UTF_8.name();
+                throw new IllegalArgumentException("Unknown Markdown encoding");
         }
     }
 
@@ -444,23 +316,23 @@ final class MarkdownCodec {
 
     // UTF-32 BOMs are checked before UTF-16: the UTF-16LE BOM is a prefix of
     // the UTF-32LE BOM, so the longer sniff has to win.
-    private static Bom detectBom(byte[] bytes, String defaultEncoding) {
+    private static Bom detectBom(byte[] bytes) {
         if (startsWith(bytes, UTF8_BOM)) {
-            return new Bom("utf8", UTF8_BOM.length, true);
+            return new Bom("utf8", UTF8_BOM.length);
         }
         if (startsWith(bytes, UTF32BE_BOM)) {
-            return new Bom("utf32be", UTF32BE_BOM.length, true);
+            return new Bom("utf32be", UTF32BE_BOM.length);
         }
         if (startsWith(bytes, UTF32LE_BOM)) {
-            return new Bom("utf32le", UTF32LE_BOM.length, true);
+            return new Bom("utf32le", UTF32LE_BOM.length);
         }
         if (startsWith(bytes, UTF16BE_BOM)) {
-            return new Bom("utf16be", UTF16BE_BOM.length, true);
+            return new Bom("utf16be", UTF16BE_BOM.length);
         }
         if (startsWith(bytes, UTF16LE_BOM)) {
-            return new Bom("utf16le", UTF16LE_BOM.length, true);
+            return new Bom("utf16le", UTF16LE_BOM.length);
         }
-        return new Bom(defaultEncoding, 0, false);
+        return null;
     }
 
     private static boolean startsWith(byte[] bytes, byte[] prefix) {
@@ -475,16 +347,14 @@ final class MarkdownCodec {
         return true;
     }
 
-    private static class Bom {
+    private static final class Bom {
 
         final String encoding;
         final int offset;
-        final boolean hasBom;
 
-        Bom(String encoding, int offset, boolean hasBom) {
+        Bom(String encoding, int offset) {
             this.encoding = encoding;
             this.offset = offset;
-            this.hasBom = hasBom;
         }
     }
 }

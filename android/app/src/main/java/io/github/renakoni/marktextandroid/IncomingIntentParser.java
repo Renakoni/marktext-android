@@ -14,8 +14,7 @@ final class IncomingIntentParser {
 
     enum Kind {
         IGNORED,
-        OPEN_WITH_DOCUMENT,
-        SHARE_STREAM,
+        DOCUMENT,
         SHARE_TEXT,
         REJECTED,
     }
@@ -40,12 +39,8 @@ final class IncomingIntentParser {
             return new Result(Kind.IGNORED, null, null, null, null);
         }
 
-        private static Result openWithDocument(Uri uri) {
-            return new Result(Kind.OPEN_WITH_DOCUMENT, uri, null, null, null);
-        }
-
-        private static Result shareStream(Uri uri) {
-            return new Result(Kind.SHARE_STREAM, uri, null, null, null);
+        private static Result document(Uri uri) {
+            return new Result(Kind.DOCUMENT, uri, null, null, null);
         }
 
         private static Result shareText(String text, String rawTitle) {
@@ -102,7 +97,7 @@ final class IncomingIntentParser {
             return Result.rejected("INVALID_SOURCE_URI");
         }
 
-        return Result.openWithDocument(uri);
+        return Result.document(uri);
     }
 
     private static Result parseShare(Intent intent) {
@@ -124,7 +119,7 @@ final class IncomingIntentParser {
                 Log.w(TAG, "Rejected Android shared URI with unsupported scheme");
                 return Result.rejected("INVALID_SHARE_SOURCE_URI");
             }
-            return Result.shareStream(streamUri);
+            return Result.document(streamUri);
         }
 
         CharSequence sharedText;
@@ -144,7 +139,7 @@ final class IncomingIntentParser {
 
     private static Result parseSharedText(String markdown, Intent intent) {
         String mimeType = normalizeMimeType(intent.getType());
-        if (!isSharedTextMimeType(mimeType)) {
+        if (!mimeType.isEmpty() && !mimeType.startsWith("text/")) {
             Log.w(TAG, "Rejected Android shared text with unsupported MIME type");
             return Result.rejected("UNSUPPORTED_SHARE_DOCUMENT");
         }
@@ -198,20 +193,11 @@ final class IncomingIntentParser {
         );
     }
 
-    static boolean isMarkdownMimeType(String mimeType) {
+    private static boolean isMarkdownMimeType(String mimeType) {
         return (
             "text/markdown".equals(mimeType) ||
             "text/x-markdown".equals(mimeType) ||
             "text/vnd.daringfireball.markdown".equals(mimeType)
-        );
-    }
-
-    static boolean isSharedTextMimeType(String mimeType) {
-        return (
-            mimeType.length() == 0 ||
-            "text/plain".equals(mimeType) ||
-            mimeType.startsWith("text/") ||
-            isMarkdownMimeType(mimeType)
         );
     }
 

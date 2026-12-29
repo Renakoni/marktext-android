@@ -84,7 +84,7 @@ class NativeCloudTest {
     fun missingVersionsAndReadOnlyFilesNeverStartUploads() = runBlocking {
         for (provider in listOf(one, google)) {
             val session = connect(provider)
-            for (version in listOf(null, "", " ", "*")) {
+            for (version in listOf(null, "", " ", "*", " * ")) {
                 fails(StorageFailure.CONFLICT) { cloud.write(target(provider, session, version), "changes") }
             }
             fails(StorageFailure.READ_ONLY) { cloud.write(target(provider, session, "A").copy(canWrite = false), "x") }
