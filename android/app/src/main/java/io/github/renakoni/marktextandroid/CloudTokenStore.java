@@ -6,8 +6,8 @@ import org.json.JSONObject;
 
 /**
  * OAuth token set for one cloud account, with dependency-free JSON
- * serialization (org.json ships in the platform). Storage is the caller's
- * concern; app-private SharedPreferences in the plugin.
+ * serialization (org.json ships in the platform). AndroidCloudCredentials
+ * protects the serialized value at rest.
  */
 final class CloudTokenStore {
 

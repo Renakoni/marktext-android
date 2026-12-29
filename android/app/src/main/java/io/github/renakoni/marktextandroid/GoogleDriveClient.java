@@ -482,6 +482,9 @@ final class GoogleDriveClient {
         String fallbackCode,
         String fallbackMessage
     ) {
+        if (response.status == 412) {
+            return new CloudProviderException("CLOUD_DOCUMENT_CONFLICT", "The Google Drive file changed");
+        }
         if (response.status == 401) {
             return authExpired();
         }
