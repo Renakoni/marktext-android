@@ -5,22 +5,20 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import io.github.renakoni.marktextandroid.app.MarkTextApp
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.receiveAsFlow
+import io.github.renakoni.marktextandroid.app.WorkspaceModel
 
 class MainActivity : ComponentActivity() {
-    // While a document switch awaits a decision, keep only the newest pending request.
-    private val incoming = Channel<Intent>(Channel.CONFLATED)
+    internal val workspace by viewModels<WorkspaceModel>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) receive(intent)
-        val requests = incoming.receiveAsFlow()
-        setContent { MarkTextApp(requests) }
+        setContent { MarkTextApp(workspace) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -29,6 +27,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun receive(intent: Intent) {
-        if (IncomingIntentParser.isIncomingAction(intent.action)) incoming.trySend(intent)
+        if (IncomingIntentParser.isIncomingAction(intent.action)) workspace.receive(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        workspace.files?.onResume()
+    }
+
+    override fun onPause() {
+        workspace.saveInBackground()
+        super.onPause()
     }
 }

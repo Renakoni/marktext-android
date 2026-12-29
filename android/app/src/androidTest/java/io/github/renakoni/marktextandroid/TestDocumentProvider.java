@@ -28,6 +28,7 @@ public final class TestDocumentProvider extends ContentProvider {
 
     static final String AUTHORITY = "io.github.renakoni.marktextandroid.test.documents";
     static final String PICKED_READ_ONLY = "picked-readonly.md";
+    static final String EDITABLE = "native-workspace.md";
     static final String TREE_ROOT = "root-42";
     static final String TREE_DOCUMENT = "opaque-doc.md";
     static final String TREE_RENAMED = "opaque-renamed.md";
@@ -36,6 +37,10 @@ public final class TestDocumentProvider extends ContentProvider {
     /** A content URI whose last path segment is the backing file name. */
     static Uri uriFor(String fileName) {
         return new Uri.Builder().scheme("content").authority(AUTHORITY).appendPath(fileName).build();
+    }
+
+    static Uri editableUri() {
+        return DocumentsContract.buildDocumentUri(AUTHORITY, EDITABLE);
     }
 
     private File fileFor(Uri uri) {
@@ -71,6 +76,7 @@ public final class TestDocumentProvider extends ContentProvider {
             switch (DocumentsContract.getDocumentId(uri)) {
                 case TREE_ROOT:
                     children.addRow(new Object[] { TREE_DOCUMENT, "Note.md", "text/markdown" });
+                    children.addRow(new Object[] { EDITABLE, EDITABLE, "text/markdown" });
                     children.addRow(new Object[] { TREE_RENAMED, "Renamed.md", "text/markdown" });
                     children.addRow(new Object[] { "folder-17", "assets", DocumentsContract.Document.MIME_TYPE_DIR });
                     break;
@@ -99,7 +105,8 @@ public final class TestDocumentProvider extends ContentProvider {
     public Bundle call(String method, String arg, Bundle extras) {
         boolean document = "grantDocument".equals(method);
         boolean tree = "grantImageFolder".equals(method);
-        if (!document && !tree && !"grantLinkedImage".equals(method)) {
+        boolean editable = "grantEditable".equals(method);
+        if (!document && !tree && !editable && !"grantLinkedImage".equals(method)) {
             return super.call(method, arg, extras);
         }
         String caller = getCallingPackage();
@@ -111,8 +118,9 @@ public final class TestDocumentProvider extends ContentProvider {
                 getContext().grantUriPermission(caller, folder, flags | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
                 return Bundle.EMPTY;
             }
-            if (document) flags |= Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
-            getContext().grantUriPermission(caller, uriFor(document ? PICKED_READ_ONLY : "linked.png"), flags);
+            if (document || editable) flags |= Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+            Uri source = editable ? editableUri() : uriFor(document ? PICKED_READ_ONLY : "linked.png");
+            getContext().grantUriPermission(caller, source, flags);
             return Bundle.EMPTY;
         } finally {
             Binder.restoreCallingIdentity(identity);

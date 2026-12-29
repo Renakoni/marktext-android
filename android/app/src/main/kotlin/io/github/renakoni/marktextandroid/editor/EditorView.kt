@@ -110,7 +110,13 @@ internal class EditorView(
     @SuppressLint("SetJavaScriptEnabled")
     fun start() {
         try {
-            if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            val messaging = try {
+                WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+            } catch (_: LinkageError) {
+                // A disabled provider can fail inside AndroidX's lazy class initializer.
+                false
+            }
+            if (!messaging) {
                 release(EditorProblem.Unsupported)
                 return
             }

@@ -17,12 +17,14 @@ on:
     types: [opened, synchronize, reopened]
     paths:
       - "android/**"
+      - "scripts/check-native-session.sh"
       - ".github/workflows/android-connected.yml"
   push:
     branches:
       - main
     paths:
       - "android/**"
+      - "scripts/check-native-session.sh"
       - ".github/workflows/android-connected.yml"
 
 permissions:
@@ -65,7 +67,7 @@ jobs:
           # needs; the bare "default" target does not ship one.
           target: google_apis
           arch: x86_64
-          # Trim boot time and disable animations for stable UI-free tests.
+          # Use a fresh emulator with deterministic window transitions.
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: |
@@ -74,6 +76,7 @@ jobs:
             adb shell settings get system font_scale
             adb shell settings get secure default_input_method
             ./android/gradlew -p android :app:connectedDebugAndroidTest --no-daemon
+            bash scripts/check-native-session.sh
 
       - name: Upload test report
         if: ${{ always() }}
