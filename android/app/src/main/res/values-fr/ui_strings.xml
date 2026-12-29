@@ -23,11 +23,13 @@
     <string name="ui_selected">Sélection : %1$d</string>
     <string name="ui_delete_mixed">Supprimer les brouillons et retirer les fichiers des récents</string>
     <plurals name="ui_delete_drafts">
-        <item quantity="one">Un document local sera supprimé définitivement.</item>
+        <item quantity="one">%1$d document local sera supprimé définitivement.</item>
+        <item quantity="many">%1$d de documents locaux seront supprimés définitivement.</item>
         <item quantity="other">%1$d documents locaux seront supprimés définitivement.</item>
     </plurals>
     <plurals name="ui_remove_files">
-        <item quantity="one">Le fichier d’origine sera conservé.</item>
+        <item quantity="one">%1$d fichier d’origine sera conservé.</item>
+        <item quantity="many">%1$d de fichiers d’origine seront conservés.</item>
         <item quantity="other">%1$d fichiers d’origine seront conservés.</item>
     </plurals>
     <string name="ui_settings">Réglages</string>

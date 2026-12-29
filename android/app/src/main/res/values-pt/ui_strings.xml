@@ -23,11 +23,13 @@
     <string name="ui_selected">Seleção: %1$d</string>
     <string name="ui_delete_mixed">Excluir rascunhos e remover arquivos dos recentes</string>
     <plurals name="ui_delete_drafts">
-        <item quantity="one">Um documento local será excluído permanentemente.</item>
+        <item quantity="one">%1$d documento local será excluído permanentemente.</item>
+        <item quantity="many">%1$d de documentos locais serão excluídos permanentemente.</item>
         <item quantity="other">%1$d documentos locais serão excluídos permanentemente.</item>
     </plurals>
     <plurals name="ui_remove_files">
-        <item quantity="one">O arquivo original será mantido.</item>
+        <item quantity="one">%1$d arquivo original será mantido.</item>
+        <item quantity="many">%1$d de arquivos originais serão mantidos.</item>
         <item quantity="other">%1$d arquivos originais serão mantidos.</item>
     </plurals>
     <string name="ui_settings">Configurações</string>
