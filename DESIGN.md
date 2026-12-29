@@ -2,6 +2,8 @@
 
 用户进入应用后先看到文稿。新建、打开、查找和继续写作是首页的主要动作。多选、置顶、改名、分享和移除由当前选择决定。文稿正文、保存状态和文件名分别显示，避免用一个名称同时表示标题、位置和写入结果。
 
+[首页](docs/screenshots/native/home.png)、[编辑页](docs/screenshots/native/editor.png)、[文件位置](docs/screenshots/native/files-local.png)和[深色设置页](docs/screenshots/native/settings-dark.png)均在 Android 15 模拟器上截取。首页使用示例文稿与演示账号，文件页展示登录前的状态。
+
 ## 实现位置
 
 | 页面 | 入口 | 核对重点 |

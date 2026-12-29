@@ -25,6 +25,14 @@ Markdown offline auf Android schreiben. Bibliothek, Navigation und Einstellungen
 > [!IMPORTANT]
 > Dieser Entwicklungszweig setzt eine Neuinstallation voraus. Sichere Dokumente und Anhänge separat, bevor du eine ältere App entfernst. Die neue Datenbank übernimmt keine privaten Daten aus früheren Versionen.
 
+<p align="center">
+  <img src="../screenshots/native/home.png" width="31%" alt="Angeheftete und zuletzt geöffnete Dokumente">
+  <img src="../screenshots/native/editor.png" width="31%" alt="Ein Markdown-Dokument bearbeiten">
+  <img src="../screenshots/native/settings-dark.png" width="31%" alt="Einstellungen im Dunkelmodus">
+  <br>
+  <sub>Android-15-Emulator mit Beispieldokumenten und einem Demokonto.</sub>
+</p>
+
 ## Schreiben und teilen
 
 - Erstelle Entwürfe, öffne Markdown-Dateien über die Android-Dateiauswahl und hefte häufig verwendete Dokumente an.

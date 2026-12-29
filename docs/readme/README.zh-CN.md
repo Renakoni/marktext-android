@@ -25,6 +25,14 @@
 > [!IMPORTANT]
 > 这个开发分支采用全新的本地数据库，只支持全新安装。移除旧应用前，请将需要保留的文稿和附件另存到独立位置。新版不导入旧版私有数据。
 
+<p align="center">
+  <img src="../screenshots/native/home.png" width="31%" alt="首页的置顶和最近文稿">
+  <img src="../screenshots/native/editor.png" width="31%" alt="Markdown 编辑页">
+  <img src="../screenshots/native/settings-dark.png" width="31%" alt="深色模式下的设置页">
+  <br>
+  <sub>在 Android 15 模拟器上截取，文稿和账号均为示例。</sub>
+</p>
+
 ## 写作与交付
 
 - 新建草稿，或通过系统文件选择器打开 Markdown 文稿。常用文稿可以置顶。

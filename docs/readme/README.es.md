@@ -25,6 +25,14 @@ Escribe en Markdown sin conexión en Android. La biblioteca, la navegación y lo
 > [!IMPORTANT]
 > Esta rama de desarrollo requiere una instalación limpia. Guarda tus documentos y adjuntos por separado antes de desinstalar una versión anterior. La nueva base de datos no importa los datos privados de otras versiones.
 
+<p align="center">
+  <img src="../screenshots/native/home.png" width="31%" alt="Documentos fijados y recientes">
+  <img src="../screenshots/native/editor.png" width="31%" alt="Edición de un documento Markdown">
+  <img src="../screenshots/native/settings-dark.png" width="31%" alt="Ajustes en modo oscuro">
+  <br>
+  <sub>Emulador de Android 15 con documentos de ejemplo y una cuenta de prueba.</sub>
+</p>
+
 ## Escribir y compartir
 
 - Crea borradores, abre archivos Markdown con el selector de Android y fija documentos en la biblioteca.

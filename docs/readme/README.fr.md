@@ -25,6 +25,14 @@
 > [!IMPORTANT]
 > Cette branche de développement nécessite une nouvelle installation. Enregistrez vos documents et pièces jointes ailleurs avant de désinstaller une ancienne version. La nouvelle base de données ne reprend pas les données privées des versions précédentes.
 
+<p align="center">
+  <img src="../screenshots/native/home.png" width="31%" alt="Documents épinglés et récents">
+  <img src="../screenshots/native/editor.png" width="31%" alt="Modification d’un document Markdown">
+  <img src="../screenshots/native/settings-dark.png" width="31%" alt="Paramètres en mode sombre">
+  <br>
+  <sub>Émulateur Android 15 avec des documents d’exemple et un compte de démonstration.</sub>
+</p>
+
 ## Écrire et partager
 
 - Créez un brouillon, ouvrez un fichier Markdown avec le sélecteur Android et épinglez vos documents favoris.

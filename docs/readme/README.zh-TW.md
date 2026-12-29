@@ -25,6 +25,14 @@
 > [!IMPORTANT]
 > 這個開發分支採用新的本機資料庫，僅支援全新安裝。移除舊版前，請另存要保留的文件和附件。新版不會匯入舊版的私有資料。
 
+<p align="center">
+  <img src="../screenshots/native/home.png" width="31%" alt="已釘選和最近開啟的文件">
+  <img src="../screenshots/native/editor.png" width="31%" alt="Markdown 編輯頁面">
+  <img src="../screenshots/native/settings-dark.png" width="31%" alt="深色模式下的設定頁面">
+  <br>
+  <sub>畫面擷取自 Android 15 模擬器，文件與帳號均為範例。</sub>
+</p>
+
 ## 寫作與分享
 
 - 建立草稿，或透過系統檔案選擇器開啟 Markdown 文件。常用文件可以置頂。
