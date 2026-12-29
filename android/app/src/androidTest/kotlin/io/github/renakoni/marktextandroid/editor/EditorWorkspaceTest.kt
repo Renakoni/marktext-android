@@ -115,7 +115,7 @@ class EditorWorkspaceTest {
     }
 
     @Test fun composingAcrossParagraphsUndoCloseAndReopen() {
-        val initial = "甲乙丙\n\n丁戊己\n"
+        val initial = "甲乙丙\r\n\r\n丁戊己"
         launch(initial)
         val input = compositionInput()
         input.ime {
