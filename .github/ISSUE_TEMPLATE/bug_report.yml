@@ -83,6 +83,6 @@ body:
     id: evidence
     attributes:
       label: Screenshots, screen recording, or logs
-      description: A screen recording is ideal for UI or editing bugs. You can export logs from Settings → Advanced → Export logs. Please don't paste private document contents.
+      description: Use sample content in recordings. Include keyboard and WebView versions for editing issues. Remove document text, account details, private URIs and access tokens from logs.
     validations:
       required: false
