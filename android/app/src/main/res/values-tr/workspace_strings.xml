@@ -14,7 +14,6 @@
     <string name="workspace_image_failed">Görsel açılamadı. Dosya izinlerini kontrol edin.</string>
     <string name="workspace_incoming">“%1$s” açılsın mı?</string>
     <string name="workspace_at_risk">Vazgeçtiğiniz değişiklikler geri alınamaz.</string>
-    <string name="workspace_recovery">Asıl dosya güncellenmedi. Ana ekranda bir kurtarma kopyası tutabilirsiniz.</string>
     <string name="workspace_stay">Düzenlemeye devam et</string>
     <string name="workspace_keep">Kurtarma kopyasını tut</string>
     <string name="workspace_discard">Değişiklikleri sil</string>
