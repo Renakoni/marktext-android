@@ -29,7 +29,9 @@ data class StoredDocument(
 internal fun draftTitle(markdown: String, name: String?): String {
     if (!name.isNullOrBlank()) return name
     // Never copy an entire first line (e.g. an inline image) into the index.
-    val head = markdown.take(128).lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
+    // sqlite3_bind_text16 consumes a leading BOM in a TEXT column. Strip it only from the
+    // derived label. The original UTF-8 bytes, including any BOM, belong in the body BLOB.
+    val head = markdown.take(128).trimStart('\uFEFF').lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
     return head.trim().trimStart('#').trimStart().trimEnd { it.isHighSurrogate() }.ifEmpty { "Untitled" }
 }
 

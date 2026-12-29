@@ -62,6 +62,12 @@ internal interface DocumentDao {
     @Query("DELETE FROM documents WHERE id = :id")
     fun remove(id: String): Int
 
+    @Query("""
+        UPDATE documents SET sourceUri = :newUri WHERE kind = 'RECOVERY'
+        AND sourceUri = :oldUri AND accountSession IS :account
+    """)
+    fun relocateRecoveries(oldUri: String, newUri: String, account: String?)
+
     @Query("DELETE FROM documents WHERE id = :id AND token = :token AND kind = 'RECOVERY'")
     fun removeRecovery(id: String, token: String)
 

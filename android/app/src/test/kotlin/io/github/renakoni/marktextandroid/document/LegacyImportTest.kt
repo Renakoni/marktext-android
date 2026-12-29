@@ -32,6 +32,7 @@ class LegacyImportTest {
         val docs = parsed.documents.associateBy { it.summary.id }
         assertEquals(5, docs.size)
         assertEquals(single, docs.getValue("legacy-draft").markdown)
+        assertEquals("旧单稿", docs.getValue("legacy-draft").summary.title)
         val renamed = docs.getValue("renamed")
         assertEquals("山路", renamed.summary.title)
         assertEquals("保留尾部空格  \r\n", renamed.markdown)

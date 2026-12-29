@@ -2,6 +2,7 @@ package io.github.renakoni.marktextandroid.document
 
 import android.content.Context
 import android.util.JsonWriter
+import io.github.renakoni.marktextandroid.storage.FileTarget
 import java.io.OutputStream
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
@@ -73,6 +74,8 @@ class DocumentStore internal constructor(private val db: DocumentDatabase) : Ses
         val summary = if (old == null) next else next.copy(
             pinnedAt = old.summary.pinnedAt,
             createdAt = old.summary.createdAt,
+            sourceUri = old.summary.sourceUri,
+            accountSession = old.summary.accountSession,
             displayName = old.summary.displayName,
             title = draftTitle(document.markdown, old.summary.displayName),
         )
@@ -104,6 +107,35 @@ class DocumentStore internal constructor(private val db: DocumentDatabase) : Ses
 
     suspend fun renameDraft(id: String, name: String): Boolean = transaction {
         name.isNotBlank() && dao.rename(id, name.trim()) == 1
+    }
+
+    /** Apply a successful provider rename. A moved URI must not orphan pins or coalesce drafts. */
+    suspend fun renamedFile(previous: DocumentSummary, target: FileTarget): Boolean = transaction {
+        val uri = previous.sourceUri ?: return@transaction false
+        val current = dao.find(previous.id)?.summary ?: return@transaction false
+        if (current.kind != DocumentKind.FILE || current.accountSession != target.accountSession ||
+            (uri.startsWith("cloud:") && target.accountSession.isNullOrBlank()) ||
+            current != previous.copy(pinnedAt = current.pinnedAt)
+        ) return@transaction false
+        val id = fileId(target.uri, target.accountSession)
+        val destination = dao.find(id)?.summary
+        if (destination != null && (destination.kind != DocumentKind.FILE ||
+                destination.sourceUri != target.uri || destination.accountSession != target.accountSession)
+        ) return@transaction false
+        if (uri != target.uri) dao.relocateRecoveries(uri, target.uri, current.accountSession)
+        if (id != previous.id || !target.persisted) dao.remove(previous.id)
+        if (target.persisted) {
+            val renamed = current.copy(
+                id = id, title = target.displayName, sourceUri = target.uri, displayName = target.displayName,
+                pinnedAt = listOfNotNull(current.pinnedAt, destination?.pinnedAt).maxOrNull(),
+                createdAt = minOf(current.createdAt, destination?.createdAt ?: current.createdAt),
+                updatedAt = maxOf(current.updatedAt, destination?.updatedAt ?: current.updatedAt),
+                openedAt = maxOf(current.openedAt, destination?.openedAt ?: current.openedAt),
+                lastSavedAt = listOfNotNull(current.lastSavedAt, destination?.lastSavedAt).maxOrNull(),
+            )
+            dao.put(DocumentRow(renamed, null, null))
+        }
+        true
     }
 
     /** Deletes a local draft or forgets a file. Never deletes the provider file or its attachments. */
@@ -138,12 +170,16 @@ class DocumentStore internal constructor(private val db: DocumentDatabase) : Ses
         count
     }
 
-    suspend fun importLegacy(context: Context): ImportReport = importOnce {
-        LegacyWebView.read(context.applicationContext)
+    suspend fun importLegacy(context: Context): ImportReport = try {
+        importOnce { LegacyWebView.read(context.applicationContext) }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        ImportReport(0, setOf(ImportIssue.DATABASE))
     }
 
-    internal suspend fun importOnce(source: suspend () -> LegacySource): ImportReport = importing.withLock {
-        try {
+    internal suspend fun importOnce(source: suspend () -> LegacySource): ImportReport =
+        importing.withLock {
             if (transaction { dao.imported(COMPLETE) }) return@withLock ImportReport(0, emptySet())
             val snapshot = source()
             val parsed = withContext(Dispatchers.Default) { snapshot.parse() }
@@ -161,7 +197,8 @@ class DocumentStore internal constructor(private val db: DocumentDatabase) : Ses
                         )
                         write(target, markdown)
                         val stored = checkNotNull(dao.find(target.id))
-                        check(stored.summary == target && body(stored) == markdown)
+                        check(stored.summary == target) { "Imported metadata differs from the source" }
+                        check(body(stored) == markdown) { "Imported body differs from the source" }
                         count++
                     } else if (existing == null) {
                         dao.put(DocumentRow(summary, null, null))
@@ -172,12 +209,7 @@ class DocumentStore internal constructor(private val db: DocumentDatabase) : Ses
                 if (parsed.issues.isEmpty()) dao.record(ImportReceipt(COMPLETE))
                 ImportReport(count, parsed.issues)
             }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            ImportReport(0, setOf(ImportIssue.DATABASE))
         }
-    }
 
     companion object {
         private const val COMPLETE = "legacy-complete-v1"

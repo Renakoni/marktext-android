@@ -2,6 +2,7 @@ package io.github.renakoni.marktextandroid.document
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.renakoni.marktextandroid.storage.FileTarget
 import java.io.ByteArrayOutputStream
 import java.util.UUID
 import kotlinx.coroutines.async
@@ -50,13 +51,15 @@ class DocumentDatabaseTest {
             db.openHelper.writableDatabase.execSQL(
                 "CREATE TEMP TRIGGER fail $stage BEGIN SELECT RAISE(ABORT, 'test interruption'); END",
             )
-            assertEquals(setOf(ImportIssue.DATABASE), store.importOnce { old }.issues)
+            val error = runCatching { store.importOnce { old } }.exceptionOrNull()
+            assertTrue("Expected the injected rollback", error is android.database.sqlite.SQLiteException)
             reopen()
             assertTrue(store.documents.first().isEmpty())
         }
         assertEquals(ImportReport(3, emptySet()), store.importOnce { old })
         reopen()
         assertEquals(old.single, store.read("legacy-draft")!!.markdown)
+        assertEquals("旧单稿", store.read("legacy-draft")!!.summary.title)
         val empty = store.read("empty")!!
         assertEquals("", empty.markdown)
         assertEquals("清空", empty.summary.title)
@@ -151,5 +154,57 @@ class DocumentDatabaseTest {
         assertTrue(store.remove("id"))
         assertTrue(runCatching { store.commit(winner) }.isFailure)
         assertNull(store.read("id"))
+    }
+
+    @Test fun providerRenameMovesPinsAndReferencesButNeverMergesRecoveryBodies() = runBlocking {
+        val oldUri = "content://test/before"
+        val uri = "content://test/after"
+        val before = DocumentSummary(fileId(oldUri), "before.md", DocumentKind.FILE, 1, oldUri)
+        val next = FileTarget(uri, "after.md", "utf8", false, "V", true, true)
+        store.remember(before)
+        store.setPinned(before.id, true)
+        store.remember(DocumentSummary(fileId(uri), "other.md", DocumentKind.FILE, 2, uri))
+        for (source in listOf(oldUri, uri)) {
+            val draft = DocumentSummary("android-recovery:$source", "copy", DocumentKind.RECOVERY, 1, source)
+            store.commit(StoredDocument(draft, "draft:$source"))
+        }
+        val opened = store.read("android-recovery:$oldUri")!!
+        assertTrue(store.renamedFile(before, next))
+        assertFalse(store.renamedFile(before, next))
+        store.commit(opened)
+        reopen()
+        val rows = store.documents.first()
+        assertEquals(3, rows.size)
+        val renamed = rows.single { it.kind == DocumentKind.FILE }
+        assertTrue(renamed.pinnedAt != null)
+        assertEquals("after.md", renamed.title)
+        assertEquals(fileId(uri), renamed.id)
+        assertTrue(rows.all { it.sourceUri == uri })
+        for (source in listOf(oldUri, uri)) {
+            assertEquals("draft:$source", store.read("android-recovery:$source")!!.markdown)
+        }
+        assertTrue(store.renamedFile(renamed, next.copy(persisted = false)))
+        assertEquals(2, store.documents.first().size)
+        val output = ByteArrayOutputStream()
+        store.exportDrafts(output)
+        val exported = LegacySource(drafts = output.toString("UTF-8")).parse()
+        assertEquals(2, exported.documents.size)
+        assertTrue(exported.documents.all { it.summary.sourceUri == uri })
+    }
+
+    @Test fun staleOrUnboundCloudRenameCannotBorrowAnAccountOrRestoreARemovedEntry() = runBlocking {
+        val uri = "cloud:onedrive:42"
+        val previous = DocumentSummary(fileId(uri, "a"), "file.md", DocumentKind.FILE, 1, uri, accountSession = "a")
+        val target = FileTarget(uri, "new.md", "utf8", false, "V", true, true, accountSession = "a")
+        store.remember(previous)
+        assertFalse(store.renamedFile(previous, target.copy(accountSession = "b")))
+        assertTrue(store.renamedFile(previous, target))
+        assertFalse(store.renamedFile(previous, target.copy(displayName = "slow.md")))
+        val actual = store.documents.first().single()
+        assertEquals("new.md", actual.title)
+        assertEquals("a", actual.accountSession)
+        store.remove(actual.id)
+        assertFalse(store.renamedFile(actual, target))
+        assertTrue(store.documents.first().isEmpty())
     }
 }

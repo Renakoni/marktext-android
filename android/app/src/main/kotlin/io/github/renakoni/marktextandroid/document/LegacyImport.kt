@@ -113,7 +113,7 @@ internal data class LegacySource(
             val conflict = versions.isNotEmpty()
             if (conflict && !reload && ImportIssue.AMBIGUOUS_SNAPSHOT !in issues) issues += issue
             versions += markdown
-            val from = id.takeIf { it.startsWith(RECOVERY) }?.removePrefix(RECOVERY) ?: row.text("sourceUri")
+            val from = row.text("sourceUri") ?: id.takeIf { it.startsWith(RECOVERY) }?.removePrefix(RECOVERY)
             val kind = if (reload || conflict || from != null) DocumentKind.RECOVERY else DocumentKind.DRAFT
             val name = row.text("displayName")
             val updated = row.time("updatedAt") ?: 0L
