@@ -17,6 +17,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -119,42 +120,45 @@ fun HomeScreen(
                             if (showButtons) HomeButtons(onNew, onOpenFile, enabled, false)
                         }
                     }
-                    LazyColumn(
-                        Modifier.weight(if (split) .58f else 1f).fillMaxHeight(), state = list,
-                        contentPadding = PaddingValues(bottom = 18.dp),
-                        verticalArrangement = if (documents.isEmpty()) Arrangement.Center else Arrangement.Top,
-                    ) {
-                        if (loading || busy) item { Loading(stringResource(R.string.ui_loading)) }
-                        if (!split && library.resume != null) {
-                            item(key = "doc:" + library.resume.id) { row(library.resume, true) }
-                        }
-                        if (library.pinned.isNotEmpty()) {
-                            item { SectionTitle(stringResource(R.string.ui_pinned), R.drawable.ui_pin) }
-                        }
-                        items(library.pinned, key = { "doc:" + it.id }) {
-                            Box(Modifier.animateItem(placementSpec = tween(180))) { row(it, false) }
-                        }
-                        if (library.recent.isNotEmpty()) {
-                            item {
-                                val heading = if (sort == DocumentSort.RECENT) R.string.ui_recent else sort.label()
-                                val icon = if (sort == DocumentSort.NAME) R.drawable.ui_arrow_down_a_z else R.drawable.ui_clock
-                                SectionTitle(stringResource(heading), icon)
-                            }
-                        }
-                        items(library.recent, key = { "doc:" + it.id }) {
-                            Box(Modifier.animateItem(placementSpec = tween(180))) { row(it, false) }
-                        }
-                        if (library.resume == null && library.pinned.isEmpty() && library.recent.isEmpty() &&
-                            !loading && !busy
+                    // A focused search result must not pull the library to that same document on return.
+                    key(list) {
+                        LazyColumn(
+                            Modifier.weight(if (split) .58f else 1f).fillMaxHeight(), state = list,
+                            contentPadding = PaddingValues(bottom = 18.dp),
+                            verticalArrangement = if (documents.isEmpty()) Arrangement.Center else Arrangement.Top,
                         ) {
-                            item {
-                                if (search != null) {
-                                    Text(
-                                        stringResource(R.string.ui_no_matches), Modifier.padding(22.dp),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                } else {
-                                    EmptyLibrary(Modifier.fillParentMaxWidth(), short)
+                            if (loading || busy) item { Loading(stringResource(R.string.ui_loading)) }
+                            if (!split && library.resume != null) {
+                                item(key = "doc:" + library.resume.id) { row(library.resume, true) }
+                            }
+                            if (library.pinned.isNotEmpty()) {
+                                item { SectionTitle(stringResource(R.string.ui_pinned), R.drawable.ui_pin) }
+                            }
+                            items(library.pinned, key = { "doc:" + it.id }) {
+                                Box(Modifier.animateItem(placementSpec = tween(180))) { row(it, false) }
+                            }
+                            if (library.recent.isNotEmpty()) {
+                                item {
+                                    val heading = if (sort == DocumentSort.RECENT) R.string.ui_recent else sort.label()
+                                    val icon = if (sort == DocumentSort.NAME) R.drawable.ui_arrow_down_a_z else R.drawable.ui_clock
+                                    SectionTitle(stringResource(heading), icon)
+                                }
+                            }
+                            items(library.recent, key = { "doc:" + it.id }) {
+                                Box(Modifier.animateItem(placementSpec = tween(180))) { row(it, false) }
+                            }
+                            if (library.resume == null && library.pinned.isEmpty() && library.recent.isEmpty() &&
+                                !loading && !busy
+                            ) {
+                                item {
+                                    if (search != null) {
+                                        Text(
+                                            stringResource(R.string.ui_no_matches), Modifier.padding(22.dp),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    } else {
+                                        EmptyLibrary(Modifier.fillParentMaxWidth(), short)
+                                    }
                                 }
                             }
                         }
