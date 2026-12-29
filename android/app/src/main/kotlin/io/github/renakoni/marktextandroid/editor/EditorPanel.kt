@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -77,13 +78,22 @@ internal fun openExternalLink(context: Context, target: String): Boolean {
     }
 }
 
-internal fun copyText(context: Context, text: String) {
-    try {
-        context.getSystemService(ClipboardManager::class.java)
-            .setPrimaryClip(ClipData.newPlainText(null, text))
-        if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, R.string.editor_copied, Toast.LENGTH_SHORT).show()
-    } catch (_: SecurityException) {
-        Toast.makeText(context, R.string.editor_failed, Toast.LENGTH_SHORT).show()
+@Composable
+internal fun rememberCopyText(): (String) -> Unit {
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    return remember(context, resources) {
+        { text ->
+            val feedback = try {
+                context.getSystemService(ClipboardManager::class.java)
+                    .setPrimaryClip(ClipData.newPlainText(null, text))
+                if (Build.VERSION.SDK_INT < 33) R.string.editor_copied else null
+            } catch (_: RuntimeException) {
+                // A revoked clipboard or an oversized Binder transaction must leave the copy available.
+                R.string.editor_failed
+            }
+            if (feedback != null) Toast.makeText(context, resources.getText(feedback), Toast.LENGTH_SHORT).show()
+        }
     }
 }
 
@@ -107,6 +117,7 @@ internal fun EditorPanel(
     show: (Panel?) -> Unit,
 ) {
     val context = LocalContext.current
+    val copy = rememberCopyText()
     val editable = controller.ready && !controller.composing && !controller.closing
     val handoff = editable || (controller.problem != null && !controller.unconfirmed)
     val mode = controller.state.mode
@@ -138,9 +149,9 @@ internal fun EditorPanel(
                                 leave { changeMode(EditorMode.Source) }
                             }
                         }
-                        if (mode != EditorMode.Source) {
-                            if (controller.supports("search")) Action(R.string.editor_search, editable) { leave(search) }
-                            if (controller.supports("outline")) Action(R.string.editor_outline, editable) { show(Panel.Outline) }
+                        if (controller.supports("search")) Action(R.string.editor_search, editable) { leave(search) }
+                        if (mode != EditorMode.Source && controller.supports("outline")) {
+                            Action(R.string.editor_outline, editable) { show(Panel.Outline) }
                         }
                         HorizontalDivider()
                         Action(R.string.editor_save, handoff) { leave(onSave) }
@@ -161,7 +172,7 @@ internal fun EditorPanel(
                             if (openExternalLink(context, panel.href)) show(null)
                             else show(panel.copy(failed = true))
                         }
-                        Action(R.string.editor_copy_link) { leave { copyText(context, panel.href) } }
+                        Action(R.string.editor_copy_link) { leave { copy(panel.href) } }
                     }
                     Panel.Outline -> Unit
                 }

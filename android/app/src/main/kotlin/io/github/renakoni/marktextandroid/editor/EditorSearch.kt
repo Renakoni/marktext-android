@@ -25,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -69,13 +70,14 @@ internal fun SearchBar(
     var options by remember { mutableStateOf(false) }
     var replacing by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
-    var matches by remember { mutableStateOf<Matches?>(null) }
+    var matches by remember(query, caseSensitive, wholeWord) { mutableStateOf<Matches?>(null) }
+    var matchRevision by remember { mutableLongStateOf(-1L) }
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
-    val editable = controller.state.mode == EditorMode.Edit && controller.supports("replace")
+    val editable = controller.state.mode != EditorMode.Read && controller.supports("replace")
     val swapField = editable && replacing && compact && !inlineReplace
-    val enabled = !busy && !controller.composing && (matches?.count ?: 0) > 0
+    val enabled = !busy && !controller.composing && matchRevision == controller.revision && (matches?.count ?: 0) > 0
     fun action(command: String, vararg args: Pair<String, Any>) {
         if (!enabled) return
         val original = query
@@ -83,7 +85,13 @@ internal fun SearchBar(
         run {
             try {
                 val result = controller.command(command, *args).matches()
-                if (query == original) matches = result
+                // A replace also publishes a changed event. Keep the returned match
+                // position instead of restarting the search at the first occurrence.
+                if (command == "replace") controller.command("state")
+                if (query == original) {
+                    matches = result
+                    matchRevision = controller.revision
+                }
             } finally {
                 busy = false
             }
@@ -92,7 +100,8 @@ internal fun SearchBar(
     fun next() = action("find", "direction" to "next")
     fun replace(all: Boolean) = action("replace", "replacement" to replacement, "all" to all)
     LaunchedEffect(swapField) { focus.requestFocus() }
-    LaunchedEffect(query, caseSensitive, wholeWord, controller.revision, controller.composing) {
+    LaunchedEffect(query, caseSensitive, wholeWord, controller.revision, controller.composing, busy) {
+        if (busy || (matches != null && matchRevision == controller.revision)) return@LaunchedEffect
         matches = null
         failed = false
         if (controller.composing) return@LaunchedEffect
@@ -100,6 +109,7 @@ internal fun SearchBar(
         try {
             matches = controller.command("search", "query" to query, "caseSensitive" to caseSensitive,
                 "wholeWord" to wholeWord).matches()
+            matchRevision = controller.revision
         } catch (_: EditorFailure) { failed = true }
     }
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
