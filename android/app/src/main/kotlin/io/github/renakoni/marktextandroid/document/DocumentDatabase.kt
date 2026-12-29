@@ -8,8 +8,6 @@ import androidx.room.Database
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
-import androidx.room.Insert
-import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -41,9 +39,6 @@ internal class DocumentRow(
     )],
 )
 internal class DocumentPart(val documentId: String, val part: Int, val body: ByteArray)
-
-@Entity(tableName = "legacy_imports")
-internal class ImportReceipt(@PrimaryKey val key: String)
 
 @Dao
 internal interface DocumentDao {
@@ -91,15 +86,9 @@ internal interface DocumentDao {
 
     @Query("SELECT part, body FROM document_parts WHERE documentId = :id ORDER BY part")
     fun parts(id: String): Cursor
-
-    @Query("SELECT EXISTS(SELECT 1 FROM legacy_imports WHERE `key` = :key)")
-    fun imported(key: String): Boolean
-
-    @Insert
-    fun record(receipt: ImportReceipt)
 }
 
-@Database(entities = [DocumentRow::class, DocumentPart::class, ImportReceipt::class], version = 1)
+@Database(entities = [DocumentRow::class, DocumentPart::class], version = 1)
 internal abstract class DocumentDatabase : RoomDatabase() {
     abstract fun documents(): DocumentDao
 

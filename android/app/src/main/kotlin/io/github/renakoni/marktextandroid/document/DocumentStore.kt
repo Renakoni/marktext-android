@@ -1,26 +1,16 @@
 package io.github.renakoni.marktextandroid.document
 
 import android.content.Context
-import android.util.JsonWriter
 import io.github.renakoni.marktextandroid.storage.FileTarget
-import java.io.OutputStream
 import java.security.MessageDigest
-import java.text.SimpleDateFormat
-import java.util.Locale
-import java.util.TimeZone
 import java.util.UUID
 import java.util.concurrent.Callable
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 class DocumentStore internal constructor(private val db: DocumentDatabase) : SessionStore {
     private val dao = db.documents()
-    private val importing = Mutex()
 
     val documents: Flow<List<DocumentSummary>> = dao.summaries()
 
@@ -142,78 +132,7 @@ class DocumentStore internal constructor(private val db: DocumentDatabase) : Ses
     /** Deletes a local draft or forgets a file. Never deletes the provider file or its attachments. */
     suspend fun remove(id: String): Boolean = transaction { dao.remove(id) == 1 }
 
-    /** Export a recoverable draft array without the editor, including work done after upgrading.
-     * The caller owns the stream. Never hold a Room transaction across provider I/O. */
-    suspend fun exportDrafts(output: OutputStream): Int = withContext(Dispatchers.IO) {
-        val iso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT).apply {
-            timeZone = TimeZone.getTimeZone("UTC")
-        }
-        val writer = JsonWriter(output.bufferedWriter(Charsets.UTF_8))
-        writer.beginArray()
-        var count = 0
-        for (entry in documents.first()) {
-            if (entry.kind == DocumentKind.FILE) continue
-            val copy = checkNotNull(read(entry.id))
-            val summary = copy.summary
-            writer.beginObject()
-            writer.name("id").value(summary.id)
-            summary.displayName?.let { writer.name("displayName").value(it) }
-            summary.sourceUri?.let { writer.name("sourceUri").value(it) }
-            writer.name("createdAt").value(iso.format(summary.createdAt))
-            writer.name("updatedAt").value(iso.format(summary.updatedAt))
-            writer.name("lastSavedAt").value(summary.lastSavedAt?.let { iso.format(it) })
-            writer.name("markdown").value(copy.markdown)
-            writer.endObject()
-            count++
-        }
-        writer.endArray()
-        writer.flush()
-        count
-    }
-
-    suspend fun importLegacy(context: Context): ImportReport = try {
-        importOnce { LegacyWebView.read(context.applicationContext) }
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (_: Exception) {
-        ImportReport(0, setOf(ImportIssue.DATABASE))
-    }
-
-    internal suspend fun importOnce(source: suspend () -> LegacySource): ImportReport =
-        importing.withLock {
-            if (transaction { dao.imported(COMPLETE) }) return@withLock ImportReport(0, emptySet())
-            val snapshot = source()
-            val parsed = withContext(Dispatchers.Default) { snapshot.parse() }
-            transaction {
-                if (dao.imported(COMPLETE)) return@transaction ImportReport(0, emptySet())
-                var count = 0
-                for ((summary, markdown, contentHash) in parsed.documents) {
-                    // A receipt outlives edits and user deletions during a partial import.
-                    val key = summary.id + ":" + (contentHash ?: "file")
-                    if (dao.imported(key)) continue
-                    val existing = dao.find(summary.id)
-                    if (markdown != null) {
-                        val target = if (existing == null) summary else summary.copy(
-                            id = "legacy:" + UUID.randomUUID(), kind = DocumentKind.RECOVERY,
-                        )
-                        write(target, markdown)
-                        val stored = checkNotNull(dao.find(target.id))
-                        check(stored.summary == target) { "Imported metadata differs from the source" }
-                        check(body(stored) == markdown) { "Imported body differs from the source" }
-                        count++
-                    } else if (existing == null) {
-                        dao.put(DocumentRow(summary, null, null))
-                        count++
-                    }
-                    dao.record(ImportReceipt(key))
-                }
-                if (parsed.issues.isEmpty()) dao.record(ImportReceipt(COMPLETE))
-                ImportReport(count, parsed.issues)
-            }
-        }
-
     companion object {
-        private const val COMPLETE = "legacy-complete-v1"
         private var instance: DocumentStore? = null
 
         @Synchronized
