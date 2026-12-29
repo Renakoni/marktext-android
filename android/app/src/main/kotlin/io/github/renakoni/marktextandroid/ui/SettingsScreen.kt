@@ -334,7 +334,7 @@ private fun Choice(label: String, checked: Boolean, paper: Paper? = null, onClic
     }
 }
 
-private fun DocumentSort.label() = when (this) {
+internal fun DocumentSort.label() = when (this) {
     DocumentSort.RECENT -> R.string.ui_sort_opened
     DocumentSort.MODIFIED -> R.string.ui_sort_modified
     DocumentSort.NAME -> R.string.ui_sort_name

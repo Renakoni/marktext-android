@@ -48,7 +48,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -202,10 +204,17 @@ internal fun NameDialog(
     onDismiss: () -> Unit,
     onSubmit: (String) -> Unit,
 ) {
-    var name by rememberSaveable(initial) { mutableStateOf(initial) }
-    val valid = validName(name)
+    var name by rememberSaveable(initial, stateSaver = TextFieldValue.Saver) {
+        val stem = when (initial.substringAfterLast('.', "").lowercase()) {
+            "md", "markdown", "mdown", "mkdn", "mkd", "txt" -> initial.substringBeforeLast('.')
+            else -> initial
+        }
+        mutableStateOf(TextFieldValue(initial, TextRange(0, stem.ifEmpty { initial }.length)))
+    }
+    val valid = validName(name.text)
     val focus = remember { FocusRequester() }
-    Confirmation(title, action, { onSubmit(name.trim()) }, onDismiss, enabled = valid) {
+    val submit = { if (valid) onSubmit(name.text.trim()) }
+    Confirmation(title, action, submit, onDismiss, enabled = valid) {
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
@@ -215,7 +224,7 @@ internal fun NameDialog(
             isError = !valid,
             supportingText = if (valid) null else {{ Text(stringResource(R.string.ui_invalid_name)) }},
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { if (valid) onSubmit(name.trim()) }),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
         )
         LaunchedEffect(Unit) { focus.requestFocus() }
     }

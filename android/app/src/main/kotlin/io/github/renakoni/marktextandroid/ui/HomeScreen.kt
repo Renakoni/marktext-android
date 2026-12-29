@@ -62,7 +62,8 @@ fun HomeScreen(
     val selected = remember(selection, documents) { documents.filter { it.id in selection } }
     val locale = LocalResources.current.configuration.locales[0]
     val library = remember(documents, search, sort, locale) { documents.library(search, sort, locale) }
-    val list = rememberLazyListState()
+    val browseList = rememberLazyListState()
+    val list = if (search == null) browseList else rememberLazyListState()
     val focus = LocalFocusManager.current
     val clear = { selection = emptySet<String>() }
 
@@ -134,7 +135,11 @@ fun HomeScreen(
                             Box(Modifier.animateItem(placementSpec = tween(180))) { row(it, false) }
                         }
                         if (library.recent.isNotEmpty()) {
-                            item { SectionTitle(stringResource(R.string.ui_recent), R.drawable.ui_clock) }
+                            item {
+                                val heading = if (sort == DocumentSort.RECENT) R.string.ui_recent else sort.label()
+                                val icon = if (sort == DocumentSort.NAME) R.drawable.ui_arrow_down_a_z else R.drawable.ui_clock
+                                SectionTitle(stringResource(heading), icon)
+                            }
                         }
                         items(library.recent, key = { "doc:" + it.id }) {
                             Box(Modifier.animateItem(placementSpec = tween(180))) { row(it, false) }
