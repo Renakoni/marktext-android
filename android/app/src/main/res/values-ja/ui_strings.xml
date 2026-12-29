@@ -32,7 +32,6 @@
     <string name="ui_clear">検索をクリア</string>
     <string name="ui_no_matches">一致する書類はありません</string>
     <string name="ui_loading">読み込み中…</string>
-    <string name="ui_recover">以前のバージョンの下書きを復元</string>
     <string name="ui_untitled">名称未設定</string>
     <string name="ui_empty_title">書き始める</string>
     <string name="ui_empty_body">端末に下書きを作成するか、Markdown ファイルを開きます。最近使った書類はここに表示されます。</string>
@@ -82,6 +81,4 @@
     <string name="ui_copy_images">挿入する画像をコピー</string>
     <string name="ui_copy_images_on">元の画像を移動しても、アプリ内のコピーを表示できます。</string>
     <string name="ui_copy_images_off">元の画像へのリンクのみを保存します。画像の移動や権限の取り消しで表示できなくなる場合があります。</string>
-    <string name="ui_export_drafts">下書きをエクスポート</string>
-    <string name="ui_export_hint">下書きと復元用コピーを添付ファイルなしの JSON で保存します。</string>
 </resources>

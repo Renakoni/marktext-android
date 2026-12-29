@@ -11,6 +11,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class UiModelTest {
     private val draft = HomeDocument("d", "River", HomeKind.DRAFT, 4, openedAt = 5)
@@ -35,6 +36,14 @@ class UiModelTest {
         assertEquals(listOf(draft, file), found.recent)
         assertEquals(listOf(file), documents.library("BANK", DocumentSort.NAME).recent)
         assertEquals(listOf(file, draft), documents.library("river", DocumentSort.MODIFIED).recent)
+    }
+
+    @Test fun titleOrderUsesTheChosenLanguage() {
+        val a = file.copy(title = "Äpfel")
+        val z = copy.copy(title = "Zug", pinnedAt = null)
+        val items = listOf(draft, z, a)
+        assertEquals(listOf(a, z), items.library("", DocumentSort.NAME, Locale.GERMAN).recent)
+        assertEquals(listOf(z, a), items.library("", DocumentSort.NAME, Locale.forLanguageTag("sv")).recent)
     }
 
     @Test fun folderIsValidOnlyInTheOriginalAccountSession() {
@@ -81,6 +90,11 @@ class UiModelTest {
             check(colors.onPrimaryContainer, colors.primaryContainer)
             check(colors.onSurfaceVariant, colors.primaryContainer)
             check(colors.onSurface, colors.surfaceContainer)
+            check(colors.onSurfaceVariant, colors.surfaceContainer)
+            check(colors.onSurfaceVariant, colors.surfaceContainerHigh)
+            check(colors.primary, colors.surfaceContainer)
+            check(colors.primary, colors.errorContainer)
+            check(colors.error, colors.surfaceContainer)
             check(colors.onErrorContainer, colors.errorContainer)
             check(colors.onError, colors.error)
             check(colors.outline, colors.surface, 3f)

@@ -83,10 +83,10 @@ internal fun Paper.colors(): ColorScheme {
     val surface = lerp(page, ink, .06f)
     val wash = lerp(page, accent, if (dark) .19f else .12f)
     val text = ink.readableOn(surface, dark, 7f)
-    val primary = accent.readableOn(surface, dark, 5f)
     val secondary = lerp(text, page, .22f).readableOn(wash, dark)
     val error = (if (dark) Color(0xFFFFADA4) else Color(0xFFAB3431)).readableOn(surface, dark)
     val alert = lerp(page, error, .12f)
+    val primary = accent.readableOn(surface, dark, 5f).readableOn(alert, dark)
     val scheme = if (dark) darkColorScheme() else lightColorScheme()
     return scheme.copy(
         primary = primary, onPrimary = page, primaryContainer = wash, onPrimaryContainer = text,
