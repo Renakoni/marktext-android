@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_new">새 문서</string>
+    <string name="app_untitled">제목 없음</string>
+    <string name="app_home">홈</string>
+</resources>
