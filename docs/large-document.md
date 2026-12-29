@@ -31,12 +31,17 @@ val markdown = "开头\n\n" + (paragraph.repeat(5) + "\n\n").repeat(1200) + "## 
 
 ## 清单尚在加载时关稿
 
-在 Android 15 模拟器、WebView 124 和 [Muyu rc.6](https://github.com/Renakoni/muyu-mobile/commit/4656ba022a4b55e7068d1326fabc058ae807a09e) 上，用以下一万项清单复核首段编辑和关稿。
+在 Android 15 模拟器和 WebView 124 上，用以下一万项清单复核首段编辑和关稿。各时刻均从编辑器就绪起累计，单位为毫秒。
 
 ```kotlin
 val markdown = "开头\n\n" + "- [ ] 早上好\n".repeat(10_000) + "\n## 终点\n\n结尾🌱\n"
 ```
 
-编辑器就绪后开始累计计时。在文首插入“新”耗时 304 毫秒，第 426 毫秒取到修订 1 的全文，与 `"新" + markdown` 逐字相同。第 451 毫秒完成关稿，此时清单仍在加载，页面尚未挂载任何列表项。第 1,577 毫秒已重开并再次核对全文。随后在文末查到唯一的“结尾”，核对大纲“终点”和全部一万项，确认正文未变并再次关稿。以上步骤共 24,179 毫秒，包含等待完整清单加载的时间，单次结果仅供复测参考。
+| Muyu | 文首插入“新” | 取得全文 | 首次关稿 | 重开并核对全文 | 搜索文末、核对大纲与清单并再次关稿 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [rc.6](https://github.com/Renakoni/muyu-mobile/commit/4656ba022a4b55e7068d1326fabc058ae807a09e) | 304 | 426 | 451 | 1577 | 24179 |
+| [rc.9](https://github.com/Renakoni/muyu-mobile/commit/d8bf55c4f6d1ee599b333f132345df95951fb652) | 69 | 380 | 424 | 1739 | 27689 |
+
+两次首次关稿时，清单仍在加载，页面尚未挂载任何列表项。关稿前和重开后的全文都与 `"新" + markdown` 逐字相同。最后一列包含等待清单加载的时间。核对文末只有一处“结尾”、大纲含“终点”、清单共一万项，确认正文未变后再次关稿。每个版本只测一次，数据仅供复测参考。
 
 [编辑器设备用例](../android/app/src/androidTest/kotlin/io/github/renakoni/marktextandroid/editor/)验证 Android 宿主与离线编辑器。正文渲染和分段策略在 [Muyu Mobile](https://github.com/Renakoni/muyu-mobile) 维护。旧界面测量保留在[历史记录](../refs/large-document-performance-2026-07-14.md)，不同负载下的时间不能直接比较。
