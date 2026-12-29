@@ -131,11 +131,14 @@ internal class WorkspaceModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun open(summary: DocumentSummary? = null) = openInput {
-        when (summary?.kind) {
-            null -> DocumentInput.blank()
-            DocumentKind.FILE -> DocumentInput.file(storage.read(checkNotNull(summary.sourceUri), summary.accountSession))
-            else -> DocumentInput.local(checkNotNull(store.read(summary.id)))
+    fun open(summary: DocumentSummary? = null) {
+        if (files != null) return
+        openInput {
+            when (summary?.kind) {
+                null -> DocumentInput.blank()
+                DocumentKind.FILE -> DocumentInput.file(storage.read(checkNotNull(summary.sourceUri), summary.accountSession))
+                else -> DocumentInput.local(checkNotNull(store.read(summary.id)))
+            }
         }
     }
 
@@ -201,7 +204,8 @@ internal class WorkspaceModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun browse(saveAsName: String?) {
-        if (files != null || (saveAsName != null && session.state.value == null)) return
+        val editing = session.state.value != null
+        if (files != null || editing != (saveAsName != null)) return
         cancelOpen()
         val browser = FileBrowser(storage, viewModelScope, saveAsName)
         files = browser

@@ -21,6 +21,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -57,6 +58,9 @@ class NativeHostTest {
         compose.waitUntil(20_000) { model.documents.value != null }
         compose.onNodeWithText(activity.getString(R.string.ui_open)).performClick()
         compose.onNodeWithText(activity.getString(R.string.ui_device)).assertIsDisplayed()
+        // A second tap can reach the library while the file dialog is mounting.
+        compose.runOnIdle { model.open() }
+        assertNull(model.session.state.value)
         compose.onNodeWithContentDescription(activity.getString(R.string.ui_back)).performClick()
         compose.waitUntil(5_000) { model.files == null }
         val text = "# 外部文稿 🚲\n\n原样保留  \n下一行"
