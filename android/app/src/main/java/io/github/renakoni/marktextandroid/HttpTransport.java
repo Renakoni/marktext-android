@@ -4,8 +4,7 @@ import java.io.IOException;
 import java.util.Map;
 
 /**
- * Minimal HTTP seam so cloud clients stay pure JVM: the plugin binds a real
- * HttpsURLConnection executor, tests bind canned responses.
+ * Cloud clients use UrlConnectionTransport on device and scripted responses in tests.
  */
 interface HttpTransport {
 

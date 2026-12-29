@@ -1,7 +1,6 @@
 package io.github.renakoni.marktextandroid;
 
 import java.io.IOException;
-import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -21,13 +20,7 @@ final class CloudAccount {
 
     CloudTokenStore current() {
         synchronized (CloudAccount.class) {
-            CloudTokenStore tokens = CloudTokenStore.parse(read.get());
-            if (tokens != null && tokens.accountSession.isEmpty()) {
-                // Upgrade existing grants once without requiring another browser trip.
-                tokens = tokens.withSession(UUID.randomUUID().toString());
-                set(tokens);
-            }
-            return tokens;
+            return CloudTokenStore.parse(read.get());
         }
     }
 

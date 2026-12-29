@@ -14,9 +14,9 @@ public class CloudAccountTest {
     private final CloudTokenStore second = new CloudTokenStore("AT2", "RT2", Long.MAX_VALUE, "same name");
 
     @Test
-    public void oldRecordsAcquireAStableSessionAndRefreshRetainsIt() throws Exception {
-        saved = "{\"accessToken\":\"AT\",\"refreshToken\":\"RT\",\"expiresAtMillis\":0}";
-        String session = account.current().accountSession;
+    public void refreshAndReopenRetainTheOriginalLoginSession() throws Exception {
+        account.set(first);
+        String session = first.accountSession;
         CloudTokenStore refreshed = account.fresh(session, (tokens, now) -> second);
         assertEquals(session, refreshed.accountSession);
         assertEquals("AT2", refreshed.accessToken);

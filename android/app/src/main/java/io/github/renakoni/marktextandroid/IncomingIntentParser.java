@@ -7,14 +7,7 @@ import androidx.core.content.IntentCompat;
 import java.util.Locale;
 import java.util.Set;
 
-/**
- * Parses and classifies incoming ACTION_VIEW / ACTION_SEND intents into
- * structured results: which pipeline handles them (open-with document,
- * shared Markdown stream, shared text) or why they are rejected. Owns the
- * MIME/extension candidate rules shared with the document read paths. Does
- * not touch UI, events, or document persistence — the plugin dispatches on
- * the returned result.
- */
+/** Classifies Android open and share requests before NativeStorage reads their content. */
 final class IncomingIntentParser {
 
     private static final String TAG = "MarkTextAndroid";
@@ -24,8 +17,7 @@ final class IncomingIntentParser {
         OPEN_WITH_DOCUMENT,
         SHARE_STREAM,
         SHARE_TEXT,
-        REJECTED_OPEN_WITH,
-        REJECTED_SHARE,
+        REJECTED,
     }
 
     static final class Result {
@@ -33,51 +25,35 @@ final class IncomingIntentParser {
         final Kind kind;
         final Uri uri;
         final String text;
-        final String mimeType;
         final String rawTitle;
         final String code;
-        final String message;
 
-        private Result(
-            Kind kind,
-            Uri uri,
-            String text,
-            String mimeType,
-            String rawTitle,
-            String code,
-            String message
-        ) {
+        private Result(Kind kind, Uri uri, String text, String rawTitle, String code) {
             this.kind = kind;
             this.uri = uri;
             this.text = text;
-            this.mimeType = mimeType;
             this.rawTitle = rawTitle;
             this.code = code;
-            this.message = message;
         }
 
         private static Result ignored() {
-            return new Result(Kind.IGNORED, null, null, null, null, null, null);
+            return new Result(Kind.IGNORED, null, null, null, null);
         }
 
         private static Result openWithDocument(Uri uri) {
-            return new Result(Kind.OPEN_WITH_DOCUMENT, uri, null, null, null, null, null);
+            return new Result(Kind.OPEN_WITH_DOCUMENT, uri, null, null, null);
         }
 
         private static Result shareStream(Uri uri) {
-            return new Result(Kind.SHARE_STREAM, uri, null, null, null, null, null);
+            return new Result(Kind.SHARE_STREAM, uri, null, null, null);
         }
 
-        private static Result shareText(String text, String mimeType, String rawTitle) {
-            return new Result(Kind.SHARE_TEXT, null, text, mimeType, rawTitle, null, null);
+        private static Result shareText(String text, String rawTitle) {
+            return new Result(Kind.SHARE_TEXT, null, text, rawTitle, null);
         }
 
-        private static Result rejectedOpenWith(String code, String message) {
-            return new Result(Kind.REJECTED_OPEN_WITH, null, null, null, null, code, message);
-        }
-
-        private static Result rejectedShare(String code, String message) {
-            return new Result(Kind.REJECTED_SHARE, null, null, null, null, code, message);
+        private static Result rejected(String code) {
+            return new Result(Kind.REJECTED, null, null, null, code);
         }
     }
 
@@ -105,7 +81,7 @@ final class IncomingIntentParser {
         }
         if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
             Log.w(TAG, "Rejected Android multi-share intent");
-            return Result.rejectedShare("UNSUPPORTED_SHARE_DOCUMENT", "Share one Markdown file at a time");
+            return Result.rejected("UNSUPPORTED_SHARE_DOCUMENT");
         }
         return Result.ignored();
     }
@@ -113,17 +89,17 @@ final class IncomingIntentParser {
     private static Result parseOpenWith(Intent intent) {
         Uri uri = intent.getData();
         if (uri == null) {
-            return Result.rejectedOpenWith("DOCUMENT_URI_MISSING", "Android open-with intent returned no URI");
+            return Result.rejected("DOCUMENT_URI_MISSING");
         }
 
         if (!hasOnlyAllowedViewCategories(intent)) {
             Log.w(TAG, "Rejected Android open-with intent with unsupported categories");
-            return Result.rejectedOpenWith("INVALID_OPEN_WITH_INTENT", "This Android open-with request is not supported");
+            return Result.rejected("INVALID_OPEN_WITH_INTENT");
         }
 
         if (!"content".equals(uri.getScheme())) {
             Log.w(TAG, "Rejected Android open-with URI with unsupported scheme");
-            return Result.rejectedOpenWith("INVALID_SOURCE_URI", "A valid content URI is required");
+            return Result.rejected("INVALID_SOURCE_URI");
         }
 
         return Result.openWithDocument(uri);
@@ -132,7 +108,7 @@ final class IncomingIntentParser {
     private static Result parseShare(Intent intent) {
         if (!hasOnlyAllowedShareCategories(intent)) {
             Log.w(TAG, "Rejected Android share intent with unsupported categories");
-            return Result.rejectedShare("INVALID_SHARE_INTENT", "This Android share request is not supported");
+            return Result.rejected("INVALID_SHARE_INTENT");
         }
 
         Uri streamUri;
@@ -140,16 +116,13 @@ final class IncomingIntentParser {
             streamUri = getSharedStreamUri(intent);
         } catch (DocumentReadException ex) {
             Log.w(TAG, "Android share stream extra rejected");
-            return Result.rejectedShare(ex.code, ex.getMessage());
+            return Result.rejected(ex.code);
         }
 
         if (streamUri != null) {
             if (!"content".equals(streamUri.getScheme())) {
                 Log.w(TAG, "Rejected Android shared URI with unsupported scheme");
-                return Result.rejectedShare(
-                    "INVALID_SHARE_SOURCE_URI",
-                    "This Android share did not provide a supported file URI"
-                );
+                return Result.rejected("INVALID_SHARE_SOURCE_URI");
             }
             return Result.shareStream(streamUri);
         }
@@ -159,24 +132,24 @@ final class IncomingIntentParser {
             sharedText = getSharedText(intent);
         } catch (DocumentReadException ex) {
             Log.w(TAG, "Android share text extra rejected");
-            return Result.rejectedShare(ex.code, ex.getMessage());
+            return Result.rejected(ex.code);
         }
 
         if (sharedText != null && sharedText.length() > 0) {
             return parseSharedText(sharedText.toString(), intent);
         }
 
-        return Result.rejectedShare("SHARE_CONTENT_MISSING", "This Android share did not include Markdown content");
+        return Result.rejected("SHARE_CONTENT_MISSING");
     }
 
     private static Result parseSharedText(String markdown, Intent intent) {
         String mimeType = normalizeMimeType(intent.getType());
         if (!isSharedTextMimeType(mimeType)) {
             Log.w(TAG, "Rejected Android shared text with unsupported MIME type");
-            return Result.rejectedShare("UNSUPPORTED_SHARE_DOCUMENT", "Share Markdown text or a Markdown file");
+            return Result.rejected("UNSUPPORTED_SHARE_DOCUMENT");
         }
 
-        return Result.shareText(markdown, mimeType, getSharedTextRawTitle(intent));
+        return Result.shareText(markdown, getSharedTextRawTitle(intent));
     }
 
     /** EXTRA_TITLE, then EXTRA_SUBJECT, then a fixed fallback — un-normalized. */
@@ -206,15 +179,7 @@ final class IncomingIntentParser {
         );
     }
 
-    static boolean isOpenWithMarkdownCandidate(Uri uri, String displayName, String mimeType) {
-        return (
-            hasMarkdownExtension(displayName) ||
-            hasMarkdownExtension(uri.getLastPathSegment()) ||
-            isMarkdownMimeType(mimeType)
-        );
-    }
-
-    static boolean isSharedStreamMarkdownCandidate(Uri uri, String displayName, String mimeType) {
+    static boolean isExternalMarkdown(Uri uri, String displayName, String mimeType) {
         return (
             hasMarkdownExtension(displayName) ||
             hasMarkdownExtension(uri.getLastPathSegment()) ||

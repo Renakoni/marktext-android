@@ -17,7 +17,7 @@ internal interface CloudCredentials {
     fun write(name: String, value: String?)
 }
 
-/** Preserve existing sign-ins on upgrade. Only ciphertext goes back into cloud_documents. */
+/** Each encrypted record is bound to its provider and purpose. */
 internal class AndroidCloudCredentials(context: Context) : CloudCredentials {
     private val prefs = context.getSharedPreferences("cloud_documents", Context.MODE_PRIVATE)
     private val key by lazy {
@@ -35,20 +35,14 @@ internal class AndroidCloudCredentials(context: Context) : CloudCredentials {
 
     override fun read(name: String): String? {
         val value = prefs.all[name] as? String ?: return null
-        if (!value.startsWith(PREFIX)) {
-            // The legacy token and pending-browser records were JSON. A failed migration leaves them intact.
-            if (!value.startsWith("{")) return null
-            write(name, value)
-            return value
-        }
         return try {
-            val (iv, data) = value.removePrefix(PREFIX).split('.', limit = 2)
+            val (iv, data) = value.split('.', limit = 2)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
             cipher.updateAAD(name.toByteArray())
             cipher.doFinal(Base64.decode(data, Base64.NO_WRAP)).decodeToString()
         } catch (_: Exception) {
-            // A restored or damaged record cannot authorize a request. Reconnect explicitly.
+            // An unreadable record cannot authorize a request.
             null
         }
     }
@@ -63,7 +57,7 @@ internal class AndroidCloudCredentials(context: Context) : CloudCredentials {
             cipher.init(Cipher.ENCRYPT_MODE, key)
             cipher.updateAAD(name.toByteArray())
             val data = cipher.doFinal(value.toByteArray())
-            PREFIX + Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + "." + Base64.encodeToString(data, Base64.NO_WRAP)
+            Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + "." + Base64.encodeToString(data, Base64.NO_WRAP)
         } catch (_: Exception) {
             throw StorageException("CLOUD_AUTH_FAILED")
         }
@@ -71,7 +65,6 @@ internal class AndroidCloudCredentials(context: Context) : CloudCredentials {
     }
 
     private companion object {
-        const val PREFIX = "v1:"
         const val ALIAS = "marktext.cloud"
     }
 }

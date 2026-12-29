@@ -280,7 +280,7 @@ public final class SharePreparationInstrumentationTest {
     @Test
     public void originalNeverAcceptsAPreviewUrlOrNonImageBytes() throws Exception {
         for (String source : new String[] {
-            "file:///private.jpg", "https://localhost/_capacitor_file_/private.jpg", "content://photos/1",
+            "file:///private.jpg", "https://localhost/private.jpg", "content://photos/1",
             "data:image/gif;base64,AAAA", "blob:https://localhost/123", "images/cover.png",
             "marktext-image://local/..%2Fprivate.jpg", "marktext-image://local/..%5Cprivate.jpg",
             "marktext-image://android/content%3A%2F%2Fphotos%2F1"
@@ -409,8 +409,7 @@ public final class SharePreparationInstrumentationTest {
         String src = "marktext-image://android/" + Uri.encode(source.toString());
         String markdown = "![](" + src + ")";
         JSONArray ranges = new JSONArray().put(new JSONObject().put("start", 4).put("end", 4 + src.length()));
-        Map<String, DocumentGrantPolicy.Entry> images = Collections.singletonMap(
-            source.toString(), new DocumentGrantPolicy.Entry(DocumentGrantPolicy.Kind.IMAGE, 1L));
+        var images = Collections.singleton(source.toString());
         File directory = SharePreparation.createShareDirectory(context);
         File staged = new File(directory, "Image.png");
         boolean taken = false;
@@ -427,8 +426,7 @@ public final class SharePreparationInstrumentationTest {
 
             SharePreparation disabled = new SharePreparation(directory, directory);
             assertEquals(markdown, disabled.prepareMarkdown(markdown, ranges));
-            disabled.includeLinkedImages(resolver, () -> SharePreparation.readableImageLinks(resolver, Collections.singletonMap(
-                source.toString(), new DocumentGrantPolicy.Entry(DocumentGrantPolicy.Kind.DOCUMENT, 1L))));
+            disabled.includeLinkedImages(resolver, () -> SharePreparation.readableImageLinks(resolver, Collections.emptySet()));
             assertEquals(markdown, disabled.prepareMarkdown(markdown, ranges));
 
             SharePreparation batch = new SharePreparation(directory, directory);

@@ -29,12 +29,12 @@ private class Provider(
     store: CloudCredentials,
 ) {
     val account = CloudAccount(
-        { store.read(id + "_tokens") },
-        { store.write(id + "_tokens", it) },
+        { store.read("$id.tokens") },
+        { store.write("$id.tokens", it) },
     )
     val flow = CloudAuthFlow(
-        { store.read(id + "_pending_auth") },
-        { store.write(id + "_pending_auth", it) },
+        { store.read("$id.pending") },
+        { store.write("$id.pending", it) },
     )
 
     fun state(tokens: CloudTokenStore?) =
@@ -49,11 +49,10 @@ class NativeCloud internal constructor(
     appId: String,
     googleClientId: String,
     transport: HttpTransport,
-    private val decode: (ByteArray, FileTarget) -> OpenedFile,
 ) {
-    internal constructor(context: Context, decode: (ByteArray, FileTarget) -> OpenedFile) : this(
+    internal constructor(context: Context) : this(
         AndroidCloudCredentials(context), context.packageName, context.getString(R.string.googledrive_client_id).trim(),
-        UrlConnectionTransport(), decode,
+        UrlConnectionTransport(),
     )
 
     private val one = Provider("onedrive", CloudAuthConfig.ONEDRIVE_CLIENT_ID, "$appId://oauth/onedrive", store)
@@ -65,20 +64,12 @@ class NativeCloud internal constructor(
     private fun provider(id: String): Provider = when (id) {
         one.id -> one
         google.id -> google
-        "webdav" -> throw StorageException("CLOUD_PROVIDER_UNAVAILABLE")
         else -> throw StorageException("CLOUD_PROVIDER_UNKNOWN")
     }
 
     fun state(provider: String): CloudState {
-        if (provider == "webdav") return CloudState(provider, false, null, null)
         val auth = provider(provider)
-        val tokens = try {
-            auth.account.current()
-        } catch (_: StorageException) {
-            // A failed Keystore migration must leave the local picker usable and the old login intact.
-            null
-        }
-        return auth.state(tokens)
+        return auth.state(auth.account.current())
     }
 
     fun start(activity: Activity, provider: String, pick: CloudPick = CloudPick.SIGN_IN): String =
@@ -141,8 +132,7 @@ class NativeCloud internal constructor(
         val result = try {
             if (error == "access_denied") throw StorageException("CLOUD_AUTH_CANCELED")
             if (!error.isNullOrBlank() || code.isNullOrBlank()) throw StorageException("CLOUD_AUTH_FAILED")
-            val legacy = if (pending.optBoolean("requiresPick")) "DOCUMENT" else "SIGN_IN"
-            val pick = CloudPick.entries.find { it.name == pending.optString("pick", legacy) }
+            val pick = CloudPick.entries.find { it.name == pending.optString("pick") }
                 ?: throw StorageException("CLOUD_AUTH_FAILED")
             val id = if (pick == CloudPick.SIGN_IN) null else {
                 picked?.substringBefore(',')?.trim()?.takeIf { it.isNotEmpty() }
@@ -228,10 +218,10 @@ class NativeCloud internal constructor(
             val target = FileTarget(uri, "", "utf8", false, null, true, true, session)
             if (auth == one) {
                 val file = graph.readFile(token, fileId)
-                decode(file.bytes, target.copy(displayName = file.name, version = file.eTag.ifBlank { null }))
+                decodeDocument(file.bytes, target.copy(displayName = file.name, version = file.eTag.ifBlank { null }))
             } else {
                 val file = drive.readFile(token, fileId)
-                decode(file.bytes, target.copy(displayName = file.name, version = file.headRevisionId.ifBlank { null },
+                decodeDocument(file.bytes, target.copy(displayName = file.name, version = file.headRevisionId.ifBlank { null },
                     canWrite = file.canWrite))
             }
         }

@@ -35,7 +35,7 @@ class NativeCloudTest {
             check(responses.isNotEmpty()) { "Unexpected network operation" }
             responses.removeFirst()()
         },
-    ) { bytes, target -> decodeDocument(bytes, target) }
+    )
 
     @Test
     fun sharingNewerOneDriveContentDoesNotAdvanceTheEditorVersion() = runBlocking {
@@ -128,23 +128,6 @@ class NativeCloudTest {
         reply("unrelated content")
         fails(StorageFailure.UNSUPPORTED) { cloud.read("cloud:onedrive:id", session) }
         assertEquals(1, requests.size)
-    }
-
-    @Test
-    fun failedLegacySessionMigrationCannotBlockTheLocalFileBrowser() {
-        val old = """{"accessToken":"a","refreshToken":"r","expiresAtMillis":123456}"""
-        val locked = NativeCloud(
-            object : CloudCredentials {
-                override fun read(name: String) = old
-                override fun write(name: String, value: String?) { throw StorageException("CLOUD_AUTH_FAILED") }
-            },
-            "test.app", googleId,
-            { throw AssertionError("No network access when listing providers") },
-        ) { _, _ -> throw AssertionError("No document expected") }
-        val state = locked.state(one)
-        assertTrue(state.available)
-        assertNull(state.accountSession)
-        assertNull(state.accountName)
     }
 
     @Test
@@ -275,11 +258,11 @@ class NativeCloudTest {
 
     private fun connect(provider: String, expiresAt: Long = Long.MAX_VALUE): String {
         val tokens = CloudTokenStore("access", "refresh", expiresAt, "name")
-        saved[provider + "_tokens"] = tokens.serialize()
+        saved["$provider.tokens"] = tokens.serialize()
         return tokens.accountSession
     }
 
-    private fun pendingState(provider: String) = JSONObject(saved[provider + "_pending_auth"]!!).getString("state")
+    private fun pendingState(provider: String) = JSONObject(saved["$provider.pending"]!!).getString("state")
 
     private fun response(body: String, status: Int = 200) =
         HttpTransport.Response(status, emptyMap(), body.toByteArray())
