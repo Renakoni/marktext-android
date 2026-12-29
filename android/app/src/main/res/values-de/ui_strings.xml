@@ -21,7 +21,7 @@
     <string name="ui_rename">Umbenennen</string>
     <string name="ui_end_selection">Auswahl aufheben</string>
     <string name="ui_selected">Ausgewählt: %1$d</string>
-    <string name="ui_delete_mixed">Entwürfe löschen und Dateien aus dem Verlauf entfernen</string>
+    <string name="ui_delete_mixed">Entwürfe und Einträge löschen</string>
     <plurals name="ui_delete_drafts">
         <item quantity="one">Ein lokales Dokument wird endgültig gelöscht.</item>
         <item quantity="other">%1$d lokale Dokumente werden endgültig gelöscht.</item>

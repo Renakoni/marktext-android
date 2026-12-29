@@ -21,7 +21,7 @@
     <string name="ui_rename">Yeniden adlandır</string>
     <string name="ui_end_selection">Seçimi iptal et</string>
     <string name="ui_selected">%1$d öğe seçildi</string>
-    <string name="ui_delete_mixed">Taslakları sil ve dosyaları son açılanlardan kaldır</string>
+    <string name="ui_delete_mixed">Taslakları ve kayıtları sil</string>
     <plurals name="ui_delete_drafts">
         <item quantity="one">Bir yerel belge kalıcı olarak silinecek.</item>
         <item quantity="other">%1$d yerel belge kalıcı olarak silinecek.</item>

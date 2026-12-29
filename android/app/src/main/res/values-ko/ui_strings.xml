@@ -21,7 +21,7 @@
     <string name="ui_rename">이름 변경</string>
     <string name="ui_end_selection">선택 취소</string>
     <string name="ui_selected">%1$d개 선택됨</string>
-    <string name="ui_delete_mixed">초안 삭제 및 최근 목록에서 파일 삭제</string>
+    <string name="ui_delete_mixed">초안과 최근 기록 삭제</string>
     <plurals name="ui_delete_drafts">
         <item quantity="other">기기의 문서 %1$d개가 영구 삭제됩니다.</item>
     </plurals>

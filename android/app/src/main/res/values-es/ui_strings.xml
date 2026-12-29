@@ -21,7 +21,7 @@
     <string name="ui_rename">Renombrar</string>
     <string name="ui_end_selection">Cancelar selección</string>
     <string name="ui_selected">Selección: %1$d</string>
-    <string name="ui_delete_mixed">Eliminar borradores y quitar archivos de Recientes</string>
+    <string name="ui_delete_mixed">Eliminar borradores y entradas</string>
     <plurals name="ui_delete_drafts">
         <item quantity="one">Se eliminará un documento local de forma permanente.</item>
         <item quantity="many">Se eliminarán %1$d de documentos locales de forma permanente.</item>

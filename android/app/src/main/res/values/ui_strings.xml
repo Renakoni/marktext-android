@@ -21,7 +21,7 @@
     <string name="ui_rename">Rename</string>
     <string name="ui_end_selection">Cancel selection</string>
     <string name="ui_selected">Selected: %1$d</string>
-    <string name="ui_delete_mixed">Delete drafts and remove files from Recents</string>
+    <string name="ui_delete_mixed">Delete drafts and recent entries</string>
     <plurals name="ui_delete_drafts">
         <item quantity="one">One local document will be permanently deleted.</item>
         <item quantity="other">%1$d local documents will be permanently deleted.</item>
