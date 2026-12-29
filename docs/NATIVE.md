@@ -57,7 +57,7 @@ Run the device suite on a dedicated emulator with synthetic accounts and files.
 ./android/gradlew -p android :app:connectedDebugAndroidTest
 ```
 
-[Android Debug Build](../.github/workflows/android-debug.yml) runs the JVM suite, builds both APKs, verifies Muyu, uploads the app and runs lint. [Android Connected Tests](../.github/workflows/android-connected.yml) uses API 35. [Android Host](../.github/workflows/android-host.yml) also covers APIs 24, 25 and 37 for host changes.
+[Android Debug Build](../.github/workflows/android-debug.yml) runs the JVM suite, builds both APKs, verifies Muyu, uploads the app and runs lint. [Android Connected Tests](../.github/workflows/android-connected.yml) runs on the target API 36. [Android Host](../.github/workflows/android-host.yml) also covers APIs 24, 25 and 37 for host changes.
 
 Use a fresh app process to verify a saved file with a UTF-8 BOM, CRLF and a local image. Confirm both the persisted content and the bytes read by a separate receiving app. Check concurrent edits, denied access, a changed cloud version, repeated external opens, a disabled WebView and cancellation of a PDF export. Test Chinese composition with one active input source. Record the OS, IME and WebView versions. Emulator checks alone cannot establish behavior on physical devices or in a live cloud account.
 

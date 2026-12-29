@@ -38,6 +38,6 @@ Android 工程直接使用签入的 [Muyu 离线包](../android/editor/README.md
 ```
 
 - [构建检查](../.github/workflows/android-debug.yml) 运行 JVM 用例、构建应用和测试 APK、核对离线资源并执行 Lint。
-- [常规设备检查](../.github/workflows/android-connected.yml) 使用 API 35。[宿主矩阵](../.github/workflows/android-host.yml) 补充 API 24、25 和 37。CI 在全新模拟器上另行运行 [跨进程检查](../scripts/check-native-session.sh)，核对文件、附件、强停和冷启动。
+- [常规设备检查](../.github/workflows/android-connected.yml) 使用目标 API 36。[宿主矩阵](../.github/workflows/android-host.yml) 补充 API 24、25 和 37。CI 在全新模拟器上另行运行 [跨进程检查](../scripts/check-native-session.sh)，核对文件、附件、强停和冷启动。
 - 组合验收应覆盖保存中继续输入、连续外部打开、授权撤销、另存取消、中文跨段组词和撤销、[长文档](large-document.md)、[无障碍](ACCESSIBILITY.md)及接收端实际读取。请分开记录模拟器、真机、测试账户和实际云服务的结果。
 - 发布前按[发布清单](RELEASING.md)复核签名、安装和交付。不要把真实文稿、登录回调、令牌或私有路径写入公开报告。
