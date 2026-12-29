@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "5f3d85f36cf533049c855ae7e86345b4",
+    "identityHash": "0d17d796f069de97c1933f89adc36ba4",
     "entities": [
       {
         "tableName": "documents",
@@ -130,29 +130,11 @@
             ]
           }
         ]
-      },
-      {
-        "tableName": "legacy_imports",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`key` TEXT NOT NULL, PRIMARY KEY(`key`))",
-        "fields": [
-          {
-            "fieldPath": "key",
-            "columnName": "key",
-            "affinity": "TEXT",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": false,
-          "columnNames": [
-            "key"
-          ]
-        }
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '5f3d85f36cf533049c855ae7e86345b4')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '0d17d796f069de97c1933f89adc36ba4')"
     ]
   }
 }

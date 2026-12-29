@@ -39,8 +39,11 @@ internal fun draftTitle(markdown: String, name: String?): String {
         .trimEnd { it.isWhitespace() || it.isHighSurrogate() }.ifEmpty { "Untitled" }
 }
 
-internal fun fileId(uri: String, accountSession: String? = null) =
-    if (accountSession == null) "android-document:$uri" else "account:$accountSession:$uri"
+internal fun fileId(uri: String, accountSession: String? = null): String {
+    // The same provider URI can exist in different accounts. Keep raw account and URI out of UI keys.
+    val key = "${accountSession?.length ?: -1}:${accountSession.orEmpty()}$uri"
+    return "file:" + MessageDigest.getInstance("SHA-256").digest(key.encodeToByteArray()).toHexString()
+}
 
 // Bound the temporary encoding buffers and each SQLite row, not the document.
 internal inline fun String.utf8Chunks(consume: (ByteArray) -> Unit) {
@@ -51,10 +54,4 @@ internal inline fun String.utf8Chunks(consume: (ByteArray) -> Unit) {
         consume(encodeToByteArray(start, end, throwOnInvalidSequence = true))
         start = end
     }
-}
-
-internal fun sha256(text: String): String {
-    val digest = MessageDigest.getInstance("SHA-256")
-    text.utf8Chunks(digest::update)
-    return digest.digest().joinToString("") { (it.toInt() and 255).toString(16).padStart(2, '0') }
 }

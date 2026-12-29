@@ -3,12 +3,17 @@ package io.github.renakoni.marktextandroid.document
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.renakoni.marktextandroid.storage.FileTarget
-import java.io.ByteArrayOutputStream
+import io.github.renakoni.marktextandroid.storage.OpenedFile
 import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,12 +29,6 @@ class DocumentDatabaseTest {
     private val name = "n5-test-${UUID.randomUUID()}.db"
     private lateinit var db: DocumentDatabase
     private lateinit var store: DocumentStore
-    private val old = LegacySource(
-        single = "\uFEFF# 旧单稿\r\n\r\n空格  \r\n\t\n",
-        drafts = "indexeddb:v1",
-        indexed = """[{"id":"empty","displayName":"清空","markdown":""},
-            {"id":"android-recovery:content://test/hidden","markdown":"![图](marktext-image://local/hidden.png)\r\n"}]""",
-    )
 
     @Before fun reopen() {
         if (::db.isInitialized) db.close()
@@ -42,74 +41,62 @@ class DocumentDatabaseTest {
         context.deleteDatabase(name)
     }
 
-    @Test fun interruptedCopyVerificationAndActivationAreAtomicAndRetryable() = runBlocking {
-        for (stage in listOf(
-            "BEFORE INSERT ON document_parts",
-            "BEFORE INSERT ON legacy_imports",
-            "AFTER INSERT ON legacy_imports WHEN NEW.`key` = 'legacy-complete-v1'",
-        )) {
-            db.openHelper.writableDatabase.execSQL(
-                "CREATE TEMP TRIGGER fail $stage BEGIN SELECT RAISE(ABORT, 'test interruption'); END",
-            )
-            val error = runCatching { store.importOnce { old } }.exceptionOrNull()
-            assertTrue("Expected the injected rollback", error is android.database.sqlite.SQLiteException)
-            reopen()
-            assertTrue(store.documents.first().isEmpty())
-        }
-        assertEquals(ImportReport(3, emptySet()), store.importOnce { old })
+    @Test fun interruptedCommitRestoresThePreviousBodyAndTokenOnReopen() = runBlocking {
+        val summary = DocumentSummary("draft", "草稿", DocumentKind.DRAFT, 1)
+        val first = store.commit(StoredDocument(summary, "\uFEFF" + "段落".repeat(40_000) + "\r\n"))
+        db.openHelper.writableDatabase.execSQL("""CREATE TEMP TRIGGER interrupt BEFORE UPDATE ON documents
+            WHEN NEW.token != OLD.token BEGIN SELECT RAISE(ABORT, 'interrupted before metadata'); END""")
+        val next = first.copy(markdown = "# 新版 🚲\r\n")
+        val error = runCatching { store.commit(next) }.exceptionOrNull()
+        assertTrue(error is android.database.sqlite.SQLiteException)
         reopen()
-        assertEquals(old.single, store.read("legacy-draft")!!.markdown)
-        assertEquals("旧单稿", store.read("legacy-draft")!!.summary.title)
-        val empty = store.read("empty")!!
-        assertEquals("", empty.markdown)
-        assertEquals("清空", empty.summary.title)
-        val recovery = store.read("android-recovery:content://test/hidden")!!
-        assertEquals("content://test/hidden", recovery.summary.sourceUri)
-        assertEquals("![图](marktext-image://local/hidden.png)\r\n", recovery.markdown)
-        store.commit(empty.copy(markdown = "重开后修改 🚲\r\n"))
+        assertEquals(first, store.read("draft"))
+        val committed = store.commit(next)
         reopen()
-        assertEquals(ImportReport(0, emptySet()), store.importOnce { error("Do not re-read the WebView") })
-        assertEquals("重开后修改 🚲\r\n", store.read("empty")!!.markdown)
-        assertEquals(3, store.documents.first().size)
-
-        val exported = ByteArrayOutputStream()
-        assertEquals(3, store.exportDrafts(exported))
-        val copies = LegacySource(drafts = exported.toString("UTF-8")).parse()
-        assertTrue(copies.issues.isEmpty())
-        assertEquals(3, copies.documents.size)
-        for (copy in copies.documents) {
-            val stored = store.read(copy.summary.id)!!
-            assertEquals(stored.summary.displayName, copy.summary.displayName)
-            assertEquals(stored.summary.sourceUri, copy.summary.sourceUri)
-            assertEquals(stored.markdown, copy.markdown)
-        }
+        assertEquals(committed, store.read("draft"))
     }
 
-    @Test fun partialRetryDoesNotReplaceNativeEditsOrResurrectRemovedCopies() = runBlocking {
-        val broken = old.copy(indexed = null)
-        assertFalse(store.importOnce { broken }.complete)
-        val local = store.read("legacy-draft")!!
-        store.commit(local.copy(markdown = "native"))
+    @Test fun stoppingDuringAFileWriteKeepsTheNewestCheckpointAfterReopen() = runBlocking {
+        val target = FileTarget("content://test/file", "稿.md", "utf8", false, "A", true, true)
+        val latest = "\uFEFF# 最新修订 🚲\r\n末尾空格  \r\n"
+        val owner = launch {
+            val writing = CompletableDeferred<Unit>()
+            val session = DocumentSession(this, store) { _, text ->
+                assertEquals("第一版", text)
+                writing.complete(Unit)
+                awaitCancellation()
+            }
+            session.autosaveDelayMillis = null
+            session.open { DocumentInput.file(OpenedFile(target, "原件")) }
+            val id = session.state.value!!.sessionId
+            var copy = EditorSnapshot(id, 1, "第一版")
+            session.attach(id, object : SessionEditor {
+                override suspend fun snapshot() = copy
+                override suspend fun close(revision: Long) = error("Unexpected close")
+            })
+            session.changed(id, 1, false)
+            launch { session.save() }
+            writing.await()
+            copy = EditorSnapshot(id, 2, latest)
+            session.changed(id, 2, false)
+            session.save()
+        }
+        try {
+            withTimeout(15_000) {
+                store.documents.first { rows ->
+                    val recovery = rows.singleOrNull { it.kind == DocumentKind.RECOVERY }
+                    recovery != null && store.read(recovery.id)?.markdown == latest
+                }
+            }
+        } finally {
+            owner.cancelAndJoin()
+        }
         reopen()
-        assertEquals(ImportReport(0, setOf(ImportIssue.MISSING_SNAPSHOT)), store.importOnce { broken })
-        assertEquals("native", store.read("legacy-draft")!!.markdown)
-        store.remove("legacy-draft")
-        val reports = List(2) { async { store.importOnce { old } } }.awaitAll()
-        assertEquals(2, reports.sumOf { it.imported })
-        assertNull(store.read("legacy-draft"))
-        assertEquals(2, store.documents.first().size)
-    }
-
-    @Test fun malformedSiblingDoesNotBlockTheFirstCopyOrItsRetry() = runBlocking {
-        val damaged = old.copy(indexed = """[{"id":"bad","markdown":"\ud800!"}]""")
-        assertEquals(ImportReport(1, setOf(ImportIssue.DRAFTS)), store.importOnce { damaged })
-        reopen()
-        assertEquals(old.single, store.read("legacy-draft")!!.markdown)
-        assertNull(store.read("bad"))
-        val repaired = damaged.copy(indexed = """[{"id":"bad","markdown":"已修复 🚲"}]""")
-        assertEquals(ImportReport(1, emptySet()), store.importOnce { repaired })
-        assertEquals("已修复 🚲", store.read("bad")!!.markdown)
-        assertEquals(2, store.documents.first().size)
+        val rows = store.documents.first()
+        val recovery = rows.single { it.kind == DocumentKind.RECOVERY }
+        assertEquals(target.uri, recovery.sourceUri)
+        assertEquals(latest, store.read(recovery.id)!!.markdown)
+        assertNull(store.read(rows.single { it.kind == DocumentKind.FILE }.id))
     }
 
     @Test fun longBodiesStayOutOfRecentsAndOnlyChangedChunksAreReplaced() = runBlocking {
@@ -178,11 +165,12 @@ class DocumentDatabaseTest {
         store.remember(before)
         store.setPinned(before.id, true)
         store.remember(DocumentSummary(fileId(uri), "other.md", DocumentKind.FILE, 2, uri))
-        for (source in listOf(oldUri, uri)) {
-            val draft = DocumentSummary("android-recovery:$source", "copy", DocumentKind.RECOVERY, 1, source)
+        val copies = listOf(oldUri, uri).associateWith { UUID.randomUUID().toString() }
+        for ((source, id) in copies) {
+            val draft = DocumentSummary(id, "copy", DocumentKind.RECOVERY, 1, source)
             store.commit(StoredDocument(draft, "draft:$source"))
         }
-        val opened = store.read("android-recovery:$oldUri")!!
+        val opened = store.read(copies.getValue(oldUri))!!
         assertTrue(store.renamedFile(before, next))
         assertFalse(store.renamedFile(before, next))
         store.commit(opened)
@@ -194,16 +182,13 @@ class DocumentDatabaseTest {
         assertEquals("after.md", renamed.title)
         assertEquals(fileId(uri), renamed.id)
         assertTrue(rows.all { it.sourceUri == uri })
-        for (source in listOf(oldUri, uri)) {
-            assertEquals("draft:$source", store.read("android-recovery:$source")!!.markdown)
+        for ((source, id) in copies) {
+            assertEquals("draft:$source", store.read(id)!!.markdown)
         }
         assertTrue(store.renamedFile(renamed, next.copy(persisted = false)))
-        assertEquals(2, store.documents.first().size)
-        val output = ByteArrayOutputStream()
-        store.exportDrafts(output)
-        val exported = LegacySource(drafts = output.toString("UTF-8")).parse()
-        assertEquals(2, exported.documents.size)
-        assertTrue(exported.documents.all { it.summary.sourceUri == uri })
+        val recoveries = store.documents.first()
+        assertEquals(2, recoveries.size)
+        assertTrue(recoveries.all { it.kind == DocumentKind.RECOVERY && it.sourceUri == uri })
     }
 
     @Test fun staleOrUnboundCloudRenameCannotBorrowAnAccountOrRestoreARemovedEntry() = runBlocking {
