@@ -25,6 +25,14 @@ Write Markdown offline on Android. The library, navigation, file picker and sett
 > [!IMPORTANT]
 > This development branch uses a new local database. Start with a clean installation. Export any documents and attachments you need from an older app before removing it. The native app does not import private data from previous versions.
 
+<p align="center">
+  <img src="docs/screenshots/native/home.png" width="31%" alt="Pinned and recent documents">
+  <img src="docs/screenshots/native/editor.png" width="31%" alt="Editing a Markdown document">
+  <img src="docs/screenshots/native/settings-dark.png" width="31%" alt="Settings in dark mode">
+  <br>
+  <sub>Android 15 emulator with sample documents and a demo account.</sub>
+</p>
+
 ## Working with a document
 
 - Create a draft or open a Markdown file with the Android file picker. Pin a document to keep it at the top of your library.

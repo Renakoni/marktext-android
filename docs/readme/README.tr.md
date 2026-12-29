@@ -25,6 +25,14 @@ Android’de çevrimdışı Markdown yazın. Kitaplık, gezinme ve ayarlar Kotli
 > [!IMPORTANT]
 > Bu geliştirme dalı temiz kurulum gerektirir. Eski sürümü kaldırmadan önce belgelerinizi ve eklerinizi ayrı bir yere kaydedin. Yeni veritabanı önceki sürümlerin uygulama içi verilerini içe aktarmaz.
 
+<p align="center">
+  <img src="../screenshots/native/home.png" width="31%" alt="Sabitlenen ve son açılan belgeler">
+  <img src="../screenshots/native/editor.png" width="31%" alt="Markdown belgesi düzenleme ekranı">
+  <img src="../screenshots/native/settings-dark.png" width="31%" alt="Koyu modda ayarlar">
+  <br>
+  <sub>Android 15 emülatöründe örnek belgeler ve deneme hesabıyla alınan ekran görüntüleri.</sub>
+</p>
+
 ## Yazma ve paylaşma
 
 - Taslak oluşturun, Android dosya seçicisiyle Markdown dosyalarını açın ve sık kullandığınız belgeleri sabitleyin.

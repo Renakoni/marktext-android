@@ -25,6 +25,14 @@ Android でオフラインでも Markdown を書けます。ライブラリ、�
 > [!IMPORTANT]
 > この開発ブランチは新規インストールを前提としています。以前のアプリを削除する前に、必要な文書と添付ファイルを別の場所に保存してください。新しいデータベースには旧版のアプリ内データを引き継ぎません。
 
+<p align="center">
+  <img src="../screenshots/native/home.png" width="31%" alt="ピン留めした文書と最近開いた文書">
+  <img src="../screenshots/native/editor.png" width="31%" alt="Markdown 文書の編集画面">
+  <img src="../screenshots/native/settings-dark.png" width="31%" alt="ダークモードの設定画面">
+  <br>
+  <sub>Android 15 エミュレータで撮影しました。文書とアカウントはサンプルです。</sub>
+</p>
+
 ## 文書の編集と共有
 
 - 下書きを作成したり、Android のファイル選択画面から Markdown ファイルを開いたりできます。よく使う文書は上部に固定できます。

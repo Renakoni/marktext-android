@@ -25,6 +25,14 @@ Android에서 오프라인으로 Markdown 문서를 작성하세요. 라이브�
 > [!IMPORTANT]
 > 이 개발 브랜치는 새로 설치해야 합니다. 이전 앱을 삭제하기 전에 필요한 문서와 첨부 파일을 따로 저장하세요. 새 데이터베이스는 이전 앱의 내부 데이터를 가져오지 않습니다.
 
+<p align="center">
+  <img src="../screenshots/native/home.png" width="31%" alt="고정한 문서와 최근 문서">
+  <img src="../screenshots/native/editor.png" width="31%" alt="Markdown 문서 편집 화면">
+  <img src="../screenshots/native/settings-dark.png" width="31%" alt="다크 모드 설정 화면">
+  <br>
+  <sub>Android 15 에뮬레이터에서 예제 문서와 테스트 계정으로 촬영했습니다.</sub>
+</p>
+
 ## 문서 작성과 공유
 
 - 초안을 만들거나 Android 파일 선택기에서 Markdown 파일을 여세요. 자주 쓰는 문서는 상단에 고정할 수 있습니다.
