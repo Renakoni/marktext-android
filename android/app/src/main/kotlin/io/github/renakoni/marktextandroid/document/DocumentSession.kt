@@ -327,10 +327,18 @@ class DocumentSession(
 
     suspend fun discard(sessionId: Long, revision: Long): Boolean = switching.withLock {
         val edit = active ?: return false
-        if (edit.ui.sessionId != sessionId || !close(edit, revision)) return false
-        transition++
-        retireRecovery(edit, revision)
-        true
+        if (edit.ui.sessionId != sessionId || !edit.owns(revision)) return false
+        // The editor only accepts close for a revision it actually returned. Confirm the
+        // exact prompt without turning discard into a save while the renderer responds.
+        stopTimers()
+        try {
+            if (snapshot()?.revision != revision || !close(edit, revision)) return false
+            transition++
+            retireRecovery(edit, revision)
+            true
+        } finally {
+            if (active === edit) schedule()
+        }
     }
 
     suspend fun saveAs(create: suspend (EditorSnapshot, FileTarget?) -> FileTarget?): SaveResult {

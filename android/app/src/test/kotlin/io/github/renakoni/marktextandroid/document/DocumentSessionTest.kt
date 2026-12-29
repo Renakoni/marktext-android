@@ -7,6 +7,7 @@ import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -53,6 +54,7 @@ class DocumentSessionTest {
         var copy = EditorSnapshot(id, 0, session.state.value!!.initialMarkdown)
         var refuseClose = false
         var snapshotFailed = false
+        var captured: Long? = null
         var closed = false
         var snapshots = 0
         var waitFor: CompletableDeferred<Unit>? = null
@@ -68,11 +70,12 @@ class DocumentSessionTest {
             if (snapshotFailed) throw IOException("renderer gone")
             val before = copy
             waitFor?.await()
+            captured = before.revision
             return before
         }
 
         override suspend fun close(revision: Long): Boolean {
-            closed = !refuseClose && revision == copy.revision && !copy.pendingComposition
+            closed = !refuseClose && revision == captured && revision == copy.revision && !copy.pendingComposition
             return closed
         }
     }
@@ -163,9 +166,57 @@ class DocumentSessionTest {
         assertNull(session.state.value)
     }
 
+    @Test fun aStalledProviderDoesNotRetainAnExternalWriteForEachBackgroundSave() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val requests = mutableListOf<String>()
+        val session = session { file, text ->
+            requests += text
+            gate.await()
+            file.copy(version = text)
+        }
+        session.open { file }
+        val editor = Editor(session)
+        val saves = (1L..30L).map { revision ->
+            editor.edit(revision, "r$revision")
+            async { session.save() }.also { runCurrent() }
+        }
+        assertEquals(listOf("r1"), requests)
+        assertEquals("r30", store.local.values.single().markdown)
+        gate.complete(Unit)
+        assertEquals(List(29) { SaveResult.SUPERSEDED } + SaveResult.SAVED, saves.awaitAll())
+        assertEquals(listOf("r1", "r30"), requests)
+        assertEquals("r30", session.state.value!!.target?.version)
+        assertTrue(store.local.isEmpty())
+    }
+
+    @Test fun cancelledWaiterDoesNotMakeTheNextRevisionReuseAnOldVersion() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val versions = mutableListOf<String?>()
+        val session = session { file, text ->
+            versions += file.version
+            gate.await()
+            file.copy(version = text)
+        }
+        session.open { file }
+        val editor = Editor(session)
+        editor.edit(1, "B")
+        val waiter = async { session.save() }
+        runCurrent()
+        waiter.cancel()
+        editor.edit(2, "C")
+        gate.complete(Unit)
+        assertEquals(SaveResult.SAVED, session.save())
+        assertEquals(listOf("A", "B"), versions)
+        assertEquals("C", session.state.value!!.target?.version)
+    }
+
     @Test fun oldWriteAfterReopeningSameUriCannotClearNewRecoveryOrDirtyState() = runTest {
         val release = CompletableDeferred<Unit>()
-        val session = session { file, _ -> release.await(); file.copy(version = "old-result") }
+        val nextRelease = CompletableDeferred<Unit>()
+        val session = session { file, text ->
+            if (text == "旧会话") release.await() else nextRelease.await()
+            file.copy(version = text)
+        }
         session.open { file }
         val old = Editor(session)
         old.edit(1, "旧会话")
@@ -181,10 +232,37 @@ class DocumentSessionTest {
         old.edit(99, "过期")
         release.complete(Unit)
         assertEquals(SaveResult.SUPERSEDED, first.await())
+        assertTrue(session.state.value!!.recovered)
+        assertEquals(SaveStatus.SAVING, session.state.value!!.status)
+        assertEquals("A", session.state.value!!.target?.version)
+        assertEquals(setOf("旧会话", "新会话"), store.local.values.map { it.markdown }.toSet())
+        nextRelease.complete(Unit)
         assertEquals(SaveResult.SAVED, next.await())
+        assertEquals("旧会话", store.local.values.single().markdown)
+        assertEquals("新会话", session.state.value!!.target?.version)
         assertEquals(current.id, session.state.value!!.sessionId)
         assertEquals("新会话", session.snapshot()!!.markdown)
         assertFalse(current.closed)
+    }
+
+    @Test fun staleCloudConflictDoesNotMarkAnUnrelatedDraftAsFailed() = runTest {
+        val release = CompletableDeferred<Unit>()
+        val session = session { _, _ ->
+            release.await()
+            throw StorageException("CLOUD_DOCUMENT_CONFLICT")
+        }
+        session.open { file }
+        Editor(session).edit(1, "已保护的修订")
+        val saving = async { session.save() }
+        runCurrent()
+        assertTrue(session.exit(keepRecovery = true))
+        session.open { DocumentInput.blank() }
+        Editor(session).edit(1, "另一篇")
+        val state = session.state.value!!
+        release.complete(Unit)
+        assertEquals(SaveResult.SUPERSEDED, saving.await())
+        assertEquals(state, session.state.value)
+        assertEquals("已保护的修订", store.local.values.single().markdown)
     }
 
     @Test fun cleanExitAndSharingRequireAStableNonComposingSnapshot() = runTest {
@@ -292,6 +370,42 @@ class DocumentSessionTest {
         assertEquals(SaveResult.SAVED, session.save())
         assertEquals(SaveStatus.CLEAN, session.state.value!!.status)
         assertTrue(session.exit())
+    }
+
+    @Test fun discardConfirmsThePromptRevisionWithoutAutosavingBehindIt() = runTest {
+        val session = session()
+        session.autosaveDelayMillis = 200
+        session.open { DocumentInput.blank() }
+        val editor = Editor(session)
+        editor.edit(1, "放弃这一版")
+        val gate = CompletableDeferred<Unit>()
+        editor.waitFor = gate
+        val discard = async { session.discard(editor.id, 1) }
+        runCurrent()
+        advanceTimeBy(500)
+        gate.complete(Unit)
+        assertTrue(discard.await())
+        runCurrent()
+        assertTrue(editor.closed)
+        assertTrue(store.local.isEmpty())
+    }
+
+    @Test fun changesWhileConfirmingDiscardKeepTheNewerTextAndRestoreAutosave() = runTest {
+        val session = session()
+        session.autosaveDelayMillis = 200
+        session.open { DocumentInput.blank() }
+        val editor = Editor(session)
+        editor.edit(1, "旧")
+        val gate = CompletableDeferred<Unit>()
+        editor.waitFor = gate
+        val discard = async { session.discard(editor.id, 1) }
+        runCurrent()
+        editor.edit(2, "保留新输入")
+        gate.complete(Unit)
+        assertFalse(discard.await())
+        assertFalse(editor.closed)
+        advanceTimeBy(201)
+        assertEquals("保留新输入", store.local.values.single().markdown)
     }
 
     @Test fun cancelledFileCopyAndFailedLocalProtectionDoNotLeaveASpinner() = runTest {
