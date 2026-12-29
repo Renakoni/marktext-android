@@ -40,6 +40,8 @@ final class PdfExporter {
         "if(document.readyState!=='complete'||(document.fonts&&document.fonts.status!=='loaded'))return -1;" +
         "var imgs=document.images,missing=0;" +
         "for(var i=0;i<imgs.length;i++){if(!imgs[i].complete)return -1;if(!imgs[i].naturalWidth)missing=1;}" +
+        // WebView can print emoji with zero opacity when synthesizing bold.
+        "document.documentElement.style.fontSynthesisWeight='none';" +
         "return missing;" +
         "})()";
 
