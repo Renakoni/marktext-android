@@ -10,6 +10,8 @@ on:
       - "android/app/build.gradle"
       - "android/app/src/main/AndroidManifest.xml"
       - "android/app/src/main/**/MainActivity.kt"
+      - "android/app/src/main/**/editor/EditorView.kt"
+      - "android/app/src/main/res/xml/file_paths.xml"
       - "android/app/src/androidTest/**/NativeHostTest.kt"
       - "android/app/src/androidTest/**/NativeRoundTripTest.kt"
       - "android/app/src/main/**/app/**"
